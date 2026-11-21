@@ -126,6 +126,10 @@ fn evt19_changes_across_a_stop_are_not_merged() {
     // 世代 1 で作られた要素が、停止で世代 2 に進んだ後の巻き戻しで消える。時点が違うので 2 件のまま残る。
     let events = vec![
         changed(stamp(1, "main/st-1"), None, Some(el("a")), Cause::Input),
+        Event::Stopped {
+            at: stamp(1, "main/st-1"),
+            new_generation: Generation(2),
+        },
         changed(stamp(2, "main/st-1"), Some(el("a")), None, Cause::Stop),
     ];
     assert_eq!(result_only(&events), events);
@@ -390,7 +394,7 @@ fn evt19_a_wait_step_processing_starts_at_its_first_tick() {
 
 #[test]
 fn evt19_an_accepted_input_without_processing_closes_its_segment() {
-    // 処理を持たない受付の操作の変化は、その操作だけでまとめ、後の操作の変化とはまとめない。
+    // 処理を持たない受付の操作の変化は、その操作だけでまとめ、次の受付の操作の変化とはまとめない。
     let s1 = stamp(1, "main/st-1");
     let events = vec![
         Event::Accepted { at: s1.clone() },
@@ -399,6 +403,7 @@ fn evt19_an_accepted_input_without_processing_closes_its_segment() {
             at: s1.clone(),
             input: Input::Command("/x".into()),
         },
+        Event::Accepted { at: s1.clone() },
         changed(s1, Some(el("a")), Some(el("b")), Cause::Input),
     ];
     let r = result_only(&events);
@@ -407,4 +412,75 @@ fn evt19_an_accepted_input_without_processing_closes_its_segment() {
         2,
         "{r:?}"
     );
+}
+
+#[test]
+fn evt19_processing_that_resumes_after_a_save_is_merged_again() {
+    // 処理中に保存すると区間は閉じるが、続く進行で区間が始まり、残りの変化は 1 つにまとまる。
+    let s1 = stamp(1, "main/st-1");
+    let tick = |index| Event::Progress {
+        at: s1.clone(),
+        name: format!("p{index}"),
+        index,
+        total: 3,
+    };
+    let events = vec![
+        Event::Accepted { at: s1.clone() },
+        tick(0),
+        changed(s1.clone(), None, Some(el("a")), Cause::Input),
+        Event::CheckpointSaved {
+            at: s1.clone(),
+            id: fandhe_workshop_core::input::CheckpointId(1),
+            log_len: 3,
+        },
+        tick(1),
+        changed(s1.clone(), Some(el("a")), Some(el("b")), Cause::Input),
+        tick(2),
+        changed(s1, Some(el("b")), Some(el("c")), Cause::Input),
+    ];
+    let r = result_only(&events);
+    assert_eq!(
+        count(&r, |e| matches!(e, Event::Changed { .. })),
+        2,
+        "保存の前の 1 件と、後の 2 件をまとめた 1 件: {r:?}"
+    );
+}
+
+#[test]
+fn evt19_a_rewind_at_the_transition_limit_is_not_merged() {
+    // 最後の進行の操作が遷移の上限で止まると、その後の変化は巻き戻しで、処理の結果とまとめない。
+    let s1 = stamp(1, "main/st-1");
+    let events = vec![
+        Event::Accepted { at: s1.clone() },
+        Event::Progress {
+            at: s1.clone(),
+            name: "p".into(),
+            index: 0,
+            total: 1,
+        },
+        changed(s1.clone(), None, Some(el("a")), Cause::Input),
+        Event::TransitionLimitReached {
+            at: s1.clone(),
+            landings: 1000,
+        },
+        changed(s1, Some(el("a")), None, Cause::Stop),
+    ];
+    let without_progress: Vec<Event> = events
+        .iter()
+        .filter(|e| !matches!(e, Event::Progress { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(
+        result_only(&events),
+        without_progress,
+        "巻き戻しの変化は別に残る"
+    );
+}
+
+#[test]
+fn evt19_an_unmerged_change_with_equal_before_and_after_is_kept() {
+    // 区間の外の変化は、前後が同じでもそのまま残す（除くのはまとめた結果だけ）。
+    let s1 = stamp(1, "main/st-1");
+    let events = vec![changed(s1, Some(el("a")), Some(el("a")), Cause::Input)];
+    assert_eq!(result_only(&events), events);
 }

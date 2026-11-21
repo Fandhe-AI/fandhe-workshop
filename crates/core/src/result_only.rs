@@ -9,7 +9,8 @@
 //!
 //! 1. `Progress`（段階の表示）を除く
 //! 2. 1 回の処理（下の「処理の区間」）の中の `Changed` を、経路ごとに 1 件にまとめる。置き場は最初の 1 件の位置、変更前は
-//!    最初の 1 件の値、変更後と原因は最後の 1 件の値にする。まとめた結果の前後が同じなら除く（途中で戻った変化）
+//!    最初の 1 件の値、変更後と原因は最後の 1 件の値にする。まとめた結果の前後が同じなら除く（途中で戻った変化。まとめて
+//!    いない変化は、前後が同じでも除かない）
 //! 3. 区間の外の `Changed` と、それ以外のイベントは、そのまま順に残す
 //!
 //! # 処理の区間
@@ -18,13 +19,15 @@
 //! 「処理を始めた操作」から「最後の進行の操作」までの操作の列で、次で決める。
 //!
 //! - 始まり: 区間の外で、`Accepted`（受付。入力の操作の受付は、その操作の変化より前に出る）か、`Progress` の 0 番。
-//!   受付で始めた区間は、続く操作が進行ならそのまま処理の途中になり、別の操作（入力・停止・移動・開始・復帰・保存・
-//!   ヒント・再読み込み・拒否）が始まれば、受付の操作だけで閉じる（処理を持たない受付）
+//!   受付で始めた区間は、続く操作が進行ならそのまま処理の途中になる。処理を持たない受付は、その操作の中で達成すれば
+//!   末尾の変化で閉じ、そうでなければ次の受付・移動などで閉じる（間のヒント・断られた入力では閉じない）。区間の外の
+//!   進行（保存・復帰の後に続く処理）も区間を始める
 //!   （入った時点から処理中の `wait` の Step。#2205）を見たとき
 //! - 終わり: 最後の進行（`Progress` の `index + 1 == total`）を見た後、その操作の末尾の変化が済んだとき。末尾の変化の
 //!   後の最初の `Changed` でないイベントで閉じる（最後の進行の操作に変化が無いときは、次の操作の始まりで閉じる）
 //! - 途中で閉じる: `Stopped`（停止の巻き戻しは別の変化として残す）・`Moved`・`Begun`・`Restored`・`CheckpointSaved`
-//!   （保存の時点の値を、後の変化と混ぜない）。閉じるイベント自身は区間の外に残す
+//!   （保存の時点の値を、後の変化と混ぜない）・`TransitionLimitReached`（上限での巻き戻しを処理の結果と混ぜない）。
+//!   閉じるイベント自身は区間の外に残す
 //!
 //! 処理の中で起きる、ヒントを開く・処理中に断られた入力・達成と遷移（`confirm: none` の最後の進行）は、区間を閉じない。
 //! 処理の後の確認の操作は、最後の進行で区間が閉じた後なので、まとめない。
@@ -33,7 +36,7 @@
 //! 位置で索引する導出（`projection::Projection` など）には元の記録を渡し、この関数は表示の直前にだけ使う。
 //! 不変条件: 全域で決定的。I/O・時刻・乱数を持たない。`unwrap`・`expect`・`panic!` を使わない。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::event::Event;
 
@@ -50,32 +53,19 @@ enum Segment {
     Ending { seen_change: bool },
 }
 
-/// 受付の操作の後に、別の操作の始まりとして現れるイベントか（受付の操作の中の達成・遷移・変化は含まない）。
-fn starts_another_operation(e: &Event) -> bool {
-    matches!(
-        e,
-        Event::InputReceived { .. }
-            | Event::Stopped { .. }
-            | Event::Moved { .. }
-            | Event::Begun { .. }
-            | Event::Restored { .. }
-            | Event::CheckpointSaved { .. }
-            | Event::HintOpened { .. }
-            | Event::Reloaded { .. }
-            | Event::Refused { .. }
-    )
-}
-
 /// 結果だけのイベント列を返す（規則はモジュールの説明）。入力は変えない。
 #[must_use]
 pub fn result_only(events: &[Event]) -> Vec<Event> {
     let mut out: Vec<Event> = Vec::with_capacity(events.len());
     // 経路から、まとめ先の `out` の添字（いまの区間の中だけ）。
     let mut slot: BTreeMap<String, usize> = BTreeMap::new();
+    // まとめた `Changed` の添字（前後が同じになったら除く対象。区間の外の変化は除かない）。
+    let mut merged: BTreeSet<usize> = BTreeSet::new();
     let mut seg = Segment::Outside;
     for e in events {
-        // 処理を持たない受付の操作は、次の操作が始まったところで閉じる（進行が来れば処理の途中へ移る）。
-        if seg == Segment::Accepted && starts_another_operation(e) {
+        // 処理を持たない受付の操作は、次の受付・移動などで閉じる（進行が来れば処理の途中へ移る）。
+        // 受付と最初の進行の間に、ヒントを開く・断られた入力が挟まっても閉じない。
+        if seg == Segment::Accepted && matches!(e, Event::Accepted { .. }) {
             seg = Segment::Outside;
             slot.clear();
         }
@@ -91,12 +81,12 @@ pub fn result_only(events: &[Event]) -> Vec<Event> {
         }
         match e {
             Event::Progress { index, total, .. } => {
-                if seg == Segment::Accepted {
+                // 区間の外の進行（入った時点から処理中の `wait` の Step・保存や復帰の後に続く処理）も区間を始める。
+                if matches!(seg, Segment::Outside | Segment::Accepted) {
+                    if seg == Segment::Outside {
+                        slot.clear();
+                    }
                     seg = Segment::Running;
-                }
-                if seg == Segment::Outside && *index == 0 {
-                    seg = Segment::Running;
-                    slot.clear();
                 }
                 if seg == Segment::Running && index.saturating_add(1) >= *total {
                     seg = Segment::Ending { seen_change: false };
@@ -109,6 +99,11 @@ pub fn result_only(events: &[Event]) -> Vec<Event> {
                 }
                 out.push(e.clone());
             }
+            // 処理を持たない受付が達成した（`confirm: none`）。その操作の末尾の変化で閉じる。
+            Event::Achieved { .. } if seg == Segment::Accepted => {
+                seg = Segment::Ending { seen_change: false };
+                out.push(e.clone());
+            }
             Event::Changed {
                 path, after, cause, ..
             } => {
@@ -119,22 +114,27 @@ pub fn result_only(events: &[Event]) -> Vec<Event> {
                 if let Segment::Ending { .. } = seg {
                     seg = Segment::Ending { seen_change: true };
                 }
-                if let Some(Event::Changed {
-                    after: a, cause: c, ..
-                }) = slot.get(path).and_then(|&i| out.get_mut(i))
-                {
-                    a.clone_from(after);
-                    *c = *cause;
+                if let Some(&i) = slot.get(path) {
+                    if let Some(Event::Changed {
+                        after: a, cause: c, ..
+                    }) = out.get_mut(i)
+                    {
+                        a.clone_from(after);
+                        *c = *cause;
+                        merged.insert(i);
+                    }
                 } else {
                     slot.insert(path.clone(), out.len());
                     out.push(e.clone());
                 }
             }
+            // 位置が変わる操作と、遷移の上限での巻き戻し（その後の変化は巻き戻しで、処理の結果と混ぜない）は区間を閉じる。
             Event::Stopped { .. }
             | Event::Moved { .. }
             | Event::Begun { .. }
             | Event::Restored { .. }
-            | Event::CheckpointSaved { .. } => {
+            | Event::CheckpointSaved { .. }
+            | Event::TransitionLimitReached { .. } => {
                 seg = Segment::Outside;
                 slot.clear();
                 out.push(e.clone());
@@ -142,6 +142,13 @@ pub fn result_only(events: &[Event]) -> Vec<Event> {
             other => out.push(other.clone()),
         }
     }
-    out.retain(|e| !matches!(e, Event::Changed { before, after, .. } if before == after));
-    out
+    let keep = |(i, e): &(usize, Event)| {
+        !(merged.contains(i)
+            && matches!(e, Event::Changed { before, after, .. } if before == after))
+    };
+    out.into_iter()
+        .enumerate()
+        .filter(keep)
+        .map(|(_, e)| e)
+        .collect()
 }
