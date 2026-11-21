@@ -39,7 +39,8 @@ const TARGETS = 'button, select, input:not([type="hidden"]), [data-action]';
 const PANES = ['pane-tab-ops', 'pane-tab-artifacts'];
 // PoC-12 の (2) の「操作可能な要素」。
 // 読み込みのファイル選択を開く label（`.sh-import-label`）も含める（shell-narrow と同じく、ファイル入力とは別に測る）。
-const OPERABLE = 'button, textarea, select, input:not([type="hidden"]), a[href], [role="tab"], [tabindex]:not([tabindex^="-"]), .sh-import-label';
+// 指せる行など `data-action` だけを持つ要素も、ポインターの操作の対象として含める（`tabindex` が外れても押せるため）。
+const OPERABLE = 'button, textarea, select, input:not([type="hidden"]), a[href], [role="tab"], [tabindex]:not([tabindex^="-"]), [data-action], .sh-import-label';
 let browser;
 
 before(async () => {
@@ -108,8 +109,9 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   for (const el of document.querySelectorAll(operable)) {
     if (!shown(el)) continue;
     if (transparent(el)) faults.push({ id: id(el), kind: '見えない' });
-    // 無効の要素は押せない（CH-1 の通しの時点で無効にするボタンは無い。2026-11-22 の観察）。
-    if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') faults.push({ id: id(el), kind: '押せない' });
+    // 無効の要素は押せない（CH-1 の通しの時点で無効にするボタンは無い。2026-11-22 の観察）。無効な fieldset の中のように
+    // 祖先から効く無効も `:disabled` で拾い、`aria-disabled` は祖先に付いたものも見る。
+    if (el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null) faults.push({ id: id(el), kind: '押せない' });
     let r = el.getBoundingClientRect();
     if (r.left < 0 || r.right > w + 0.5) faults.push({ id: id(el), kind: 'はみ出す' });
     if (r.bottom <= 0 || r.top >= window.innerHeight) {
@@ -329,6 +331,24 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     await waitMounted(disabled.page);
     await disabled.page.evaluate(() => { document.querySelector('[data-testid="shell-export"]').disabled = true; });
     assert.ok((await screenFaults(disabled.page)).faults.some((f) => f.id.includes('[shell-export]') && f.kind === '押せない'), '(2) disabled export button');
+    // 祖先から効く無効: 親の aria-disabled と、無効な fieldset の中へ移したボタン（どちらもボタン自身の disabled は偽）。
+    const exportLocked = async (label, lock) => {
+      await disabled.page.evaluate(lock);
+      assert.ok((await screenFaults(disabled.page)).faults.some((f) => f.id.includes('[shell-export]') && f.kind === '押せない'), label);
+    };
+    await exportLocked('(2) aria-disabled on the parent', () => {
+      const b = document.querySelector('[data-testid="shell-export"]');
+      b.disabled = false;
+      b.parentElement.setAttribute('aria-disabled', 'true');
+    });
+    await exportLocked('(2) inside a disabled fieldset', () => {
+      const b = document.querySelector('[data-testid="shell-export"]');
+      b.parentElement.removeAttribute('aria-disabled');
+      const fs = document.createElement('fieldset');
+      fs.disabled = true;
+      b.before(fs);
+      fs.append(b);
+    });
     await disabled.context.close();
 
     // 透明な送信ボタンは (1) で見えないに数え、画面全体の走査 (2) でも見えないに数える。
