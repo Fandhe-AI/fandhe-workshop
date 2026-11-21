@@ -217,9 +217,15 @@ fn follow_up_hazards(js: &str) -> Vec<String> {
     }
     // 同じ行で動きの設定と change を扱う購読。ファイル入力の change（document の購読）・幅の購読とは区別する。
     // 変数へ受けてから別の行で購読する書き方は検出できない（近似。ブラウザ試験の E が実際の挙動で補う）。
+    // 式を定数に分けると購読の行に MOTION_QUERY が出ないため、幅の問い合わせの行を除いた matchMedia と change の同居も数える。
     for line in js.lines() {
         if line.contains(MOTION_QUERY) && line.contains("change") {
             found.push(format!("動きの設定と change が同じ行: {}", line.trim()));
+        } else if line.contains("matchMedia")
+            && !line.contains(WIDE_QUERY_CALL)
+            && line.contains("change")
+        {
+            found.push(format!("matchMedia と change が同じ行: {}", line.trim()));
         }
     }
     found
@@ -264,6 +270,9 @@ fn 追随の検出は注入を見つける_自己確認() {
     // 式を定数に置いて 2 回呼ぶ形（出現の数では 1 回に見える）も、呼び出しの数で見つける。
     let shared = "const Q = '(prefers-reduced-motion: reduce)';\nconst a = window.matchMedia(Q);\nconst b = window.matchMedia(Q);";
     assert_eq!(follow_up_hazards(shared).len(), 1);
+    // 式を定数に分け、同じ行で読んで購読する形も見つける。
+    let split = "const Q = '(prefers-reduced-motion: reduce)';\nconst m = window.matchMedia(Q); m.addEventListener(\"change\", f);";
+    assert_eq!(follow_up_hazards(split).len(), 1);
     // 幅の問い合わせ（#2214）は別の行で変化を購読しても数えない。
     let wide = format!("{once}\nconst w = window.matchMedia(\"(min-width: 960px)\");\nw.addEventListener(\"change\", (ev) => set_wide(ev.matches));");
     assert!(follow_up_hazards(&wide).is_empty());
