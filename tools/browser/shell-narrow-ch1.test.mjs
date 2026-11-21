@@ -91,10 +91,9 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
       .map((a) => el.getAttribute(a)).filter((v) => v !== null);
     return `${el.tagName.toLowerCase()}[${el.getAttribute('data-testid') ?? '-'}${el.id ? `#${el.id}` : ''}${extra.length ? `:${extra.join(':')}` : ''}]`;
   };
-  const shown = (el) => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-  };
+  // 描画されているか。選ばれていない領域（display: none の祖先）・box を持たない要素（display: contents）・visibility: hidden は除く。
+  // 寸法が 0 に潰れていても描画されている要素は除かず、下で見えない・24px 未満に数える（選択中の領域で潰れた操作対象を見逃さない）。
+  const shown = (el) => el.checkVisibility({ visibilityProperty: true });
   const faults = [];
   // 縦に画面の外の要素は、スクロールで表示領域に入れてから測る（最後に元のスクロール位置へ戻す）。
   const sx = window.scrollX;
@@ -109,6 +108,11 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   for (const el of document.querySelectorAll(operable)) {
     if (!shown(el)) continue;
     if (transparent(el)) faults.push({ id: id(el), kind: '見えない' });
+    const r0 = el.getBoundingClientRect();
+    if (r0.width === 0 || r0.height === 0) {
+      faults.push({ id: id(el), kind: '見えない' });
+      continue;
+    }
     // 無効の要素は押せない（CH-1 の通しの時点で無効にするボタンは無い。2026-11-22 の観察）。無効な fieldset の中のように
     // 祖先から効く無効も `:disabled` で拾い、`aria-disabled` は祖先に付いたものも見る。
     if (el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null) faults.push({ id: id(el), kind: '押せない' });
@@ -349,6 +353,15 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
       b.before(fs);
       fs.append(b);
     });
+    // 描画されているのに寸法が 0 に潰れた操作対象は、(2) の見えないと (4) の 24px 未満に数える（選ばれていない領域の要素とは区別する）。
+    await disabled.page.evaluate(() => {
+      const b = document.querySelector('[data-testid="shell-export"]');
+      b.closest('fieldset')?.replaceWith(b);
+      b.style.cssText = 'height: 0; min-height: 0; padding: 0; border: 0; overflow: hidden;';
+    });
+    const collapsed = await screenFaults(disabled.page);
+    assert.ok(collapsed.faults.some((f) => f.id.includes('[shell-export]') && f.kind === '見えない'), '(2) a collapsed export button');
+    assert.ok(collapsed.small.some((id) => id.includes('[shell-export]')), '(4) a collapsed export button is a small target');
     await disabled.context.close();
 
     // 透明な送信ボタンは (1) で見えないに数え、画面全体の走査 (2) でも見えないに数える。
