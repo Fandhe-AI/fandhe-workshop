@@ -6,7 +6,8 @@
 //   C2 選択したまま Cmd+C（macOS）・Ctrl+C（それ以外）を押すと、クリップボードの文字が選択の文字と一致する
 //   C3 コピーの操作の前後で、入力欄の値と右のログの行の数が変わらない（コピーは何も送らない）
 //   共通 ページ内のエラー・CSP 違反が 0 件。CSP あり・なしで流す
-// クリップボードは Playwright の文脈に読み書きの権限を与えて読む（受講者の操作のときだけ書かれる。ページは書かない）。
+// クリップボードは Playwright の文脈に読み書きの権限を与えて読む。製品のページはクリップボードに書かない（書くのは受講者のコピーの
+// 操作と、比べるために試験の側が前もって置く別の値だけ）。
 // 範囲外: 「入力欄に入れる」ボタン（TASK-455 2/2。#997。教材が「例」と明示したコマンドの印が要る）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は skip にせず失敗にする。
 import { test, before, after } from 'node:test';
@@ -58,9 +59,13 @@ for (const csp of [true, false]) {
         assert.notEqual(picked.userSelect, 'none', 'log rows are selectable');
         assert.equal(picked.rowText, '/help', 'the received row shows the sent command');
         assert.equal(picked.selected, picked.rowText, 'selection equals the row text');
+        // 未送信の下書きを入れておき、コピーで変わらないことを確かめる（送った後の欄は空のため）。
+        await page.fill(DRAFT, 'unsent memo');
         const draftBefore = await page.inputValue(DRAFT);
-        // コピーの前にクリップボードを別の値にしておく（前の場面の値が残っていても見分けられるように）。
+        // コピーの前に、試験の側でクリップボードを別の値にしておく（前の場面の値が残っていても見分けられるように）。
         await page.evaluate(() => navigator.clipboard.writeText('sentinel-before-copy'));
+        // 下書きへ移ったフォーカスと選択を、受付の行の選択に戻す。
+        await row.click({ clickCount: 3 });
         // C2: 受講者の操作（キー）でコピーする。
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+C' : 'Control+C');
         const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -90,16 +95,10 @@ test('対照: user-select: none のログは選択できない形として検出
       await page.press(DRAFT, 'Enter');
       await page.waitForFunction((s) => document.querySelectorAll(s).length >= 1, ROWS, { timeout: 30000 });
       await page.evaluate(() => navigator.clipboard.writeText('sentinel'));
-      const got = await page.evaluate((s) => {
-        document.querySelector('[data-testid="part-log-list"]').style.userSelect = 'none';
-        const rows = [...document.querySelectorAll(s)];
-        const row = rows[rows.length - 1];
-        const range = document.createRange();
-        range.selectNodeContents(row);
-        window.getSelection().removeAllRanges();
-        window.getSelection().addRange(range);
-        return { userSelect: getComputedStyle(row).userSelect, rowText: row.textContent ?? '' };
-      }, ROWS);
+      await page.evaluate(() => { document.querySelector('[data-testid="part-log-list"]').style.userSelect = 'none'; });
+      const row = page.locator(RECEIVED).last();
+      await row.click({ clickCount: 3 });
+      const got = await row.evaluate((el) => ({ userSelect: getComputedStyle(el).userSelect, rowText: (el.textContent ?? '').trim() }));
       assert.equal(got.userSelect, 'none', 'the detector reads user-select: none');
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+C' : 'Control+C');
       const copied = await page.evaluate(() => navigator.clipboard.readText());
