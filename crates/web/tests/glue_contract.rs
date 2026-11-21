@@ -185,6 +185,9 @@ const NON_DOM_CALLS: &[&str] = &[
     "Import",
     // 読み込みのバイト列の検証（不正な UTF-8 を置換せず断る。純粋関数で DOM には触れない）。
     "import_op",
+    // 画面の幅が 960px 以上かの配送（#2214）。`app.js` が `matchMedia` で読んだ値を `schedule_action` で届けるだけで、
+    // DOM の操作ではない（GlueOp の 7 種を増やさない。読み込みの配送 `Shell` と同じ扱い）。
+    "Wide",
 ];
 
 /// 構造を変える操作。許される操作の一覧に無く、glue に 1 件も書かない。
