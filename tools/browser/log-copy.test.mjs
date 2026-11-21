@@ -47,7 +47,6 @@ for (const csp of [true, false]) {
         await page.fill(DRAFT, '/help');
         await page.press(DRAFT, 'Enter');
         await page.waitForFunction((s) => document.querySelectorAll(s).length >= 1, ROWS, { timeout: 30000 });
-        const rowsBefore = await page.locator(ROWS).count();
         // C1: 受講者の操作（行の上での 3 回のクリック）で、送ったコマンドの受付の行の文字を選択する。
         const row = page.locator(RECEIVED).last();
         await row.click({ clickCount: 3 });
@@ -68,6 +67,8 @@ for (const csp of [true, false]) {
         await row.click({ clickCount: 3 });
         // コピーの直前に、行の選択の操作で下書きが変わっていないことを確かめる（コピーのキーの影響と分ける）。
         assert.equal(await page.inputValue(DRAFT), memo, 'draft kept after reselecting the row');
+        // ログの行数の基準は、コピーのキーを押す直前に取る（それより前の操作の影響と分ける）。
+        const rowsBefore = await page.locator(ROWS).count();
         // C2: 受講者の操作（キー）でコピーする。
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+C' : 'Control+C');
         const copied = await page.evaluate(() => navigator.clipboard.readText());
