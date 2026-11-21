@@ -242,7 +242,16 @@ test('早送りが入でも、チェックポイントへの復帰の後は入�
 async function observeRun(srv, on, { extra = false } = {}) {
   const { page, context, rec } = await openOn(srv, { on });
   const L = ledger();
-  await journey(page, mouseDriver(page), on ? 'C-on' : 'C-off', L, null, { chaptered: true });
+  // 処理中の段を持つ Step ごとに、「早送り中」が出たかを記録する（入の列にだけ出る。設定が入のまま通常の速さに戻る誤りを見分ける）。
+  const active = {};
+  const onStep = async (uid, status) => {
+    if (status === 'entered') {
+      await watchActive(page);
+      return;
+    }
+    if (PROCESSING[uid]) active[uid] = await seenActive(page);
+  };
+  await journey(page, mouseDriver(page), on ? 'C-on' : 'C-off', L, null, { chaptered: true, onStep });
   if (extra) {
     // 最後の Step の後は入力欄が無いため、チェックポイントの保存（ops に記録される操作）を 1 つ足す。
     const n = await page.locator(RESTORE).count();
@@ -259,7 +268,7 @@ async function observeRun(srv, on, { extra = false } = {}) {
   const ff = await ffState(page);
   await context.close();
   return {
-    failed: L.failed(), ff, ticks: e.ticks, kinds: e.log.map((r) => r.kind), state: JSON.stringify(e.stateWithoutLog), ops, rows,
+    failed: L.failed(), ff, ticks: e.ticks, kinds: e.log.map((r) => r.kind), state: JSON.stringify(e.stateWithoutLog), ops, rows, active,
   };
 }
 
@@ -269,6 +278,9 @@ test('通常の速さと早送りで、進行の記録・ops・左の最終的�
     const on = await observeRun(srv, true);
     assert.deepEqual([off.failed, on.failed], [[], []], 'both journeys pass');
     assert.deepEqual([off.ff, on.ff], ['off', 'on'], 'fast-forward state of each run');
+    // 比べる処理で、入の列だけが早送りを使った（「早送り中」が出た）。
+    const all = (v) => Object.fromEntries(Object.keys(PROCESSING).map((k) => [k, v]));
+    assert.deepEqual([off.active, on.active], [all(false), all(true)], 'fast-forward active only in the on run');
     console.log(`diagnostic fast-forward compare: ticks=${off.ticks.length} events=${off.kinds.length} ops=${off.ops.length} rows=${off.rows.length}`);
     const stages = Object.values(PROCESSING).reduce((a, b) => a + b, 0);
     assert.equal(off.ticks.length, stages, 'progress records equal the stages of the processing steps');
@@ -282,11 +294,18 @@ test('通常の速さと早送りで、進行の記録・ops・左の最終的�
     assert.ok(same(on.rows, off.rows), `final left rows differ (${on.rows.length} / ${off.rows.length})`);
     // 早送りの入・切は履歴の操作の種類に現れない（ops の各要素の鍵は操作の種類）。
     // 履歴の操作の鍵を入れ子まで集める（`control` の中の種類なども含む）。値の文字は見ない。
-    // 見るのは鍵と、判別子の形（英小文字と `_` だけ）の文字列だけ。失敗の文には件数だけを出す（入力値・履歴の本文を出さない）。
-    const keysOf = (v) => (v && typeof v === 'object'
-      ? Object.entries(v).flatMap(([k, x]) => [k, ...keysOf(x)])
-      : typeof v === 'string' && /^[a-z_]+$/.test(v) ? [v] : []);
-    const ffKinds = on.ops.flatMap((op) => (typeof op === 'string' ? [op] : keysOf(op))).filter((k) => /fast|speed/i.test(k));
+    // 見るのは操作の種類だけ（各要素の最上位の鍵と、`control` の判別子〔文字列ならその値、オブジェクトならその鍵〕）。
+    // 入力の本文などの値は見ない。失敗の文には件数だけを出す（入力値・履歴の本文を出さない）。
+    const kindsOf = (op) => {
+      if (typeof op === 'string') return [op];
+      if (!op || typeof op !== 'object') return [];
+      return Object.entries(op).flatMap(([k, v]) => {
+        if (k !== 'control') return [k];
+        if (typeof v === 'string') return [k, v];
+        return [k, ...(v && typeof v === 'object' ? Object.keys(v) : [])];
+      });
+    };
+    const ffKinds = on.ops.flatMap(kindsOf).filter((k) => /fast|speed/i.test(k));
     assert.equal(ffKinds.length, 0, `ops carry ${ffKinds.length} fast-forward kinds`);
     // 対照: 操作を 1 つ足した列とは ops・イベントの種類が一致しない。
     const extra = await observeRun(srv, true, { extra: true });
