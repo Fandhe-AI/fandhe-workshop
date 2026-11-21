@@ -188,3 +188,52 @@ fn a_step_with_use_is_not_taken_as_a_wait_step_in_a_cycle() {
     );
     assert!(!all.is_empty(), "併記の誤りは別の診断で断る");
 }
+
+#[test]
+fn a_cycle_across_two_chapter_files_with_the_same_id_is_not_reported() {
+    // 別々の章のファイルが同じ ID（c1）を宣言しても、章は定義元のファイルで見分ける。章をまたぐ輪の診断は出さない。
+    let t = Tmp::new("wait-cycle-same-chapter-id");
+    t.put("workshop.yaml", WORKSHOP.as_bytes());
+    for (dir, me, other, start) in [("a", "w1", "w2", "s1"), ("b", "w2", "w1", "s2")] {
+        t.put(
+            &format!("chapters/{dir}/chapter.yaml"),
+            format!(
+                "id: c1\ntitle: C\nstarts: [{{id: {start}, node: {me}}}]\nsteps:\n{}",
+                wait_step(me, other, NONE)
+            )
+            .as_bytes(),
+        );
+    }
+    let d = validate_dir(&t.0);
+    assert!(cycle_items(&t).is_empty(), "{d:?}");
+    assert!(!d.is_empty(), "同じ ID・章をまたぐ辺は別の診断で断る");
+}
+
+#[test]
+fn the_cycle_is_reported_in_the_file_that_defines_the_expanded_step() {
+    // 同じ ID のモジュールが 2 つのファイルにあり、展開されるのは後の定義。輪の診断は展開した定義のファイルに出す。
+    let t = Tmp::new("wait-cycle-dup-module");
+    t.put("workshop.yaml", WORKSHOP.as_bytes());
+    t.put(
+        "chapters/c1/chapter.yaml",
+        b"id: c1\ntitle: C\nstarts: [{id: s1, node: u1}]\nsteps:\n  - {id: u1, title: U, use: {module: m, instance: i1}, next: [{to: z}]}\n  - {id: z, title: Z, final: true}\n",
+    );
+    t.put(
+        "modules/a/module.yaml",
+        b"id: m\ntitle: M\nsteps:\n  - {id: e, title: E, final: true}\n",
+    );
+    t.put(
+        "modules/b/module.yaml",
+        b"id: m\ntitle: M\nsteps:\n  - {id: w1, title: W1, next: [{to: w1}], input: {kind: wait}, processing: [{name: p1, effects: []}], confirm: {kind: none, reason: r}}\n",
+    );
+    let hits: Vec<String> = validate_dir(&t.0)
+        .iter()
+        .filter(|d| d.to_string().contains(CYCLE))
+        .map(ToString::to_string)
+        .collect();
+    assert!(!hits.is_empty(), "展開した後の定義の輪を見つける");
+    assert!(
+        hits.iter().all(|h| h.contains("modules/b/module.yaml")),
+        "{hits:?}"
+    );
+}

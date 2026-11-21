@@ -126,8 +126,13 @@ fn auto_next(n: &Node) -> Option<&str> {
 /// Step ごとに `E-STRUCTURE` を 1 件出す（#2209）。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて
 /// 各 Step を 1 回ずつ見る（索引は `BTreeMap`。自動の次を探すのに `next` を先頭から読むため、全体は Step の数 n と
 /// 読む `next` の要素の合計 m に対して O(n log n + m)）。同じ定義の実体ごとに重なる診断は呼び出し側が 1 件にする。
-pub(crate) fn check_auto_cycles(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagnostic> {
-    let index: BTreeMap<&str, &Node> = nodes.iter().map(|n| (n.uid.as_str(), n)).collect();
+pub(crate) fn check_auto_cycles(nodes: &[Node], files: &[String]) -> Vec<Diagnostic> {
+    // 節点と、その定義元のファイル（`files` は `nodes` と同じ並び）。
+    let index: BTreeMap<&str, (&Node, &str)> = nodes
+        .iter()
+        .zip(files)
+        .map(|(n, f)| (n.uid.as_str(), (n, f.as_str())))
+        .collect();
 
     // 0: 未着手、1: いまの道の上、2: 済み。
     let mut mark: BTreeMap<&str, u8> = BTreeMap::new();
@@ -149,12 +154,13 @@ pub(crate) fn check_auto_cycles(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagno
             }
             mark.insert(at, 1);
             path.push(at);
-            // 定義の単位（章・モジュール）をまたぐ辺はたどらない（章をまたぐ `next` は `E-REF-STEP` で別に断る）。
+            // 定義の単位（同じファイルの同じ実体）をまたぐ辺はたどらない（章をまたぐ `next` は `E-REF-STEP` で別に断る）。
+            // 章は ID でなく定義元のファイルで見分ける（別々の章のファイルが同じ ID を宣言しても混ざらない）。
             let here = index.get(at);
-            match here.and_then(|node| auto_next(node)) {
+            match here.and_then(|(node, _)| auto_next(node)) {
                 Some(next)
-                    if index.get(next).is_some_and(|n| {
-                        here.is_some_and(|h| h.unit == n.unit && h.scope == n.scope)
+                    if index.get(next).is_some_and(|(n, f)| {
+                        here.is_some_and(|(h, hf)| h.scope == n.scope && hf == f)
                     }) =>
                 {
                     at = next;
@@ -166,26 +172,13 @@ pub(crate) fn check_auto_cycles(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagno
             mark.insert(u, 2);
         }
     }
-    // 章とモジュールは同じ ID を使えるので、実体の根（`scope`。章は `main`）で種類を決めてから定義元を引く。
-    // 索引は 1 回だけ作る（同じ種類・ID の定義が重なるときは、先頭から探していたときと同じく最初のものを使う）。
-    let mut files: BTreeMap<(bool, &str), &str> = BTreeMap::new();
-    for s in &pack.scopes {
-        files
-            .entry((s.kind == ScopeKind::Chapter, s.src.id.as_str()))
-            .or_insert(s.file.as_str());
-    }
-    let file_of = |n: &Node| {
-        files
-            .get(&(n.scope == "main", n.unit.as_str()))
-            .copied()
-            .unwrap_or(pack.workshop_file.as_str())
-    };
     nodes
         .iter()
-        .filter(|n| cyclic.contains(n.uid.as_str()))
-        .map(|n| {
+        .zip(files)
+        .filter(|(n, _)| cyclic.contains(n.uid.as_str()))
+        .map(|(n, file)| {
             diag(
-                file_of(n),
+                file,
                 &format!("step:{}", n.step.id),
                 DiagCode::Structure,
                 format!(
