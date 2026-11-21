@@ -164,16 +164,18 @@ pub(crate) fn check_auto_cycles(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagno
         }
     }
     // 章とモジュールは同じ ID を使えるので、実体の根（`scope`。章は `main`）で種類を決めてから定義元を引く。
+    // 索引は 1 回だけ作る（同じ種類・ID の定義が重なるときは、先頭から探していたときと同じく最初のものを使う）。
+    let mut files: BTreeMap<(bool, &str), &str> = BTreeMap::new();
+    for s in &pack.scopes {
+        files
+            .entry((s.kind == ScopeKind::Chapter, s.src.id.as_str()))
+            .or_insert(s.file.as_str());
+    }
     let file_of = |n: &Node| {
-        let kind = if n.scope == "main" {
-            ScopeKind::Chapter
-        } else {
-            ScopeKind::Module
-        };
-        pack.scopes
-            .iter()
-            .find(|s| s.kind == kind && s.src.id == n.unit)
-            .map_or(pack.workshop_file.as_str(), |s| s.file.as_str())
+        files
+            .get(&(n.scope == "main", n.unit.as_str()))
+            .copied()
+            .unwrap_or(pack.workshop_file.as_str())
     };
     nodes
         .iter()

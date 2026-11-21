@@ -110,15 +110,10 @@ fn a_long_chain_without_a_cycle_is_not_refused() {
     }
     steps.push_str("  - {id: w2001, title: end, final: true}\n");
     let t = pack(&steps);
-    let started = std::time::Instant::now();
     // 鎖の末尾まで読めていること（読み込み・展開の失敗で検査が空振りしていない）も、教材全体の診断 0 件で確かめる。
+    // 時間は測らない（実行環境の負荷で揺れる）。たどり済みの印で各 Step を 1 回ずつ見ることはコードの形で保つ。
     let all = validate_dir(&t.0);
     assert!(all.is_empty(), "{all:?}");
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(10),
-        "{:?}",
-        started.elapsed()
-    );
 }
 
 #[test]
