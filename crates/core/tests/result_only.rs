@@ -335,6 +335,12 @@ fn evt19_opening_a_hint_during_processing_does_not_split_the_changes() {
             opened: 1,
             total: 3,
         },
+        Event::Progress {
+            at: s1.clone(),
+            name: "p1".into(),
+            index: 1,
+            total: 2,
+        },
         changed(s1, Some(el("a")), Some(el("b")), Cause::Input),
     ];
     let r = result_only(&events);
@@ -386,6 +392,12 @@ fn evt19_an_input_rejected_during_processing_does_not_split_the_changes() {
         Event::InputReceived {
             at: s1.clone(),
             input: Input::Command("/x".into()),
+        },
+        Event::Progress {
+            at: s1.clone(),
+            name: "p1".into(),
+            index: 1,
+            total: 2,
         },
         changed(s1, Some(el("a")), Some(el("b")), Cause::Input),
     ];
@@ -540,4 +552,25 @@ fn evt19_an_unmerged_change_with_equal_before_and_after_is_kept() {
     let s1 = stamp(1, "main/st-1");
     let events = vec![changed(s1, Some(el("a")), Some(el("a")), Cause::Input)];
     assert_eq!(result_only(&events), events);
+}
+
+#[test]
+fn evt19_changes_of_an_unfinished_processing_are_held_until_its_last_tick() {
+    // 実際の記録を処理の途中まで渡すと、途中の値（`writing` など）は返さない。最後の進行まで渡すと、まとめた 1 件が返る。
+    let (start, events, _) = processed();
+    let last = events
+        .iter()
+        .rposition(|e| matches!(e, Event::Progress { .. }))
+        .expect("進行がある");
+    let r = result_only(&events[..last]);
+    assert_eq!(
+        count(&r, |e| matches!(e, Event::Changed { .. })),
+        0,
+        "途中の値を返さない: {r:?}"
+    );
+    let r = result_only(&events);
+    assert_eq!(
+        replay_changes(start.clone(), &r),
+        replay_changes(start, &events)
+    );
 }
