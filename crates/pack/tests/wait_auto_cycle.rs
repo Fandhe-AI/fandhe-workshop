@@ -111,7 +111,9 @@ fn a_long_chain_without_a_cycle_is_not_refused() {
     steps.push_str("  - {id: w2001, title: end, final: true}\n");
     let t = pack(&steps);
     let started = std::time::Instant::now();
-    assert!(cycle_items(&t).is_empty());
+    // 鎖の末尾まで読めていること（読み込み・展開の失敗で検査が空振りしていない）も、教材全体の診断 0 件で確かめる。
+    let all = validate_dir(&t.0);
+    assert!(all.is_empty(), "{all:?}");
     assert!(
         started.elapsed() < std::time::Duration::from_secs(10),
         "{:?}",
@@ -139,4 +141,33 @@ fn the_cycle_in_a_module_is_reported_in_the_module_file_even_if_a_chapter_has_th
         .collect();
     assert_eq!(hits.len(), 1, "{hits:?}");
     assert!(hits[0].contains("modules/c1/module.yaml"), "{hits:?}");
+}
+
+#[test]
+fn a_cycle_across_chapters_is_left_to_the_chapter_range_check() {
+    // 章をまたぐ next は E-REF-STEP で断られる。輪の検査は章をまたいでたどらず、輪の診断は出さない。
+    let t = Tmp::new("wait-cycle-chapters");
+    t.put("workshop.yaml", WORKSHOP.as_bytes());
+    t.put(
+        "chapters/c1/chapter.yaml",
+        format!(
+            "id: c1\ntitle: C1\nstarts: [{{id: s1, node: w1}}]\nsteps:\n{}",
+            wait_step("w1", "w2", NONE)
+        )
+        .as_bytes(),
+    );
+    t.put(
+        "chapters/c2/chapter.yaml",
+        format!(
+            "id: c2\ntitle: C2\nstarts: [{{id: s2, node: w2}}]\nsteps:\n{}",
+            wait_step("w2", "w1", NONE)
+        )
+        .as_bytes(),
+    );
+    let d = validate_dir(&t.0);
+    assert!(cycle_items(&t).is_empty(), "{d:?}");
+    assert!(
+        d.iter().any(|x| x.code() == DiagCode::RefStep),
+        "章をまたぐ辺は E-REF-STEP: {d:?}"
+    );
 }

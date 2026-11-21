@@ -20,8 +20,8 @@
 //! `confirm: none` を付けると、語彙 v1 の EP-1 の意味（#2205 で core に実装する）では、入ると処理中になり、最後の進行で受付・達成になって最初の無条件の `next` へ移る（エンジンの
 //! `transit::after_achieved` と同じ辺）。そのような Step だけをたどって同じ Step に戻る輪は、受講者の入力なしに進行が続き
 //! 止まらない（エンジンの遷移の上限は 1 操作の中だけを数える）。輪に入る Step ごとに 1 件出す。モジュールの引数の置換の後で
-//! 決まる値もあるため、展開の後の Step（[`check_auto_cycles`]。`validate` だけ）で判定する。章をまたぐ辺は展開の前に
-//! `E-REF-STEP` で断られるので、ここには来ない。上の「Step の巡回は検査に足さない」の例外である。
+//! 決まる値もあるため、展開の後の Step（[`check_auto_cycles`]。`validate` だけ）で判定する。章をまたぐ辺（`E-REF-STEP`）
+//! のように、定義の単位（章・モジュールの実体）をまたぐ辺はたどらない。上の「Step の巡回は検査に足さない」の例外である。
 //!
 //! 探索は明示的なスタックによる反復で、教材データが深い鎖でもスタックあふれを起こさない。診断に写す ID は
 //! `safe_ident` を通ったものだけである。
@@ -146,8 +146,16 @@ pub(crate) fn check_auto_cycles(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagno
             }
             mark.insert(at, 1);
             path.push(at);
-            match index.get(at).and_then(|node| auto_next(node)) {
-                Some(next) if index.contains_key(next) => at = next,
+            // 定義の単位（章・モジュール）をまたぐ辺はたどらない（章をまたぐ `next` は `E-REF-STEP` で別に断る）。
+            let here = index.get(at);
+            match here.and_then(|node| auto_next(node)) {
+                Some(next)
+                    if index.get(next).is_some_and(|n| {
+                        here.is_some_and(|h| h.unit == n.unit && h.scope == n.scope)
+                    }) =>
+                {
+                    at = next;
+                }
                 _ => break,
             }
         }
