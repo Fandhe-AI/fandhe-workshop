@@ -78,12 +78,12 @@ if (!isTopWindow()) {
       reducedMotion = false;
     }
     await mount_app("app", navigator.userAgent ?? "", start, ir, irNotFound, reducedMotion);
-    // 幅 960px 以上か（左右の 2 列が両方見え、tablist が隠れる。app.css の境目と同じ式。#2214）。開いた時点と変化のたびに届ける。
-    // 読めない・例外のときは届けず、Rust 側は狭い側の既定のまま。
+    // 幅 960px 以上か（左右の 2 列が両方見え、tablist が隠れる。app.css の境目と同じ式。#2214）。変化の購読が済んでから開いた時点の値を届け、
+    // その後は変化のたびに届ける。読めない・購読できない・例外のときは届けず、Rust 側は狭い側の既定のまま（届いた値が古いまま残らない）。
     try {
       const wide = window.matchMedia("(min-width: 960px)");
-      set_wide(wide.matches);
       wide.addEventListener("change", (ev) => set_wide(ev.matches));
+      set_wide(wide.matches);
     } catch {
       // 届けない。
     }

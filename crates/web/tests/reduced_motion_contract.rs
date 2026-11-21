@@ -188,6 +188,9 @@ fn 動きの宣言の検出は注入を見つける_自己確認() {
 /// 動きの設定の問い合わせ（`matchMedia` に渡す式の中の語）。
 const MOTION_QUERY: &str = "prefers-reduced-motion";
 
+/// 幅の問い合わせの呼び出しの形（#2214。変化に追随するのが決定で、A11Y-12 の対象外）。`app.js` の書き方と完全一致させる。
+const WIDE_QUERY_CALL: &str = "matchMedia(\"(min-width: 960px)\")";
+
 /// `app.js` が動きの設定を読み込み時に 1 回だけ読む形を損なう記述の一覧（A11Y-12・D-82。既知の不足 H-12）。
 /// 動きの設定の問い合わせ（[`MOTION_QUERY`]）が 1 回でなければ、またはそれと同じ行の `change` の購読・`addListener(`・
 /// `onchange` があれば、開いたままの切り替えに追随しうるため数える。ブラウザ試験
@@ -198,6 +201,14 @@ fn follow_up_hazards(js: &str) -> Vec<String> {
     let calls = js.matches(MOTION_QUERY).count();
     if calls != 1 {
         found.push(format!("{MOTION_QUERY} の出現が {calls} 回（1 回のはず）"));
+    }
+    // 呼び出しの単位でも数える。問い合わせの式を定数に置いて `matchMedia` を 2 回呼ぶ形も、幅の問い合わせ
+    // （[`WIDE_QUERY_CALL`]）を除いた `matchMedia` の呼び出しが 1 回でないことで見つける。
+    let other_calls = js.matches("matchMedia").count() - js.matches(WIDE_QUERY_CALL).count();
+    if other_calls != 1 {
+        found.push(format!(
+            "幅の問い合わせを除いた matchMedia の呼び出しが {other_calls} 回（1 回のはず）"
+        ));
     }
     for needle in [".addListener(", "onchange", "MediaQueryListEvent"] {
         if js.contains(needle) {
@@ -227,7 +238,11 @@ fn app_js_は動きの設定を読み込み時に_1_回だけ読み変化に追�
 
 #[test]
 fn 追随の検出は注入を見つける_自己確認() {
-    assert_eq!(follow_up_hazards("const a = 1;").len(), 1);
+    assert_eq!(
+        follow_up_hazards("const a = 1;").len(),
+        2,
+        "出現も呼び出しも 0 回"
+    );
     let once = "const m = window.matchMedia('(prefers-reduced-motion: reduce)');";
     assert!(follow_up_hazards(once).is_empty());
     let sub = "const m = window.matchMedia('(prefers-reduced-motion: reduce)'); m.addEventListener(\"change\", f);\ndocument.addEventListener(\"change\", g);";
@@ -244,8 +259,11 @@ fn 追随の検出は注入を見つける_自己確認() {
             "matchMedia('(prefers-reduced-motion: reduce)'); matchMedia('(prefers-reduced-motion: no-preference)');"
         )
         .len(),
-        1
+        2
     );
+    // 式を定数に置いて 2 回呼ぶ形（出現の数では 1 回に見える）も、呼び出しの数で見つける。
+    let shared = "const Q = '(prefers-reduced-motion: reduce)';\nconst a = window.matchMedia(Q);\nconst b = window.matchMedia(Q);";
+    assert_eq!(follow_up_hazards(shared).len(), 1);
     // 幅の問い合わせ（#2214）は別の行で変化を購読しても数えない。
     let wide = format!("{once}\nconst w = window.matchMedia(\"(min-width: 960px)\");\nw.addEventListener(\"change\", (ev) => set_wide(ev.matches));");
     assert!(follow_up_hazards(&wide).is_empty());

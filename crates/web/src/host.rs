@@ -2219,6 +2219,8 @@ impl EngineHost {
             "runStatus": crate::run_status::run_status(Some(session)).data_state(),
             // 動きの抑制の設定（TASK-372 1/2。表示だけの値）。
             "reducedMotion": self.model.reduced_motion,
+            // 届いた画面の幅が 960px 以上か（#2214。表示だけの値）。ブラウザ試験が配送を確かめる。
+            "wide": self.wide,
             // DOM の `step-status` の語と照合する（TASK-435）。
             "stepStatus": match crate::step_status::step_status(Some(session)) {
                 Some(fandhe_workshop_core::step_status::StepStatus::Accepted) => Some("accepted"),
