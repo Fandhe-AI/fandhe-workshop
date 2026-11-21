@@ -118,15 +118,29 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
     if (el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null) faults.push({ id: id(el), kind: '押せない' });
     let r = el.getBoundingClientRect();
     if (r.left < 0 || r.right > w + 0.5) faults.push({ id: id(el), kind: 'はみ出す' });
-    if (r.bottom <= 0 || r.top >= window.innerHeight) {
+    // 表示されている範囲は、ウィンドウとスクロールできる祖先（overflow が visible 以外）の表示範囲の重なり。
+    const scrollers = [];
+    for (let n = el.parentElement; n instanceof Element; n = n.parentElement) {
+      const o = getComputedStyle(n);
+      if ([o.overflowX, o.overflowY].some((v) => v !== 'visible')) scrollers.push(n);
+    }
+    const clip = (rect) => scrollers.reduce((a, n) => {
+      const c = n.getBoundingClientRect();
+      return { l: Math.max(a.l, c.left), r: Math.min(a.r, c.right), t: Math.max(a.t, c.top), b: Math.min(a.b, c.bottom) };
+    }, { l: Math.max(rect.left, 0), r: Math.min(rect.right, window.innerWidth), t: Math.max(rect.top, 0), b: Math.min(rect.bottom, window.innerHeight) });
+    // スクロールで動かす祖先の位置を控え、測った後に戻す（次の要素の測定に持ち越さない）。
+    const saved = scrollers.map((n) => [n, n.scrollLeft, n.scrollTop]);
+    let v = clip(r);
+    if (!(v.r > v.l && v.b > v.t)) {
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       r = el.getBoundingClientRect();
+      v = clip(r);
     }
-    // 覆われているかは、表示領域と重なる部分の中心で判定する（一部だけ見えている要素も測る。外の部分は elementFromPoint が引けない）。
-    const vl = Math.max(r.left, 0);
-    const vr = Math.min(r.right, window.innerWidth);
-    const vt = Math.max(r.top, 0);
-    const vb = Math.min(r.bottom, window.innerHeight);
+    // 覆われているかは、表示されている範囲の中心で判定する（一部だけ見えている要素も測る。外の部分は elementFromPoint が引けない）。
+    const vl = v.l;
+    const vr = v.r;
+    const vt = v.t;
+    const vb = v.b;
     const cx = (vl + vr) / 2;
     const cy = (vt + vb) / 2;
     if (!(vr > vl && vb > vt)) {
@@ -137,7 +151,11 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
       // 祖先が返る（`pointer-events: none` など）のも押せないに数える。
       if (!(top !== null && (top === el || el.contains(top)))) faults.push({ id: id(el), kind: '押せない' });
     }
-    // 次の要素の測定に前の要素のスクロール（縦・横）を持ち越さない。
+    // 次の要素の測定に前の要素のスクロール（縦・横。ページとスクロールできる祖先）を持ち越さない。
+    for (const [n, l, t] of saved) {
+      n.scrollLeft = l;
+      n.scrollTop = t;
+    }
     window.scrollTo(sx, sy);
   }
   window.scrollTo(sx, sy);
@@ -328,6 +346,24 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
       document.body.prepend(small);
     });
     assert.ok((await screenFaults(page)).small.some((id) => id.includes('[small-probe]')), '(4) a 20px-high button is a small target');
+    // 内側のスクロール領域の外にあるが、スクロールで届くボタンは欠けにならない。測った後に領域の位置は元に戻る。
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.setAttribute('data-testid', 'scroll-probe-box');
+      box.style.cssText = 'height: 60px; overflow: auto;';
+      const pad = document.createElement('div');
+      pad.style.cssText = 'height: 300px;';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-testid', 'scroll-probe');
+      b.textContent = 'scroll probe';
+      b.style.cssText = 'min-height: 32px;';
+      box.append(pad, b);
+      document.body.prepend(box);
+    });
+    const inner = await screenFaults(page);
+    assert.ok(!inner.faults.some((f) => f.id.includes('[scroll-probe]')), `(2) a button reachable by an inner scroll: ${JSON.stringify(inner.faults)}`);
+    assert.equal(await page.evaluate(() => document.querySelector('[data-testid="scroll-probe-box"]').scrollTop), 0, 'inner scroll restored');
 
     // 無効にした書き出しのボタンは、画面全体の走査 (2) で押せないに数える。
     const disabled = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
