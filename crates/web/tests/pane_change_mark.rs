@@ -1,7 +1,7 @@
 //! 見えていない側に変化があったタブの印（SHELL-5・A11Y-21。#1038。#1013 の決定）の試験。
 //!
 //! 選ばれていないタブの側に変化があると、そのタブの名前に「（変化あり）」が付き（`shell_frame::TAB_CHANGED_SUFFIX`）、
-//! クラス `sh-tab-changed` が付く。そのタブを選ぶと消える。左は世界状態の変化、右は応答の行で変化とみなす。
+//! クラス `sh-tab-changed` が付く。そのタブを選ぶと消える。見えていない側の領域の描画（`hidden` の要素を除く）が操作の前後で違えば変化とみなす。
 //! 選ばれている側の変化では印を付けない。完成した画面は `shell`・`a11y` の検査を通る。試験では `unwrap` を使ってよい。
 
 use std::path::PathBuf;
@@ -19,11 +19,20 @@ fn testdata() -> PathBuf {
 }
 
 fn host() -> EngineHost {
-    let ir = load_ir(
+    host_with(None)
+}
+
+/// `pack.left_pane` を差し替えた教材のホスト（`None` は元の教材のまま）。
+fn host_with(left_pane: Option<serde_json::Value>) -> EngineHost {
+    let mut ir: serde_json::Value = serde_json::from_slice(
         &std::fs::read(testdata().join("engine-event-consistency/test-data/min-3step.json"))
             .unwrap(),
     )
     .unwrap();
+    if let Some(lp) = left_pane {
+        ir["pack"]["left_pane"] = lp;
+    }
+    let ir = load_ir(&serde_json::to_vec(&ir).unwrap()).unwrap();
     let v: serde_json::Value = serde_json::from_slice(
         &std::fs::read(testdata().join("contract/event-sequence.json")).unwrap(),
     )
@@ -173,4 +182,55 @@ fn shell5_progress_lines_hidden_by_reduced_motion_do_not_mark_the_ops_tab() {
         &format!("{} {} {}", t.generation.0, t.index, t.step.0),
     );
     assert!(marked(&h).is_empty(), "{:?}", marked(&h));
+}
+
+/// 処理中の進行を最後まで届ける。
+fn run_ticks(h: &mut EngineHost) {
+    while let Some(t) = h.next_tick() {
+        act(
+            h,
+            "tick",
+            &format!("{} {} {}", t.generation.0, t.index, t.step.0),
+        );
+    }
+}
+
+#[test]
+fn shell5_world_changes_hidden_by_world_list_do_not_mark_the_artifacts_tab() {
+    // `world_list: hidden` の教材では世界状態の行を左に出さない（PACK-22）。左の画面が変わらない世界状態の変化では印を付けない。
+    let mut h = host_with(Some(serde_json::json!({"world_list": "hidden"})));
+    act(&mut h, "draft", "/make-note first-note");
+    act(&mut h, "submit", "");
+    run_ticks(&mut h);
+    assert!(
+        !marked(&h).contains(&"pane-tab-artifacts".to_owned()),
+        "{:?}",
+        marked(&h)
+    );
+    // 対照: 行を出す設定では、同じ操作で印が付く。
+    let mut h = host_with(Some(serde_json::json!({"world_list": "shown"})));
+    act(&mut h, "draft", "/make-note first-note");
+    act(&mut h, "submit", "");
+    run_ticks(&mut h);
+    assert!(marked(&h).contains(&"pane-tab-artifacts".to_owned()));
+}
+
+#[test]
+fn shell5_a_change_of_the_ops_pane_without_shown_lines_marks_the_ops_tab() {
+    // 動きを抑える設定で、成果物のタブを見ている間に処理が終わる。出る行が無くても、操作の領域の表示（実行の状態など）が
+    // 替われば操作のタブに印を付ける（Step の移動で題・本文・選択肢が替わるときも同じ判定で付く）。
+    let mut h = host();
+    h.set_reduced_motion(true);
+    act(&mut h, "draft", "/make-note first-note");
+    act(&mut h, "submit", "");
+    act(&mut h, "select-pane", "artifacts");
+    let before = h.view();
+    run_ticks(&mut h);
+    let moved = format!("{before:?}") != format!("{:?}", h.view());
+    assert!(moved, "処理で画面が変わる");
+    assert!(
+        marked(&h).contains(&"pane-tab-ops".to_owned()),
+        "{:?}",
+        marked(&h)
+    );
 }
