@@ -96,6 +96,7 @@ pub(crate) fn check_reach(pack: &LoadedPack) -> Vec<Diagnostic> {
 }
 
 /// 入ると処理中になり、受講者の入力なしに達成して次へ移る Step（`wait` の入力・`processing` あり・`confirm: none`）。
+/// `use` を持つ Step は入るとモジュールへ移るため含めない（`input`・`confirm` との併記の誤りは `check_use_steps` が出す）。
 fn is_auto(step: &Step) -> bool {
     let kind = |v: &Option<Value>| {
         v.as_ref()
@@ -103,7 +104,8 @@ fn is_auto(step: &Step) -> bool {
             .and_then(Value::as_str)
             .map(str::to_owned)
     };
-    kind(&step.input).as_deref() == Some("wait")
+    step.use_module.is_none()
+        && kind(&step.input).as_deref() == Some("wait")
         && !step.processing.is_empty()
         && kind(&step.confirm).as_deref() == Some("none")
 }
@@ -122,7 +124,8 @@ fn auto_next(n: &Node) -> Option<&str> {
 
 /// 展開の後の Step（`nodes`）で、確認を省く `wait` の Step だけを最初の無条件の `next` でたどって戻る輪を探し、輪に入る
 /// Step ごとに `E-STRUCTURE` を 1 件出す（#2209）。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて
-/// 各 Step を 1 回ずつ見る（索引は `BTreeMap` で、全体は Step の数 n に対して O(n log n)）。同じ定義の実体ごとに重なる診断は呼び出し側が 1 件にする。
+/// 各 Step を 1 回ずつ見る（索引は `BTreeMap`。自動の次を探すのに `next` を先頭から読むため、全体は Step の数 n と
+/// 読む `next` の要素の合計 m に対して O(n log n + m)）。同じ定義の実体ごとに重なる診断は呼び出し側が 1 件にする。
 pub(crate) fn check_auto_cycles(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagnostic> {
     let index: BTreeMap<&str, &Node> = nodes.iter().map(|n| (n.uid.as_str(), n)).collect();
 

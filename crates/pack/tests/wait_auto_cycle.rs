@@ -166,3 +166,25 @@ fn a_cycle_across_chapters_is_left_to_the_chapter_range_check() {
         "章をまたぐ辺は E-REF-STEP: {d:?}"
     );
 }
+
+#[test]
+fn a_step_with_use_is_not_taken_as_a_wait_step_in_a_cycle() {
+    // `use` を持つ Step は入るとモジュールへ移る。`wait`・`processing`・`confirm: none`・自分への `next` を併記しても
+    // 輪の診断は出さない（併記の誤りは `use` の Step の検査が別に出す）。
+    let t = Tmp::new("wait-cycle-use");
+    t.put("workshop.yaml", WORKSHOP.as_bytes());
+    t.put(
+        "chapters/c1/chapter.yaml",
+        b"id: c1\ntitle: C\nstarts: [{id: s1, node: w1}]\nsteps:\n  - {id: w1, title: U, use: {module: m, instance: i1}, next: [{to: w1}], input: {kind: wait}, processing: [{name: p1, effects: []}], confirm: {kind: none, reason: r}}\n",
+    );
+    t.put(
+        "modules/m/module.yaml",
+        b"id: m\ntitle: M\nsteps:\n  - {id: e, title: E, final: true}\n",
+    );
+    let all = validate_dir(&t.0);
+    assert!(
+        !all.iter().any(|d| d.to_string().contains(CYCLE)),
+        "{all:?}"
+    );
+    assert!(!all.is_empty(), "併記の誤りは別の診断で断る");
+}
