@@ -60,18 +60,20 @@ for (const csp of [true, false]) {
         assert.equal(picked.rowText, '/help', 'the received row shows the sent command');
         assert.equal(picked.selected, picked.rowText, 'selection equals the row text');
         // 未送信の下書きを入れておき、コピーで変わらないことを確かめる（送った後の欄は空のため）。
-        await page.fill(DRAFT, 'unsent memo');
-        const draftBefore = await page.inputValue(DRAFT);
+        const memo = 'unsent memo';
+        await page.fill(DRAFT, memo);
         // コピーの前に、試験の側でクリップボードを別の値にしておく（前の場面の値が残っていても見分けられるように）。
         await page.evaluate(() => navigator.clipboard.writeText('sentinel-before-copy'));
         // 下書きへ移ったフォーカスと選択を、受付の行の選択に戻す。
         await row.click({ clickCount: 3 });
+        // コピーの直前に、行の選択の操作で下書きが変わっていないことを確かめる（コピーのキーの影響と分ける）。
+        assert.equal(await page.inputValue(DRAFT), memo, 'draft kept after reselecting the row');
         // C2: 受講者の操作（キー）でコピーする。
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+C' : 'Control+C');
         const copied = await page.evaluate(() => navigator.clipboard.readText());
         assert.equal(copied.trim(), picked.selected, 'clipboard holds the selection');
         // C3: コピーは何も送らない。
-        assert.equal(await page.inputValue(DRAFT), draftBefore, 'draft unchanged');
+        assert.equal(await page.inputValue(DRAFT), memo, 'draft unchanged');
         assert.equal(await page.locator(ROWS).count(), rowsBefore, 'log unchanged');
         const s = summarize(rec);
         assert.equal(s.pageErrors, 0, JSON.stringify(s));
