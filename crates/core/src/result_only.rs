@@ -20,7 +20,8 @@
 //!
 //! - 始まり: 区間の外で、`Accepted`（受付。入力の操作の受付は、その操作の変化より前に出る）か、`Progress` の 0 番。
 //!   受付で始めた区間は、続く操作が進行ならそのまま処理の途中になる。処理を持たない受付は、その操作の中で達成すれば
-//!   末尾の変化で閉じ、そうでなければ次の受付・移動などで閉じる（間のヒント・断られた入力では閉じない）。区間の外の
+//!   末尾の変化で閉じ、そうでなければ次の受付・確認の操作（`Judged` の `Confirmed`）・移動などで閉じる（間のヒント・
+//!   断られた入力では閉じない）。区間の外の
 //!   進行（保存・復帰の後に続く処理）も区間を始める
 //!   （入った時点から処理中の `wait` の Step。#2205）を見たとき
 //! - 終わり: 最後の進行（`Progress` の `index + 1 == total`）を見た後、その操作の末尾の変化が済んだとき。末尾の変化の
@@ -37,6 +38,8 @@
 //! 不変条件: 全域で決定的。I/O・時刻・乱数を持たない。`unwrap`・`expect`・`panic!` を使わない。
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use fandhe_workshop_contract::judgment::Judgment;
 
 use crate::event::Event;
 
@@ -65,7 +68,17 @@ pub fn result_only(events: &[Event]) -> Vec<Event> {
     for e in events {
         // 処理を持たない受付の操作は、次の受付・移動などで閉じる（進行が来れば処理の途中へ移る）。
         // 受付と最初の進行の間に、ヒントを開く・断られた入力が挟まっても閉じない。
-        if seg == Segment::Accepted && matches!(e, Event::Accepted { .. }) {
+        // 確認の操作（`Judged` の `Confirmed`。受付の後の別の操作）も、その達成と変化を取り込む前に閉じる。
+        if seg == Segment::Accepted
+            && matches!(
+                e,
+                Event::Accepted { .. }
+                    | Event::Judged {
+                        judgment: Judgment::Confirmed,
+                        ..
+                    }
+            )
+        {
             seg = Segment::Outside;
             slot.clear();
         }

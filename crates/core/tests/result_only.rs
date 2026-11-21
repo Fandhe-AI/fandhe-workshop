@@ -4,7 +4,7 @@
 //! - 処理中の段を持つ Step の受付から最後の進行までのイベント列で、`Progress` が 0 件になり、同じ経路の `Changed` が 1 件にまとまる
 //! - まとめた `Changed` を始めの世界状態に当てると、全部の `Changed` を当てた結果・セッションの最終の世界状態と一致する
 //!   （最終の状態は動きを抑えない場合と同じ）
-//! - 停止で世代が進むと、停止の前の変化と停止の巻き戻しの変化をまとめない。同じ世代でも別の Step の変化を挟めば、チェックポイントの保存を挟めばまとめない
+//! - 停止で世代が進むと、停止の前の変化と停止の巻き戻しの変化をまとめない。同じ世代でも移動・チェックポイントの保存・新しい受付・確認の操作を挟めばまとめない
 //! - 前後が同じになった変化は除く。`Progress`・`Changed` 以外のイベントは順のまま残る
 //!
 //! 試験では `unwrap`・`expect` を使ってよい。
@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use common::tick::next_tick;
 use fandhe_workshop_contract::ir::Ir;
+use fandhe_workshop_contract::judgment::Judgment;
 use fandhe_workshop_core::addr::{Generation, Stamp, StepUid};
 use fandhe_workshop_core::event::{Cause, Event};
 use fandhe_workshop_core::input::{Control, Input, Op};
@@ -149,17 +150,35 @@ fn evt19_a_change_that_returns_to_its_start_is_dropped() {
 }
 
 #[test]
-fn evt19_changes_are_not_merged_across_another_step_in_the_same_generation() {
-    // 同じ世代で S → T → S と変化が続く。S の 2 件を T を飛び越えてまとめると、最後の値が T の値になってしまう。
+fn evt19_changes_are_not_merged_across_a_move_in_the_same_generation() {
+    // 処理の途中（同じ経路の変化がまとめの候補にある）で Step を移る。移動の前後の変化はまとめない。
+    // 移動で区間を閉じなければ、移動の後の変化が移動の前の変化に吸収される。
     let s1 = stamp(1, "main/st-1");
     let t = stamp(1, "main/st-2");
     let events = vec![
+        Event::Accepted { at: s1.clone() },
+        Event::Progress {
+            at: s1.clone(),
+            name: "p".into(),
+            index: 0,
+            total: 2,
+        },
         changed(s1.clone(), None, Some(el("s")), Cause::Input),
-        changed(t, Some(el("s")), Some(el("t")), Cause::Input),
-        changed(s1, Some(el("t")), Some(el("s2")), Cause::Input),
+        Event::Moved {
+            at: s1,
+            to: StepUid("main/st-2".into()),
+            new_generation: Generation(1),
+        },
+        changed(t.clone(), Some(el("s")), Some(el("t")), Cause::Input),
+        changed(t, Some(el("t")), Some(el("s2")), Cause::Input),
     ];
     let r = result_only(&events);
-    assert_eq!(r, events, "区間が切れるので 3 件のまま");
+    let expect: Vec<Event> = events
+        .iter()
+        .filter(|e| !matches!(e, Event::Progress { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(r, expect, "移動で区間が切れるので変化は 3 件のまま");
     assert_eq!(
         replay_changes(World::new(), &r),
         replay_changes(World::new(), &events)
@@ -204,9 +223,14 @@ fn evt19_changes_are_not_merged_across_a_checkpoint_save() {
 
 #[test]
 fn evt19_changes_are_not_merged_across_a_new_input() {
-    // 同じ世代・同じ Step でも、間に受講者の入力（新しい操作）があればまとめない。
+    // 受付と同時に達成した操作（確認を省く・処理なし）の変化は、その操作で閉じる。間に受講者の入力（新しい操作）があればまとめない。
     let s1 = stamp(1, "main/st-1");
     let events = vec![
+        Event::Accepted { at: s1.clone() },
+        Event::Achieved {
+            at: s1.clone(),
+            explicit_skip: false,
+        },
         changed(s1.clone(), None, Some(el("a")), Cause::Input),
         Event::InputReceived {
             at: s1.clone(),
@@ -220,6 +244,39 @@ fn evt19_changes_are_not_merged_across_a_new_input() {
         events,
         "受付になった入力で区間が切れる"
     );
+}
+
+#[test]
+fn evt19_the_confirm_of_a_step_without_processing_is_not_merged_with_its_accept() {
+    // 処理を持たず確認を要する Step。受付の操作と、別の確認の操作が同じ経路を変える。確認の変化を受付の変化にまとめない
+    // （まとめると確認の後の値が受付の位置に出て、受付の前の値に戻る確認では両方が消える）。
+    let s1 = stamp(1, "main/st-1");
+    let confirm = |before: &str, after: Option<&str>| {
+        vec![
+            Event::InputReceived {
+                at: s1.clone(),
+                input: Input::Command("/ok".into()),
+            },
+            Event::Judged {
+                at: s1.clone(),
+                judgment: Judgment::Confirmed,
+            },
+            Event::Achieved {
+                at: s1.clone(),
+                explicit_skip: false,
+            },
+            changed(s1.clone(), Some(el(before)), after.map(el), Cause::Input),
+        ]
+    };
+    for after in [Some("b"), None] {
+        let mut events = vec![
+            Event::Accepted { at: s1.clone() },
+            changed(s1.clone(), None, Some(el("a")), Cause::Input),
+        ];
+        events.extend(confirm("a", after));
+        let r = result_only(&events);
+        assert_eq!(r, events, "{after:?}: 確認の操作で区間が切れる");
+    }
 }
 
 #[test]
