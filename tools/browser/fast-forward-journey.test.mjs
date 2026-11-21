@@ -55,7 +55,8 @@ const ACCEPTED = [
 const HOLD_MS = 700;
 // 処理中の段を持つ Step と段の数（試験用の教材 `crates/web/tests/data/ch0_3/ir.json` の `processing`）。
 const PROCESSING = { 'main/st-1-5': 4, 'main/st-2-5': 2 };
-const ROWS = '[data-testid="part-artifact-view"] [data-row]';
+// 左の成果物の行（指せる行も、表示だけの行も）。
+const ROWS = '[data-testid="part-artifact-view"] li';
 let browser;
 let tmpDir;
 
@@ -250,7 +251,7 @@ async function observeRun(srv, on, { extra = false } = {}) {
   }
   const e = await engine(page);
   const rows = await page.evaluate((sel) => [...document.querySelectorAll(sel)]
-    .map((el) => `${el.getAttribute('data-row')}|${(el.textContent ?? '').trim()}`), ROWS);
+    .map((el) => `${el.getAttribute('data-row') ?? '-'}|${(el.textContent ?? '').trim()}`), ROWS);
   const file = await exportByUi(page, tmpDir);
   const ops = JSON.parse(fs.readFileSync(file, 'utf8')).ops;
   fs.rmSync(file, { force: true });
@@ -280,10 +281,18 @@ test('通常の速さと早送りで、進行の記録・ops・左の最終的�
     assert.ok(same(on.ops, off.ops), `history ops differ (${on.ops.length} / ${off.ops.length})`);
     assert.ok(same(on.rows, off.rows), `final left rows differ (${on.rows.length} / ${off.rows.length})`);
     // 早送りの入・切は履歴の操作の種類に現れない（ops の各要素の鍵は操作の種類）。
-    const opKinds = new Set(on.ops.flatMap((op) => (op && typeof op === 'object' ? Object.keys(op) : [String(op)])));
+    // 履歴の操作の鍵を入れ子まで集める（`control` の中の種類なども含む）。値の文字は見ない。
+    const keysOf = (v) => (v && typeof v === 'object'
+      ? Object.entries(v).flatMap(([k, x]) => [k, ...keysOf(x)])
+      : typeof v === 'string' && /^[a-z_]+$/.test(v) ? [v] : []);
+    const opKinds = new Set(on.ops.flatMap((op) => (typeof op === 'string' ? [op] : keysOf(op))));
     assert.ok(![...opKinds].some((k) => /fast|speed/i.test(k)), `ops kinds: ${[...opKinds].sort().join(',')}`);
     // 対照: 操作を 1 つ足した列とは ops・イベントの種類が一致しない。
     const extra = await observeRun(srv, true, { extra: true });
+    assert.deepEqual(extra.failed, [], 'control journey passes');
+    // 違いは足した保存の 1 件だけ（末尾に 1 件増え、その前は一致する）。
+    assert.equal(extra.ops.length, off.ops.length + 1, 'control: exactly one more op');
+    assert.ok(same(extra.ops.slice(0, off.ops.length), off.ops), 'control: the ops before the extra save are the same');
     assert.ok(!same(extra.ops, off.ops), 'control: one extra operation changes ops');
     assert.ok(!same(extra.kinds, off.kinds), 'control: one extra operation changes event kinds');
   });
