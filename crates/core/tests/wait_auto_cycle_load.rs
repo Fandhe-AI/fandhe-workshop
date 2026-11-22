@@ -261,6 +261,40 @@ fn exit_chain(k: usize) -> Vec<u8> {
     ir(nodes)
 }
 
+/// `main/w1` → `main/a`（`enter` で `m/b`）→ `m/b`（`enter` で `n/w`）。`n/w` は `final` で `exit_to` が `m/b`、
+/// `m/b` も `final` で `next` が無く `exit_to` が `main/a`。`main/a` の `next` から `main/u0` … `main/u{k-1}` を
+/// `enter` でたどって `main/w1` へ。`n/w` の達成の後の着地は戻り 2 回 + 1 + k 回。
+fn nested_exit_chain(k: usize) -> Vec<u8> {
+    let mut callee = auto("n/w", &[]);
+    callee["scope"] = json!("n");
+    callee["step"]["final"] = json!(true);
+    callee["exit_to"] = json!("m/b");
+    let mut nodes = vec![
+        auto("main/w1", &["main/a"]),
+        json!({
+            "uid": "main/a", "scope": "main", "unit": "u", "enter": "m/b",
+            "step": { "id": "a", "title": "t", "next": [{ "to": "main/u0" }] }
+        }),
+        json!({
+            "uid": "m/b", "scope": "m", "unit": "u", "enter": "n/w", "exit_to": "main/a",
+            "step": { "id": "b", "title": "t", "final": true }
+        }),
+        callee,
+    ];
+    for i in 0..k {
+        let to = if i + 1 == k {
+            "main/w1".to_owned()
+        } else {
+            format!("main/u{}", i + 1)
+        };
+        nodes.push(json!({
+            "uid": format!("main/u{i}"), "scope": "main", "unit": "u", "enter": to,
+            "step": { "id": format!("u{i}"), "title": "t" }
+        }));
+    }
+    ir(nodes)
+}
+
 #[test]
 fn landings_over_the_transition_limit_are_not_cycle_edges() {
     // 実行時は 1 回の達成の後の着地を 1,000 回まで通し、1,001 回目で止めて操作の前へ戻す（SAFE-23・SAFE-35）。
@@ -272,6 +306,50 @@ fn landings_over_the_transition_limit_are_not_cycle_edges() {
         "1,000 landings with exit"
     );
     assert_eq!(cycle_of(&exit_chain(999)), None, "1,001 landings with exit");
+    // 戻り先も `final` で無条件の `next` が無ければ、さらに `exit_to` で戻り、戻りごとに 1 回と数える。
+    assert!(
+        cycle_of(&nested_exit_chain(997)).is_some(),
+        "1,000 landings with two exits"
+    );
+    assert_eq!(
+        cycle_of(&nested_exit_chain(998)),
+        None,
+        "1,001 landings with two exits"
+    );
+}
+
+#[test]
+fn unresolvable_enter_or_exit_loops_terminate_and_open() {
+    // `enter` 同士・`exit_to` 同士が互いを指す IR も参照は解ける。実行時は遷移の上限で止まるので輪に数えず、
+    // 読み込みは経路の再訪で打ち切って終わる。
+    let bytes = ir(vec![
+        auto("main/w1", &["main/a"]),
+        json!({
+            "uid": "main/a", "scope": "main", "unit": "u", "enter": "main/b",
+            "step": { "id": "a", "title": "t" }
+        }),
+        json!({
+            "uid": "main/b", "scope": "main", "unit": "u", "enter": "main/a",
+            "step": { "id": "b", "title": "t" }
+        }),
+    ]);
+    assert_eq!(cycle_of(&bytes), None);
+    let mut callee = auto("m/w", &[]);
+    callee["scope"] = json!("m");
+    callee["step"]["final"] = json!(true);
+    callee["exit_to"] = json!("main/p");
+    let back = |uid: &str, to: &str| {
+        let mut n = step(uid, &[], json!({ "kind": "approve" }));
+        n["step"]["final"] = json!(true);
+        n["exit_to"] = json!(to);
+        n
+    };
+    let bytes = ir(vec![
+        callee,
+        back("main/p", "main/q"),
+        back("main/q", "main/p"),
+    ]);
+    assert_eq!(cycle_of(&bytes), None);
 }
 
 #[test]
