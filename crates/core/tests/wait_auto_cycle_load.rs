@@ -1,0 +1,137 @@
+//! 確認を省く `wait` の Step だけで戻る輪を、IR の読み込み（`load_ir`）で断る試験（#2219）。
+//!
+//! そのような輪は、語彙 v1 の EP-1（#2205）の意味では受講者の入力なしに進行が続いて止まらない。pack の
+//! `compile`・`validate` は `E-STRUCTURE` で断る（#2209）が、それより前の `compile` が書き出した IR や手で組んだ IR は
+//! 読み込みで断る。読み込みで断れば `Session` が作られず、入力なしの進行は始まらない。承認を待つ Step を含む輪は
+//! 今までどおり開ける（対照）。
+
+use fandhe_workshop_core::{load_ir, IrLoadError};
+use serde_json::{json, Value};
+
+/// 確認を省く `wait` の Step（`processing` 2 件・理由つきの `confirm: none`）。
+fn auto(uid: &str, next: &[&str]) -> Value {
+    step(
+        uid,
+        next,
+        json!({ "kind": "none", "reason": "進行だけを見せる" }),
+    )
+}
+
+/// `confirm` を指定した `wait` の Step。
+fn step(uid: &str, next: &[&str], confirm: Value) -> Value {
+    json!({
+        "uid": uid, "scope": "main", "unit": "u",
+        "step": {
+            "id": uid.trim_start_matches("main/"), "title": "t",
+            "input": { "kind": "wait" },
+            "processing": [{ "label": "a" }, { "label": "b" }],
+            "confirm": confirm,
+            "next": next.iter().map(|to| json!({ "to": to })).collect::<Vec<_>>(),
+        }
+    })
+}
+
+fn ir(nodes: Vec<Value>) -> Vec<u8> {
+    let start = nodes[0]["uid"].clone();
+    serde_json::to_vec(&json!({
+        "format_version": 1,
+        "pack": { "id": "p", "title": "t", "version": "0", "ir_format": 1, "guidance": "A" },
+        "nodes": nodes,
+        "starts": [{ "id": "s", "node": start }],
+    }))
+    .expect("json")
+}
+
+fn cycle_of(bytes: &[u8]) -> Option<String> {
+    match load_ir(bytes) {
+        Err(IrLoadError::AutoWaitCycle(u)) => Some(u),
+        Err(e) => panic!("unexpected error: {e}"),
+        Ok(_) => None,
+    }
+}
+
+#[test]
+fn two_step_cycle_is_rejected() {
+    let bytes = ir(vec![
+        auto("main/w1", &["main/w2"]),
+        auto("main/w2", &["main/w1"]),
+    ]);
+    let e = load_ir(&bytes).expect_err("must be rejected");
+    assert_eq!(e, IrLoadError::AutoWaitCycle("main/w1".to_owned()));
+    // 画面に出す理由は固定のコードで、ID を含めない。
+    assert_eq!(e.reason_code(), "malformed");
+}
+
+#[test]
+fn self_loop_and_cycle_reached_by_chain_are_rejected() {
+    assert!(cycle_of(&ir(vec![auto("main/w1", &["main/w1"])])).is_some());
+    // 通常の Step から入る輪も断る。
+    let bytes = ir(vec![
+        step("main/a", &["main/w1"], json!({ "kind": "approve" })),
+        auto("main/w1", &["main/w2"]),
+        auto("main/w2", &["main/w1"]),
+    ]);
+    assert!(cycle_of(&bytes).is_some());
+}
+
+#[test]
+fn cycle_through_module_enter_and_exit_is_rejected() {
+    // `main/w1` → `use` の Step `main/u` → 呼び出し先 `m/w` → `final` の `exit_to` で `main/u` へ戻り → `main/w1`。
+    let mut callee = auto("m/w", &[]);
+    callee["scope"] = json!("m");
+    callee["step"]["final"] = json!(true);
+    callee["exit_to"] = json!("main/u");
+    let bytes = ir(vec![
+        auto("main/w1", &["main/u"]),
+        json!({
+            "uid": "main/u", "scope": "main", "unit": "u", "enter": "m/w",
+            "step": { "id": "u", "title": "t", "next": [{ "to": "main/w1" }] }
+        }),
+        callee,
+    ]);
+    assert!(cycle_of(&bytes).is_some());
+}
+
+#[test]
+fn cycle_with_approval_or_unreadable_skip_still_opens() {
+    // 承認を待つ Step を含む輪は、受講者の承認で止まるので開ける。
+    let bytes = ir(vec![
+        auto("main/w1", &["main/w2"]),
+        step("main/w2", &["main/w1"], json!({ "kind": "approve" })),
+    ]);
+    assert_eq!(cycle_of(&bytes), None);
+    // 理由の無い省略は進行の完了で達成にならない（tick が止める）ので輪に数えない。
+    let bytes = ir(vec![step(
+        "main/w1",
+        &["main/w1"],
+        json!({ "kind": "none" }),
+    )]);
+    assert_eq!(cycle_of(&bytes), None);
+}
+
+#[test]
+fn conditional_edge_and_finite_chain_are_not_cycles() {
+    // 自動の次は最初の無条件の辺だけ。条件つきの辺でしか閉じない輪は断らない。
+    let mut w2 = auto("main/w2", &[]);
+    w2["step"]["next"] = json!([
+        { "to": "main/w1", "when": { "flag": "x" } },
+        { "to": "main/end" },
+    ]);
+    let end = step("main/end", &[], json!({ "kind": "approve" }));
+    let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2, end.clone()]);
+    assert_eq!(cycle_of(&bytes), None);
+    // `when: null` は無条件として数える。
+    let mut w2 = auto("main/w2", &[]);
+    w2["step"]["next"] = json!([{ "to": "main/w1", "when": null }]);
+    let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
+    assert!(cycle_of(&bytes).is_some());
+    // 長い鎖は終われば断らない。
+    let n = 2_000;
+    let mut nodes: Vec<Value> = (0..n)
+        .map(|i| auto(&format!("main/w{i}"), &[&format!("main/w{}", i + 1)]))
+        .collect();
+    let mut last = end;
+    last["uid"] = json!(format!("main/w{n}"));
+    nodes.push(last);
+    assert_eq!(cycle_of(&ir(nodes)), None);
+}
