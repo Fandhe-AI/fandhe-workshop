@@ -1,0 +1,107 @@
+// 動きを抑える設定で、処理中の左の成果物に途中の値を出さず、処理中でなくなった時点で 1 回だけ描く試験
+// （EVT-19・A11Y-29。#984 の決定。区間は RunState.busy が Some の間、結果は処理中でなくなった時点の世界状態）。
+//
+// 呼び出し元は `make test-browser`（scripts/test-browser.sh）である。試験の設定（TEST_HOOKS=1）の `?fixture=ch0-3-links&start=s-1-5` を
+// 幅 1280px で開き（左が見える）、st-1-5（4 段。2 段目でカード cards/sample を building で置き、4 段目で saved にする）へ
+// `/make-card sample` を送り、MutationObserver で左の各行（data-path）の文字と属性を変化のたびに記録する。
+//   reduce         処理中はカードの行が出ず（処理の前のまま）、処理中でなくなった時点で saved の行が 1 回で出る。途中の値 building が 0 回。
+//                  左の変化の要約（live-left）の文字の更新は 1 回
+//   no-preference  対照。途中の値 building が見える（2026-11-22 に観察した今までの挙動）
+// 設定は読み込み時に 1 回読むため、emulateMedia は goto より前に呼ぶ。出力には経路と件数だけを出す。
+// 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  launchBrowser, channelFromEnv, withServer, openPage, waitMounted, summarize,
+} from './harness.mjs';
+
+const BASE = '/fandhe-reduced-motion-left/';
+const QUERY = '?fixture=ch0-3-links&start=s-1-5';
+const RAW = '[data-testid="raw-trigger"]';
+const STATUS = '[data-testid="run-status"]';
+const CARD = 'cards/sample';
+let browser;
+
+before(async () => {
+  const dir = process.env.FANDHE_WEB_TEST_DIR;
+  assert.ok(dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_TEST_DIR must point to a web directory built with TEST_HOOKS=1');
+  browser = await launchBrowser({ channel: channelFromEnv() });
+});
+
+after(async () => {
+  if (browser) await browser.close();
+});
+
+// 左の行（経路 → 文字と data-* 属性）を変化のたびに記録する。live-left の文字の更新も数える。
+const WATCH = () => {
+  const snap = () => Object.fromEntries([...document.querySelectorAll('[data-testid="shell-left"] [data-path]')]
+    .map((el) => [el.getAttribute('data-path'), (el.textContent ?? '').replace(/\s+/g, ' ').trim()]));
+  window.__left = [snap()];
+  new MutationObserver(() => { window.__left.push(snap()); })
+    .observe(document.querySelector('[data-testid="shell-left"]'), { childList: true, subtree: true, characterData: true, attributes: true });
+  const live = document.querySelector('[data-testid="live-left"]');
+  window.__liveLeft = 0;
+  let last = live?.textContent ?? '';
+  new MutationObserver(() => {
+    const now = live.textContent ?? '';
+    if (now !== last) window.__liveLeft += 1;
+    last = now;
+  }).observe(live, { childList: true, subtree: true, characterData: true });
+};
+
+async function run(srv, motion) {
+  const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 900 } });
+  await page.emulateMedia({ reducedMotion: motion });
+  await page.goto(`${srv.url}${QUERY}`);
+  await waitMounted(page);
+  await page.evaluate(WATCH);
+  await page.evaluate(([sel, json]) => {
+    const el = document.querySelector(sel);
+    el.setAttribute('data-payload', json);
+    el.click();
+  }, [RAW, JSON.stringify({ input: { command: '/make-card sample' } })]);
+  let sawBusy = false;
+  const deadline = Date.now() + 20000;
+  for (;;) {
+    const st = await page.evaluate((s) => document.querySelector(s)?.getAttribute('data-state'), STATUS);
+    if (st === 'busy') sawBusy = true;
+    if (sawBusy && st === 'idle') break;
+    assert.ok(Date.now() < deadline, `processing did not finish (state=${st})`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const seq = await page.evaluate(() => window.__left);
+  const liveLeft = await page.evaluate(() => window.__liveLeft);
+  const values = [];
+  for (const s of seq) {
+    const v = s[CARD] ?? null;
+    if (values[values.length - 1] !== v) values.push(v);
+  }
+  const s = summarize(rec);
+  await context.close();
+  return { sawBusy, values, liveLeft, errors: s.pageErrors + s.csp };
+}
+
+test('reduce: 処理中は左に途中の値を出さず、処理中でなくなった時点で 1 回だけ描く（EVT-19）', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const r = await run(srv, 'reduce');
+    console.log(`diagnostic reduce: changes=${r.values.length - 1} liveLeft=${r.liveLeft}`);
+    assert.ok(r.sawBusy, '処理中を観察できなかった');
+    assert.equal(r.values.length, 2, `カードの行は 1 回だけ変わる: ${r.values.length - 1} 回`);
+    assert.equal(r.values[0], null, '処理の前はカードが無い');
+    assert.ok(r.values[1]?.includes('saved') && !r.values[1].includes('building'), '処理中でなくなった時点の値 saved を描く');
+    assert.equal(r.liveLeft, 1, '左の変化の要約の更新は 1 回');
+    assert.equal(r.errors, 0);
+  });
+});
+
+test('対照 no-preference: 処理中に途中の値 building が左に出る', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const r = await run(srv, 'no-preference');
+    console.log(`diagnostic no-preference: changes=${r.values.length - 1}`);
+    assert.ok(r.sawBusy);
+    assert.ok(r.values.some((v) => v?.includes('building')), '途中の値が出る');
+    assert.ok(r.values[r.values.length - 1]?.includes('saved'));
+    assert.equal(r.errors, 0);
+  });
+});

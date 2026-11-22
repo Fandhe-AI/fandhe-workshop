@@ -545,12 +545,13 @@ impl DisplayPart<HostModel> for ArtifactPart {
             .unwrap_or_default();
         // `world_list: hidden` では世界状態の行を作らない（PACK-22・TASK-481 1/2）。7 本の list は項目 0 件になる。
         let world_rows = if model.left_pane().world_list.is_shown() {
-            artifact_rows(model.world(), model.projection().marks())
+            artifact_rows(model.left_world(), model.left_marks())
         } else {
             Vec::new()
         };
+        // 動きを抑える設定で処理中の間は、処理の前の値を描く（`left_world`。EVT-19）。
         let ctx = ProductCtx {
-            world: model.world(),
+            world: model.left_world(),
             world_rows: &world_rows,
             selected,
             declared_id: declared_id.as_deref(),

@@ -84,6 +84,7 @@ use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::ir_load::IrLoadError;
 use fandhe_workshop_core::learner_os::LearnerOs;
 use fandhe_workshop_core::ops_record::OpsRecorder;
+use fandhe_workshop_core::projection::Mark;
 use fandhe_workshop_core::receptor_gate::{
     self, Activation, LearnerConsent, ReceptorId, ReceptorSettings,
 };
@@ -168,13 +169,39 @@ pub struct HostModel {
     stale_tab: bool,
     /// `prefers-reduced-motion: reduce` のとき真（TASK-372 1/2）。表示だけの値で、`ops`・履歴・保存先の鍵には入れない。
     reduced_motion: bool,
+    /// 動きを抑える設定で処理中の間、左が描く処理の前の世界状態と変化の印（EVT-19。#984 の決定）。処理中でなくなった
+    /// 操作で外し、そこで 1 回だけ描き直す。`world` と `projection` は今どおり進める（履歴・状態・試験用の書き出しは変えない）。
+    left_hold: Option<LeftHold>,
     /// 表示だけで開いた履歴の理由（VER-8・TASK-176 1/2。`view-only-notice` の元）。`Some` の間は、操作の関門（`update`）が
     /// 状態・ログを変える action を捨て、保存と進行も止める。表示の状態で、履歴（`ops`）にも保存先にも書かない。
     /// 開ける履歴の読み込み（`install_recorded`）で `None` に戻る。
     view_only: Option<LoadReason>,
 }
 
+/// [`HostModel::left_hold`] の控え。
+#[derive(Debug)]
+struct LeftHold {
+    /// 処理の前の世界状態。
+    world: World,
+    /// 処理の前の変化の印。
+    marks: Vec<Mark>,
+    /// 控えた操作の前のログの長さ（外すときに、左の変化の要約をこの位置からの全体で作る）。
+    log_from: usize,
+}
+
 impl HostModel {
+    /// 左の成果物が描く世界状態。動きを抑える設定で処理中なら処理の前の値（EVT-19）、それ以外は [`Self::world`]。
+    pub fn left_world(&self) -> &World {
+        self.left_hold.as_ref().map_or(&self.world, |h| &h.world)
+    }
+
+    /// 左の成果物が描く変化の印（[`Self::left_world`] と同じ時点）。
+    pub fn left_marks(&self) -> &[Mark] {
+        self.left_hold
+            .as_ref()
+            .map_or(self.projection.marks(), |h| &h.marks)
+    }
+
     /// 表示だけで開いた理由。表示だけでなければ `None`（`view-only-notice` が空になる）。
     pub fn view_only_reason(&self) -> Option<LoadReason> {
         self.view_only
@@ -923,6 +950,7 @@ impl EngineHost {
                 secret_warning: Vec::new(),
                 stale_tab: false,
                 reduced_motion: false,
+                left_hold: None,
                 view_only: None,
             },
             registry: standard_registry(),
@@ -1095,6 +1123,7 @@ impl EngineHost {
                 secret_warning: Vec::new(),
                 stale_tab: false,
                 reduced_motion: false,
+                left_hold: None,
                 view_only: None,
             },
             registry,
@@ -2394,6 +2423,7 @@ impl EngineHost {
         self.model.projection = d.projection;
         self.model.world = d.world;
         self.model.world_consumed = d.world_consumed;
+        self.model.left_hold = None;
         self.model.left_pane = d.left_pane;
         // 拒否の文面の控えはイベントの位置がキーのため、差し替え前の控えを残さず新しいログから作り直す。
         self.model.judged_texts = d.judged_texts;
@@ -2590,6 +2620,29 @@ impl EngineHost {
         let len_before = recorded.session().log().len();
         let (returned, rejected) = f(recorded);
         self.history_changed = true;
+        // 動きを抑える設定で処理中になったら、左が描く値を処理の前のまま控え、処理中でなくなった操作で外す（EVT-19。
+        // #984 の決定。区間は `busy` が `Some` の間で、結果は処理中でなくなった時点の世界状態）。控えは読み取りの口から作る
+        // （左の状態を書く形は `pane_isolation` の試験が固定している）。
+        let hold = self.model.reduced_motion
+            && self
+                .model
+                .session()
+                .is_some_and(|s| s.state().run.busy.is_some());
+        if hold && self.model.left_hold.is_none() {
+            self.model.left_hold = Some(LeftHold {
+                world: self.model.world().clone(),
+                marks: self.model.projection().marks().to_vec(),
+                log_from: len_before,
+            });
+        }
+        let released = if hold {
+            None
+        } else {
+            self.model.left_hold.take()
+        };
+        let Some(recorded) = self.model.recorded.as_ref() else {
+            return rejected;
+        };
         let session = recorded.session();
         // extend はログの全体を受け取る（処理済みの先頭は読み飛ばす）。返ったイベントの列を渡さない。
         let log = session.log();
@@ -2623,9 +2676,16 @@ impl EngineHost {
         // 左の変化の要約（A11Y-8）。同じ文なら積まず、DOM に書かない。
         // `session` が `model.recorded` を借用中のため、`projection` は欄で直接借りる（別の欄で衝突しない）。
         let proj = &self.model.projection;
-        // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。
-        if let Some(left) =
-            crate::live_region::left_summary(&log[from_event..], proj.review(), session.ir())
+        // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
+        // 全体で 1 回だけ作る（EVT-19）。
+        let left_from = released
+            .as_ref()
+            .map_or(from_event, |h| h.log_from.min(log.len()));
+        if let Some(left) = (!hold)
+            .then(|| {
+                crate::live_region::left_summary(&log[left_from..], proj.review(), session.ir())
+            })
+            .flatten()
         {
             let key = (left.step, left.text);
             if key != self.live_left_key {

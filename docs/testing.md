@@ -14532,3 +14532,18 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 範囲外: 「入力欄に入れる」ボタン（TASK-455 2/2。#997。教材が「例」と明示したコマンドの印が語彙に要る）。
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.526 と同じ理由）。
 - 限界: Chromium だけ。人が他のアプリへ貼り付ける確認は扱わない（#992 で人が確かめた貼り付けは逆向き）。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.544 動きを抑える設定で、処理中の左の成果物を処理の前のまま保ち、処理中でなくなった時点で 1 回だけ描く（TASK-230 2/2。EVT-19・A11Y-29。#984）
+
+実行日: 2026-11-22。
+
+- 目的: `prefers-reduced-motion: reduce` で、処理中の段階を出さず結果だけを出す（A11Y-29）を、右の段階の行だけでなく左の成果物にも当てる。
+  決定（2026-11-22。利用者の判断。spec の issue #33）: 区間は処理中（`RunState.busy` が `Some`）の間、結果は処理中でなくなった時点の世界状態。core に新しい口は足さない（D-82）。
+- 根拠の観察（2026-11-22）: 今までの web は `reduce` で右の段階の行を除くだけで、CH-1 の st-1-5（4 段）では左のカード `cards/sample` に途中の値 `building` が出た（`no-preference` と同じ）。最小の教材（5 段・行の追加 1 回）では途中の値は無かった。
+- 実装: `EngineHost::step_engine` は、`reduce` で処理中になった操作の直前に、左が描く世界状態と変化の印を控え（`left_hold`）、処理中でなくなった操作で外す。左の部品は `HostModel::left_world`・`left_marks`（控えがあればその値）で描き、左の変化の要約（`live-left`）は控えた位置からの全体で外した操作に 1 回だけ作る。`world`・`projection`・状態・履歴・試験用の書き出しは動きを抑えない場合と同じに進む。右の状態の語（TERM-33）とログの行は今どおり。
+- 試験:
+  - `crates/web/tests/reduced_motion_left.rs`（3 件）: `reduce` で `/make-card sample` を送り進行を 1 つずつ当てると、処理中は左のカードが無いまま（処理の前）で印も前のまま、世界状態そのものは `building` を通り、処理中でなくなった時点で `saved` を描き、`live-left` の更新は 1 回。対照: 動きを抑えない設定では途中で `building` が見える。停止では処理の前の値（カード無し）のまま。控えを無効にした写しでは 2 件が落ちる。
+  - `tools/browser/reduced-motion-left.test.mjs`（2 件）: 試験の設定の `?fixture=ch0-3-links&start=s-1-5` を幅 1280px で開き、MutationObserver で左の行を記録すると、`reduce` ではカードの行が「無し → saved」の 1 回だけ変わり `building` が 0 回、`live-left` の文字の更新が 1 回。`no-preference` の対照では `building` が出る。
+- 結果（2026-11-22。base は `8b857592`。手元の macOS・Chromium（Playwright。channel 未指定）・`SKIP_WASM_OPT=1`）: 上の試験と、既存の `reduced-motion`・`reduced-motion-st15`・`reduced-motion-lo3`・`live-response` の試験が合格。
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.526 と同じ理由）。
+- 限界: Chromium だけ。試験用の教材。`wait` の Step は入った操作から処理中なので、その操作の変化（前の Step の達成の効果を含む）も処理が終わるまで左に出ない。読み上げ（VoiceOver）の確認は扱わない（A11Y-14）。試験の作成者は AI で、人の確認は得ていない。
