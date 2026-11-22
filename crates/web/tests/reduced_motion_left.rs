@@ -158,3 +158,27 @@ fn evt19_a_stop_during_processing_shows_the_value_before_processing() {
     assert_eq!(shown_card(&h), None);
     assert_eq!(real_card(&h), None);
 }
+
+#[test]
+fn evt19_a_reload_during_processing_keeps_the_left_before_processing() {
+    // 処理の途中（世界状態が building）で保存した履歴を開き直すと、処理中のまま始まる。動きを抑える設定では、
+    // 開き直した時点から左は処理の前（カード無し）のままで、処理中でなくなった時点で saved を描く。
+    let mut h = host(true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(real_card(&h).as_deref(), Some("building"));
+    let saved = h.history_to_save().expect("保存の値");
+    let mut r = host(true);
+    r.boot(Some(saved.as_bytes()));
+    assert!(busy(&r), "処理中のまま開き直す");
+    assert_eq!(real_card(&r).as_deref(), Some("building"));
+    assert_eq!(shown_card(&r), None, "開き直した直後も処理の前のまま");
+    while busy(&r) {
+        tick(&mut r);
+        if busy(&r) {
+            assert_eq!(shown_card(&r), None);
+        }
+    }
+    assert_eq!(shown_card(&r).as_deref(), Some("saved"));
+}

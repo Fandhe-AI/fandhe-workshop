@@ -602,11 +602,38 @@ fn read_input_field(session: &Session) -> InputField {
     }
 }
 
+/// ログの `Changed` だけから世界状態を組み立てる。
+fn world_of(log: &[Event]) -> World {
+    let mut world = World::new();
+    replay_changes(&mut world, log);
+    world
+}
+
+/// 動きを抑える設定で処理中のとき、左が描く処理の前の値を、ログから作る（再読み込み・差し替え・設定の反映の時点。EVT-19）。
+/// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）のうち後のもの。
+/// その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
+fn left_hold_of(session: &Session) -> Option<LeftHold> {
+    let current = session.state().run.current.as_ref()?;
+    session.state().run.busy.as_ref()?;
+    let log = session.log();
+    let from = log
+        .iter()
+        .rposition(
+            |e| matches!(e, Event::Accepted { at } | Event::Entered { at } if at.step == *current),
+        )
+        .unwrap_or(0);
+    let before = log.get(..from).unwrap_or_default();
+    Some(LeftHold {
+        world: world_of(before),
+        marks: Projection::from_events(before).marks().to_vec(),
+        log_from: from,
+    })
+}
+
 /// ログ全体から表示用の値を導く。
 fn derive(session: &Session) -> Derived {
     let projection = Projection::from_events(session.log());
-    let mut world = World::new();
-    replay_changes(&mut world, session.log());
+    let world = world_of(session.log());
     let mut judged_texts = BTreeMap::new();
     restore_judged_texts(&mut judged_texts, session);
     let command_prefix =
@@ -1278,6 +1305,10 @@ impl EngineHost {
     /// `ops`・履歴・保存先の鍵には入れない。進行のイベント列は変わらない（EVT-19）。
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.model.reduced_motion = on;
+        // 処理中に設定が入ったら、処理の前の値を控える（再読み込みで処理中から始まる場合。EVT-19）。
+        self.model.left_hold = on
+            .then(|| self.model.session().and_then(left_hold_of))
+            .flatten();
     }
 
     /// 起動時に保存済みの履歴（あれば）を渡し、新しく始めるか復元するかを決めて実行環境を差し替える（TASK-319 1/3。SAVE-3・SAVE-28）。
@@ -2423,7 +2454,11 @@ impl EngineHost {
         self.model.projection = d.projection;
         self.model.world = d.world;
         self.model.world_consumed = d.world_consumed;
-        self.model.left_hold = None;
+        self.model.left_hold = self
+            .model
+            .reduced_motion
+            .then(|| self.model.session().and_then(left_hold_of))
+            .flatten();
         self.model.left_pane = d.left_pane;
         // 拒否の文面の控えはイベントの位置がキーのため、差し替え前の控えを残さず新しいログから作り直す。
         self.model.judged_texts = d.judged_texts;

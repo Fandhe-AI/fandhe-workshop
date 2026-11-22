@@ -5,7 +5,8 @@
 // 幅 1280px で開き（左が見える）、st-1-5（4 段。2 段目でカード cards/sample を building で置き、4 段目で saved にする）へ
 // `/make-card sample` を送り、MutationObserver で左の各行（data-path）の文字と属性を変化のたびに記録する。
 //   reduce         処理中はカードの行が出ず（処理の前のまま）、処理中でなくなった時点で saved の行が 1 回で出る。途中の値 building が 0 回。
-//                  左の変化の要約（live-left）の文字の更新は 1 回
+//                  左の変化の要約（live-left）の文字の更新は 1 回。左の各時点と live-left の更新には同じ時点の run-status の data-state を控え、
+//                  busy の時点にカードが出ず、live-left が busy の間に更新されないことを確かめる
 //   no-preference  対照。途中の値 building が見える（2026-11-22 に観察した今までの挙動）
 // 設定は読み込み時に 1 回読むため、emulateMedia は goto より前に呼ぶ。出力には経路と件数だけを出す。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
@@ -35,17 +36,26 @@ after(async () => {
 
 // 左の行（経路 → 文字と data-* 属性）を変化のたびに記録する。live-left の文字の更新も数える。
 const WATCH = () => {
-  const snap = () => Object.fromEntries([...document.querySelectorAll('[data-testid="shell-left"] [data-path]')]
-    .map((el) => [el.getAttribute('data-path'), (el.textContent ?? '').replace(/\s+/g, ' ').trim()]));
+  // 行とあわせて、同じ時点の実行の状態（run-status の data-state）も控える。
+  const state = () => document.querySelector('[data-testid="run-status"]')?.getAttribute('data-state') ?? null;
+  const snap = () => ({
+    __state: state(),
+    ...Object.fromEntries([...document.querySelectorAll('[data-testid="shell-left"] [data-path]')]
+      .map((el) => [el.getAttribute('data-path'), (el.textContent ?? '').replace(/\s+/g, ' ').trim()])),
+  });
   window.__left = [snap()];
   new MutationObserver(() => { window.__left.push(snap()); })
     .observe(document.querySelector('[data-testid="shell-left"]'), { childList: true, subtree: true, characterData: true, attributes: true });
   const live = document.querySelector('[data-testid="live-left"]');
   window.__liveLeft = 0;
+  window.__liveLeftStates = [];
   let last = live?.textContent ?? '';
   new MutationObserver(() => {
     const now = live.textContent ?? '';
-    if (now !== last) window.__liveLeft += 1;
+    if (now !== last) {
+      window.__liveLeft += 1;
+      window.__liveLeftStates.push(state());
+    }
     last = now;
   }).observe(live, { childList: true, subtree: true, characterData: true });
 };
@@ -72,6 +82,9 @@ async function run(srv, motion) {
   }
   const seq = await page.evaluate(() => window.__left);
   const liveLeft = await page.evaluate(() => window.__liveLeft);
+  const liveLeftStates = await page.evaluate(() => window.__liveLeftStates);
+  // 処理中（busy）の時点の左にカードが出ていた回数。
+  const shownWhileBusy = seq.filter((x) => x.__state === 'busy' && x[CARD] !== undefined).length;
   const values = [];
   for (const s of seq) {
     const v = s[CARD] ?? null;
@@ -79,7 +92,9 @@ async function run(srv, motion) {
   }
   const s = summarize(rec);
   await context.close();
-  return { sawBusy, values, liveLeft, errors: s.pageErrors + s.csp };
+  return {
+    sawBusy, values, liveLeft, liveLeftStates, shownWhileBusy, errors: s.pageErrors + s.csp,
+  };
 }
 
 test('reduce: 処理中は左に途中の値を出さず、処理中でなくなった時点で 1 回だけ描く（EVT-19）', { timeout: 120000 }, async () => {
@@ -91,6 +106,8 @@ test('reduce: 処理中は左に途中の値を出さず、処理中でなくな
     assert.equal(r.values[0], null, '処理の前はカードが無い');
     assert.ok(r.values[1]?.includes('saved') && !r.values[1].includes('building'), '処理中でなくなった時点の値 saved を描く');
     assert.equal(r.liveLeft, 1, '左の変化の要約の更新は 1 回');
+    assert.equal(r.shownWhileBusy, 0, '処理中（busy）の時点の左にはカードが出ない');
+    assert.ok(r.liveLeftStates.every((st) => st !== 'busy'), `左の変化の要約は処理中に更新しない: ${JSON.stringify(r.liveLeftStates)}`);
     assert.equal(r.errors, 0);
   });
 });
@@ -101,6 +118,7 @@ test('対照 no-preference: 処理中に途中の値 building が左に出る', 
     console.log(`diagnostic no-preference: changes=${r.values.length - 1}`);
     assert.ok(r.sawBusy);
     assert.ok(r.values.some((v) => v?.includes('building')), '途中の値が出る');
+    assert.ok(r.shownWhileBusy > 0, '処理中（busy）の時点の左にカードが出る（観察の対照）');
     assert.ok(r.values[r.values.length - 1]?.includes('saved'));
     assert.equal(r.errors, 0);
   });
