@@ -31,8 +31,28 @@ fn ir() -> Ir {
     load_ir(&bytes).expect("load_ir")
 }
 
+/// st-1-5 の 1 段目と 3 段目にも別のカード（`cards/extra`・`cards/other`）を置く写し。入力の変化が途中の段にもあり、
+/// 差分と復習の件数が違う場面を作る。
+fn ir_more_paths() -> Ir {
+    let mut ir = ir();
+    let node = ir
+        .nodes
+        .iter_mut()
+        .find(|n| n.uid == "main/st-1-5")
+        .expect("st-1-5");
+    let put =
+        |path: &str| serde_json::json!([{ "put": { "path": path, "attrs": { "state": "x" } } }]);
+    node.step.processing[0]["effects"] = put("cards/extra");
+    node.step.processing[2]["effects"] = put("cards/other");
+    ir
+}
+
 /// st-1-5 に入った状態のホスト。
 fn host(reduced: bool) -> EngineHost {
+    host_with(ir(), reduced)
+}
+
+fn host_with(ir: Ir, reduced: bool) -> EngineHost {
     let uid = StepUid("main/st-1-5".to_owned());
     let mut slice = Slice::default();
     slice.status.insert(uid.clone(), StepStatus::Entered);
@@ -47,7 +67,7 @@ fn host(reduced: bool) -> EngineHost {
         ..SessionState::default()
     };
     let mut h =
-        EngineHost::with_session(Session::from_state(ir(), state), standard_registry()).unwrap();
+        EngineHost::with_session(Session::from_state(ir, state), standard_registry()).unwrap();
     h.set_reduced_motion(reduced);
     h
 }
@@ -342,4 +362,114 @@ fn evt19_the_count_on_release_is_the_difference_from_the_held_world() {
         .unwrap()
         .text
         .ends_with("左の画面が 2 件変わりました"));
+}
+
+fn cards(h: &EngineHost) -> usize {
+    h.model()
+        .left_world()
+        .keys()
+        .filter(|k| k.starts_with("cards/"))
+        .count()
+}
+
+#[test]
+fn evt19_row_keep_saving_hints_and_input_while_processing_do_not_draw() {
+    // 表の「処理中→処理中」の行: 保存・ヒント・処理中の入力では控えを保ち、左は処理の前のまま（ページの再読み込みは
+    // `evt19_a_reload_during_processing_keeps_the_left_before_processing`）。
+    let mut h = host(true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(real_card(&h).as_deref(), Some("building"));
+    for action in [
+        HostAction::Engine(Op::Control(Control::Save)),
+        HostAction::OpenHint,
+        make_card(),
+    ] {
+        h.update(action);
+        assert!(busy(&h));
+        assert_eq!(shown_card(&h), None, "処理の前のまま");
+    }
+    while busy(&h) {
+        tick(&mut h);
+    }
+    assert_eq!(shown_card(&h).as_deref(), Some("saved"));
+}
+
+#[test]
+fn evt19_row_fast_forward_finishing_draws_once_with_the_difference() {
+    // 表の「早送りでの完了」の行: 早送りで 1 回の操作の中で処理が終わっても、控えとの差分で 1 回だけ描く。
+    let mut h = host(true);
+    h.update(make_card());
+    h.update(HostAction::ToggleFastForward);
+    tick(&mut h);
+    assert!(!busy(&h), "早送りで終わる");
+    assert_eq!(shown_card(&h).as_deref(), Some("saved"));
+    assert!(
+        live_left(&h).ends_with("左の画面が 1 件変わりました"),
+        "{}",
+        live_left(&h)
+    );
+}
+
+#[test]
+fn evt19_row_turning_the_setting_on_and_off_while_processing() {
+    // 表の「設定を入れる・切る（処理中）」の行: 入れるとログから控えを作り（処理の前）、切ると今の値を描く。
+    let mut h = host(false);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(shown_card(&h).as_deref(), Some("building"));
+    h.set_reduced_motion(true);
+    assert_eq!(shown_card(&h), None, "入れると処理の前");
+    h.set_reduced_motion(false);
+    assert_eq!(shown_card(&h).as_deref(), Some("building"), "切ると今の値");
+}
+
+#[test]
+fn evt19_row_stop_after_a_restore_says_nothing() {
+    // 表の「停止」の行（kHZE）: 処理中の時点へ復帰した後、途中の段で別のカードが置かれてから停止すると、処理の前へ
+    // 巻き戻す。控えとの差分は 0 でないが、停止は基準点なので、入力の成果として読み上げない。
+    let mut h = host_with(ir_more_paths(), true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    let id = save(&mut h);
+    while busy(&h) {
+        tick(&mut h);
+    }
+    restore(&mut h, id);
+    assert!(busy(&h));
+    assert_eq!(cards(&h), 2, "復帰先（extra と building の sample）を描く");
+    tick(&mut h);
+    assert_eq!(cards(&h), 2, "途中の段の other は描かない");
+    h.update(HostAction::Engine(Op::Control(Control::Stop)));
+    assert!(!busy(&h));
+    assert_eq!(cards(&h), 0, "処理の前へ巻き戻す");
+    assert_eq!(live_left(&h), "", "停止では左の変化を言わない");
+}
+
+#[test]
+fn evt19_row_a_restore_just_before_the_end_counts_from_the_restored_world() {
+    // 表の「復帰（→処理中）」の行（kHZH）: 最後の段の直前へ復帰し、次の進行で処理が終わると、件数は復帰先との差分
+    // （sample が saved になった 1 件）で数える。復習の件数（extra・other・sample の 3 件）ではない。
+    let mut h = host_with(ir_more_paths(), true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    tick(&mut h);
+    let id = save(&mut h);
+    tick(&mut h);
+    assert!(!busy(&h));
+    restore(&mut h, id);
+    assert!(busy(&h));
+    assert_eq!(shown_card(&h).as_deref(), Some("building"));
+    tick(&mut h);
+    assert!(!busy(&h));
+    assert_eq!(shown_card(&h).as_deref(), Some("saved"));
+    assert!(
+        live_left(&h).ends_with("左の画面が 1 件変わりました"),
+        "{}",
+        live_left(&h)
+    );
 }

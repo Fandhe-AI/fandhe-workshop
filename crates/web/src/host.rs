@@ -2707,12 +2707,12 @@ impl EngineHost {
         // 動きを抑える設定で処理中になったら、左が描く値を処理の前のまま控え、処理中でなくなった操作で外す（EVT-19。
         // #984 の決定。区間は `busy` が `Some` の間で、結果は処理中でなくなった時点の世界状態）。控えは読み取りの口から作る
         // （左の状態を書く形は `pane_isolation` の試験が固定している）。
-        let hold = self.model.reduced_motion
-            && !restored
+        let reduce_busy = self.model.reduced_motion
             && self
                 .model
                 .session()
                 .is_some_and(|s| s.state().run.busy.is_some());
+        let hold = reduce_busy && !restored;
         if hold && self.model.left_hold.is_none() {
             self.model.left_hold = Some(LeftHold {
                 world: self.model.world().clone(),
@@ -2739,6 +2739,16 @@ impl EngineHost {
         let from = self.model.world_consumed.min(log.len());
         replay_changes(&mut self.model.world, &log[from..]);
         self.model.world_consumed = log.len();
+        // 復帰して処理中になったら、復帰先（この操作の後）を次の区間の基準として控える。次の操作で処理が終わっても、
+        // 件数はこの基準との差分で数える（再読み込みの `left_hold_of` も復帰の操作の後から控える）。
+        if restored && reduce_busy {
+            let base = LeftHold {
+                world: self.model.world().clone(),
+                marks: self.model.projection().marks().to_vec(),
+                log_from: log.len(),
+            };
+            self.model.left_hold = Some(base);
+        }
         // 1 回の応答で伸びた行から `live-response` の文を求める。数える行（契約 `a11y`）が 1 つ以上なら、
         // 行の数にかかわらず通し番号を 1 進めて 1 回だけ更新する（A11Y-6）。`received`・`progress` だけなら触らない。
         let from_event = len_before.min(log.len());
@@ -2763,11 +2773,16 @@ impl EngineHost {
         let proj = &self.model.projection;
         // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
         // 全体で 1 回だけ作る（EVT-19）。
-        // 開始・移動（`Begun`・`Moved`）で外したときも、控えた区間の要約を捨て、その操作の分だけで作る（A11Y-8 の基準点）。
+        // 開始・移動・停止（`Begun`・`Moved`・`Stopped`）で外したときも、控えた区間の要約を捨て、その操作の分だけで作る
+        // （A11Y-8 の基準点。停止は処理の前へ巻き戻すので、入力の成果として読み上げない）。
         let boundary = restored
             || log.get(from_event..).is_some_and(|ev| {
-                ev.iter()
-                    .any(|e| matches!(e, Event::Moved { .. } | Event::Begun { .. }))
+                ev.iter().any(|e| {
+                    matches!(
+                        e,
+                        Event::Moved { .. } | Event::Begun { .. } | Event::Stopped { .. }
+                    )
+                })
             });
         let released = released.filter(|_| !boundary);
         let left_from = released

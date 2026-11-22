@@ -14558,8 +14558,27 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   決定（2026-11-22。利用者の判断。spec の issue #33）: 区間は処理中（`RunState.busy` が `Some`）の間、結果は処理中でなくなった時点の世界状態。core に新しい口は足さない（D-82）。
 - 根拠の観察（2026-11-22）: 今までの web は `reduce` で右の段階の行を除くだけで、CH-1 の st-1-5（4 段）では左のカード `cards/sample` に途中の値 `building` が出た（`no-preference` と同じ）。最小の教材（5 段・行の追加 1 回）では途中の値は無かった。
 - 実装: `EngineHost::step_engine` は、`reduce` で処理中になった操作の直前に、左が描く世界状態と変化の印を控え（`left_hold`）、処理中でなくなった操作で外す。左の部品は `HostModel::left_world`・`left_marks`（控えがあればその値）で描き、左の変化の要約（`live-left`）は控えた位置からの全体で外した操作に 1 回だけ作る。処理中に再読み込み・履歴の差し替え・設定の反映があったときは、今の Step の最後の受付（`wait` の Step は入った時点）より前のログから控えを作る（`left_hold_of`）。復帰（`Restored`）は区間の区切り（2026-11-22 の利用者の判断）で、復帰した操作では控えを外して復帰先の世界状態を 1 回だけ描き、処理中なら次の操作から控える（再読み込みでは復帰の操作の後から控える）。復帰・開始・移動（`Restored`・`Begun`・`Moved`）の操作で控えを外したときの左の変化の要約は、その操作の分だけで作る（A11Y-8 の基準点の規則で空になる）。左の折り畳みに使うログも控えた時点まで（`left_log_len`）。外した操作の件数は、控えた世界状態と今の世界状態で値が違う経路の数（途中で足して消した経路は数えない）。`world`・`projection`・状態・履歴・試験用の書き出しは動きを抑えない場合と同じに進む。右の状態の語（TERM-33）とログの行は今どおり。
+- 区切りの表（2026-11-22 の利用者の判断で、行ごとに試験を置く。X1・X2 は #2207 の merge の前に #2221 で決める）:
+
+| 操作（前→後） | 控え | 処理が終わったときの件数 | 試験（`reduced_motion_left.rs`） |
+|---|---|---|---|
+| 入力の受付（処理中でない→処理中） | 操作の前の値で作る | 控えとの差分 | `evt19_reduce_keeps_the_left_before_processing_and_draws_once_when_it_ends` |
+| 途中の進行・保存・ヒント・処理中の入力（処理中→処理中） | 保つ | — | `evt19_row_keep_saving_hints_and_input_while_processing_do_not_draw` |
+| 最後の進行（処理中→処理中でない） | 捨てて 1 回描く | 控えとの差分 | `evt19_reduce_keeps_the_left_before_processing_and_draws_once_when_it_ends` |
+| 早送りでの完了（処理中→処理中でない） | 捨てて 1 回描く | 控えとの差分 | `evt19_row_fast_forward_finishing_draws_once_with_the_difference` |
+| 停止（処理中→処理中でない。巻き戻し） | 捨てて 1 回描く | その操作の分だけ（基準点なので空） | `evt19_a_stop_during_processing_shows_the_value_before_processing`・`evt19_row_stop_after_a_restore_says_nothing` |
+| 開始・移動（処理中→処理中でない） | 捨てて 1 回描く | その操作の分だけ（空） | `evt19_a_move_out_of_processing_says_nothing_about_the_held_input` |
+| 復帰（処理中→処理中でない） | 捨てて 1 回描く | その操作の分だけ（空） | `evt19_a_restore_out_of_processing_says_nothing_about_the_cancelled_input` |
+| 復帰（→処理中。前が処理中かを問わない） | 捨てて復帰先を 1 回描き、復帰先を新しい基準に置く | 基準との差分 | `evt19_a_restore_into_processing_draws_the_restored_world_once_and_holds_from_there`・`evt19_a_restore_during_processing_into_processing_is_also_a_boundary`・`evt19_row_a_restore_just_before_the_end_counts_from_the_restored_world` |
+| ページの再読み込み・履歴の読み込み（処理中） | ログから作る（今の Step の最後の受付か、復帰の操作の後） | 控えとの差分 | `evt19_a_reload_during_processing_keeps_the_left_before_processing`・`evt19_a_restore_into_processing_draws_the_restored_world_once_and_holds_from_there` |
+| 設定を入れる（処理中） | ログから作る | 控えとの差分 | `evt19_row_turning_the_setting_on_and_off_while_processing` |
+| 設定を切る（処理中） | 捨てて今の値を描く | 読み上げない | `evt19_row_turning_the_setting_on_and_off_while_processing` |
+| 処理中にならずに終わる操作 | 作らない | 復習の件数（従来どおり） | `evt19_without_reduce_the_intermediate_value_is_shown`（対照） |
+| X1: 移動・開始で処理を持つ `wait` の Step に着地する（#2207 の後） | 未決定（#2221） | 未決定 | — |
+| X2: 最後の進行の後に次の `wait` の Step へ自動で入る（#2207 の後。処理中が途切れない） | 未決定（#2221） | 未決定 | — |
+
 - 試験:
-  - `crates/web/tests/reduced_motion_left.rs`（10 件）: `reduce` で `/make-card sample` を送り進行を 1 つずつ当てると、処理中は左のカードが無いまま（処理の前）で印も前のまま、世界状態そのものは `building` を通り、処理中でなくなった時点で `saved` を描き、`live-left` の更新は 1 回。対照: 動きを抑えない設定では途中で `building` が見える。停止では処理の前の値（カード無し）のまま。処理の途中で保存した履歴を開き直すと処理中のまま始まり、開き直した直後から処理の前のままで、終わりに `saved` を描く。控えを無効にした写しでは 2 件が、差し替えで控えを作らない写しでは再読み込みの 1 件が落ちる。処理が終わった後に処理の途中の時点へ復帰すると、左は復帰先の `building` を 1 回だけ描いてそこから保ち、再読み込みしても同じで、終わりに `saved` を描く。処理中に処理中の時点へ復帰しても、操作の中と再読み込みで同じ値を描く（復帰を区切りにしない写しでは、この 2 件が落ちる）。処理中に処理中でない時点（控えた値と違う世界状態）へ復帰しても、取り消された入力の Step の題で読み上げない（控えた位置からの全体で要約を作る写しでは落ちる）。処理中に移動（`GoTo`）しても、控えていた途中の入力の変化を処理元の Step の題で読み上げない（同じ写しで落ちる）。処理中は折り畳みのログの長さが控えた時点を超えない。外したときの件数は渡した差の件数で、0 件なら何も言わない。
+  - `crates/web/tests/reduced_motion_left.rs`（15 件）: `reduce` で `/make-card sample` を送り進行を 1 つずつ当てると、処理中は左のカードが無いまま（処理の前）で印も前のまま、世界状態そのものは `building` を通り、処理中でなくなった時点で `saved` を描き、`live-left` の更新は 1 回。対照: 動きを抑えない設定では途中で `building` が見える。停止では処理の前の値（カード無し）のまま。処理の途中で保存した履歴を開き直すと処理中のまま始まり、開き直した直後から処理の前のままで、終わりに `saved` を描く。控えを無効にした写しでは 2 件が、差し替えで控えを作らない写しでは再読み込みの 1 件が落ちる。処理が終わった後に処理の途中の時点へ復帰すると、左は復帰先の `building` を 1 回だけ描いてそこから保ち、再読み込みしても同じで、終わりに `saved` を描く。処理中に処理中の時点へ復帰しても、操作の中と再読み込みで同じ値を描く（復帰を区切りにしない写しでは、この 2 件が落ちる）。処理中に処理中でない時点（控えた値と違う世界状態）へ復帰しても、取り消された入力の Step の題で読み上げない（控えた位置からの全体で要約を作る写しでは落ちる）。処理中に移動（`GoTo`）しても、控えていた途中の入力の変化を処理元の Step の題で読み上げない（同じ写しで落ちる）。処理中は折り畳みのログの長さが控えた時点を超えない。外したときの件数は渡した差の件数で、0 件なら何も言わない。
   - `tools/browser/reduced-motion-left.test.mjs`（2 件）: 試験の設定の `?fixture=ch0-3-links&start=s-1-5` を幅 1280px で開き、MutationObserver で左の行を記録すると、`reduce` ではカードの行が「無し → saved」の 1 回だけ変わり `building` が 0 回、`live-left` の文字の更新が 1 回。左の各時点と `live-left` の更新に同じ時点の `run-status` の `data-state` を控え、`busy` の時点にカードが出ず、`live-left` が `busy` の間に更新されない。`no-preference` の対照では `building` が出る。
 - 結果（2026-11-22。base は `8b857592`。手元の macOS・Chromium（Playwright。channel 未指定）・`SKIP_WASM_OPT=1`）: 上の試験と、既存の `reduced-motion`・`reduced-motion-st15`・`reduced-motion-lo3`・`live-response` の試験が合格。
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.526 と同じ理由）。
