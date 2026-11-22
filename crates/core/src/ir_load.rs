@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use fandhe_workshop_contract::effect::ProcessingTick;
 use fandhe_workshop_contract::input_spec::InputKind;
 use fandhe_workshop_contract::ir::{is_supported_ir_format, Ir, Node, SUPPORTED_IR_FORMATS};
 use fandhe_workshop_contract::limits::{
@@ -237,12 +238,18 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
 
 /// 入ると処理中になり、最後の進行で受講者の入力なしに達成する Step か（語彙 v1 の EP-1。#2205）。
 ///
-/// `wait` の入力で `processing` を持ち、確認の省略が読める（`confirm::on_accept_mode` が `Achieve`）もの。
-/// 省略の宣言が読めない Step は進行の完了で達成にならない（`tick` が `Warning` を出して止まる）ので含めない。
+/// `wait` の入力で `processing` を持ち、その全項目が読め（`ProcessingTick::from_value`）、確認の省略が読める
+/// （`confirm::on_accept_mode` が `Achieve`）もの。読めない進行の項目や省略の宣言を持つ Step は、進行の途中か完了で
+/// `tick` が `Warning` を出して止まり、達成にならないので含めない。
 /// `use` の Step は入ると呼び出し先へ移るので含めない。
 fn is_auto_wait(node: &Node) -> bool {
     node.enter.is_none()
         && !node.step.processing.is_empty()
+        && node
+            .step
+            .processing
+            .iter()
+            .all(|v| ProcessingTick::from_value(v).is_ok())
         && node
             .step
             .input
@@ -379,6 +386,8 @@ fn find_auto_wait_cycle(ir: &Ir) -> Option<String> {
                 _ => {}
             }
             if !is_auto_wait(at) {
+                // 自動で進まない Step も済みにし、合流する起点ごとに判定し直さない。
+                mark.insert(at.uid.as_str(), 2);
                 break;
             }
             mark.insert(at.uid.as_str(), 1);

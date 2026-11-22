@@ -24,7 +24,7 @@ fn step(uid: &str, next: &[&str], confirm: Value) -> Value {
         "step": {
             "id": uid.trim_start_matches("main/"), "title": "t",
             "input": { "kind": "wait" },
-            "processing": [{ "label": "a" }, { "label": "b" }],
+            "processing": [{ "name": "a" }, { "name": "b", "effects": [] }],
             "confirm": confirm,
             "next": next.iter().map(|to| json!({ "to": to })).collect::<Vec<_>>(),
         }
@@ -107,6 +107,11 @@ fn cycle_with_approval_or_unreadable_skip_still_opens() {
         json!({ "kind": "none" }),
     )]);
     assert_eq!(cycle_of(&bytes), None);
+    // 読めない進行の項目を持つ Step は、その進行で止まる（tick が止める）ので輪に数えない。
+    let mut w2 = auto("main/w2", &["main/w1"]);
+    w2["step"]["processing"][1] = json!({ "label": "b" });
+    let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
+    assert_eq!(cycle_of(&bytes), None);
 }
 
 #[test]
@@ -158,6 +163,19 @@ fn landings_over_the_transition_limit_are_not_cycle_edges() {
     // 実行時は 1 回の達成の後の着地を 1,000 回まで通し、1,001 回目で止めて操作の前へ戻す（SAFE-23・SAFE-35）。
     assert!(cycle_of(&enter_chain(999)).is_some(), "1,000 landings");
     assert_eq!(cycle_of(&enter_chain(1_000)), None, "1,001 landings");
+}
+
+#[test]
+fn many_waits_merging_into_a_non_auto_step_open() {
+    // 多くの `wait` が、自動で進まない同じ Step（読めない `on_achieved` の省略）に合流しても開ける。
+    let n = 3_000;
+    let mut nodes: Vec<Value> = (0..n)
+        .map(|i| auto(&format!("main/w{i}"), &["main/merge"]))
+        .collect();
+    let mut merge = auto("main/merge", &["main/w0"]);
+    merge["step"]["on_achieved"] = json!([{ "set": "x" }, "unreadable"]);
+    nodes.push(merge);
+    assert_eq!(cycle_of(&ir(nodes)), None);
 }
 
 #[test]
