@@ -309,6 +309,7 @@ FANDHE_WEB_DIR="${TMP}/web" FANDHE_WEB_TEST_DIR="${TMP}/web-test" \
   "${ROOT_DIR}/tools/browser/list-fold.test.mjs" \
   "${ROOT_DIR}/tools/browser/artifact-limit.test.mjs" \
   "${ROOT_DIR}/tools/browser/log-limit.test.mjs" \
+  "${ROOT_DIR}/tools/browser/log-copy.test.mjs" \
   "${ROOT_DIR}/tools/browser/confirm-burst.test.mjs" \
   "${ROOT_DIR}/tools/browser/stop-move-ignore.test.mjs" \
   "${ROOT_DIR}/tools/browser/reload-ignore.test.mjs" \
@@ -318,6 +319,7 @@ FANDHE_WEB_DIR="${TMP}/web" FANDHE_WEB_TEST_DIR="${TMP}/web-test" \
   "${ROOT_DIR}/tools/browser/checkpoint-list.test.mjs" \
   "${ROOT_DIR}/tools/browser/hint-open.test.mjs" \
   "${ROOT_DIR}/tools/browser/fast-forward-toggle.test.mjs" \
+  "${ROOT_DIR}/tools/browser/esc-window.test.mjs" \
   "${ROOT_DIR}/tools/browser/fast-forward-journey.test.mjs" \
   "${ROOT_DIR}/tools/browser/candidates.test.mjs" \
   "${ROOT_DIR}/tools/browser/storage-select.test.mjs" \
