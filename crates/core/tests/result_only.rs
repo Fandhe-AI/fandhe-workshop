@@ -555,18 +555,22 @@ fn evt19_an_unmerged_change_with_equal_before_and_after_is_kept() {
 }
 
 #[test]
-fn evt19_changes_of_an_unfinished_processing_are_held_until_its_last_tick() {
-    // 実際の記録を処理の途中まで渡すと、途中の値（`writing` など）は返さない。最後の進行まで渡すと、まとめた 1 件が返る。
+fn evt19_an_unfinished_processing_is_returned_as_is_when_called_during_it() {
+    // 処理中の間は呼ばない契約（#983 の決定）。呼べば保留せず、そこまでの変化をまとめて返す（途中の値が出る）。
+    // 最後の進行まで渡せば、全体の列と同じ最終の世界状態になる。
     let (start, events, _) = processed();
     let last = events
         .iter()
         .rposition(|e| matches!(e, Event::Progress { .. }))
         .expect("進行がある");
     let r = result_only(&events[..last]);
+    assert!(
+        count(&r, |e| matches!(e, Event::Changed { .. })) > 0,
+        "途中の区間はそのまま返る: {r:?}"
+    );
     assert_eq!(
-        count(&r, |e| matches!(e, Event::Changed { .. })),
-        0,
-        "途中の値を返さない: {r:?}"
+        replay_changes(start.clone(), &r),
+        replay_changes(start.clone(), &events[..last])
     );
     let r = result_only(&events);
     assert_eq!(

@@ -29,8 +29,12 @@
 //!   （保存の時点の値を、後の変化と混ぜない）・`TransitionLimitReached`（上限での巻き戻しを処理の結果と混ぜない）。
 //!   閉じるイベント自身は区間の外に残す
 //!
-//! - 列の終わりで処理の途中（進行を見たが最後の進行がまだ）なら、その区間の変化は返さない（結果が決まるまで保留する。
-//!   動きを抑える画面が操作ごとに今の記録を渡しても、途中の値を出さない）。最後の進行が来れば、まとめた 1 件が返る
+//! - 列の終わりで処理の途中（受付の後か、最後の進行がまだ）なら、その区間はそこまでの変化をまとめて返す（保留しない）
+//!
+//! # 呼び出しの契約（#983 の決定）
+//!
+//! 処理中（`RunState.busy` が `Some`）の間は呼ばない。呼べば途中の区間はそのまま返り、途中の値が結果として出る。
+//! 動きを抑える画面（#984）は、処理の完了後（`busy` が `None` に戻った時点）に呼んで、その時点の記録を渡す。
 //!
 //! 処理の中で起きる、ヒントを開く・処理中に断られた入力・達成と遷移（`confirm: none` の最後の進行）は、区間を閉じない。
 //! 処理の後の確認の操作は、最後の進行で区間が閉じた後なので、まとめない。
@@ -157,16 +161,9 @@ pub fn result_only(events: &[Event]) -> Vec<Event> {
             other => out.push(other.clone()),
         }
     }
-    // 処理の途中で列が終わったら、その区間の変化は結果が決まるまで返さない。
-    let pending: BTreeSet<usize> = if seg == Segment::Running {
-        slot.values().copied().collect()
-    } else {
-        BTreeSet::new()
-    };
     let keep = |(i, e): &(usize, Event)| {
-        !pending.contains(i)
-            && !(merged.contains(i)
-                && matches!(e, Event::Changed { before, after, .. } if before == after))
+        !(merged.contains(i)
+            && matches!(e, Event::Changed { before, after, .. } if before == after))
     };
     out.into_iter()
         .enumerate()
