@@ -91,14 +91,29 @@ fn ep1_wait_step_starts_processing_on_entry_and_accepts_after_the_last_tick() {
     );
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
     let last = tick(&mut s);
-    let accepted = last
+    // 最後の進行の後に、受付と達成がちょうど 1 件ずつこの順に出る（受付は世代と Step の組につき 1 回。EVT-7）。
+    let progress = last
         .iter()
-        .position(|e| matches!(e, Event::Accepted { .. }));
-    let achieved = last
+        .rposition(|e| matches!(e, Event::Progress { .. }))
+        .expect("最後の進行");
+    let kinds: Vec<&str> = last[progress + 1..]
         .iter()
-        .position(|e| matches!(e, Event::Achieved { .. }));
-    assert!(
-        accepted.is_some() && achieved.is_some() && accepted < achieved,
+        .filter_map(|e| match e {
+            Event::Accepted { .. } => Some("accepted"),
+            Event::Achieved { .. } => Some("achieved"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kinds, ["accepted", "achieved"], "{last:?}");
+    let count = |f: fn(&Event) -> bool| last.iter().filter(|e| f(e)).count();
+    assert_eq!(
+        count(|e| matches!(e, Event::Accepted { .. })),
+        1,
+        "{last:?}"
+    );
+    assert_eq!(
+        count(|e| matches!(e, Event::Achieved { .. })),
+        1,
         "{last:?}"
     );
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Achieved);
