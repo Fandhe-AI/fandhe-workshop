@@ -147,6 +147,8 @@ pub(crate) enum Scheduled {
     DeleteResult(u64, Result<usize, StorageError>),
     /// 枠の操作（読み込み。TASK-531 1/2）。符号化の正は `ShellAction::encode`。
     Shell(crate::shell::ShellAction),
+    /// 画面の幅が 960px 以上か（`app.js` が読んだ値。#2214）。
+    Wide(bool),
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -162,6 +164,15 @@ impl Scheduled {
         match self {
             Scheduled::Runtime(a) => a.encode(),
             Scheduled::Shell(a) => a.encode(),
+            Scheduled::Wide(wide) => (
+                crate::shell_frame::ACTION_SET_WIDE,
+                if *wide {
+                    crate::shell_frame::WIDE_PAYLOAD
+                } else {
+                    crate::shell_frame::NARROW_PAYLOAD
+                }
+                .to_owned(),
+            ),
             Scheduled::SecretHold(epoch, shapes) => (
                 crate::secret_notice::ACTION_SECRET_HOLD,
                 crate::secret_notice::encode_secret_hold(*epoch, shapes),

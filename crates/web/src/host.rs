@@ -112,7 +112,7 @@ use crate::history_export::ExportGate;
 use crate::history_ops::{history_ops, ExportResult, EXPORT_RESULT_FIELD};
 use crate::live_region::{LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use crate::next_chapter::{next_chapter, next_chapter_list, NextChapter, NEXT_CHAPTER_FIELD};
-use crate::parts::{FieldKind, PartRegistry};
+use crate::parts::{FieldKind, PartKind, PartRegistry};
 use crate::profile::{InputField, LeftPane};
 use crate::secret_notice::{unacknowledged, SECRET_CHOICE_FIELD, SECRET_NOTICE_FIELD};
 use crate::shell_frame::TOP_PLACE_FIELD;
@@ -301,6 +301,8 @@ pub enum HostAction {
     CheckpointPage(usize),
     /// 960px 未満のタブのクリック（`select-pane`。TASK-517 2/2）。表示の状態だけを変える。
     SelectPane(PaneTab),
+    /// 画面の幅が 960px 以上か（`set-wide`。#2214）。`static/app.js` が読んだ値で、表示の状態だけを変える。
+    SetWide(bool),
     /// 枠の通知の「閉じる」（`dismiss-notice`。TASK-535 1/2）。いま描いている種類（変換して開いた）だけを消し、状態・履歴には触れない。
     DismissNotice(crate::shell::NoticeKind),
     /// tablist の上の矢印・Home・End（`pane-key`。TASK-517 2/2）。選択の移り先は `a11y::tab_key_target` が決める。
@@ -739,6 +741,13 @@ pub struct EngineHost {
     input: HelloView,
     /// 960px 未満で見せる領域（TASK-517 2/2）。表示の状態で、履歴・保存先には書かず、Step が変わっても捨てない。
     pane: PaneTab,
+    /// 見えていない間に変化があったタブ（SHELL-5）。タブを選ぶと消す。表示の状態で、履歴・保存先には書かない。
+    pane_changed: Vec<PaneTab>,
+    /// 今の action で履歴を差し替えたか（SHELL-5 の前後の比較を飛ばす。`update` が毎回下ろす）。
+    pane_baseline_reset: bool,
+    /// 画面の幅が 960px 以上か（#2214）。`app.js` が開いた時点と変化のたびに届ける値で、届くまでは狭い側（`false`）。
+    /// web は幅を読まない（BUILD-6）。表示の状態で、履歴・保存先には書かない。
+    wide: bool,
     /// 変換して開いた通知（`shell-notice`。TASK-535 1/2。SHELL-20）を出すか。表示の状態で、`ops`・履歴・保存先には書かない。
     /// 実行環境の差し替え（`install_recorded`）で一度消し、変換して開いたときだけ立て直す。
     version_notice: bool,
@@ -923,6 +932,9 @@ impl EngineHost {
             registry: standard_registry(),
             input: HelloView::new(),
             pane: PaneTab::Ops,
+            pane_changed: Vec::new(),
+            pane_baseline_reset: false,
+            wide: false,
             version_notice: false,
             receptors: ReceptorSettings::default(),
             consent: LearnerConsent::default(),
@@ -1094,6 +1106,9 @@ impl EngineHost {
             registry,
             input,
             pane: PaneTab::Ops,
+            pane_changed: Vec::new(),
+            pane_baseline_reset: false,
+            wide: false,
             version_notice: false,
             receptors: ReceptorSettings::default(),
             consent: LearnerConsent::default(),
@@ -2212,6 +2227,8 @@ impl EngineHost {
             "runStatus": crate::run_status::run_status(Some(session)).data_state(),
             // 動きの抑制の設定（TASK-372 1/2。表示だけの値）。
             "reducedMotion": self.model.reduced_motion,
+            // 届いた画面の幅が 960px 以上か（#2214。表示だけの値）。ブラウザ試験が配送を確かめる。
+            "wide": self.wide,
             // DOM の `step-status` の語と照合する（TASK-435）。
             "stepStatus": match crate::step_status::step_status(Some(session)) {
                 Some(fandhe_workshop_core::step_status::StepStatus::Accepted) => Some("accepted"),
@@ -2412,6 +2429,9 @@ impl EngineHost {
             self.live_response = (0, String::new());
             self.dirty.push(LIVE_RESPONSE_FIELD.name);
         }
+        // タブの変化の印も前の履歴のもの（SHELL-5）。この action の前後の比較もしない（`update`）。
+        self.clear_pane_marks();
+        self.pane_baseline_reset = true;
         // 変換して開いた通知は前の実行環境のものなので、持ち越さない（立て直すのは呼び出し側）。dirty の作り直しの後に消す。
         self.version_notice = false;
         self.refused_notice = None;
@@ -2953,11 +2973,111 @@ impl EngineHost {
         }
     }
 
+    /// 右のエリア（操作）の列。Step の題・do・本文を先頭、入力欄の `main`、早送りの区画（停止ボタンの直後。SHELL-24）、
+    /// 右に置く部品（登録順）、「次の章へ進む」（末尾）の順（いずれも仮置き。最終の配置は TASK-534・TASK-548）。
+    fn right_column(&self, parts: Vec<Node>) -> Vec<Node> {
+        let mut right = vec![
+            self.step_text_node(),
+            self.input.view(),
+            fast_forward_section(&self.fast_forward_offer()),
+        ];
+        right.extend(parts);
+        right.push(next_chapter_list(self.next_chapter_offer().as_ref()));
+        right
+    }
+
+    /// タブの領域の描画から `hidden` の要素（読み取り用の数の欄など）を除いたもの（SHELL-5 の変化の判定に使う）。
+    /// 画面に出るものだけを比べるため、教材の設定（`world_list: hidden`）や動きを抑える設定で出ない行は変化にならない。
+    fn pane_shown(&self, tab: PaneTab) -> Vec<Node> {
+        fn strip(n: &Node) -> Option<Node> {
+            match n {
+                Node::Element {
+                    tag,
+                    attrs,
+                    children,
+                } => (!attrs.iter().any(|(k, _)| k == "hidden")).then(|| Node::Element {
+                    tag,
+                    attrs: attrs.clone(),
+                    children: children.iter().filter_map(strip).collect(),
+                }),
+                other => Some(other.clone()),
+            }
+        }
+        let nodes = match tab {
+            PaneTab::Artifacts => self
+                .registry
+                .view(PartKind::ArtifactView, &self.model)
+                .into_iter()
+                .collect(),
+            PaneTab::Ops => self.right_column(
+                self.registry
+                    .views(&self.model)
+                    .into_iter()
+                    .filter(|(k, _)| {
+                        crate::shell_frame::pane_of(*k) == crate::shell::PaneMount::Right
+                    })
+                    .map(|(_, n)| n)
+                    .collect(),
+            ),
+        };
+        nodes.iter().filter_map(strip).collect()
+    }
+
+    /// 見えていない側（選ばれておらず、まだ印も無いタブ）の領域の描画。画面に出るものだけで変化を判定するため、
+    /// 見えている側は描かない（印を付けないので比べる必要が無い）。幅 960px 以上（`wide`。#2214）では両方が見えるので空。
+    fn unseen_panes(&self) -> Vec<(PaneTab, Vec<Node>)> {
+        PaneTab::ALL
+            .into_iter()
+            .filter(|t| !self.wide && *t != self.pane && !self.pane_changed.contains(t))
+            .map(|t| (t, self.pane_shown(t)))
+            .collect()
+    }
+
+    /// [`Self::unseen_panes`] の前の描画と今の描画が違うタブに印を付ける（SHELL-5）。
+    fn mark_unseen_changes(&mut self, before: Vec<(PaneTab, Vec<Node>)>) {
+        for (tab, nodes) in before {
+            if nodes != self.pane_shown(tab) {
+                self.mark_pane_changed(tab);
+            }
+        }
+    }
+
+    /// タブの変化の印をすべて消す（SHELL-5）。消したときだけ tablist を積む。
+    fn clear_pane_marks(&mut self) {
+        if !self.pane_changed.is_empty() {
+            self.pane_changed.clear();
+            if !self.dirty.contains(&PANE_TABS_FIELD.name) {
+                self.dirty.push(PANE_TABS_FIELD.name);
+            }
+        }
+    }
+
+    /// 選ばれていないタブに変化の印を付ける（SHELL-5）。選ばれているタブ・印のあるタブと、両方が見える幅（`wide`）では何もしない。
+    fn mark_pane_changed(&mut self, tab: PaneTab) {
+        if !self.wide && self.pane != tab && !self.pane_changed.contains(&tab) {
+            self.pane_changed.push(tab);
+            if !self.dirty.contains(&PANE_TABS_FIELD.name) {
+                self.dirty.push(PANE_TABS_FIELD.name);
+            }
+        }
+    }
+
+    /// 届いた画面の幅が 960px 以上か（#2214）。届く前は `false`。
+    #[must_use]
+    pub fn wide(&self) -> bool {
+        self.wide
+    }
+
     /// 960px 未満で見せる領域を替える。同じ値なら何もしない。表示の状態だけで、保存・履歴は起こさない。
     fn select_pane(&mut self, tab: PaneTab) {
-        if self.pane != tab {
+        let had_mark = self.pane_changed.contains(&tab);
+        // 選んだタブの変化の印は消す（見た側の変化は知らせ終えた。SHELL-5）。
+        self.pane_changed.retain(|t| *t != tab);
+        if self.pane != tab || had_mark {
             self.pane = tab;
-            self.dirty.push(PANE_TABS_FIELD.name);
+            if !self.dirty.contains(&PANE_TABS_FIELD.name) {
+                self.dirty.push(PANE_TABS_FIELD.name);
+            }
         }
     }
 
@@ -3099,6 +3219,11 @@ impl Component for EngineHost {
 
     fn update(&mut self, action: Self::Action) {
         self.dirty.clear();
+        // 見えていない側（選ばれておらず、まだ印も無いタブ）の領域だけ、描画を action の前後で比べる（SHELL-5。#1013 の決定）。
+        // 保存の判定・表示だけへの移行など、core の操作を通らない表示の変化も含めるため、全ての action が通るここで比べる
+        // （比べるのは末尾。表示だけの間に捨てる action は何も変えないので、途中の `return` では比べない）。
+        let unseen = self.unseen_panes();
+        self.pane_baseline_reset = false;
         // 「次の章へ進む」の提示は、どの経路の更新でも前後で比べて 1 か所で dirty に積む（FEND-3）。
         let offer_before = self.next_chapter_offer();
         // 上部の教材名・位置も同じく前後で比べる（TASK-524）。
@@ -3118,6 +3243,7 @@ impl Component for EngineHost {
             let allowed = match &action {
                 HostAction::SelectView(_)
                 | HostAction::SelectPane(_)
+                | HostAction::SetWide(_)
                 | HostAction::DismissNotice(_)
                 | HostAction::PaneKey(_)
                 // 書き出しは読み込んだバイト列そのものを返す（状態を変えない）。読み込みは表示だけから出る経路（TASK-531 1/2）。
@@ -3277,6 +3403,13 @@ impl Component for EngineHost {
                 }
             }
             HostAction::SelectPane(tab) => self.select_pane(tab),
+            HostAction::SetWide(wide) => {
+                self.wide = wide;
+                // 広げると両方が見えるので、見えていなかった側の印は知らせ終えた（SHELL-5。#2214）。
+                if wide {
+                    self.clear_pane_marks();
+                }
+            }
             // 描いている通知（変換して開いた）だけを閉じる。他の種類は枠の通知欄に描いていないので何もしない（fail-closed）。
             HostAction::DismissNotice(kind) => {
                 match kind {
@@ -3434,6 +3567,10 @@ impl Component for EngineHost {
         if self.step_text_key() != step_before && !self.dirty.contains(&STEP_BODY_FIELD.name) {
             self.dirty.push(STEP_BODY_FIELD.name);
         }
+        // 履歴を差し替えた action では、前の履歴の印を持ち越さず（消したまま）、前後も比べない。
+        if !self.pane_baseline_reset {
+            self.mark_unseen_changes(unseen);
+        }
     }
 
     fn view(&self) -> Node {
@@ -3462,23 +3599,17 @@ impl Component for EngineHost {
         // 部品は種類ごとに左（成果物）・右（操作）へ振り分け、枠（`shell_frame`）の取り付け点に載せる（TASK-517 1/2）。
         // 左は `workshop-parts` に包んで置く。右は入力欄の `main` の後ろに、部品を登録順に直接並べる。
         let mut left: Vec<Node> = Vec::new();
-        // Step の題・do・本文は右のエリアの先頭に置く（仮置き。最終の配置は TASK-534・TASK-548）。
-        // 早送りの区画は停止ボタン（入力欄の `main`）の直後に置く（SHELL-24。仮置き。最終の配置は TASK-534・TASK-548）。
-        let mut right: Vec<Node> = vec![
-            self.step_text_node(),
-            self.input.view(),
-            fast_forward_section(&self.fast_forward_offer()),
-        ];
+        let mut right_parts: Vec<Node> = Vec::new();
         for (kind, node) in self.registry.views(&self.model) {
             match crate::shell_frame::pane_of(kind) {
                 crate::shell::PaneMount::Left => left.push(node),
-                crate::shell::PaneMount::Right => right.push(node),
+                crate::shell::PaneMount::Right => right_parts.push(node),
             }
         }
         let left = vec![el("div", vec![("data-testid", "workshop-parts")], left)];
-        // 「次の章へ進む」は右のエリアの末尾に置く（仮置き。最終の配置は TASK-534・TASK-548）。
-        right.push(next_chapter_list(self.next_chapter_offer().as_ref()));
-        let [tablist, panes] = crate::shell_frame::frame(left, right, self.pane);
+        let right = self.right_column(right_parts);
+        let [tablist, panes] =
+            crate::shell_frame::frame(left, right, self.pane, &self.pane_changed);
         // 履歴の書き出し・読み込みの操作は通知欄の後ろ・tablist の前に置く（仮置き。最終の配置は TASK-534・TASK-548）。
         let shown = self.export_result.as_ref().map(|r| match r {
             ExportShown::Link {
@@ -3631,6 +3762,9 @@ impl Component for EngineHost {
         }
         if name == ACTION_SELECT_PANE {
             return pane_from_payload(payload).map(HostAction::SelectPane);
+        }
+        if name == crate::shell_frame::ACTION_SET_WIDE {
+            return crate::shell_frame::wide_from_payload(payload).map(HostAction::SetWide);
         }
         // tablist の上のキー。Esc は root の Esc と同じ経路（`HelloAction::Esc`）へ渡し、他は矢印・Home・End だけを受ける。
         if name == ACTION_PANE_KEY {

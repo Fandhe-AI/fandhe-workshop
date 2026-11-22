@@ -258,6 +258,8 @@ pub(crate) struct Expander<'a> {
     profile: &'a ProfileSetting,
     modules: BTreeMap<&'a str, &'a LoadedScope>,
     pub nodes: Vec<Node>,
+    /// `nodes` と同じ並びの、各 Step の定義元のファイル（展開した章・モジュールのファイル。#2209 の輪の判定と診断の置き場）。
+    pub node_files: Vec<String>,
     pub instances: Vec<Instance>,
     pub checks: Vec<Check>,
     pub diags: Vec<Diagnostic>,
@@ -302,6 +304,7 @@ impl<'a> Expander<'a> {
             profile,
             modules,
             nodes: Vec::new(),
+            node_files: Vec::new(),
             instances: Vec::new(),
             checks: Vec::new(),
             diags,
@@ -493,6 +496,7 @@ impl<'a> Expander<'a> {
             let (body_doc, body_levels_doc) = self.bodies(scope, step, &item);
             let use_value = s.use_module.clone();
             let idx = self.nodes.len();
+            self.node_files.push(scope.file.clone());
             self.nodes.push(Node {
                 uid: uid.clone(),
                 scope: inst.to_string(),
