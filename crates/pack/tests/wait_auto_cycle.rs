@@ -237,3 +237,28 @@ fn the_cycle_is_reported_in_the_file_that_defines_the_expanded_step() {
         "{hits:?}"
     );
 }
+
+/// `next` を指定した確認を省く `wait` の Step（`w1`）と、終わりの Step（`e`）。
+fn wait_step_with_next(next: &str) -> String {
+    format!(
+        "  - {{id: w1, title: w1, next: [{next}], input: {{kind: wait}}, processing: [{{name: p-w1, effects: []}}], confirm: {NONE}}}\n  - {{id: e, title: E, final: true}}\n"
+    )
+}
+
+#[test]
+fn the_first_unconditional_next_after_a_conditional_one_closes_the_cycle() {
+    // 条件つきの辺は飛ばし、その後の最初の無条件の辺（`when: null` を含む）を採る（`transit::after_achieved` と同じ）。
+    let t = pack(&wait_step_with_next(
+        "{to: e, when: {flag: f}}, {to: w1, when: null}",
+    ));
+    assert_eq!(cycle_items(&t), vec!["w1".to_owned()]);
+}
+
+#[test]
+fn a_cycle_only_through_a_conditional_or_a_later_unconditional_next_is_not_refused() {
+    // 輪を閉じるのが条件つきの辺か、最初の無条件の辺より後の無条件の辺だけなら、自動の次は `e` なので出さない。
+    let t = pack(&wait_step_with_next(
+        "{to: w1, when: {flag: f}}, {to: e}, {to: w1}",
+    ));
+    assert!(cycle_items(&t).is_empty());
+}
