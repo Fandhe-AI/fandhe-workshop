@@ -490,14 +490,20 @@ impl Session {
     /// 開始点の節点に入った直後の状態で作る試験用の入口（TASK-112 2/2）。
     ///
     /// 世代は初期値・現在の Step は `node`・その Step は `Entered`・入口の写しは同じ状態（ログの長さ 0）で、世界状態は空、
-    /// 案内の水準は既定。開始点の `effects`・`guidance`・飛ばした Step の省略は反映しない。製品の起動（web の `open_bundled_ir`・
+    /// 案内の水準は既定。`wait` の Step なら、着地（`transit::land`）と同じく最初の進行から処理中にする（EP-1）。開始点の `effects`・`guidance`・飛ばした Step の省略は反映しない。製品の起動（web の `open_bundled_ir`・
     /// pack の `test`）は [`Session::begun_at`] を使う。`node` が教材に有るかの照合は呼び出し側が行う（`from_state` と同じ）。
     pub fn entered_at(ir: Ir, node: &str) -> Self {
         let uid = StepUid(node.to_owned());
         let mut slice = Slice::default();
         slice.status.insert(uid.clone(), StepStatus::Entered);
+        let busy = ir
+            .nodes
+            .iter()
+            .find(|n| n.uid == uid.0)
+            .and_then(|n| crate::transit::wait_busy(&n.step));
         let mut run = RunState {
             current: Some(uid.clone()),
+            busy,
             ..RunState::default()
         };
         run.slices

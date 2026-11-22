@@ -342,3 +342,31 @@ fn ep1_an_input_to_a_wait_step_that_is_not_busy_does_not_accept() {
     );
     assert_eq!(s.state().run, run, "状態を変えない");
 }
+
+#[test]
+fn ep1_the_entered_at_test_entry_also_starts_processing_on_a_wait_step() {
+    // 試験用の入口 `Session::entered_at` も着地と同じく、`wait` の Step なら最初の進行から処理中にし、入口の写しも
+    // 同じ値にする（停止で最初の進行から始め直す）。対照: `wait` でない Step では処理中にしない。
+    let mut s = Session::entered_at(wait_ir(), "main/st-2");
+    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 2 }));
+    tick(&mut s);
+    assert_eq!(s.state().run.busy, Some(Busy { done: 1, total: 2 }));
+    s.apply(Op::Control(Control::Stop));
+    assert_eq!(
+        s.state().run.busy,
+        Some(Busy { done: 0, total: 2 }),
+        "停止で最初の進行から始め直す"
+    );
+    let last = {
+        tick(&mut s);
+        tick(&mut s)
+    };
+    assert!(
+        last.iter().any(|e| matches!(e, Event::Achieved { .. })),
+        "{last:?}"
+    );
+    assert_eq!(
+        Session::entered_at(wait_ir(), "main/st-1").state().run.busy,
+        None
+    );
+}
