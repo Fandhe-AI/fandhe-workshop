@@ -241,7 +241,8 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
 /// `wait` の入力で `processing` を持ち、その全項目が読め（`ProcessingTick::from_value`）、確認の省略が読める
 /// （`confirm::on_accept_mode` が `Achieve`）もの。読めない進行の項目や省略の宣言を持つ Step は、進行の途中か完了で
 /// `tick` が `Warning` を出して止まり、達成にならないので含めない。
-/// `use` の Step は入ると呼び出し先へ移るので含めない。
+/// `use` の Step は入ると呼び出し先へ移るので含めない。`wait` の宣言は `kind` だけを読む。実行時に処理中を始める
+/// 判定（#2207 の `transit::wait_busy`）も `kind` だけを読むので、`WaitSpec` が拒む余分な欄を持つ宣言も自動で進む。
 fn is_auto_wait(node: &Node) -> bool {
     node.enter.is_none()
         && !node.step.processing.is_empty()
@@ -366,8 +367,9 @@ impl<'a> Landings<'a> {
 ///
 /// 1 回の達成の後の着地が遷移の上限（`MAX_TRANSITIONS_PER_INPUT`）を超える辺は、実行時に `transit` が止めて
 /// 操作の前へ戻すので辺に数えない。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて各 Step を 1 回ずつ見る
-/// （再帰を使わない）。着地は節点ごとに覚えるので、全体は Step の数 n と読む `next` の要素の合計 m に対して
-/// O((n + m) log n)。
+/// （再帰を使わない）。着地は節点ごとに覚えるので、グラフの走査は Step の数 n と読む `next` の要素の合計 m に対して
+/// O((n + m) log n)。これとは別に、各 Step の宣言（`processing` の項目と効果、`confirm`・`on_achieved`）を
+/// `is_auto_wait` で 1 回ずつ読み、その量に比例する。
 fn find_auto_wait_cycle(ir: &Ir) -> Option<String> {
     let mut landings = Landings {
         index: ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect(),

@@ -65,6 +65,11 @@ fn two_step_cycle_is_rejected() {
 #[test]
 fn self_loop_and_cycle_reached_by_chain_are_rejected() {
     assert!(cycle_of(&ir(vec![auto("main/w1", &["main/w1"])])).is_some());
+    // `wait` の宣言は `kind` だけを読む。実行時に処理中を始める判定（#2207 の `transit::wait_busy`）と同じで、
+    // `WaitSpec` が拒む余分な欄を持つ宣言も実行時は自動で進むので、輪に数える。
+    let mut w1 = auto("main/w1", &["main/w1"]);
+    w1["step"]["input"] = json!({ "kind": "wait", "extra": true });
+    assert!(cycle_of(&ir(vec![w1])).is_some());
     // 通常の Step から入る輪も断る。
     let bytes = ir(vec![
         step("main/a", &["main/w1"], json!({ "kind": "approve" })),
