@@ -146,6 +146,9 @@ fn 開始直後は宣言の先頭だけが見え_他の_6_本は空で_hidden() 
 #[test]
 fn 選ぶと旧と新の束縛点とボタンの_list_が_dirty_になり_描画が切り替わる() {
     let mut host = host_of(multi_view_ir());
+    // ビューの選択は左（成果物）の領域にある。幅 959px 以下では成果物のタブを開いている間だけ押せるので、先に開く
+    // （開かずに送ると、見えていない側の変化として成果物のタブの印〔`pane_tabs`〕も積む。SHELL-5）。
+    host.update(EngineHost::decode_action("select-pane", "artifacts").unwrap());
     select(&mut host, ViewKind::CardList);
     assert_eq!(
         host.dirty_fields(),
