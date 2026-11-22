@@ -1714,6 +1714,8 @@ impl EngineHost {
             let toggled = self.model.secret_warning.is_empty() != shapes.is_empty();
             self.model.secret_warning = shapes;
             self.dirty.push(SECRET_NOTICE_FIELD);
+            // 警告は操作の領域に出る。保存の判定は `step_engine` の比較の後（遅延保存・即時保存）に届くので、ここで印を付ける（SHELL-5）。
+            self.mark_pane_changed(PaneTab::Ops);
             // ボタンは警告の有無だけで出入りする。形が変わるだけなら一覧は変わらない。
             if toggled {
                 self.dirty.push(SECRET_CHOICE_FIELD);
@@ -2425,13 +2427,8 @@ impl EngineHost {
             self.live_response = (0, String::new());
             self.dirty.push(LIVE_RESPONSE_FIELD.name);
         }
-        // タブの変化の印も前の履歴のもの（SHELL-5）。消したときだけ積む。
-        if !self.pane_changed.is_empty() {
-            self.pane_changed.clear();
-            if !self.dirty.contains(&PANE_TABS_FIELD.name) {
-                self.dirty.push(PANE_TABS_FIELD.name);
-            }
-        }
+        // タブの変化の印も前の履歴のもの（SHELL-5）。
+        self.clear_pane_marks();
         // 変換して開いた通知は前の実行環境のものなので、持ち越さない（立て直すのは呼び出し側）。dirty の作り直しの後に消す。
         self.version_notice = false;
         self.refused_notice = None;
@@ -2592,9 +2589,10 @@ impl EngineHost {
         let before = self.bound_snapshot();
         // 見えていない側（選ばれておらず、まだ印も無いタブ）の領域だけ、描画を前後で比べる（SHELL-5。#1013 の決定）。
         // 画面に出るものだけで変化を判定するため。見えている側は描かない（印を付けないので比べる必要が無い）。
+        // 幅 960px 以上（`wide`。#2214）では両方が見えるので比べない。
         let unseen_before: Vec<(PaneTab, Vec<Node>)> = PaneTab::ALL
             .into_iter()
-            .filter(|t| *t != self.pane && !self.pane_changed.contains(t))
+            .filter(|t| !self.wide && *t != self.pane && !self.pane_changed.contains(t))
             .map(|t| (t, self.pane_shown(t)))
             .collect();
         let prev_view = self.model.selected_view();
@@ -2679,7 +2677,6 @@ impl EngineHost {
                 self.dirty.push(name);
             }
         }
-        // 幅 960px 以上では両方が見えるが、web は幅を読まない（BUILD-6）ため区別しない（そのとき tablist は隠れている）。
         for (tab, before) in unseen_before {
             if before != self.pane_shown(tab) {
                 self.mark_pane_changed(tab);
@@ -3036,9 +3033,19 @@ impl EngineHost {
         nodes.iter().filter_map(strip).collect()
     }
 
-    /// 選ばれていないタブに変化の印を付ける（SHELL-5）。選ばれているタブ・印のあるタブは何もしない。
+    /// タブの変化の印をすべて消す（SHELL-5）。消したときだけ tablist を積む。
+    fn clear_pane_marks(&mut self) {
+        if !self.pane_changed.is_empty() {
+            self.pane_changed.clear();
+            if !self.dirty.contains(&PANE_TABS_FIELD.name) {
+                self.dirty.push(PANE_TABS_FIELD.name);
+            }
+        }
+    }
+
+    /// 選ばれていないタブに変化の印を付ける（SHELL-5）。選ばれているタブ・印のあるタブと、両方が見える幅（`wide`）では何もしない。
     fn mark_pane_changed(&mut self, tab: PaneTab) {
-        if self.pane != tab && !self.pane_changed.contains(&tab) {
+        if !self.wide && self.pane != tab && !self.pane_changed.contains(&tab) {
             self.pane_changed.push(tab);
             if !self.dirty.contains(&PANE_TABS_FIELD.name) {
                 self.dirty.push(PANE_TABS_FIELD.name);
@@ -3382,7 +3389,13 @@ impl Component for EngineHost {
                 }
             }
             HostAction::SelectPane(tab) => self.select_pane(tab),
-            HostAction::SetWide(wide) => self.wide = wide,
+            HostAction::SetWide(wide) => {
+                self.wide = wide;
+                // 広げると両方が見えるので、見えていなかった側の印は知らせ終えた（SHELL-5。#2214）。
+                if wide {
+                    self.clear_pane_marks();
+                }
+            }
             // 描いている通知（変換して開いた）だけを閉じる。他の種類は枠の通知欄に描いていないので何もしない（fail-closed）。
             HostAction::DismissNotice(kind) => {
                 match kind {

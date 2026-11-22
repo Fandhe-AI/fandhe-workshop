@@ -234,3 +234,37 @@ fn shell5_a_change_of_the_ops_pane_without_shown_lines_marks_the_ops_tab() {
         marked(&h)
     );
 }
+
+#[test]
+fn shell5_no_mark_while_both_panes_are_shown_and_widening_clears_marks() {
+    // 幅 960px 以上（`set-wide` の `wide`。#2214）では両方が見えるので、見えていない側は無い。
+    let mut h = host();
+    act(&mut h, "set-wide", "wide");
+    act(&mut h, "draft", "/make-note first-note");
+    act(&mut h, "submit", "");
+    assert!(marked(&h).is_empty(), "広い間の変化では印なし");
+    act(&mut h, "set-wide", "narrow");
+    assert!(marked(&h).is_empty(), "狭めても、広い間の変化の印は出ない");
+    // 狭い間に付いた印は、広げると消える（両方が見えて知らせ終えた）。
+    act(&mut h, "select-pane", "artifacts");
+    act(&mut h, "draft", "/zzz");
+    act(&mut h, "submit", "");
+    assert_eq!(marked(&h), vec!["pane-tab-ops".to_owned()]);
+    act(&mut h, "set-wide", "wide");
+    assert!(marked(&h).is_empty(), "広げると消える");
+    act(&mut h, "set-wide", "narrow");
+    assert!(marked(&h).is_empty(), "狭め直しても戻らない");
+}
+
+#[test]
+fn shell5_secret_warning_from_the_save_check_marks_the_ops_tab() {
+    // 保存の判定（遅延保存）は Step の適用の後に届く。操作の領域に警告が出るので、成果物のタブを見ていれば印を付ける。
+    let mut h = host();
+    act(&mut h, "select-pane", "artifacts");
+    assert!(marked(&h).is_empty());
+    let epoch = h.save_epoch();
+    act(&mut h, "secret-hold", &format!("{epoch} jwt"));
+    assert_eq!(marked(&h), vec!["pane-tab-ops".to_owned()]);
+    act(&mut h, "select-pane", "ops");
+    assert!(marked(&h).is_empty());
+}

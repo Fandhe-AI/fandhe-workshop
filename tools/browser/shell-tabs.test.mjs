@@ -246,3 +246,31 @@ for (const width of [959, 360]) {
     });
   });
 }
+
+// 幅 960px 以上では両方が見えるので、答えて左が変わっても印は付かず、959px へ狭めても「（変化あり）」は出ない（SHELL-5・#2214）。
+// 狭い間に付いた印は、960px へ広げると消え、959px へ戻しても出ない。
+for (const [open, label] of [[1280, '1280px で答えて 959px へ狭めても印は出ない'], [959, '959px で付いた印は 960px へ広げると消え、959px へ戻しても出ない']]) {
+  test(`幅: ${label}（SHELL-5）`, async () => {
+    await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+      const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: open, height: 800 } });
+      await page.goto(`${srv.url}?fixture=ch0-3-chapters`);
+      await waitMounted(page);
+      const wideIs = (w) => page.waitForFunction((x) => JSON.parse(window.__fandheTest.stateJson()).engine?.wide === x, w, { timeout: 30000 });
+      const texts = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="pane-tab"]')].map((t) => t.textContent));
+      await wideIs(open >= 960);
+      const before = await page.locator('[data-testid="shell-left"]').innerHTML();
+      await page.click('[data-testid="choice-btn"][data-choice="opt-right"]');
+      await page.waitForFunction((b) => document.querySelector('[data-testid="shell-left"]').innerHTML !== b, before, { timeout: 30000 });
+      if (open < 960) {
+        await page.waitForFunction(() => document.getElementById('pane-tab-artifacts')?.textContent === '成果物（変化あり）', null, { timeout: 30000 });
+        await page.setViewportSize({ width: 960, height: 800 });
+        await wideIs(true);
+      }
+      await page.setViewportSize({ width: 959, height: 800 });
+      await wideIs(false);
+      assert.deepEqual(await texts(), ['操作', '成果物'], label);
+      noErrors(rec);
+      await context.close();
+    });
+  });
+}
