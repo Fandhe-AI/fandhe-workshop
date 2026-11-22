@@ -118,7 +118,8 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
     if (el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null) faults.push({ id: id(el), kind: '押せない' });
     let r = el.getBoundingClientRect();
     if (r.left < 0 || r.right > w + 0.5) faults.push({ id: id(el), kind: 'はみ出す' });
-    // 表示されている範囲は、ウィンドウとスクロールできる祖先（overflow が visible 以外）の表示範囲の重なり。
+    // 表示されている範囲は、ウィンドウと切り取る祖先（overflow が visible 以外）の表示範囲の重なり。祖先の表示範囲は
+    // 境界線とスクロールバーを除いた内側（clientLeft・clientTop から clientWidth・clientHeight）。
     const scrollers = [];
     for (let n = el.parentElement; n instanceof Element; n = n.parentElement) {
       const o = getComputedStyle(n);
@@ -126,13 +127,21 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
     }
     const clip = (rect) => scrollers.reduce((a, n) => {
       const c = n.getBoundingClientRect();
-      return { l: Math.max(a.l, c.left), r: Math.min(a.r, c.right), t: Math.max(a.t, c.top), b: Math.min(a.b, c.bottom) };
+      const l = c.left + n.clientLeft;
+      const t = c.top + n.clientTop;
+      return { l: Math.max(a.l, l), r: Math.min(a.r, l + n.clientWidth), t: Math.max(a.t, t), b: Math.min(a.b, t + n.clientHeight) };
     }, { l: Math.max(rect.left, 0), r: Math.min(rect.right, window.innerWidth), t: Math.max(rect.top, 0), b: Math.min(rect.bottom, window.innerHeight) });
     // スクロールで動かす祖先の位置を控え、測った後に戻す（次の要素の測定に持ち越さない）。
     const saved = scrollers.map((n) => [n, n.scrollLeft, n.scrollTop]);
     let v = clip(r);
     if (!(v.r > v.l && v.b > v.t)) {
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      // 受講者がスクロールできない軸（overflow: hidden）は、scrollIntoView が動かしても測る前に戻す（切り取られた要素を見えるに数えない）。
+      for (const [n, l, t] of saved) {
+        const o = getComputedStyle(n);
+        if (o.overflowX === 'hidden') n.scrollLeft = l;
+        if (o.overflowY === 'hidden') n.scrollTop = t;
+      }
       r = el.getBoundingClientRect();
       v = clip(r);
     }
@@ -364,6 +373,31 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     const inner = await screenFaults(page);
     assert.ok(!inner.faults.some((f) => f.id.includes('[scroll-probe]')), `(2) a button reachable by an inner scroll: ${JSON.stringify(inner.faults)}`);
     assert.equal(await page.evaluate(() => document.querySelector('[data-testid="scroll-probe-box"]').scrollTop), 0, 'inner scroll restored');
+    // overflow: hidden の領域（受講者はスクロールできない）の外のボタンは、(2) の見えないに数える。境界線のあるスクロール領域で
+    // 端だけが見えるボタンは、境界線を除いた内側で中心を取るので欠けにならない。
+    await page.evaluate(() => {
+      const probe = (testid, box) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = box;
+        const pad = document.createElement('div');
+        pad.style.cssText = 'height: 300px;';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-testid', testid);
+        b.textContent = testid;
+        b.style.cssText = 'min-height: 32px;';
+        wrap.append(pad, b);
+        document.body.prepend(wrap);
+        return wrap;
+      };
+      probe('hidden-probe', 'height: 60px; overflow: hidden;');
+      const edge = probe('border-probe', 'box-sizing: content-box; height: 316px; overflow: auto; border-bottom: 40px solid;');
+      // ボタンの上端の 16px だけが内側に見え、残りは下の境界線の裏に隠れる位置。
+      edge.scrollTop = 0;
+    });
+    const clipped = await screenFaults(page);
+    assert.ok(clipped.faults.some((f) => f.id.includes('[hidden-probe]') && f.kind === '見えない'), `(2) a button clipped by overflow: hidden: ${JSON.stringify(clipped.faults)}`);
+    assert.ok(!clipped.faults.some((f) => f.id.includes('[border-probe]')), `(2) a button partly visible above a scroll border: ${JSON.stringify(clipped.faults)}`);
 
     // 無効にした書き出しのボタンは、画面全体の走査 (2) で押せないに数える。
     const disabled = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
