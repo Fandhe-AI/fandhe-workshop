@@ -5144,7 +5144,7 @@ FEND-20 は、glue（web-sys）が DOM に対して行う操作を 7 種に限�
 
 | ファイル | `wc -l` | コード行 | 関門 |
 |---|---|---|---|
-| `glue.rs` | 680 | 452 | `glue_scale.rs` の `MAX_GLUE_CODE_LINES = 605`（2026-11-16 に SHELL-24（TASK-540 1/2）の早送りの入の間に進行を遅延 0 で予約する分岐（`on_tick_request` の `fast`）で 604 から上げた。5.526。その前は 2026-11-11 に #2121 の `focusout` の処理を描画中の二重借用で panic しないよう分け、印はすぐ下ろして書き戻しだけタイマーに回したことで 590 から上げた。その前は同日に #2121 の `focusout` のリスナーと共有の `end_composition_marker` で 581 から上げた。5.502。その前は 2026-11-09 に TASK-356 2/2 の `mount_host` の直後の書き戻し（初回マウントが捨てる先頭の改行を欄へ戻す。FEND-11）で 577 から上げた。その前は 2026-11-08 に TASK-355 1/2 の試験用の口 `draft_set_count`（下書きの配送の回数の読み取り。`test-hooks` のときだけ）で 574 から上げた。その前は 2026-10-30 に TASK-546 の `mount_app` の引数 `ir_not_found`（取得の 404 の旗。SHELL-32）で 573 から上げた。その前は 2026-10-29 に TASK-191 2/2 の試験用の口 `receptor_activation_probe`（受け口の有効・無効の読み取り。`test-hooks` のときだけ）で 567 から上げた。その前は 2026-10-29 に TASK-156 の試験用の口 `boot_kind`（起動の種類だけの読み取り。`test-hooks` のときだけ）で 563 から上げた。その前は 2026-10-26 に TASK-372 1/2 の `mount_app` の引数 `reduced_motion` で 562 から上げた。その前は 2026-10-22 に TASK-112 2/2 の受信上限の公開 `ir_read_limit` で 557 から上げた。その前は  TASK-112 2/2 の `mount_app` の引数 `ir`（同梱の IR のバイト列。署名が複数行になる分）と TASK-531 1/2 の履歴の読み込みの配送 `import_history`・読み取りの上限 `history_read_limit`・書き出しの URL の口の結線で 531 から上げた。その前は 2026-10-22 に TASK-335 の試験用の口 `export_live`（読み取りだけ。`test-hooks` のときだけ）で 527 から上げた。その前は 2026-10-21 に TASK-517 2/2 のキーで選んだタブへのフォーカス移動（`on_pane_focus_request`）で 509 から上げた。5.203。その前は TASK-284 2/2 の拒否の後の下書きの全選択の予約（`on_draft_select_request`・`sync_draft` の `select`）で 491 から上げた。5.200。その前は TASK-283 の `wire_paste_clip` で 452 から 491 へ上げた。この表の `wc -l`・コード行は 2026-10-20 の実測のまま。5.189。上げた経緯は以下のとおり。`<=` で照合。増えたら失敗。2026-10-20 に TASK-318 の遅延保存のタイマーで 401 から上げ、2026-10-21 に TASK-164 3/3 の `secret_gate` で 449 から上げた。5.170・5.183） |
+| `glue.rs` | 680 | 452 | `glue_scale.rs` の `MAX_GLUE_CODE_LINES = 609`（2026-11-22 に #2214 の書き出し `set_wide`（幅 960px 以上かの配送）で 605 から上げた。5.543。その前は 2026-11-16 に SHELL-24（TASK-540 1/2）の早送りの入の間に進行を遅延 0 で予約する分岐（`on_tick_request` の `fast`）で 604 から上げた。5.526。その前は 2026-11-11 に #2121 の `focusout` の処理を描画中の二重借用で panic しないよう分け、印はすぐ下ろして書き戻しだけタイマーに回したことで 590 から上げた。その前は同日に #2121 の `focusout` のリスナーと共有の `end_composition_marker` で 581 から上げた。5.502。その前は 2026-11-09 に TASK-356 2/2 の `mount_host` の直後の書き戻し（初回マウントが捨てる先頭の改行を欄へ戻す。FEND-11）で 577 から上げた。その前は 2026-11-08 に TASK-355 1/2 の試験用の口 `draft_set_count`（下書きの配送の回数の読み取り。`test-hooks` のときだけ）で 574 から上げた。その前は 2026-10-30 に TASK-546 の `mount_app` の引数 `ir_not_found`（取得の 404 の旗。SHELL-32）で 573 から上げた。その前は 2026-10-29 に TASK-191 2/2 の試験用の口 `receptor_activation_probe`（受け口の有効・無効の読み取り。`test-hooks` のときだけ）で 567 から上げた。その前は 2026-10-29 に TASK-156 の試験用の口 `boot_kind`（起動の種類だけの読み取り。`test-hooks` のときだけ）で 563 から上げた。その前は 2026-10-26 に TASK-372 1/2 の `mount_app` の引数 `reduced_motion` で 562 から上げた。その前は 2026-10-22 に TASK-112 2/2 の受信上限の公開 `ir_read_limit` で 557 から上げた。その前は  TASK-112 2/2 の `mount_app` の引数 `ir`（同梱の IR のバイト列。署名が複数行になる分）と TASK-531 1/2 の履歴の読み込みの配送 `import_history`・読み取りの上限 `history_read_limit`・書き出しの URL の口の結線で 531 から上げた。その前は 2026-10-22 に TASK-335 の試験用の口 `export_live`（読み取りだけ。`test-hooks` のときだけ）で 527 から上げた。その前は 2026-10-21 に TASK-517 2/2 のキーで選んだタブへのフォーカス移動（`on_pane_focus_request`）で 509 から上げた。5.203。その前は TASK-284 2/2 の拒否の後の下書きの全選択の予約（`on_draft_select_request`・`sync_draft` の `select`）で 491 から上げた。5.200。その前は TASK-283 の `wire_paste_clip` で 452 から 491 へ上げた。この表の `wc -l`・コード行は 2026-10-20 の実測のまま。5.189。上げた経緯は以下のとおり。`<=` で照合。増えたら失敗。2026-10-20 に TASK-318 の遅延保存のタイマーで 401 から上げ、2026-10-21 に TASK-164 3/3 の `secret_gate` で 449 から上げた。5.170・5.183） |
 | `key_route.rs` | 553 | 394 | なし |
 | `test_hooks.rs` | 524 | 376 | なし |
 | `storage_idb.rs` | 319 | 236 | なし |
@@ -8923,7 +8923,7 @@ D-82（2026-10-26）は、`reduce` では段階の表示を省いて結果だけ
 | E: 開いたままの切り替えと開き直し | `no-preference` ⇄ `reduce` の両方向 | 切り替えの後も `engine.reducedMotion` は変わらず、方式も変わらない。保存先の鍵・値に動きの値が入らない。開き直すと `engine.reducedMotion` が切り替えた値になり、同じ保存先から続く。既定の教材でも同じ |
 | F: 配信する設定 | `reduce` | `__fandheTest`・`raw-trigger` が無く、停止ボタンが 1 件で、違反 0 件 |
 
-- 試験: `tools/browser/reduced-motion-st15.test.mjs`（A・E は CSP あり・なし）。native では `crates/web/tests/reduced_motion_contract.rs` が `app.js` の `matchMedia` の出現が 1 回で `mount_app` の前にあり、同じ行の `change` の購読・`addListener(`・`onchange` が無いことを固定する（近似。変数へ受けて別の行で購読する書き方は検出できず、ブラウザ試験の E が補う）
+- 試験: `tools/browser/reduced-motion-st15.test.mjs`（A・E は CSP あり・なし）。native では `crates/web/tests/reduced_motion_contract.rs` が `app.js` の動きの設定の問い合わせ（`prefers-reduced-motion`）の出現が 1 回で `mount_app` の前にあり、同じ行の `change` の購読・`addListener(`・`onchange` が無いことを固定する（近似。変数へ受けて別の行で購読する書き方は検出できず、ブラウザ試験の E が補う。2026-11-22 に幅の問い合わせ〔#2214。変化に追随する〕を足したため、数える対象を `matchMedia` の全部から動きの設定の問い合わせに絞った。5.543）
 - 変異: `A11Y12-1`（`matchMedia` の `change` で再読み込みする 1 行を足す）
 - 観察（実装は変えていない）: `reduce` でも、処理中に左の成果物は段階ごとに変わる（ST-1.5 では 3 段目で `cards/sample` の追加の印が出る。`p2-create` の効果）。これは結果の側の表示で、右のログの段階の行だけを省く現状の方式と D-82 の「現状のまま」に沿うため手を入れていない。A11Y-11 の「処理中のカードの中間の文字」の読み方次第では、左の途中の表示を `reduce` で抑える変更が要るため、仕様の側での確認を範囲外に残す
 - 実行の記録: 2026-10-26。Chromium（同梱 1243）。`reduced-motion-st15`・`reduced-motion`・`stop-redo` の計 22 件が通った。`reduced_motion_contract` は 9 件が通った。`make test-browser` の全体と `make check-mutations` は未検証。`scripts/expected-test-counts.txt` は更新していない
@@ -14469,6 +14469,27 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 製品のコードは変えていない（今の動きを決定として固定した）。
 - 範囲外: 見えていない側の変化の印（SHELL-5。#1038）、切り替え時のフォーカスと 960px 以上の `tabpanel`（A11Y-21。#1039）。
 - 限界: Chromium だけ。試験用の教材。試験の作成者は AI で、人の確認は得ていない。
+
+
+### 5.543 画面の幅が 960px 以上かを web に届ける口（#2214。SHELL-1・BUILD-6。#1038・#1039 の前提）
+
+実行日: 2026-11-22。
+
+- 目的: web の Rust は DOM と画面の幅を読まない（BUILD-6）。幅 960px 以上（左右の 2 列が両方見え、tablist が隠れる）か未満かで振る舞いを変える #1038・#1039 のため、
+  `static/app.js` が `matchMedia("(min-width: 960px)")` を開いた時点と変化のたびに読み、wasm の書き出し `set_wide(bool)` で届ける口を足す。
+- 経路: `set_wide` は `schedule_action` の `set_timeout(0)` で action `set-wide`（payload は `wide`・`narrow` の完全一致だけ。`shell_frame::wide_from_payload`）を届け、
+  `EngineHost` が表示の状態として持つ（履歴・保存先には書かない。届く前は狭い側）。表示だけの間も通す。この PR では値を持つだけで、画面は変えない。
+- 動きの設定の検査: `reduced_motion_contract.rs` は `matchMedia` の出現を 1 回と数えていたため、数える対象を動きの設定の問い合わせ（`prefers-reduced-motion`）に絞った（A11Y-12 の契約は変えない。変異 `A11Y12-1` は引き続き検出される）。幅の問い合わせとその購読は数えない自己確認を足した。
+- glue の操作の分類: DOM の操作ではない（`glue_contract.rs` の DOM ではない呼び出しに `Wide` を足した。`GlueOp` の 7 種は変えない）。
+- glue の行数: 605 → 609 行（FEND-20。5.166 の表と `glue_scale.rs` の上限を同時に更新）。
+- 試験: `crates/web/tests/set_wide.rs`（3 件。復号が 2 値の完全一致だけを受けること、届いた値が残り画面を変えないこと・既定が狭い側、表示だけで開いた履歴の間も届くこと）。
+  `tools/browser/set-wide.test.mjs`（2 件。`make test-browser` に入る）: 試験の設定で幅 1280px・959px で開き、ホストに届いた値（試験用の状態の JSON の `engine.wide`。host が組み立てるため glue は増えない）が
+  開いた時点と 959px・960px をまたぐ両方向の変化のたびに、tablist が隠れるか（app.css の境目）と一致する。`app.js` の変化の購読を外すと 2 件とも失敗することを確かめた。
+- `app.js` の順: 変化の購読が済んでから開いた時点の値を届ける（購読に失敗したとき、開いた時点の広い値が古いまま残らないように）。
+- 動きの設定の検査（続き）: 問い合わせの式を定数に置いて `matchMedia` を 2 回呼ぶ形も見つけるよう、幅の問い合わせ（`matchMedia("(min-width: 960px)")`）を除いた `matchMedia` の呼び出しが 1 回であることも確かめる。
+- 結果（2026-11-22。base は `4f495fda`。手元の macOS・Chromium（Playwright。channel 未指定）・`SKIP_WASM_OPT=1`）: native 3 件・ブラウザ 2 件が合格。
+- 範囲外: 値を使う振る舞い（見えていない側の変化の印は #1038、960px 以上の `tabpanel` は #1039）と、その画面の試験。
+- 限界: `matchMedia` が読めない環境では届けず、狭い側の既定のまま。試験の作成者は AI で、人の確認は得ていない。
 
 ### 5.542 右のログの文字を選択してコピーできる（TASK-455 1/2。TERM-37。#996）
 
