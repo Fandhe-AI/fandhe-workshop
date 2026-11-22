@@ -20,7 +20,6 @@ import {
 const BASE = '/fandhe-reduced-motion-left/';
 const QUERY = '?fixture=ch0-3-links&start=s-1-5';
 const RAW = '[data-testid="raw-trigger"]';
-const STATUS = '[data-testid="run-status"]';
 const CARD = 'cards/sample';
 let browser;
 
@@ -44,6 +43,13 @@ const WATCH = () => {
       .map((el) => [el.getAttribute('data-path'), (el.textContent ?? '').replace(/\s+/g, ' ').trim()])),
   });
   window.__left = [snap()];
+  // 実行の状態の変化を送信の前から記録する（ポーリングでは処理中を取り逃しうる）。
+  const status = document.querySelector('[data-testid="run-status"]');
+  window.__states = [state()];
+  new MutationObserver(() => {
+    const now = state();
+    if (window.__states[window.__states.length - 1] !== now) window.__states.push(now);
+  }).observe(status, { attributes: true, attributeFilter: ['data-state'] });
   new MutationObserver(() => { window.__left.push(snap()); })
     .observe(document.querySelector('[data-testid="shell-left"]'), { childList: true, subtree: true, characterData: true, attributes: true });
   const live = document.querySelector('[data-testid="live-left"]');
@@ -71,15 +77,18 @@ async function run(srv, motion) {
     el.setAttribute('data-payload', json);
     el.click();
   }, [RAW, JSON.stringify({ input: { command: '/make-card sample' } })]);
-  let sawBusy = false;
+  // 記録した状態の列で、busy を経て idle に戻ったことを判定する。
+  const done = () => page.evaluate(() => {
+    const i = window.__states.indexOf('busy');
+    return i >= 0 && window.__states.indexOf('idle', i) > i;
+  });
   const deadline = Date.now() + 20000;
-  for (;;) {
-    const st = await page.evaluate((s) => document.querySelector(s)?.getAttribute('data-state'), STATUS);
-    if (st === 'busy') sawBusy = true;
-    if (sawBusy && st === 'idle') break;
-    assert.ok(Date.now() < deadline, `processing did not finish (state=${st})`);
+  while (!(await done())) {
+    const states = await page.evaluate(() => window.__states);
+    assert.ok(Date.now() < deadline, `processing did not finish (states=${JSON.stringify(states)})`);
     await new Promise((r) => setTimeout(r, 20));
   }
+  const sawBusy = true;
   const seq = await page.evaluate(() => window.__left);
   const liveLeft = await page.evaluate(() => window.__liveLeft);
   const liveLeftStates = await page.evaluate(() => window.__liveLeftStates);

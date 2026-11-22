@@ -625,11 +625,10 @@ fn world_of(log: &[Event]) -> World {
 }
 
 /// 動きを抑える設定で処理中のとき、左が描く処理の前の値を、ログから作る（再読み込み・差し替え・設定の反映の時点。EVT-19）。
-/// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）か、処理中の時点への
-/// 復帰（`Restored`）のうち最後のもの。その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、
-/// 処理を始めた操作の前の値になる（操作の中で控える [`EngineHost::step_engine`] と同じ時点）。
-/// 限界: 処理中に、処理中の時点へ復帰した後の再読み込みでは、復帰の直前の世界状態（前の処理の途中の値）を控える
-/// （操作の中では前の処理の前の値を保ち続ける）。復帰の直前に処理中だったかはログから決められないため。
+/// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）のうち後のもの。
+/// その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
+/// 復帰（`Restored`）は区間の区切りで、それが後なら、復帰の操作の後（復帰先の世界状態）から控える
+/// （操作の中では、復帰した操作で控えを外して復帰先を描き、次の操作から控える。[`EngineHost::step_engine`]）。
 fn left_hold_of(session: &Session) -> Option<LeftHold> {
     let current = session.state().run.current.as_ref()?;
     session.state().run.busy.as_ref()?;
@@ -641,7 +640,19 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
             Event::Restored { .. } => true,
             _ => false,
         })
-        .unwrap_or(0);
+        .map_or(0, |i| match log.get(i) {
+            // 復帰の操作は `Restored` と、末尾の `Changed` だけを記録する。
+            Some(Event::Restored { .. }) => {
+                i + 1
+                    + log
+                        .get(i + 1..)
+                        .unwrap_or_default()
+                        .iter()
+                        .take_while(|e| matches!(e, Event::Changed { .. }))
+                        .count()
+            }
+            _ => i,
+        });
     let before = log.get(..from).unwrap_or_default();
     Some(LeftHold {
         world: world_of(before),
@@ -2686,10 +2697,18 @@ impl EngineHost {
         let len_before = recorded.session().log().len();
         let (returned, rejected) = f(recorded);
         self.history_changed = true;
+        // 復帰は区間の区切り（EVT-19。#2218 の判断）。復帰した操作では控えを外して復帰先の世界状態を描き、処理中なら
+        // 次の操作から控える。左の変化の要約は、その操作の分だけで作る（A11Y-8 の基準点の規則で空になる）。
+        let restored = recorded
+            .session()
+            .log()
+            .get(len_before..)
+            .is_some_and(|ev| ev.iter().any(|e| matches!(e, Event::Restored { .. })));
         // 動きを抑える設定で処理中になったら、左が描く値を処理の前のまま控え、処理中でなくなった操作で外す（EVT-19。
         // #984 の決定。区間は `busy` が `Some` の間で、結果は処理中でなくなった時点の世界状態）。控えは読み取りの口から作る
         // （左の状態を書く形は `pane_isolation` の試験が固定している）。
         let hold = self.model.reduced_motion
+            && !restored
             && self
                 .model
                 .session()
@@ -2744,6 +2763,7 @@ impl EngineHost {
         let proj = &self.model.projection;
         // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
         // 全体で 1 回だけ作る（EVT-19）。
+        let released = released.filter(|_| !restored);
         let left_from = released
             .as_ref()
             .map_or(from_event, |h| h.log_from.min(log.len()));

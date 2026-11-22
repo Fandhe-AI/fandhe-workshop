@@ -13,7 +13,7 @@ use fandhe_frontend_interactive::DirtyTracked;
 use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::StepUid;
-use fandhe_workshop_core::input::{Control, Input, Op};
+use fandhe_workshop_core::input::{CheckpointId, Control, Input, Op};
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::session::{RunState, Session, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
@@ -183,46 +183,112 @@ fn evt19_a_reload_during_processing_keeps_the_left_before_processing() {
     assert_eq!(shown_card(&r).as_deref(), Some("saved"));
 }
 
-#[test]
-fn evt19_a_reload_after_restoring_into_processing_keeps_the_value_shown_before_the_restore() {
-    // 処理の途中で保存し、処理が終わって saved を描いた後にその時点へ復帰すると、処理中に戻る。左は復帰の前の saved を
-    // 保ち、再読み込みしても同じ時点（復帰の前）から控える。
-    let mut h = host(true);
-    h.update(make_card());
-    tick(&mut h);
-    tick(&mut h);
-    h.update(HostAction::Engine(Op::Control(Control::Save)));
-    let id = *h
-        .model()
+/// 保存したチェックポイントのうち最後のもの。
+fn last_checkpoint(h: &EngineHost) -> CheckpointId {
+    *h.model()
         .session()
         .unwrap()
         .state()
         .checkpoints
         .keys()
         .next_back()
-        .expect("保存したチェックポイント");
+        .expect("保存したチェックポイント")
+}
+
+fn restore(h: &mut EngineHost, id: CheckpointId) {
+    h.update(HostAction::Engine(Op::Control(Control::Restore(id))));
+}
+
+fn save(h: &mut EngineHost) -> CheckpointId {
+    h.update(HostAction::Engine(Op::Control(Control::Save)));
+    last_checkpoint(h)
+}
+
+fn reopened(h: &EngineHost) -> EngineHost {
+    let saved = h.history_to_save().expect("保存の値");
+    let mut r = host(true);
+    r.boot(Some(saved.as_bytes()));
+    r
+}
+
+#[test]
+fn evt19_a_restore_into_processing_draws_the_restored_world_once_and_holds_from_there() {
+    // 復帰は区間の区切り（#2218 の判断）。処理が終わった後に処理の途中の時点へ復帰すると、復帰先の値（building）を
+    // 1 回だけ描き、そこから処理中でなくなるまで保つ。再読み込みしても同じ時点から控える。
+    let mut h = host(true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    let id = save(&mut h);
     while busy(&h) {
         tick(&mut h);
     }
     assert_eq!(shown_card(&h).as_deref(), Some("saved"));
-    h.update(HostAction::Engine(Op::Control(Control::Restore(id))));
+    restore(&mut h, id);
     assert!(busy(&h), "処理中の時点へ戻る");
-    assert_eq!(real_card(&h).as_deref(), Some("building"));
-    assert_eq!(
-        shown_card(&h).as_deref(),
-        Some("saved"),
-        "復帰の前の値を保つ"
-    );
-    let saved = h.history_to_save().expect("保存の値");
-    let mut r = host(true);
-    r.boot(Some(saved.as_bytes()));
+    assert_eq!(shown_card(&h).as_deref(), Some("building"), "復帰先を描く");
+    let r = reopened(&h);
     assert!(busy(&r));
     assert_eq!(
         shown_card(&r).as_deref(),
-        Some("saved"),
+        Some("building"),
         "再読み込みでも同じ"
     );
     assert_eq!(r.model().left_log_len(), h.model().left_log_len());
+    let mut r = r;
+    while busy(&r) {
+        tick(&mut r);
+        if busy(&r) {
+            assert_eq!(
+                shown_card(&r).as_deref(),
+                Some("building"),
+                "復帰の後も途中は描かない"
+            );
+        }
+    }
+    assert_eq!(shown_card(&r).as_deref(), Some("saved"));
+}
+
+#[test]
+fn evt19_a_restore_during_processing_into_processing_is_also_a_boundary() {
+    // 処理中に処理中の時点へ復帰しても区切りで、操作の中と再読み込みで同じ値（復帰先）を描く。
+    let mut h = host(true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    let id = save(&mut h);
+    tick(&mut h);
+    assert!(busy(&h));
+    assert_eq!(shown_card(&h), None, "復帰の前は処理の前のまま");
+    restore(&mut h, id);
+    assert!(busy(&h));
+    assert_eq!(shown_card(&h).as_deref(), Some("building"));
+    let r = reopened(&h);
+    assert_eq!(shown_card(&r), shown_card(&h));
+    assert_eq!(r.model().left_log_len(), h.model().left_log_len());
+}
+
+#[test]
+fn evt19_a_restore_out_of_processing_says_nothing_about_the_cancelled_input() {
+    // 処理中でない時点へ復帰して控えを外すとき、取り消された途中の入力の Step の題で件数を読み上げない
+    // （復帰の操作の分だけで作り、A11Y-8 の基準点の規則で空になる）。控えた世界状態（カード無し）と復帰先（saved）は違う。
+    let mut h = host(true);
+    let before = save(&mut h);
+    h.update(make_card());
+    while busy(&h) {
+        tick(&mut h);
+    }
+    let done = save(&mut h);
+    restore(&mut h, before);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    assert!(busy(&h));
+    assert_eq!(shown_card(&h), None);
+    restore(&mut h, done);
+    assert!(!busy(&h));
+    assert_eq!(shown_card(&h).as_deref(), Some("saved"));
+    assert_eq!(live_left(&h), "", "復帰では左の変化を言わない");
 }
 
 #[test]
