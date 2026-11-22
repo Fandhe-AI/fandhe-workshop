@@ -867,6 +867,14 @@ pub fn import_history(bytes: &[u8]) {
     schedule_action(Scheduled::Shell(crate::history_ops::import_op(bytes)), 0);
 }
 
+/// 画面の幅が 960px 以上かをホストへ届ける（`static/app.js` が `matchMedia` を開いた時点と変化のたびに読んで呼ぶ。#2214）。
+///
+/// Rust は届いた値だけを使い、DOM・画面の幅は読まない（BUILD-6）。配送は `schedule_action` の `set_timeout(0)` に回す。
+#[wasm_bindgen]
+pub fn set_wide(wide: bool) {
+    schedule_action(Scheduled::Wide(wide), 0);
+}
+
 /// 読み込みで読むバイト数の上限（`MAX_HISTORY_BYTES + 1`）。`app.js` が `file.slice(0, 上限)` で読み、巨大なファイルを
 /// 全部は読まない。上限を 1 超える長さを渡すので、大きさの断りは Rust 側の段 1 が出す。定数を JS に二重に持たない。
 #[wasm_bindgen]

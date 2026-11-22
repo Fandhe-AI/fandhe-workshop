@@ -56,6 +56,25 @@ pub fn pane_from_payload(payload: &str) -> Option<PaneTab> {
     PaneTab::ALL.into_iter().find(|t| t.id() == payload)
 }
 
+/// 画面の幅が 960px 以上か（左右の 2 列が両方見えて tablist が隠れる）の配送の action 名（#2214）。
+/// `static/app.js` が `matchMedia` を読み、wasm の `set_wide` が届ける。payload は [`WIDE_PAYLOAD`] か [`NARROW_PAYLOAD`] だけ。
+pub const ACTION_SET_WIDE: &str = "set-wide";
+
+/// 幅 960px 以上の payload。
+pub const WIDE_PAYLOAD: &str = "wide";
+
+/// 幅 960px 未満の payload。
+pub const NARROW_PAYLOAD: &str = "narrow";
+
+/// [`ACTION_SET_WIDE`] の payload を読む。2 値の完全一致だけを受け、それ以外は `None`（fail-closed）。
+pub fn wide_from_payload(payload: &str) -> Option<bool> {
+    match payload {
+        WIDE_PAYLOAD => Some(true),
+        NARROW_PAYLOAD => Some(false),
+        _ => None,
+    }
+}
+
 /// 2 つの領域を並べる入れ物の CSS クラス。`shell-` で始まる識別子は shell 契約が閉じた一覧で持つため、
 /// 入れ物には `data-testid` を付けずクラスだけを付ける。`static/app.css` の同名のクラスと一致させる。
 pub const PANES_CLASS: &str = "sh-panes";

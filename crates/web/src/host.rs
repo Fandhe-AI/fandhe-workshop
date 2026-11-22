@@ -301,6 +301,8 @@ pub enum HostAction {
     CheckpointPage(usize),
     /// 960px 未満のタブのクリック（`select-pane`。TASK-517 2/2）。表示の状態だけを変える。
     SelectPane(PaneTab),
+    /// 画面の幅が 960px 以上か（`set-wide`。#2214）。`static/app.js` が読んだ値で、表示の状態だけを変える。
+    SetWide(bool),
     /// 枠の通知の「閉じる」（`dismiss-notice`。TASK-535 1/2）。いま描いている種類（変換して開いた）だけを消し、状態・履歴には触れない。
     DismissNotice(crate::shell::NoticeKind),
     /// tablist の上の矢印・Home・End（`pane-key`。TASK-517 2/2）。選択の移り先は `a11y::tab_key_target` が決める。
@@ -741,6 +743,9 @@ pub struct EngineHost {
     pane: PaneTab,
     /// 見えていない間に変化があったタブ（SHELL-5）。タブを選ぶと消す。表示の状態で、履歴・保存先には書かない。
     pane_changed: Vec<PaneTab>,
+    /// 画面の幅が 960px 以上か（#2214）。`app.js` が開いた時点と変化のたびに届ける値で、届くまでは狭い側（`false`）。
+    /// web は幅を読まない（BUILD-6）。表示の状態で、履歴・保存先には書かない。
+    wide: bool,
     /// 変換して開いた通知（`shell-notice`。TASK-535 1/2。SHELL-20）を出すか。表示の状態で、`ops`・履歴・保存先には書かない。
     /// 実行環境の差し替え（`install_recorded`）で一度消し、変換して開いたときだけ立て直す。
     version_notice: bool,
@@ -926,6 +931,7 @@ impl EngineHost {
             input: HelloView::new(),
             pane: PaneTab::Ops,
             pane_changed: Vec::new(),
+            wide: false,
             version_notice: false,
             receptors: ReceptorSettings::default(),
             consent: LearnerConsent::default(),
@@ -1098,6 +1104,7 @@ impl EngineHost {
             input,
             pane: PaneTab::Ops,
             pane_changed: Vec::new(),
+            wide: false,
             version_notice: false,
             receptors: ReceptorSettings::default(),
             consent: LearnerConsent::default(),
@@ -2216,6 +2223,8 @@ impl EngineHost {
             "runStatus": crate::run_status::run_status(Some(session)).data_state(),
             // 動きの抑制の設定（TASK-372 1/2。表示だけの値）。
             "reducedMotion": self.model.reduced_motion,
+            // 届いた画面の幅が 960px 以上か（#2214。表示だけの値）。ブラウザ試験が配送を確かめる。
+            "wide": self.wide,
             // DOM の `step-status` の語と照合する（TASK-435）。
             "stepStatus": match crate::step_status::step_status(Some(session)) {
                 Some(fandhe_workshop_core::step_status::StepStatus::Accepted) => Some("accepted"),
@@ -3037,6 +3046,12 @@ impl EngineHost {
         }
     }
 
+    /// 届いた画面の幅が 960px 以上か（#2214）。届く前は `false`。
+    #[must_use]
+    pub fn wide(&self) -> bool {
+        self.wide
+    }
+
     /// 960px 未満で見せる領域を替える。同じ値なら何もしない。表示の状態だけで、保存・履歴は起こさない。
     fn select_pane(&mut self, tab: PaneTab) {
         let had_mark = self.pane_changed.contains(&tab);
@@ -3207,6 +3222,7 @@ impl Component for EngineHost {
             let allowed = match &action {
                 HostAction::SelectView(_)
                 | HostAction::SelectPane(_)
+                | HostAction::SetWide(_)
                 | HostAction::DismissNotice(_)
                 | HostAction::PaneKey(_)
                 // 書き出しは読み込んだバイト列そのものを返す（状態を変えない）。読み込みは表示だけから出る経路（TASK-531 1/2）。
@@ -3366,6 +3382,7 @@ impl Component for EngineHost {
                 }
             }
             HostAction::SelectPane(tab) => self.select_pane(tab),
+            HostAction::SetWide(wide) => self.wide = wide,
             // 描いている通知（変換して開いた）だけを閉じる。他の種類は枠の通知欄に描いていないので何もしない（fail-closed）。
             HostAction::DismissNotice(kind) => {
                 match kind {
@@ -3714,6 +3731,9 @@ impl Component for EngineHost {
         }
         if name == ACTION_SELECT_PANE {
             return pane_from_payload(payload).map(HostAction::SelectPane);
+        }
+        if name == crate::shell_frame::ACTION_SET_WIDE {
+            return crate::shell_frame::wide_from_payload(payload).map(HostAction::SetWide);
         }
         // tablist の上のキー。Esc は root の Esc と同じ経路（`HelloAction::Esc`）へ渡し、他は矢印・Home・End だけを受ける。
         if name == ACTION_PANE_KEY {
