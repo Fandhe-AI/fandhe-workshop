@@ -123,8 +123,9 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
     out
 }
 
-/// モジュールの展開を `compile` と同じ順で走らせ、`E-MODULE-CYCLE`・`E-NO-CONFIRM`・展開の後の自然文の規則の `E-PARSE` と、展開の打ち切りを示す
-/// `E-LIMIT` だけを返す。`E-LIMIT` を捨てると、打ち切られた後ろの巡回・確認の欠落を検査しないまま
+/// モジュールの展開を `compile` と同じ順で走らせ、展開の後でだけ見える診断を返す。返すのは `E-MODULE-CYCLE`・`E-NO-CONFIRM`・
+/// 展開の後の自然文の規則の `E-PARSE`・展開の打ち切りを示す `E-LIMIT` など下の絞り込みの一覧にあるものと、確認を省く `wait` の
+/// Step だけの輪の `E-STRUCTURE`（#2209）である。`E-LIMIT` を捨てると、打ち切られた後ろの巡回・確認の欠落を検査しないまま
 /// 診断なしで成功に見えるため、検査が未完了であることを示すものとして必ず残す（fail-closed）。
 /// `E-NO-CONFIRM` は、`check_confirms` が飛ばす `${` を含む `confirm` の置換後の検査でだけ出るため、
 /// `check_structure` の報告と重ならない。同一内容の診断は 1 件にまとめる（`compile` と同じ）。
@@ -167,6 +168,8 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
     // 引数に依存する `remove`・`set_attr` の経路も、展開の後の Step で検査する（`validate` だけの検査）。
     let missing = crate::element_check::check_missing_elements_expanded(pack, &ex.nodes, &starts);
     ex.diags.extend(missing);
+    // 確認を省く `wait` の Step だけの輪（#2209）。引数の置換の後で決まる値があるため、展開の後で見る（`validate` だけ）。
+    let auto_cycles = crate::reach::check_auto_cycles(&ex.nodes, &ex.node_files);
     let mut seen = BTreeSet::new();
     ex.diags
         .into_iter()
@@ -192,6 +195,7 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
                 // 読めない `use`（`guidance` など採らなかった欄を含む。PACK-45、D-55）。捨てると `compile` で止まる教材を通す。
                 || (d.code() == DiagCode::Parse && d.message() == crate::expand::INVALID_USE)
         })
+        .chain(auto_cycles)
         .filter(|d| seen.insert(format!("{d:?}")))
         .collect()
 }
