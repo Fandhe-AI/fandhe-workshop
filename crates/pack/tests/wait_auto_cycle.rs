@@ -339,7 +339,6 @@ fn compile_refuses_the_same_cycle_and_emits_no_ir() {
         wait_step("w1", "w2", NONE),
         wait_step("w2", "w1", "{kind: approve}")
     ));
-    if let Err(d) = fandhe_workshop_pack::compile::compile_dir(&ok.0) {
-        assert!(!d.iter().any(|x| x.to_string().contains(CYCLE)), "{d:?}");
-    }
+    fandhe_workshop_pack::compile::compile_dir(&ok.0)
+        .unwrap_or_else(|d| panic!("承認を待つ輪は IR にする: {d:?}"));
 }
