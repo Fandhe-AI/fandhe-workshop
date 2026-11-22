@@ -74,22 +74,66 @@ fn self_loop_and_cycle_reached_by_chain_are_rejected() {
     assert!(cycle_of(&bytes).is_some());
 }
 
-#[test]
-fn cycle_through_module_enter_and_exit_is_rejected() {
-    // `main/w1` → `use` の Step `main/u` → 呼び出し先 `m/w` → `final` の `exit_to` で `main/u` へ戻り → `main/w1`。
+/// `main/w1` → `use` の Step `main/u` → 呼び出し先 `m/w` → `final` の `exit_to` で `main/u` へ戻り → `main/w1`。
+/// `m/end` は承認を待つ呼び出し先の Step。`edit` で `m/w` を変えて対照を作る。
+fn module_round_trip(edit: impl FnOnce(&mut Value)) -> Vec<u8> {
     let mut callee = auto("m/w", &[]);
     callee["scope"] = json!("m");
     callee["step"]["final"] = json!(true);
     callee["exit_to"] = json!("main/u");
-    let bytes = ir(vec![
+    edit(&mut callee);
+    let mut end = step("m/end", &[], json!({ "kind": "approve" }));
+    end["scope"] = json!("m");
+    ir(vec![
         auto("main/w1", &["main/u"]),
         json!({
             "uid": "main/u", "scope": "main", "unit": "u", "enter": "m/w",
             "step": { "id": "u", "title": "t", "next": [{ "to": "main/w1" }] }
         }),
         callee,
+        end,
+    ])
+}
+
+#[test]
+fn cycle_through_module_enter_and_exit_is_rejected() {
+    assert!(cycle_of(&module_round_trip(|_| {})).is_some());
+}
+
+#[test]
+fn module_exit_is_taken_only_without_next_and_from_final() {
+    // 呼び出し先の無条件の `next` は `exit_to` より先に採る。`m/end` で止まるので輪にならない。
+    let bytes = module_round_trip(|c| c["step"]["next"] = json!([{ "to": "m/end" }]));
+    assert_eq!(cycle_of(&bytes), None);
+    // `final` でない Step の `exit_to` はたどらない（`transit::after_achieved`）。
+    let bytes = module_round_trip(|c| c["step"]["final"] = json!(false));
+    assert_eq!(cycle_of(&bytes), None);
+}
+
+#[test]
+fn use_step_with_auto_wait_fields_is_not_a_cycle_origin() {
+    // `use` の Step に `wait`・`processing`・理由つきの `confirm: none` を併記しても、着くと呼び出し先へ移る
+    // （`transit::land`）ので達成にならない。自分へ戻る `next` があっても、着地は承認を待つ `m/a` になる。
+    let mut callee = step("m/a", &[], json!({ "kind": "approve" }));
+    callee["scope"] = json!("m");
+    let use_step = |next: &str| {
+        let mut u = auto("main/u", &[next]);
+        u["enter"] = json!("m/a");
+        u
+    };
+    assert_eq!(
+        cycle_of(&ir(vec![use_step("main/u"), callee.clone()])),
+        None
+    );
+    // 着地は常に `use` でない Step なので、`use` の Step を数えても輪の有無は変わらない。数えると、先頭の `main/u`
+    // から `main/w2` へ入って `main/w2` を輪の起点として返す。数えなければ、`main/w1` から見つけて `main/w1` を返す。
+    let bytes = ir(vec![
+        use_step("main/w2"),
+        auto("main/w1", &["main/w2"]),
+        auto("main/w2", &["main/w1"]),
+        callee,
     ]);
-    assert!(cycle_of(&bytes).is_some());
+    assert_eq!(cycle_of(&bytes).as_deref(), Some("main/w1"));
 }
 
 #[test]
@@ -138,6 +182,14 @@ fn conditional_edge_and_finite_chain_are_not_cycles() {
     let mut w2 = auto("main/w2", &[]);
     w2["step"]["next"] = json!([{ "to": "main/w1", "when": null }]);
     let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
+    assert!(cycle_of(&bytes).is_some());
+    // 先頭の条件つきの辺を飛ばし、その次の無条件の辺で閉じる輪は断る。
+    let mut w2 = auto("main/w2", &[]);
+    w2["step"]["next"] = json!([
+        { "to": "main/end", "when": { "flag": "x" } },
+        { "to": "main/w1" },
+    ]);
+    let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2, end.clone()]);
     assert!(cycle_of(&bytes).is_some());
     // 無条件の辺が複数あれば先頭だけを採る。2 本目でしか閉じない輪は断らない。
     let end = step("main/end", &[], json!({ "kind": "approve" }));
