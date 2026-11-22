@@ -54,8 +54,8 @@ pub enum IrLoadError {
     /// 確認を省く `wait` の Step だけで同じ Step に戻る輪がある（#2219）。値は輪に入る Step の `uid` の 1 つ。
     ///
     /// 受講者の入力なしに進行が続いて止まらない（遷移の上限〔SAFE-23〕は 1 操作の中だけを数える）。pack の
-    /// `compile`・`validate` が `E-STRUCTURE` で断る輪と同じもので、それより前の `compile` が書き出した IR や
-    /// 手で組んだ IR を読み込みで断る。
+    /// `validate` は同じスコープの `next` で閉じる輪だけを `E-STRUCTURE` で断り、`compile` からは呼ばない。
+    /// `use` の出入りをまたぐ輪や、手で組んだ IR もここで断る。
     AutoWaitCycle(String),
 }
 

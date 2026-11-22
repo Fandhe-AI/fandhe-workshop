@@ -1,9 +1,9 @@
 //! 確認を省く `wait` の Step だけで戻る輪を、IR の読み込み（`load_ir`）で断る試験（#2219）。
 //!
 //! そのような輪は、語彙 v1 の EP-1（#2205）の意味では受講者の入力なしに進行が続いて止まらない。pack の
-//! `compile`・`validate` は `E-STRUCTURE` で断る（#2209）が、それより前の `compile` が書き出した IR や手で組んだ IR は
-//! 読み込みで断る。読み込みで断れば `Session` が作られず、入力なしの進行は始まらない。承認を待つ Step を含む輪は
-//! 今までどおり開ける（対照）。
+//! `validate` は同じスコープの `next` で閉じる輪を `E-STRUCTURE` で断る（#2209）が、`use` の出入りをまたぐ輪と
+//! `compile` への結線は #2207 で揃える。読み込みで断れば `Session` が作られず、入力なしの進行は始まらない。
+//! 承認を待つ Step を含む輪は今までどおり開ける（対照）。
 
 use fandhe_workshop_core::{load_ir, IrLoadError};
 use serde_json::{json, Value};
@@ -112,6 +112,15 @@ fn cycle_with_approval_or_unreadable_skip_still_opens() {
     w2["step"]["processing"][1] = json!({ "label": "b" });
     let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
     assert_eq!(cycle_of(&bytes), None);
+    // 確認の省略が読めても、`wait` でない入力の Step と `processing` の無い Step は自動で進まない。
+    let mut w2 = auto("main/w2", &["main/w1"]);
+    w2["step"]["input"] = json!({ "kind": "text" });
+    let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
+    assert_eq!(cycle_of(&bytes), None);
+    let mut w2 = auto("main/w2", &["main/w1"]);
+    w2["step"]["processing"] = json!([]);
+    let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
+    assert_eq!(cycle_of(&bytes), None);
 }
 
 #[test]
@@ -130,6 +139,14 @@ fn conditional_edge_and_finite_chain_are_not_cycles() {
     w2["step"]["next"] = json!([{ "to": "main/w1", "when": null }]);
     let bytes = ir(vec![auto("main/w1", &["main/w2"]), w2]);
     assert!(cycle_of(&bytes).is_some());
+    // 無条件の辺が複数あれば先頭だけを採る。2 本目でしか閉じない輪は断らない。
+    let end = step("main/end", &[], json!({ "kind": "approve" }));
+    let bytes = ir(vec![
+        auto("main/w1", &["main/w2"]),
+        auto("main/w2", &["main/end", "main/w1"]),
+        end.clone(),
+    ]);
+    assert_eq!(cycle_of(&bytes), None);
     // 長い鎖は終われば断らない。
     let n = 2_000;
     let mut nodes: Vec<Value> = (0..n)
@@ -158,11 +175,46 @@ fn enter_chain(k: usize) -> Vec<u8> {
     ir(nodes)
 }
 
+/// `main/w1` → `main/a`（`enter` で `m/w`）。`m/w` は `final` で `exit_to` が `main/a`、`main/a` の `next` から
+/// `main/u0` … `main/u{k-1}` を `enter` でたどって `main/w1` へ。`m/w` の達成の後の着地は戻り 1 回 + 1 + k 回。
+fn exit_chain(k: usize) -> Vec<u8> {
+    let mut callee = auto("m/w", &[]);
+    callee["scope"] = json!("m");
+    callee["step"]["final"] = json!(true);
+    callee["exit_to"] = json!("main/a");
+    let mut nodes = vec![
+        auto("main/w1", &["main/a"]),
+        json!({
+            "uid": "main/a", "scope": "main", "unit": "u", "enter": "m/w",
+            "step": { "id": "a", "title": "t", "next": [{ "to": "main/u0" }] }
+        }),
+        callee,
+    ];
+    for i in 0..k {
+        let to = if i + 1 == k {
+            "main/w1".to_owned()
+        } else {
+            format!("main/u{}", i + 1)
+        };
+        nodes.push(json!({
+            "uid": format!("main/u{i}"), "scope": "main", "unit": "u", "enter": to,
+            "step": { "id": format!("u{i}"), "title": "t" }
+        }));
+    }
+    ir(nodes)
+}
+
 #[test]
 fn landings_over_the_transition_limit_are_not_cycle_edges() {
     // 実行時は 1 回の達成の後の着地を 1,000 回まで通し、1,001 回目で止めて操作の前へ戻す（SAFE-23・SAFE-35）。
     assert!(cycle_of(&enter_chain(999)).is_some(), "1,000 landings");
     assert_eq!(cycle_of(&enter_chain(1_000)), None, "1,001 landings");
+    // 呼び出し元への戻り（`exit_to`）も 1 回と数える。
+    assert!(
+        cycle_of(&exit_chain(998)).is_some(),
+        "1,000 landings with exit"
+    );
+    assert_eq!(cycle_of(&exit_chain(999)), None, "1,001 landings with exit");
 }
 
 #[test]
