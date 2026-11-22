@@ -39,6 +39,8 @@ const HEIGHT = 900;
 const TARGETS = 'button, select, input:not([type="hidden"]), [data-action]';
 // 幅 959px 以下の tablist の 2 つのタブ（DOM の id）。
 const PANES = ['pane-tab-ops', 'pane-tab-artifacts'];
+// タブとパネルの対応（crates/web/src/a11y.rs の PaneTab::tab_id・panel_id）。タブの aria-controls を信じず、この対応で照合する。
+const PANEL_OF = { 'pane-tab-ops': 'pane-ops', 'pane-tab-artifacts': 'pane-artifacts' };
 // PoC-12 の (2) の「操作可能な要素」。
 // 読み込みのファイル選択を開く label（`.sh-import-label`）も含める（shell-narrow と同じく、ファイル入力とは別に測る）。
 // 指せる行など `data-action` だけを持つ要素も、ポインターの操作の対象として含める（`tabindex` が外れても押せるため）。
@@ -241,6 +243,27 @@ function measuringDriver(page, inner, record, beforeNext) {
   }, { clicks: 0 });
 }
 
+// タブを押し、そのタブが選ばれて、対応するパネル（PANEL_OF）が表示され、もう一方が隠れるのを待つ（押しただけでは
+// 切り替わった保証がなく、タブの aria-controls だけを信じると、違うパネルを指していても通る）。
+// 戻りは、押す前のタブの aria-controls が対応のパネルを指していたか。
+async function selectPane(page, pane) {
+  const want = PANEL_OF[pane];
+  const other = PANEL_OF[PANES.find((p) => p !== pane)];
+  const controls = (await page.getAttribute(`#${pane}`, 'aria-controls')) === want;
+  await page.click(`#${pane}`, { timeout: T });
+  await page.waitForFunction(([id, panelId, otherId]) => {
+    const tab = document.getElementById(id);
+    const panel = document.getElementById(panelId);
+    const rest = document.getElementById(otherId);
+    if (!(tab?.getAttribute('aria-selected') === 'true' && panel && !panel.hidden)) return false;
+    const cs = getComputedStyle(panel);
+    const shown = cs.display !== 'none' && cs.visibility === 'visible' && Number(cs.opacity) > 0 && panel.getBoundingClientRect().height > 0;
+    const restHidden = !rest || getComputedStyle(rest).display === 'none';
+    return shown && restHidden;
+  }, [pane, want, other], { timeout: T });
+  return controls;
+}
+
 // 1 回の通し。欠けの組と台帳を返す。
 async function run(srv) {
   const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
@@ -255,16 +278,10 @@ async function run(srv) {
   await page.goto(`${srv.url}${QUERY}`);
   await waitMounted(page);
   L.check('open', '開始点 s-1-1 の CH-1 の先頭で開く', (await engine(page)).current === 'main/st-1-1');
-  // タブを押し、そのタブが選ばれて対応するパネル（aria-controls）が表示されるのを待つ（押しただけでは切り替わった保証がない）。
-  const selectPane = async (pane) => {
-    await page.click(`#${pane}`, { timeout: T });
-    await page.waitForFunction((id) => {
-      const tab = document.getElementById(id);
-      const panel = document.getElementById(tab?.getAttribute('aria-controls') ?? '');
-      if (!(tab?.getAttribute('aria-selected') === 'true' && panel && !panel.hidden)) return false;
-      const cs = getComputedStyle(panel);
-      return cs.display !== 'none' && cs.visibility === 'visible' && Number(cs.opacity) > 0 && panel.getBoundingClientRect().height > 0;
-    }, pane, { timeout: T });
+  // タブの aria-controls が対応のパネルを指さなかったことが一度でもあれば偽（終わりに台帳の 1 項目で確かめる）。
+  let controlsOk = true;
+  const select = async (pane) => {
+    if (!(await selectPane(page, pane))) controlsOk = false;
   };
   const scan = async (uid, status, pane) => {
     const o = await screenFaults(page);
@@ -278,15 +295,15 @@ async function run(srv) {
     points += 1;
     const selected = await page.getAttribute('[data-testid="pane-tab"][aria-selected="true"]', 'id');
     for (const pane of PANES) {
-      await selectPane(pane);
+      await select(pane);
       await scan(uid, status, pane);
     }
-    if (selected) await selectPane(selected);
+    if (selected) await select(selected);
   };
   const record = (id, kind) => add(`${current} ${id} ${kind}`);
   // 章の終わり（st-1-6 の達成の後。「次の章へ進む」が出ている）の画面も、操作のタブで (2)〜(4) を走査する。
   const beforeNext = async () => {
-    await selectPane('pane-tab-ops');
+    await select('pane-tab-ops');
     await scan(current, 'chapter-end', 'pane-tab-ops');
     points += 1;
   };
@@ -303,6 +320,7 @@ async function run(srv) {
   L.check('end', 'main/st-2-1 に入った', e.current === 'main/st-2-1');
   L.check('end', 'CH-1 の 6 Step がすべて達成', ['1', '2', '3', '4', '5', '6']
     .every((n) => e.stateWithoutLog.run.slices.main?.status?.[`main/st-1-${n}`] === 'achieved'));
+  L.check('end', 'タブの aria-controls が対応のパネル（PaneTab::panel_id）を指す', controlsOk);
   L.check('end', 'エンジンの警告・無視が 0 件', e.log.filter((r) => r.kind === 'warning' || r.kind === 'ignored').length === 0);
   const s = summarize(rec);
   L.check('end', 'ページ内のエラー・CSP 違反が 0 件', s.pageErrors === 0 && s.csp === 0);
@@ -317,8 +335,8 @@ test('幅 360px で CH-1 を s-1-1 から模範解答で通すと、操作の欠
     const r = await run(srv);
     console.log(`diagnostic 360px CH-1: flow=${r.L.summary()} points=${r.points} faults=${r.faults.length} overflow=${r.overflow.length} small=${r.small.length}`);
     assert.deepEqual(r.L.failed(), [], 'flow checks');
-    // journey の CH-1 の 18 項目と、開始点・終わりの 5 項目（docs/testing.md 5.532）。
-    assert.equal(r.L.items.length, 23, 'flow checks count');
+    // journey の CH-1 の 18 項目と、開始点・終わりの 6 項目（docs/testing.md 5.532）。
+    assert.equal(r.L.items.length, 24, 'flow checks count');
     // 入力待ち 6 時点（st-1-1〜st-1-6）と確認待ち 4 時点（st-1-1・st-1-4・st-1-5・st-1-6）と章の終わり 1 時点。
     assert.equal(r.points, 11, 'measured 11 screen states');
     assert.deepEqual(r.faults, [], 'operation faults (step, element, kind)');
@@ -464,6 +482,23 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     await reload.page.evaluate((sel) => { document.querySelector(sel).style.pointerEvents = 'none'; }, SUBMIT);
     assert.ok(covered((await screenFaults(reload.page)).faults), '(2) submit button without pointer events');
     await reload.context.close();
+    await context.close();
+  });
+});
+
+// 負の対照: タブの選択の待ちが、タブの aria-controls を信じず PaneTab::panel_id の対応で照合していること。
+test('対照: タブが違うパネルを指す・押しても操作のパネルが見えたままなら、タブの選択の確認が通らない', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
+    await page.goto(`${srv.url}${QUERY}`);
+    await waitMounted(page);
+    assert.equal(await selectPane(page, 'pane-tab-artifacts'), true, 'unchanged tabs point at their panels');
+    await selectPane(page, 'pane-tab-ops');
+    await page.evaluate(() => document.getElementById('pane-tab-artifacts').setAttribute('aria-controls', 'pane-ops'));
+    assert.equal(await selectPane(page, 'pane-tab-artifacts'), false, 'aria-controls pointing at pane-ops is detected');
+    await selectPane(page, 'pane-tab-ops');
+    await page.evaluate(() => document.getElementById('pane-ops').style.setProperty('display', 'block', 'important'));
+    await assert.rejects(selectPane(page, 'pane-tab-artifacts'), 'the ops panel left visible is detected');
     await context.close();
   });
 });
