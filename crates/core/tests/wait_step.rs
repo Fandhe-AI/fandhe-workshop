@@ -302,3 +302,28 @@ fn ep1_a_cancel_input_during_the_wait_does_not_accept_early() {
     );
     assert_eq!(s.state().run.current, Some(uid("main/st-3")));
 }
+
+#[test]
+fn ep1_an_input_to_a_wait_step_that_is_not_busy_does_not_accept() {
+    // 遷移の上限で止まると、`wait` の Step は `Entered` に戻り処理中でなくなる。その状態でも、受付を返す `on.cancel` の
+    // 規則に当たる取り消しの入力で受付にならない（受付は最後の進行だけ。EP-1）。状態を変えない。
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.rules = vec![
+                json!({ "id": "r-cancel", "on": { "cancel": true }, "outcome": { "kind": "accept" } }),
+            ];
+        }
+    }
+    let mut state = at_wait(ir.clone()).state().clone();
+    state.run.busy = None;
+    let mut s = Session::from_state(ir, state);
+    assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+    let run = s.state().run.clone();
+    let events = s.apply(Op::Input(Input::Cancel)).to_vec();
+    assert!(
+        !events.iter().any(|e| matches!(e, Event::Accepted { .. })),
+        "{events:?}"
+    );
+    assert_eq!(s.state().run, run, "状態を変えない");
+}

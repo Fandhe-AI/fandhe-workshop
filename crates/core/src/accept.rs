@@ -28,8 +28,8 @@
 //! 7. Step が `Accepted` で処理中でなければ、判定が確認のときだけ確認の処理（[`crate::confirm`]）に渡す。
 //!    それ以外の判定は `Judged` だけを出す。確認でも達成にならなければ（達成の効果 `on_achieved` が読めない）、
 //!    `Judged` を置かず `confirm` の `Warning` だけを出す（宣言の誤りは規則 4 で先に落ちる）
-//! 8. Step が `Entered` で処理中（入った時点から処理中の `wait` の Step。#2205）なら、取り消しの入力でも受け付けない
-//!    （受付は最後の進行で起こす。EP-1）。受付と判定したときは `Judged` を置かず固定文の `Warning` だけ、それ以外は
+//! 8. Step が `Entered` で処理中（入った時点から処理中の `wait` の Step。#2205）か、処理を持つ `wait` の Step（遷移の上限で
+//!    止まって処理中でなくなった場合を含む）なら、取り消しの入力を含めどの入力でも受け付けない（受付は最後の進行で起こす。EP-1）。受付と判定したときは `Judged` を置かず固定文の `Warning` だけ、それ以外は
 //!    `Judged` だけを出し、状態を変えない
 //! 9. Step が `Entered` なら、判定が受付のときだけ受け付ける。拒否・問い返しは `Judged` だけで状態を変えない。
 //!    受付の効果は、判定が指した規則（[`JudgeDetail::Rule`] の添字）の `outcome.effects`、または自然文の判定が
@@ -121,7 +121,7 @@ pub(crate) fn on_input(ir: &Ir, state: &mut SessionState, input: Input) -> Vec<E
             events.push(judged);
             return events;
         }
-        // 処理中の `wait` の Step（`Entered` のまま処理中。#2205）へ届いた取り消しの入力。受付は最後の進行で起こすので
+        // 処理中の `wait` の Step（`Entered` のまま処理中。#2205）へ届いた取り消しの入力か、処理中でない `wait` の Step への入力。受付は最後の進行で起こすので
         // 受け付けない。受付と判定したときは、受付済みの Step と同じく `Judged` を置かず固定文の `Warning` だけにする。
         Phase::BusyEntered => {
             match outcome.judgment {
@@ -212,11 +212,19 @@ enum Phase {
     AwaitConfirm,
     /// 処理中（`busy`）。`InputReceived` と `Judged`（拒否 `busy`）だけを出し、状態を変えない（EVT-7）。
     Busy,
-    /// 処理中の `wait` の Step（`Entered` のまま処理中）への取り消しの入力（`busy_class` が処理中に数えない入力はこれだけ）。
-    /// 状態を変えない。
+    /// 処理中の Step（`Entered` のまま処理中の `wait`）への取り消しの入力（`busy_class` が処理中に数えない入力はこれだけ）か、
+    /// 処理中でない処理を持つ `wait` の Step への入力。状態を変えない（受付は最後の進行だけが起こす。EP-1）。
     BusyEntered,
     /// 上のいずれでもない（達成済みなど）。`InputReceived` と `Judged` だけを出す。
     Idle,
+}
+
+/// 処理を持つ `wait` の Step か（入ると処理中になる Step。`transit::wait_busy` と同じ判定）。
+fn is_processing_wait(ir: &Ir, uid: &StepUid) -> bool {
+    ir.nodes
+        .iter()
+        .find(|n| n.uid == uid.0)
+        .is_some_and(|n| crate::transit::wait_busy(&n.step).is_some())
 }
 
 fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
@@ -226,7 +234,10 @@ fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
     }
     let status = crate::instance::status_of(ir, run, uid);
     match status {
-        StepStatus::Entered if run.busy.is_some() => Phase::BusyEntered,
+        // 処理を持つ `wait` の Step は、処理中でなくても（遷移の上限で止まって `Entered` に戻ったときなど）入力では受け付けない。
+        StepStatus::Entered if run.busy.is_some() || is_processing_wait(ir, uid) => {
+            Phase::BusyEntered
+        }
         StepStatus::Entered => Phase::AwaitInput,
         StepStatus::Accepted => Phase::AwaitConfirm,
         _ => Phase::Idle,
