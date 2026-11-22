@@ -1,6 +1,6 @@
 // ページの入口。wasm を読み込んで画面をマウントし、結果を html の data-mounted に残す。最上位のウィンドウでなければ何も読み込まず framed を残す。
 // ブラウザ試験はこの属性を待つ。試験用の meta がある設定でだけ test-hooks.js を読む。
-import init, { mount_app, import_history, history_read_limit, ir_read_limit } from "./wasm/fandhe_workshop_web.js";
+import init, { mount_app, import_history, history_read_limit, ir_read_limit, set_wide } from "./wasm/fandhe_workshop_web.js";
 
 const root = document.documentElement;
 
@@ -78,6 +78,15 @@ if (!isTopWindow()) {
       reducedMotion = false;
     }
     await mount_app("app", navigator.userAgent ?? "", start, ir, irNotFound, reducedMotion);
+    // 幅 960px 以上か（左右の 2 列が両方見え、tablist が隠れる。app.css の境目と同じ式。#2214）。変化の購読が済んでから開いた時点の値を届け、
+    // その後は変化のたびに届ける。読めない・購読できない・例外のときは届けず、Rust 側は狭い側の既定のまま（届いた値が古いまま残らない）。
+    try {
+      const wide = window.matchMedia("(min-width: 960px)");
+      wide.addEventListener("change", (ev) => set_wide(ev.matches));
+      set_wide(wide.matches);
+    } catch {
+      // 届けない。
+    }
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
       window.__fandheTest = hooks;
