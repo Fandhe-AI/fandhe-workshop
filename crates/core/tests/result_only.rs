@@ -124,16 +124,30 @@ fn changed(at: Stamp, before: Option<Element>, after: Option<Element>, cause: Ca
 
 #[test]
 fn evt19_changes_across_a_stop_are_not_merged() {
-    // 世代 1 で作られた要素が、停止で世代 2 に進んだ後の巻き戻しで消える。時点が違うので 2 件のまま残る。
+    // 処理の途中（受付と最初の進行の後）で世代 1 に作られた要素が、停止で世代 2 に進んだ後の巻き戻しで消える。
+    // 停止が区間を閉じるので、まとめず 2 件のまま残る（まとめると前後が同じになり、両方が消える）。
+    let s1 = stamp(1, "main/st-1");
     let events = vec![
-        changed(stamp(1, "main/st-1"), None, Some(el("a")), Cause::Input),
+        Event::Accepted { at: s1.clone() },
+        Event::Progress {
+            at: s1.clone(),
+            name: "p".into(),
+            index: 0,
+            total: 2,
+        },
+        changed(s1.clone(), None, Some(el("a")), Cause::Input),
         Event::Stopped {
-            at: stamp(1, "main/st-1"),
+            at: s1,
             new_generation: Generation(2),
         },
         changed(stamp(2, "main/st-1"), Some(el("a")), None, Cause::Stop),
     ];
-    assert_eq!(result_only(&events), events);
+    let without_progress: Vec<Event> = events
+        .iter()
+        .filter(|e| !matches!(e, Event::Progress { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(result_only(&events), without_progress);
 }
 
 #[test]
