@@ -2763,7 +2763,13 @@ impl EngineHost {
         let proj = &self.model.projection;
         // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
         // 全体で 1 回だけ作る（EVT-19）。
-        let released = released.filter(|_| !restored);
+        // 開始・移動（`Begun`・`Moved`）で外したときも、控えた区間の要約を捨て、その操作の分だけで作る（A11Y-8 の基準点）。
+        let boundary = restored
+            || log.get(from_event..).is_some_and(|ev| {
+                ev.iter()
+                    .any(|e| matches!(e, Event::Moved { .. } | Event::Begun { .. }))
+            });
+        let released = released.filter(|_| !boundary);
         let left_from = released
             .as_ref()
             .map_or(from_event, |h| h.log_from.min(log.len()));

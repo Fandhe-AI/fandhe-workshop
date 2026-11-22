@@ -292,6 +292,22 @@ fn evt19_a_restore_out_of_processing_says_nothing_about_the_cancelled_input() {
 }
 
 #[test]
+fn evt19_a_move_out_of_processing_says_nothing_about_the_held_input() {
+    // 処理中に移動（`GoTo`）して控えを外すとき、控えていた途中の入力の変化を処理元の Step の題で読み上げない
+    // （その操作の分だけで作り、A11Y-8 の基準点の規則で空になる）。
+    let mut h = host(true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    assert!(busy(&h));
+    h.update(HostAction::Engine(Op::Control(Control::GoTo(StepUid(
+        "main/st-1-4".to_owned(),
+    )))));
+    assert!(!busy(&h));
+    assert_eq!(live_left(&h), "", "移動では処理元の変化を言わない");
+}
+
+#[test]
 fn evt19_the_fold_of_the_left_uses_the_log_up_to_the_held_point() {
     // 左の行を畳むときのログも、控えた世界状態と同じ時点まで（途中の `Changed` で行の組が動かない）。
     let mut h = host(true);
