@@ -268,3 +268,46 @@ fn shell5_secret_warning_from_the_save_check_marks_the_ops_tab() {
     act(&mut h, "select-pane", "ops");
     assert!(marked(&h).is_empty());
 }
+
+/// 教材の版を `version` にした `min-3step` の IR（表示だけになる履歴の試験に使う）。
+fn ir_versioned(version: &str) -> fandhe_workshop_contract::ir::Ir {
+    let mut v: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(testdata().join("engine-event-consistency/test-data/min-3step.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    v["pack"]["version"] = serde_json::json!(version);
+    v["pack"]["vocab"] = serde_json::json!("1.2");
+    load_ir(&serde_json::to_vec(&v).unwrap()).unwrap()
+}
+
+#[test]
+fn shell5_entering_view_only_marks_the_ops_tab() {
+    // 成果物のタブを見ている間に、表示だけになる履歴（教材の主版が違う）を読み込むと、操作の領域に理由が出て
+    // 操作が取り下げられる。core の操作を通らない表示の変化でも、操作のタブに印を付ける。
+    use fandhe_workshop_core::history_envelope::build_envelope;
+    use fandhe_workshop_core::history_export::export_bytes;
+    use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
+    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_web::host::HostAction;
+    let v: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(testdata().join("contract/event-sequence.json")).unwrap(),
+    )
+    .unwrap();
+    let initial: SessionState = serde_json::from_value(v["initial"].clone()).unwrap();
+    let mut h = EngineHost::with_session(
+        Session::from_state(ir_versioned("1.0.0"), initial.clone()),
+        standard_registry(),
+    )
+    .unwrap();
+    h.boot(None);
+    let other = ir_versioned("2.0.0");
+    let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
+    let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
+    let state = replay(&other, initial, &env.ops).unwrap();
+    let bytes = export_bytes(&build_envelope(&other, &env.start, env.ops, state).unwrap()).unwrap();
+    act(&mut h, "select-pane", "artifacts");
+    h.update(HostAction::ImportHistory(String::from_utf8(bytes).unwrap()));
+    assert!(h.model().view_only_reason().is_some(), "表示だけになった");
+    assert_eq!(marked(&h), vec!["pane-tab-ops".to_owned()]);
+}

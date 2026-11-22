@@ -743,6 +743,8 @@ pub struct EngineHost {
     pane: PaneTab,
     /// 見えていない間に変化があったタブ（SHELL-5）。タブを選ぶと消す。表示の状態で、履歴・保存先には書かない。
     pane_changed: Vec<PaneTab>,
+    /// 今の action で履歴を差し替えたか（SHELL-5 の前後の比較を飛ばす。`update` が毎回下ろす）。
+    pane_baseline_reset: bool,
     /// 画面の幅が 960px 以上か（#2214）。`app.js` が開いた時点と変化のたびに届ける値で、届くまでは狭い側（`false`）。
     /// web は幅を読まない（BUILD-6）。表示の状態で、履歴・保存先には書かない。
     wide: bool,
@@ -931,6 +933,7 @@ impl EngineHost {
             input: HelloView::new(),
             pane: PaneTab::Ops,
             pane_changed: Vec::new(),
+            pane_baseline_reset: false,
             wide: false,
             version_notice: false,
             receptors: ReceptorSettings::default(),
@@ -1104,6 +1107,7 @@ impl EngineHost {
             input,
             pane: PaneTab::Ops,
             pane_changed: Vec::new(),
+            pane_baseline_reset: false,
             wide: false,
             version_notice: false,
             receptors: ReceptorSettings::default(),
@@ -1714,8 +1718,6 @@ impl EngineHost {
             let toggled = self.model.secret_warning.is_empty() != shapes.is_empty();
             self.model.secret_warning = shapes;
             self.dirty.push(SECRET_NOTICE_FIELD);
-            // 警告は操作の領域に出る。保存の判定は `step_engine` の比較の後（遅延保存・即時保存）に届くので、ここで印を付ける（SHELL-5）。
-            self.mark_pane_changed(PaneTab::Ops);
             // ボタンは警告の有無だけで出入りする。形が変わるだけなら一覧は変わらない。
             if toggled {
                 self.dirty.push(SECRET_CHOICE_FIELD);
@@ -2427,8 +2429,9 @@ impl EngineHost {
             self.live_response = (0, String::new());
             self.dirty.push(LIVE_RESPONSE_FIELD.name);
         }
-        // タブの変化の印も前の履歴のもの（SHELL-5）。
+        // タブの変化の印も前の履歴のもの（SHELL-5）。この action の前後の比較もしない（`update`）。
         self.clear_pane_marks();
+        self.pane_baseline_reset = true;
         // 変換して開いた通知は前の実行環境のものなので、持ち越さない（立て直すのは呼び出し側）。dirty の作り直しの後に消す。
         self.version_notice = false;
         self.refused_notice = None;
@@ -2587,14 +2590,6 @@ impl EngineHost {
             return false;
         }
         let before = self.bound_snapshot();
-        // 見えていない側（選ばれておらず、まだ印も無いタブ）の領域だけ、描画を前後で比べる（SHELL-5。#1013 の決定）。
-        // 画面に出るものだけで変化を判定するため。見えている側は描かない（印を付けないので比べる必要が無い）。
-        // 幅 960px 以上（`wide`。#2214）では両方が見えるので比べない。
-        let unseen_before: Vec<(PaneTab, Vec<Node>)> = PaneTab::ALL
-            .into_iter()
-            .filter(|t| !self.wide && *t != self.pane && !self.pane_changed.contains(t))
-            .map(|t| (t, self.pane_shown(t)))
-            .collect();
         let prev_view = self.model.selected_view();
         let prev_step = self
             .model
@@ -2675,11 +2670,6 @@ impl EngineHost {
         for (name, old) in before {
             if self.registry.bound_value(name, &self.model) != old {
                 self.dirty.push(name);
-            }
-        }
-        for (tab, before) in unseen_before {
-            if before != self.pane_shown(tab) {
-                self.mark_pane_changed(tab);
             }
         }
         // 次の進行の宛先を通知する（`None` も渡す。予約済みの印を glue が消すため）。
@@ -3033,6 +3023,25 @@ impl EngineHost {
         nodes.iter().filter_map(strip).collect()
     }
 
+    /// 見えていない側（選ばれておらず、まだ印も無いタブ）の領域の描画。画面に出るものだけで変化を判定するため、
+    /// 見えている側は描かない（印を付けないので比べる必要が無い）。幅 960px 以上（`wide`。#2214）では両方が見えるので空。
+    fn unseen_panes(&self) -> Vec<(PaneTab, Vec<Node>)> {
+        PaneTab::ALL
+            .into_iter()
+            .filter(|t| !self.wide && *t != self.pane && !self.pane_changed.contains(t))
+            .map(|t| (t, self.pane_shown(t)))
+            .collect()
+    }
+
+    /// [`Self::unseen_panes`] の前の描画と今の描画が違うタブに印を付ける（SHELL-5）。
+    fn mark_unseen_changes(&mut self, before: Vec<(PaneTab, Vec<Node>)>) {
+        for (tab, nodes) in before {
+            if nodes != self.pane_shown(tab) {
+                self.mark_pane_changed(tab);
+            }
+        }
+    }
+
     /// タブの変化の印をすべて消す（SHELL-5）。消したときだけ tablist を積む。
     fn clear_pane_marks(&mut self) {
         if !self.pane_changed.is_empty() {
@@ -3210,6 +3219,11 @@ impl Component for EngineHost {
 
     fn update(&mut self, action: Self::Action) {
         self.dirty.clear();
+        // 見えていない側（選ばれておらず、まだ印も無いタブ）の領域だけ、描画を action の前後で比べる（SHELL-5。#1013 の決定）。
+        // 保存の判定・表示だけへの移行など、core の操作を通らない表示の変化も含めるため、全ての action が通るここで比べる
+        // （比べるのは末尾。表示だけの間に捨てる action は何も変えないので、途中の `return` では比べない）。
+        let unseen = self.unseen_panes();
+        self.pane_baseline_reset = false;
         // 「次の章へ進む」の提示は、どの経路の更新でも前後で比べて 1 か所で dirty に積む（FEND-3）。
         let offer_before = self.next_chapter_offer();
         // 上部の教材名・位置も同じく前後で比べる（TASK-524）。
@@ -3552,6 +3566,10 @@ impl Component for EngineHost {
         }
         if self.step_text_key() != step_before && !self.dirty.contains(&STEP_BODY_FIELD.name) {
             self.dirty.push(STEP_BODY_FIELD.name);
+        }
+        // 履歴を差し替えた action では、前の履歴の印を持ち越さず（消したまま）、前後も比べない。
+        if !self.pane_baseline_reset {
+            self.mark_unseen_changes(unseen);
         }
     }
 
