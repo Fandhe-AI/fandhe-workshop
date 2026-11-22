@@ -243,25 +243,38 @@ function measuringDriver(page, inner, record, beforeNext) {
   }, { clicks: 0 });
 }
 
-// タブを押し、そのタブが選ばれて、対応するパネル（PANEL_OF）が表示され、もう一方が隠れるのを待つ（押しただけでは
-// 切り替わった保証がなく、タブの aria-controls だけを信じると、違うパネルを指していても通る）。
-// 戻りは、押す前のタブの aria-controls が対応のパネルを指していたか。
+// タブを押し、対応するパネル（PANEL_OF）が表示され、もう一方が隠れるのを待つ（押しただけでは切り替わった保証がなく、
+// タブの aria-controls だけを信じると、違うパネルを指していても通る）。戻りは、切り替えた後の両方のタブの状態が
+// 正しいか（tabsMatch）。
 async function selectPane(page, pane) {
+  await page.click(`#${pane}`, { timeout: T });
+  await waitPane(page, pane, T);
+  return tabsMatch(page, pane);
+}
+
+// 押したタブの対応のパネルが表示され、もう一方が隠れるまで待つ。`timeout` を過ぎると Playwright の TimeoutError で失敗する。
+async function waitPane(page, pane, timeout) {
   const want = PANEL_OF[pane];
   const other = PANEL_OF[PANES.find((p) => p !== pane)];
-  const controls = (await page.getAttribute(`#${pane}`, 'aria-controls')) === want;
-  await page.click(`#${pane}`, { timeout: T });
-  await page.waitForFunction(([id, panelId, otherId]) => {
-    const tab = document.getElementById(id);
+  await page.waitForFunction(([panelId, otherId]) => {
     const panel = document.getElementById(panelId);
     const rest = document.getElementById(otherId);
-    if (!(tab?.getAttribute('aria-selected') === 'true' && panel && !panel.hidden)) return false;
+    if (!panel || panel.hidden) return false;
     const cs = getComputedStyle(panel);
     const shown = cs.display !== 'none' && cs.visibility === 'visible' && Number(cs.opacity) > 0 && panel.getBoundingClientRect().height > 0;
     const restHidden = !rest || getComputedStyle(rest).display === 'none';
     return shown && restHidden;
-  }, [pane, want, other], { timeout: T });
-  return controls;
+  }, [want, other], { timeout });
+}
+
+// 切り替えた後の両方のタブが、aria-controls で対応のパネル（PaneTab::panel_id）を指し、押したタブだけが
+// aria-selected="true" で、もう一方が "false" か（排他の選択。shell-tabs.test.mjs の expectSelected と同じ）。
+async function tabsMatch(page, pane) {
+  return page.evaluate(([panelOf, selected]) => Object.entries(panelOf).every(([id, panelId]) => {
+    const tab = document.getElementById(id);
+    return tab?.getAttribute('aria-controls') === panelId
+      && tab.getAttribute('aria-selected') === (id === selected ? 'true' : 'false');
+  }), [PANEL_OF, pane]);
 }
 
 // 1 回の通し。欠けの組と台帳を返す。
@@ -320,7 +333,7 @@ async function run(srv) {
   L.check('end', 'main/st-2-1 に入った', e.current === 'main/st-2-1');
   L.check('end', 'CH-1 の 6 Step がすべて達成', ['1', '2', '3', '4', '5', '6']
     .every((n) => e.stateWithoutLog.run.slices.main?.status?.[`main/st-1-${n}`] === 'achieved'));
-  L.check('end', 'タブの aria-controls が対応のパネル（PaneTab::panel_id）を指す', controlsOk);
+  L.check('end', '切り替えた後の両方のタブが対応のパネル（PaneTab::panel_id）を指し、選択が排他', controlsOk);
   L.check('end', 'エンジンの警告・無視が 0 件', e.log.filter((r) => r.kind === 'warning' || r.kind === 'ignored').length === 0);
   const s = summarize(rec);
   L.check('end', 'ページ内のエラー・CSP 違反が 0 件', s.pageErrors === 0 && s.csp === 0);
@@ -486,19 +499,39 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
   });
 });
 
-// 負の対照: タブの選択の待ちが、タブの aria-controls を信じず PaneTab::panel_id の対応で照合していること。
-test('対照: タブが違うパネルを指す・押しても操作のパネルが見えたままなら、タブの選択の確認が通らない', { timeout: 120000 }, async () => {
+// 負の対照: タブの選択の確認が、PaneTab::panel_id の対応と排他の選択を、切り替えた後の両方のタブで照合していること。
+test('対照: タブが違うパネルを指す・反対側のタブも選ばれたまま・押しても操作のパネルが見えたままなら、タブの選択の確認が通らない', { timeout: 120000 }, async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
     await page.goto(`${srv.url}${QUERY}`);
     await waitMounted(page);
     assert.equal(await selectPane(page, 'pane-tab-artifacts'), true, 'unchanged tabs point at their panels');
+    assert.equal(await selectPane(page, 'pane-tab-ops'), true);
+    // 選ばれている間だけ違うパネルを指す・反対側のタブにも aria-selected="true" が残る回帰を、属性の監視で作る。
+    await page.evaluate(() => {
+      const art = document.getElementById('pane-tab-artifacts');
+      const ops = document.getElementById('pane-tab-ops');
+      window.__break = 'controls';
+      new MutationObserver(() => {
+        if (art.getAttribute('aria-selected') !== 'true') return;
+        if (window.__break === 'controls' && art.getAttribute('aria-controls') !== 'pane-ops') art.setAttribute('aria-controls', 'pane-ops');
+        if (window.__break === 'selected' && ops.getAttribute('aria-selected') !== 'true') ops.setAttribute('aria-selected', 'true');
+      }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-controls'] });
+    });
+    assert.equal(await selectPane(page, 'pane-tab-artifacts'), false, 'aria-controls wrong only while selected is detected');
+    await page.evaluate(() => { window.__break = ''; });
     await selectPane(page, 'pane-tab-ops');
-    await page.evaluate(() => document.getElementById('pane-tab-artifacts').setAttribute('aria-controls', 'pane-ops'));
-    assert.equal(await selectPane(page, 'pane-tab-artifacts'), false, 'aria-controls pointing at pane-ops is detected');
+    await page.evaluate(() => {
+      document.getElementById('pane-tab-artifacts').setAttribute('aria-controls', 'pane-artifacts');
+      window.__break = 'selected';
+    });
+    assert.equal(await selectPane(page, 'pane-tab-artifacts'), false, 'aria-selected left true on the other tab is detected');
+    await page.evaluate(() => { window.__break = ''; });
     await selectPane(page, 'pane-tab-ops');
+    // 押しても操作のパネルが見えたまま: クリックは成功し、パネルの待ちだけが時間切れになる。
     await page.evaluate(() => document.getElementById('pane-ops').style.setProperty('display', 'block', 'important'));
-    await assert.rejects(selectPane(page, 'pane-tab-artifacts'), 'the ops panel left visible is detected');
+    await page.click('#pane-tab-artifacts', { timeout: T });
+    await assert.rejects(waitPane(page, 'pane-tab-artifacts', 2000), { name: 'TimeoutError' }, 'the ops panel left visible is detected');
     await context.close();
   });
 });
