@@ -135,3 +135,56 @@ fn conditional_edge_and_finite_chain_are_not_cycles() {
     nodes.push(last);
     assert_eq!(cycle_of(&ir(nodes)), None);
 }
+
+/// `main/w1` → `main/u0` → `enter` で `main/u1` … `main/u{k-1}` → `main/w1`。1 回の達成の後の着地は 1 + k 回。
+fn enter_chain(k: usize) -> Vec<u8> {
+    let mut nodes = vec![auto("main/w1", &["main/u0"])];
+    for i in 0..k {
+        let to = if i + 1 == k {
+            "main/w1".to_owned()
+        } else {
+            format!("main/u{}", i + 1)
+        };
+        nodes.push(json!({
+            "uid": format!("main/u{i}"), "scope": "main", "unit": "u", "enter": to,
+            "step": { "id": format!("u{i}"), "title": "t" }
+        }));
+    }
+    ir(nodes)
+}
+
+#[test]
+fn landings_over_the_transition_limit_are_not_cycle_edges() {
+    // 実行時は 1 回の達成の後の着地を 1,000 回まで通し、1,001 回目で止めて操作の前へ戻す（SAFE-23・SAFE-35）。
+    assert!(cycle_of(&enter_chain(999)).is_some(), "1,000 landings");
+    assert_eq!(cycle_of(&enter_chain(1_000)), None, "1,001 landings");
+}
+
+#[test]
+fn many_waits_sharing_one_module_path_are_resolved() {
+    // 多くの `wait` が同じ `use` の経路を共有しても、輪の有無は同じに決まる（経路は節点ごとに 1 回だけ解く）。
+    let n = 3_000;
+    let mut nodes: Vec<Value> = (0..n)
+        .map(|i| auto(&format!("main/w{i}"), &["main/u0"]))
+        .collect();
+    for i in 0..n {
+        let to = if i + 1 == n {
+            "main/end".to_owned()
+        } else {
+            format!("main/u{}", i + 1)
+        };
+        nodes.push(json!({
+            "uid": format!("main/u{i}"), "scope": "main", "unit": "u", "enter": to,
+            "step": { "id": format!("u{i}"), "title": "t" }
+        }));
+    }
+    nodes.push(step("main/end", &[], json!({ "kind": "approve" })));
+    assert_eq!(cycle_of(&ir(nodes.clone())), None);
+    // 経路の途中（`main/u499`）から最初の `wait` へ戻すと、着地 501 回の輪になる。
+    nodes[n + 499]["enter"] = json!("main/w0");
+    assert!(cycle_of(&ir(nodes.clone())).is_some());
+    // 経路の終わり（着地 3,001 回）から戻すと、上限を超えるので辺に数えない。
+    nodes[n + 499]["enter"] = json!("main/u500");
+    nodes[2 * n - 1]["enter"] = json!("main/w0");
+    assert_eq!(cycle_of(&ir(nodes)), None);
+}

@@ -12,7 +12,9 @@ use std::fmt;
 
 use fandhe_workshop_contract::input_spec::InputKind;
 use fandhe_workshop_contract::ir::{is_supported_ir_format, Ir, Node, SUPPORTED_IR_FORMATS};
-use fandhe_workshop_contract::limits::{IrValueLimitReason, LimitReason, LoadEntry};
+use fandhe_workshop_contract::limits::{
+    IrValueLimitReason, LimitReason, LoadEntry, MAX_TRANSITIONS_PER_INPUT,
+};
 use serde::Deserialize;
 
 use crate::load_gate::{check_limits, parse_json_value, LoadError};
@@ -255,43 +257,116 @@ fn is_auto_wait(node: &Node) -> bool {
         )
 }
 
-/// 達成にした `node` の後に着く通常の Step（`transit::after_achieved` と `land` の規則の写し）。
-///
-/// 最初の無条件の `next`（`when` が無いか `null`）の先へ着き、`use` の Step なら `enter` を通常の Step までたどる。
-/// 無条件の `next` が無く `final` なら `exit_to` へ戻り、その先で同じことを繰り返す。宛先が無ければ `None`。
-/// 壊れた出入りで回り続けないよう、たどる回数は Step の数で打ち切る。
-fn landing_after<'a>(index: &BTreeMap<&str, &'a Node>, node: &'a Node) -> Option<&'a Node> {
-    let mut node = node;
-    for _ in 0..=index.len() {
-        if let Some(edge) = node
-            .step
-            .next
-            .iter()
-            .find(|t| t.when.as_ref().is_none_or(serde_json::Value::is_null))
-        {
-            let mut target = *index.get(edge.to.as_str())?;
-            for _ in 0..=index.len() {
-                let Some(enter) = target.enter.as_deref() else {
-                    return Some(target);
-                };
-                target = index.get(enter)?;
-            }
-            return None;
-        }
-        if !node.step.is_final {
-            return None;
-        }
-        node = index.get(node.exit_to.as_deref()?)?;
-    }
-    None
+/// 着く通常の Step と、そこまでの着地の回数（`transit` の予算が数える回数）。着けなければ `None`。
+type Landing<'a> = Option<(&'a Node, usize)>;
+
+/// 1 歩の結果。
+enum Hop<'a> {
+    /// ここで決まる。
+    Done(Landing<'a>),
+    /// 着地を 1 回数えて次の節点へ進む。
+    Via(&'a Node),
 }
 
-/// 確認を省く `wait` の Step だけを達成の後の着地（[`landing_after`]）でたどって戻る輪を探し、輪に入る Step の
-/// `uid` を 1 つ返す（#2219）。pack の `check_auto_cycles` と同じ輪を、定義元のファイルを持たない IR の上で探す。
+/// `start` から `hop` で 1 本道をたどり、着く Step と着地の回数を返す。途中の節点の結果も `memo` に残す。
 ///
-/// 各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて各 Step を 1 回ずつ見る（再帰を使わない）。
+/// 各節点は高々 1 回だけ解かれるので、同じ経路を共有する起点が多くても全体で節点の数に比例する。道が自分に
+/// 戻れば（壊れた出入り）着けないとする。再帰を使わない。
+fn chain<'a>(
+    memo: &mut BTreeMap<&'a str, Landing<'a>>,
+    start: &'a Node,
+    mut hop: impl FnMut(&'a Node) -> Hop<'a>,
+) -> Landing<'a> {
+    let mut path: Vec<&'a Node> = Vec::new();
+    let mut on_path: BTreeSet<&'a str> = BTreeSet::new();
+    let mut at = start;
+    let end = loop {
+        if let Some(v) = memo.get(at.uid.as_str()) {
+            break *v;
+        }
+        if !on_path.insert(at.uid.as_str()) {
+            break None;
+        }
+        match hop(at) {
+            Hop::Done(v) => {
+                memo.insert(at.uid.as_str(), v);
+                break v;
+            }
+            Hop::Via(next) => {
+                path.push(at);
+                at = next;
+            }
+        }
+    };
+    let mut v = end;
+    for n in path.into_iter().rev() {
+        v = v.map(|(t, c)| (t, c.saturating_add(1)));
+        memo.insert(n.uid.as_str(), v);
+    }
+    v
+}
+
+/// 達成の後の着地を、`transit::after_achieved`・`land` と同じ規則と数え方で解く。
+struct Landings<'a> {
+    index: BTreeMap<&'a str, &'a Node>,
+    /// `enter` を通常の Step までたどった結果（呼び出し先への着地を 1 回ずつ数える）。
+    entered: BTreeMap<&'a str, Landing<'a>>,
+    /// 達成の後に着く Step（最初の無条件の `next` の着地、`final` の `exit_to` への戻りを 1 回ずつ数える）。
+    achieved: BTreeMap<&'a str, Landing<'a>>,
+}
+
+/// 着いた `n` が `use` の Step なら呼び出し先へ 1 回進む（`transit::land`）。通常の Step なら着地が決まる。
+fn enter_hop<'a>(index: &BTreeMap<&'a str, &'a Node>, n: &'a Node) -> Hop<'a> {
+    match n.enter.as_deref() {
+        None => Hop::Done(Some((n, 0))),
+        Some(e) => index.get(e).map_or(Hop::Done(None), |c| Hop::Via(c)),
+    }
+}
+
+impl<'a> Landings<'a> {
+    /// 達成にした `node` の後に着く通常の Step（`transit::after_achieved`）。
+    ///
+    /// 最初の無条件の `next`（`when` が無いか `null`）の先へ着き、無ければ `final` の `exit_to` へ戻ってその先で
+    /// 同じことを繰り返す。
+    fn after(&mut self, node: &'a Node) -> Landing<'a> {
+        let Self {
+            index,
+            entered,
+            achieved,
+        } = self;
+        chain(achieved, node, |n| {
+            if let Some(edge) = n
+                .step
+                .next
+                .iter()
+                .find(|t| t.when.as_ref().is_none_or(serde_json::Value::is_null))
+            {
+                let Some(target) = index.get(edge.to.as_str()) else {
+                    return Hop::Done(None);
+                };
+                let landed = chain(entered, target, |m| enter_hop(index, m));
+                return Hop::Done(landed.map(|(t, c)| (t, c.saturating_add(1))));
+            }
+            match n.exit_to.as_deref().filter(|_| n.step.is_final) {
+                Some(back) => index.get(back).map_or(Hop::Done(None), |b| Hop::Via(b)),
+                None => Hop::Done(None),
+            }
+        })
+    }
+}
+
+/// 確認を省く `wait` の Step だけを達成の後の着地でたどって戻る輪を探し、輪に入る Step の `uid` を 1 つ返す（#2219）。
+///
+/// 1 回の達成の後の着地が遷移の上限（`MAX_TRANSITIONS_PER_INPUT`）を超える辺は、実行時に `transit` が止めて
+/// 操作の前へ戻すので辺に数えない。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて各 Step を 1 回ずつ見る
+/// （再帰を使わない）。着地は節点ごとに覚えるので、全体は Step の数 n と読む `next` の要素の合計 m に対して
+/// O((n + m) log n)。
 fn find_auto_wait_cycle(ir: &Ir) -> Option<String> {
-    let index: BTreeMap<&str, &Node> = ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect();
+    let mut landings = Landings {
+        index: ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect(),
+        entered: BTreeMap::new(),
+        achieved: BTreeMap::new(),
+    };
     // 0: 未着手、1: いまの道の上、2: 済み。
     let mut mark: BTreeMap<&str, u8> = BTreeMap::new();
     for start in &ir.nodes {
@@ -308,8 +383,11 @@ fn find_auto_wait_cycle(ir: &Ir) -> Option<String> {
             }
             mark.insert(at.uid.as_str(), 1);
             path.push(at.uid.as_str());
-            match landing_after(&index, at) {
-                Some(next) => at = next,
+            match landings
+                .after(at)
+                .filter(|(_, c)| *c <= MAX_TRANSITIONS_PER_INPUT)
+            {
+                Some((next, _)) => at = next,
                 None => break,
             }
         }

@@ -14480,9 +14480,10 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 
 - 目的: 5.541 の輪は pack の `compile`・`validate` が断るが、それより前の `compile` が書き出した IR や手で組んだ IR は core の `load_ir` を通る。EP-1（#2205）の実装の後は、そのような IR で受講者の入力なしに進行が続いて止まらない（遷移の上限は 1 操作の中だけを数える）。読み込みで断り、`Session` を作らせない。
 - 決定: 実行時に止めるのではなく、読み込みで断る。pack の `E-STRUCTURE` と同じ輪を同じ段（教材を開く前）で断る形に揃い、操作をまたぐ数を状態に持たせずに済む（状態の欄を足すと版上げになる）。
-- 実装: `crates/core/src/ir_load.rs` の `find_auto_wait_cycle`。参照の整合の後に、確認を省く `wait` の Step（`wait` の入力・`processing` あり・`use` でない・`confirm::on_accept_mode` が達成）だけを、達成の後の着地（`transit::after_achieved`・`land` と同じ規則。最初の無条件の `next`、`use` の `enter`、`final` の `exit_to`）でたどり、戻れば `IrLoadError::AutoWaitCycle`（輪に入る Step の `uid`。画面に出す理由のコードは `malformed`）で断る。各 Step を 1 回ずつ見る反復で、再帰を使わない。
-- 試験: `crates/core/tests/wait_auto_cycle_load.rs`（5 件）。`w1 → w2 → w1`・`w1 → w1`・通常の Step から入る輪・`use` の出入りをまたぐ輪を断る。承認を待つ Step を含む輪、理由の無い省略の輪、条件つきの辺でしか閉じない輪、2,000 段の終わる鎖は開ける（`when: null` は無条件として断る）。検査の呼び出しを外すと 5 件中 4 件が失敗することを手で確かめた。
-- 結果（2026-11-22。base は `4e43575f`。手元の macOS）: 5 件合格。凍結した IR・試験の IR（`testdata` の巡回する IR を含む）の読み込みの結果は変わらない（`make test` で 4,361 件合格・失敗 0）。
+- 実装: `crates/core/src/ir_load.rs` の `find_auto_wait_cycle`。参照の整合の後に、確認を省く `wait` の Step（`wait` の入力・`processing` あり・`use` でない・`confirm::on_accept_mode` が達成）だけを、達成の後の着地（`transit::after_achieved`・`land` と同じ規則。最初の無条件の `next`、`use` の `enter`、`final` の `exit_to`）でたどり、戻れば `IrLoadError::AutoWaitCycle`（輪に入る Step の `uid`。画面に出す理由のコードは `malformed`）で断る。1 回の達成の後の着地が遷移の上限（1,000 回。`transit` の予算と同じ数え方）を超える辺は、実行時に止めて操作の前へ戻すので辺に数えない。着地は節点ごとに覚え、同じ経路を共有する起点が多くても各節点を 1 回だけ解く（O((n + m) log n)）。再帰を使わない。
+- pack との関係: この時点の main の pack の検査（5.541）は `use` の出入りをたどらず、`compile` からも呼ばない。#2207 が pack の検査を同じ着地の規則（モジュールの出入りを含む）に揃え、`compile` にも結線する。この PR は pack の検査の結果を変えない（#2219 の範囲）。
+- 試験: `crates/core/tests/wait_auto_cycle_load.rs`（7 件）。`w1 → w2 → w1`・`w1 → w1`・通常の Step から入る輪・`use` の出入りをまたぐ輪を断る。承認を待つ Step を含む輪、理由の無い省略の輪、条件つきの辺でしか閉じない輪、2,000 段の終わる鎖は開ける（`when: null` は無条件として断る）。着地がちょうど 1,000 回の輪は断り、1,001 回の輪は開ける。3,000 個の `wait` が 1 本の `use` の経路を共有する IR で、途中から戻る輪（着地 501 回）は断り、終わりから戻る輪（3,001 回）は開ける。検査の呼び出しを外すと 5 件中 4 件が、上限の比較を 1 ずらすと上限の試験が失敗することを手で確かめた。
+- 結果（2026-11-22。base は `4e43575f`。手元の macOS）: 7 件合格。凍結した IR・試験の IR（`testdata` の巡回する IR を含む）の読み込みの結果は変わらない（`make test` で 4,363 件合格・失敗 0）。
 - 限界: この時点の main のエンジンは `wait` の Step に入っても処理中を始めない（#2207 で始める）ため、断らなくても輪は止まる。輪を含む IR を断ることだけを固定した。試験の作成者は AI で、人の確認は得ていない。
 
 ### 5.541 確認を省く `wait` の Step の輪を validate で断る（#2209。PR #2207 のレビューから）
