@@ -323,3 +323,23 @@ fn a_module_call_that_ends_in_a_step_waiting_for_input_is_not_refused() {
         "{all:?}"
     );
 }
+
+#[test]
+fn compile_refuses_the_same_cycle_and_emits_no_ir() {
+    // `compile` も同じ検査で断り、IR を出さない（受講者の入力なしに進行が続く教材を配らない）。対照: 輪の一部が承認を待てば通る。
+    let t = pack(&format!(
+        "{}{}",
+        wait_step("w1", "w2", NONE),
+        wait_step("w2", "w1", NONE)
+    ));
+    let err = fandhe_workshop_pack::compile::compile_dir(&t.0).expect_err("輪は IR にしない");
+    assert!(err.iter().any(|d| d.to_string().contains(CYCLE)), "{err:?}");
+    let ok = pack(&format!(
+        "{}{}",
+        wait_step("w1", "w2", NONE),
+        wait_step("w2", "w1", "{kind: approve}")
+    ));
+    if let Err(d) = fandhe_workshop_pack::compile::compile_dir(&ok.0) {
+        assert!(!d.iter().any(|x| x.to_string().contains(CYCLE)), "{d:?}");
+    }
+}
