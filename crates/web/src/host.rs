@@ -202,6 +202,13 @@ impl HostModel {
             .map_or(self.projection.marks(), |h| &h.marks)
     }
 
+    /// 左の成果物の折り畳みに使うログの長さ（[`Self::left_world`] と同じ時点）。
+    pub fn left_log_len(&self) -> usize {
+        self.left_hold
+            .as_ref()
+            .map_or(self.world_consumed, |h| h.log_from)
+    }
+
     /// 表示だけで開いた理由。表示だけでなければ `None`（`view-only-notice` が空になる）。
     pub fn view_only_reason(&self) -> Option<LoadReason> {
         self.view_only
@@ -602,6 +609,14 @@ fn read_input_field(session: &Session) -> InputField {
     }
 }
 
+/// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
+fn world_diff(a: &World, b: &World) -> usize {
+    a.keys()
+        .chain(b.keys().filter(|k| !a.contains_key(*k)))
+        .filter(|k| a.get(*k) != b.get(*k))
+        .count()
+}
+
 /// ログの `Changed` だけから世界状態を組み立てる。
 fn world_of(log: &[Event]) -> World {
     let mut world = World::new();
@@ -610,17 +625,22 @@ fn world_of(log: &[Event]) -> World {
 }
 
 /// 動きを抑える設定で処理中のとき、左が描く処理の前の値を、ログから作る（再読み込み・差し替え・設定の反映の時点。EVT-19）。
-/// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）のうち後のもの。
-/// その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
+/// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）か、処理中の時点への
+/// 復帰（`Restored`）のうち最後のもの。その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、
+/// 処理を始めた操作の前の値になる（操作の中で控える [`EngineHost::step_engine`] と同じ時点）。
+/// 限界: 処理中に、処理中の時点へ復帰した後の再読み込みでは、復帰の直前の世界状態（前の処理の途中の値）を控える
+/// （操作の中では前の処理の前の値を保ち続ける）。復帰の直前に処理中だったかはログから決められないため。
 fn left_hold_of(session: &Session) -> Option<LeftHold> {
     let current = session.state().run.current.as_ref()?;
     session.state().run.busy.as_ref()?;
     let log = session.log();
     let from = log
         .iter()
-        .rposition(
-            |e| matches!(e, Event::Accepted { at } | Event::Entered { at } if at.step == *current),
-        )
+        .rposition(|e| match e {
+            Event::Accepted { at } | Event::Entered { at } => at.step == *current,
+            Event::Restored { .. } => true,
+            _ => false,
+        })
         .unwrap_or(0);
     let before = log.get(..from).unwrap_or_default();
     Some(LeftHold {
@@ -2716,12 +2736,16 @@ impl EngineHost {
         let left_from = released
             .as_ref()
             .map_or(from_event, |h| h.log_from.min(log.len()));
-        if let Some(left) = (!hold)
-            .then(|| {
-                crate::live_region::left_summary(&log[left_from..], proj.review(), session.ir())
-            })
-            .flatten()
-        {
+        // 外した操作では、件数を控えた世界状態と今の世界状態の差で数える（途中で打ち消された変更は数えない）。
+        let summary = |events: &[Event]| match released.as_ref() {
+            Some(h) => crate::live_region::left_summary_counted(
+                events,
+                world_diff(&h.world, &self.model.world),
+                session.ir(),
+            ),
+            None => crate::live_region::left_summary(events, proj.review(), session.ir()),
+        };
+        if let Some(left) = (!hold).then(|| summary(&log[left_from..])).flatten() {
             let key = (left.step, left.text);
             if key != self.live_left_key {
                 if key.1.is_empty() {

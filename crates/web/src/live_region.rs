@@ -163,6 +163,23 @@ pub fn left_summary(events: &[Event], review: &[ReviewItem], ir: &Ir) -> Option<
     })
 }
 
+/// [`left_summary`] と同じ対象の Step で、件数を `count` にした文（動きを抑える設定で、控えた左を外す更新。EVT-19）。
+pub fn left_summary_counted(events: &[Event], count: usize, ir: &Ir) -> Option<LeftSummary> {
+    let summary = left_summary(events, &[], ir)?;
+    let Some(step) = summary.step.as_deref() else {
+        return Some(summary);
+    };
+    let title = ir
+        .nodes
+        .iter()
+        .find(|n| n.uid == step)
+        .map_or("", |n| n.step.title.as_str());
+    Some(LeftSummary {
+        text: left_text(title, count),
+        step: summary.step,
+    })
+}
+
 /// [`left_summary`] の結果。`step` は知らせる対象の Step（空の文では `None`）。
 ///
 /// 題の一意性は教材に求めない。同じ題・同じ件数の連続する 2 Step でも別の通知にするため、

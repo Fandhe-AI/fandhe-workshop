@@ -182,3 +182,82 @@ fn evt19_a_reload_during_processing_keeps_the_left_before_processing() {
     }
     assert_eq!(shown_card(&r).as_deref(), Some("saved"));
 }
+
+#[test]
+fn evt19_a_reload_after_restoring_into_processing_keeps_the_value_shown_before_the_restore() {
+    // 処理の途中で保存し、処理が終わって saved を描いた後にその時点へ復帰すると、処理中に戻る。左は復帰の前の saved を
+    // 保ち、再読み込みしても同じ時点（復帰の前）から控える。
+    let mut h = host(true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    h.update(HostAction::Engine(Op::Control(Control::Save)));
+    let id = *h
+        .model()
+        .session()
+        .unwrap()
+        .state()
+        .checkpoints
+        .keys()
+        .next_back()
+        .expect("保存したチェックポイント");
+    while busy(&h) {
+        tick(&mut h);
+    }
+    assert_eq!(shown_card(&h).as_deref(), Some("saved"));
+    h.update(HostAction::Engine(Op::Control(Control::Restore(id))));
+    assert!(busy(&h), "処理中の時点へ戻る");
+    assert_eq!(real_card(&h).as_deref(), Some("building"));
+    assert_eq!(
+        shown_card(&h).as_deref(),
+        Some("saved"),
+        "復帰の前の値を保つ"
+    );
+    let saved = h.history_to_save().expect("保存の値");
+    let mut r = host(true);
+    r.boot(Some(saved.as_bytes()));
+    assert!(busy(&r));
+    assert_eq!(
+        shown_card(&r).as_deref(),
+        Some("saved"),
+        "再読み込みでも同じ"
+    );
+    assert_eq!(r.model().left_log_len(), h.model().left_log_len());
+}
+
+#[test]
+fn evt19_the_fold_of_the_left_uses_the_log_up_to_the_held_point() {
+    // 左の行を畳むときのログも、控えた世界状態と同じ時点まで（途中の `Changed` で行の組が動かない）。
+    let mut h = host(true);
+    let before = h.model().world_consumed();
+    h.update(make_card());
+    while busy(&h) {
+        assert!(h.model().left_log_len() <= before, "処理中は控えた時点まで");
+        tick(&mut h);
+    }
+    assert_eq!(h.model().left_log_len(), h.model().world_consumed());
+}
+
+#[test]
+fn evt19_the_count_on_release_is_the_difference_from_the_held_world() {
+    // 外すときの件数は、呼び出し側が控えた世界状態との差で渡す（途中で足して消した経路は 0 件で、何も言わない）。
+    use fandhe_workshop_core::addr::{Generation, Stamp};
+    use fandhe_workshop_core::event::{Cause, Event};
+    use fandhe_workshop_web::live_region::left_summary_counted;
+    let ir = ir();
+    let events = [Event::Changed {
+        at: Stamp {
+            generation: Generation(0),
+            step: StepUid("main/st-1-5".to_owned()),
+        },
+        path: "cards/sample".to_owned(),
+        before: None,
+        after: None,
+        cause: Cause::Input,
+    }];
+    assert_eq!(left_summary_counted(&events, 0, &ir).unwrap().text, "");
+    assert!(left_summary_counted(&events, 2, &ir)
+        .unwrap()
+        .text
+        .ends_with("左の画面が 2 件変わりました"));
+}

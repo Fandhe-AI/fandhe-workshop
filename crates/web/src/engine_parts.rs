@@ -574,7 +574,7 @@ impl DisplayPart<HostModel> for ArtifactPart {
         // 目安を超えたときだけ、古い Step の行を要約 1 行へ畳む（TASK-484 1/2。D-46）。
         let log = model.session().map_or(&[][..], |s| {
             let l = s.log();
-            l.get(..model.world_consumed()).unwrap_or(l)
+            l.get(..model.left_log_len()).unwrap_or(l)
         });
         let items: Vec<(String, Node)> = fold_rows(log, rows);
         // 選択のボタン。出す種類は `view_tabs` が決める（ART-12・PACK-22）。静的な子にせず keyed list に置くのは、
