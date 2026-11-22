@@ -17,6 +17,8 @@
 // 負の対照（CSSOM の el.style だけで変える）: 幅 500px の要素は (3) を、送信ボタンの覆いは (1)・(2) の押せないを、
 // `pointer-events: none` のボタン（中心で祖先が返る）は (2) の押せないを、透明にしたボタンは (1) の見えないを、高さ 20px のボタンは (4) を出す。
 // 範囲外: 4 幅の観察（TASK-368）、縦の長さ・読みやすさ（人の評価。TASK-387）、Tab の出入り（tab-exit・shell-boundary）。
+// 前提: 操作要素の祖先に、受講者がスクロールできない枠（overflow: hidden・clip）が無い。あれば「前提外」の欠けとして数えて失敗させる
+//   （2026-11-22 の CH-1 の通しの全 21 時点で 0 件）。前提の外の画面の判定は扱わない（docs/testing.md の限界）。
 // 出力には testid・件数・合否だけを出す（入力した値は出さない）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
@@ -70,6 +72,14 @@ async function targetFaults(page, sel) {
     };
     const b = node.getBoundingClientRect();
     const kinds = [];
+    // 前提: 祖先に overflow: hidden・clip の枠が無い（画面全体の走査と同じ。あれば「前提外」で失敗させる）。
+    for (let n = node.parentElement; n instanceof Element; n = n.parentElement) {
+      const o = getComputedStyle(n);
+      if ([o.overflowX, o.overflowY].some((v) => v === 'hidden' || v === 'clip')) {
+        kinds.push('前提外');
+        break;
+      }
+    }
     // 自身か祖先が透明（opacity 0）なら、寸法があり押せても見えない。
     let transparent = false;
     for (let n = node; n instanceof Element; n = n.parentElement) {
@@ -98,6 +108,13 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   // 縦に画面の外の要素は、スクロールで表示領域に入れてから測る（最後に元のスクロール位置へ戻す）。
   const sx = window.scrollX;
   const sy = window.scrollY;
+  const clippedByAncestor = (el) => {
+    for (let n = el.parentElement; n instanceof Element; n = n.parentElement) {
+      const o = getComputedStyle(n);
+      if ([o.overflowX, o.overflowY].some((v) => v === 'hidden' || v === 'clip')) return true;
+    }
+    return false;
+  };
   // 自身か祖先が透明（opacity 0）なら、寸法があっても見えない。
   const transparent = (el) => {
     for (let n = el; n instanceof Element; n = n.parentElement) {
@@ -107,6 +124,9 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   };
   for (const el of document.querySelectorAll(operable)) {
     if (!shown(el)) continue;
+    // 前提: 祖先に受講者がスクロールできない枠（overflow: hidden・clip）が無い。あれば「前提外」の欠けにして失敗させる
+    // （スクロールで入れる測り方が、受講者の届かない位置を見えるに数えうるため。2026-11-22 の CH-1 の通しの 21 時点で 0 件）。
+    if (clippedByAncestor(el)) faults.push({ id: id(el), kind: '前提外' });
     if (transparent(el)) faults.push({ id: id(el), kind: '見えない' });
     const r0 = el.getBoundingClientRect();
     if (r0.width === 0 || r0.height === 0) {
@@ -136,12 +156,6 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
     let v = clip(r);
     if (!(v.r > v.l && v.b > v.t)) {
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-      // 受講者がスクロールできない軸（overflow: hidden）は、scrollIntoView が動かしても測る前に戻す（切り取られた要素を見えるに数えない）。
-      for (const [n, l, t] of saved) {
-        const o = getComputedStyle(n);
-        if (o.overflowX === 'hidden') n.scrollLeft = l;
-        if (o.overflowY === 'hidden') n.scrollTop = t;
-      }
       r = el.getBoundingClientRect();
       v = clip(r);
     }
@@ -373,7 +387,7 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     const inner = await screenFaults(page);
     assert.ok(!inner.faults.some((f) => f.id.includes('[scroll-probe]')), `(2) a button reachable by an inner scroll: ${JSON.stringify(inner.faults)}`);
     assert.equal(await page.evaluate(() => document.querySelector('[data-testid="scroll-probe-box"]').scrollTop), 0, 'inner scroll restored');
-    // overflow: hidden の領域（受講者はスクロールできない）の外のボタンは、(2) の見えないに数える。境界線のあるスクロール領域で
+    // overflow: hidden の領域の中のボタンは、前提外として数える（前提の検査が素通りでないこと）。境界線のあるスクロール領域で
     // 端だけが見えるボタンは、境界線を除いた内側で中心を取るので欠けにならない。
     await page.evaluate(() => {
       const probe = (testid, box) => {
@@ -396,7 +410,7 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
       edge.scrollTop = 0;
     });
     const clipped = await screenFaults(page);
-    assert.ok(clipped.faults.some((f) => f.id.includes('[hidden-probe]') && f.kind === '見えない'), `(2) a button clipped by overflow: hidden: ${JSON.stringify(clipped.faults)}`);
+    assert.ok(clipped.faults.some((f) => f.id.includes('[hidden-probe]') && f.kind === '前提外'), `(2) a button inside overflow: hidden is out of the precondition: ${JSON.stringify(clipped.faults)}`);
     assert.ok(!clipped.faults.some((f) => f.id.includes('[border-probe]')), `(2) a button partly visible above a scroll border: ${JSON.stringify(clipped.faults)}`);
 
     // 無効にした書き出しのボタンは、画面全体の走査 (2) で押せないに数える。
