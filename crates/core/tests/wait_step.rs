@@ -267,3 +267,38 @@ fn evt20_stop_works_after_opening_a_hint_during_the_wait() {
     );
     assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 2 }));
 }
+
+#[test]
+fn ep1_a_cancel_input_during_the_wait_does_not_accept_early() {
+    // 受付を返す `on.cancel` の規則があっても、処理中の `wait` の Step は取り消しの入力で受付にならない（受付は最後の進行。
+    // EP-1）。固定文の `Warning` だけで状態を変えず、残りの進行で通常どおり受付・達成になる。停止も効いたまま。
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.rules = vec![
+                json!({ "id": "r-cancel", "on": { "cancel": true }, "outcome": { "kind": "accept" } }),
+            ];
+        }
+    }
+    let mut s = at_wait(ir);
+    tick(&mut s);
+    let run = s.state().run.clone();
+    let events = s.apply(Op::Input(Input::Cancel)).to_vec();
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::Accepted { .. } | Event::Judged { .. })),
+        "{events:?}"
+    );
+    assert!(
+        events.iter().any(|e| matches!(e, Event::Warning { .. })),
+        "{events:?}"
+    );
+    assert_eq!(s.state().run, run, "状態を変えない");
+    let last = tick(&mut s);
+    assert!(
+        last.iter().any(|e| matches!(e, Event::Accepted { .. })),
+        "{last:?}"
+    );
+    assert_eq!(s.state().run.current, Some(uid("main/st-3")));
+}
