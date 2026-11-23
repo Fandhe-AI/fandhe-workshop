@@ -67,6 +67,10 @@ const WATCH = () => {
   window.__liveRecordStates = [];
   const nodeText = (n) => (n.nodeType === Node.ELEMENT_NODE ? n.outerHTML : (n.textContent ?? ''));
   const isState = (r) => r.type === 'attributes' && r.target === status && r.attributeName === 'data-state';
+  // 追加・削除した節と、その部分木の中で sel に合う要素（親ごと差し替えたレコードも、配下の行・欄を拾う）。
+  const moved = (r) => [...r.addedNodes, ...r.removedNodes].filter((n) => n.nodeType === Node.ELEMENT_NODE);
+  const within = (r, sel) => moved(r).flatMap((n) => [...(n.matches(sel) ? [n] : []), ...n.querySelectorAll(sel)]);
+  const LIVE = '[data-testid="live-left"]';
   new MutationObserver((records) => {
     const stateRecords = records.filter(isState);
     for (const r of records) {
@@ -74,7 +78,7 @@ const WATCH = () => {
         const next = stateRecords[stateRecords.indexOf(r) + 1];
         cur = next ? next.oldValue : state();
         if (window.__states[window.__states.length - 1] !== cur) window.__states.push(cur);
-      } else if (live.contains(r.target)) {
+      } else if (live.contains(r.target) || within(r, LIVE).length > 0) {
         // 削除だけのレコード（通知の消去）も含めて、書き換えた時点の状態を控える。
         window.__liveRecordStates.push(cur);
         // 書き換えの回数は、文字の節の差し替え（追加の節）と値の変更（characterData）で数える。
@@ -82,23 +86,38 @@ const WATCH = () => {
           window.__liveLeft += 1;
           window.__liveLeftStates.push(cur);
         }
-      } else if (leftRoot.contains(r.target)) {
+      }
+      if (leftRoot.contains(r.target) || within(r, '[data-testid="shell-left"]').length > 0) {
         // 同じタスクの中の複数の更新は 1 回のコールバックにまとまるため、旧値と追加・削除した節の文字・属性も控える。
         const parts = [r.oldValue ?? '', ...[...r.addedNodes, ...r.removedNodes].map(nodeText)];
         if (r.type === 'attributes') parts.push(`${r.attributeName}=${r.target.getAttribute(r.attributeName)}`);
-        // 行の内側の変更は対象から、行そのものの追加・削除は追加・削除した節から、行の経路を求める。
-        const row = (r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement)?.closest('[data-path]')
-          ?? [...r.addedNodes, ...r.removedNodes].find((n) => n.nodeType === Node.ELEMENT_NODE && n.matches('[data-path]'));
-        window.__leftRecords.push({ state: cur, path: row?.getAttribute('data-path') ?? null, text: parts.join('\n') });
+        // 行の内側の変更は対象の祖先から、行そのものや一覧の親ごとの追加・削除は追加・削除した部分木から、行の経路を
+        // 求める（1 つのレコードが複数の行に当たれば、行ごとに控える）。
+        const inner = (r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement)?.closest('[data-path]');
+        const rows = inner ? [inner] : within(r, '[data-path]');
+        const paths = rows.length > 0 ? rows.map((el) => el.getAttribute('data-path')) : [null];
+        for (const path of paths) window.__leftRecords.push({ state: cur, path, text: parts.join('\n') });
       }
     }
-    if (records.some((r) => leftRoot.contains(r.target))) window.__left.push(snap());
+    if (records.some((r) => !isState(r))) window.__left.push(snap());
   }).observe(document.body, {
     childList: true, subtree: true, characterData: true, attributes: true, characterDataOldValue: true, attributeOldValue: true,
   });
 };
 
-async function run(srv, motion, query = QUERY) {
+// 観察の対照: 同じタスクの中で data-state を busy にし、左の行の親と live-left の親を同じ写しに差し替えてから元に戻し、
+// idle に戻す。部分木ごとの差し替えでも、busy の時点の行・live-left の書き換えとして記録されることを確かめる。
+const PROBE = () => {
+  const status = document.querySelector('[data-testid="run-status"]');
+  const swap = (el) => { const copy = el.cloneNode(true); el.replaceWith(copy); copy.replaceWith(el); };
+  const before = status.getAttribute('data-state');
+  status.setAttribute('data-state', 'busy');
+  swap(document.querySelector('[data-testid="shell-left"] [data-path]').parentElement);
+  swap(document.querySelector('[data-testid="live-left"]').parentElement);
+  status.setAttribute('data-state', before);
+};
+
+async function run(srv, motion, query = QUERY, { probe = false } = {}) {
   const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 900 } });
   await page.emulateMedia({ reducedMotion: motion });
   await page.goto(`${srv.url}${query}`);
@@ -121,6 +140,11 @@ async function run(srv, motion, query = QUERY) {
     await new Promise((r) => setTimeout(r, 20));
   }
   const sawBusy = true;
+  if (probe) {
+    await page.evaluate(() => { window.__leftRecords = []; window.__liveRecordStates = []; });
+    await page.evaluate(PROBE);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+  }
   const seq = await page.evaluate(() => window.__left);
   const liveLeft = await page.evaluate(() => window.__liveLeft);
   const liveLeftStates = await page.evaluate(() => window.__liveLeftStates);
@@ -226,5 +250,14 @@ test('対照 no-preference: 既存の行の印が処理中に変わり、属性�
     assert.ok(r.keepBusyDiffers > 0, '処理中（busy）の時点で既存の行の属性が処理の前と違う（観察の対照）');
     assert.ok(r.keepBusyRecords > 0, '処理中（busy）の時点に既存の行を書き換えたレコードがある（観察の対照）');
     assert.equal(r.errors, 0);
+  });
+});
+
+test('観察の対照: 部分木ごとの差し替えも、その時点の状態つきで行・live-left の書き換えとして記録する', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const r = await run(srv, 'reduce', MARKS_QUERY, { probe: true });
+    console.log(`diagnostic probe: busyRowRecords=${r.busyRowRecords} keepBusyRecords=${r.keepBusyRecords} liveBusyRecords=${r.liveBusyRecords}`);
+    assert.ok(r.keepBusyRecords > 0, '親ごと差し替えた行が busy の時点の書き換えとして記録される');
+    assert.ok(r.liveBusyRecords > 0, '親ごと差し替えた live-left が busy の時点の書き換えとして記録される');
   });
 });

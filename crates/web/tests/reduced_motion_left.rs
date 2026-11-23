@@ -358,6 +358,49 @@ fn evt19_the_fold_of_the_left_uses_the_log_up_to_the_held_point() {
     assert_eq!(h.model().left_log_len(), h.model().world_consumed());
 }
 
+/// 処理の途中で経路を足して終わる前に消すと、ホストは控えた世界状態と最後の世界状態の差で数え、その経路を数えない
+/// （EVT-19・A11Y-8）。1 段目で `cards/temp` を足し 3 段目で消し、2 段目の `cards/sample` だけが最後まで残る。
+/// 対照: 3 段目で消さない写しでは 2 件。
+#[test]
+fn evt19_a_path_added_and_removed_during_processing_is_not_counted() {
+    let with = |remove: bool| {
+        let mut ir = ir();
+        let node = ir
+            .nodes
+            .iter_mut()
+            .find(|n| n.uid == "main/st-1-5")
+            .expect("st-1-5");
+        node.step.processing[0]["effects"] =
+            serde_json::json!([{ "put": { "path": "cards/temp", "attrs": { "state": "x" } } }]);
+        if remove {
+            node.step.processing[2]["effects"] = serde_json::json!([{ "remove": "cards/temp" }]);
+        }
+        let mut h = host_with(ir, true);
+        h.update(make_card());
+        let mut seen_temp = false;
+        for _ in 0..16 {
+            if !busy(&h) {
+                break;
+            }
+            tick(&mut h);
+            seen_temp |= h.model().world().contains_key("cards/temp");
+        }
+        assert!(!busy(&h), "処理が終わる");
+        (seen_temp, live_left(&h))
+    };
+    let (seen_temp, text) = with(true);
+    assert!(seen_temp, "世界状態は途中で cards/temp を通る");
+    assert!(
+        text.ends_with("左の画面が 1 件変わりました"),
+        "残った経路だけ: {text}"
+    );
+    let (_, text) = with(false);
+    assert!(
+        text.ends_with("左の画面が 2 件変わりました"),
+        "対照: {text}"
+    );
+}
+
 #[test]
 fn evt19_the_count_on_release_is_the_difference_from_the_held_world() {
     // 外すときの件数は、呼び出し側が控えた世界状態との差で渡す（途中で足して消した経路は 0 件で、何も言わない）。
