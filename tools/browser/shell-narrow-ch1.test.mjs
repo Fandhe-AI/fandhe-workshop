@@ -68,6 +68,14 @@ class Fault extends Error {}
 // 1 回の通し。`sabotage` はページを開いた直後に、送信ボタンの selector を引数にページの中で動かす関数（負の対照）。
 async function run(srv, sabotage = null) {
   const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
+  try {
+    return await walk(srv, page, rec, sabotage);
+  } finally {
+    await context.close();
+  }
+}
+
+async function walk(srv, page, rec, sabotage) {
   const L = ledger();
   const faults = [];
   const screen = [];
@@ -141,16 +149,16 @@ async function run(srv, sabotage = null) {
     current = uid;
     await measure(uid, status);
   };
-  // 章の終わり: 「次の章へ進む」が 3 秒で 1 個出なければ（Step, 対象）の欠けに数えて止める（journey の件数の待ちは 30 秒のため）。
-  // その後に章の終わりの (2)(3) を測る。
+  // 章の終わり: (2)(3) を測った後、「次の章へ進む」が 3 秒で 1 個出なければ（Step, 対象）の欠けに数えて止める
+  // （journey の件数の待ちは 30 秒のため。測るタブの切り替えより後に確かめ、journey の件数の確認とクリックの直前に置く）。
   const beforeNext = async (uid) => {
+    await measure(uid, 'chapter-end');
     try {
       await page.waitForFunction((sel) => document.querySelectorAll(sel).length === 1, NEXT, { timeout: TRIAL });
     } catch (err) {
       faults.push(`${uid} ${NEXT}`);
       throw new Fault(`${NEXT} is not present: ${err.message}`);
     }
-    await measure(uid, 'chapter-end');
   };
 
   let stopped = null;
@@ -158,7 +166,6 @@ async function run(srv, sabotage = null) {
     await journey(page, d, '360px', L, 'main/st-2-1', { chaptered: true, onStep, beforeNext, from: 'main/st-1-1' });
   } catch (err) {
     if (!(err instanceof Fault)) {
-      await context.close();
       assert.fail(`journey stopped at ${current}: ${err.message.split('\n')[0]}; screen=${JSON.stringify(screen)}`);
     }
     stopped = err.message;
@@ -172,7 +179,6 @@ async function run(srv, sabotage = null) {
     const s = summarize(rec);
     L.check('end', 'ページ内のエラー・CSP 違反が 0 件', s.pageErrors === 0 && s.csp === 0);
   }
-  await context.close();
   return {
     L, faults, screen, probes, points, stopped,
   };
