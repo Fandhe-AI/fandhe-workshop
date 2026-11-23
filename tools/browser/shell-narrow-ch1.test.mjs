@@ -9,6 +9,7 @@
 //       はみ出す = 左端が 0 より左か、右端が 360px を 0.5px 超える）
 //   (2) 各 Step に入った時点と確認待ちになった時点で、操作・成果物の両方のタブを開き、描画されている操作可能な要素の全部について、
 //       はみ出す・押せない（覆われている）を数える（(3)(4) も両方のタブで測る）
+//       枠の表示が要る部品（保存・書き出し・削除・読み込みの label・2 つのタブ）が描画されていなければ「欠落」に数える（走査は描画されていない要素を除くため）
 //   (3) 同じ時点で、ページの scrollWidth が 360 以下（横スクロール。1 つの時点につき 1 件）
 //   (4) 同じ時点で、24×24 CSS ピクセル未満の操作対象（a11y::TARGET_SIZE_SELECTOR と同じ集合）が 0 件
 //   欠けの 1 件は（Step, 要素, 種類）の組を重複なしで数える。流れの確認は journey の台帳（入力待ち・確認待ちの口、拒否・問い返しで
@@ -45,6 +46,9 @@ const PANEL_OF = { 'pane-tab-ops': 'pane-ops', 'pane-tab-artifacts': 'pane-artif
 // 読み込みのファイル選択を開く label（`.sh-import-label`）も含める（shell-narrow と同じく、ファイル入力とは別に測る）。
 // 指せる行など `data-action` だけを持つ要素も、ポインターの操作の対象として含める（`tabindex` が外れても押せるため）。
 const OPERABLE = 'button, textarea, select, input:not([type="hidden"]), a[href], [role="tab"], [tabindex]:not([tabindex^="-"]), [data-action], .sh-import-label';
+// SHELL-3 の枠の契約で、どの時点でも表示が要る部品（shell-narrow.test.mjs の FRAME と同じ。ファイル入力は label で測る）。
+// 走査は描画されていない要素を除くため、これらは別に、どのタブでも描画されていることを確かめる（隠れると「欠落」に数える）。
+const REQUIRED = ['[data-testid="checkpoint-save"]', '[data-testid="shell-export"]', '[data-testid="shell-delete"]', '.sh-import-label', '#pane-tab-ops', '#pane-tab-artifacts'];
 let browser;
 
 before(async () => {
@@ -110,7 +114,7 @@ async function targetFaults(page, sel) {
 }
 
 // (2)〜(4) その時点の画面全体の観察。要素の識別子は (1) と同じ形。
-const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
+const screenFaults = (page) => page.evaluate(([operable, targets, w, required]) => {
   // 要素の識別子。testid に、選択肢・行・承認の決定・直す対象の値を足す（同じ testid の要素を区別する）。2 つの観察で同じ形にする。
   const id = (el) => {
     const extra = ['data-choice', 'data-row', 'data-decision', 'data-revise-target']
@@ -121,6 +125,10 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   // 寸法が 0 に潰れていても描画されている要素は除かず、下で見えない・24px 未満に数える（選択中の領域で潰れた操作対象を見逃さない）。
   const shown = (el) => el.checkVisibility({ visibilityProperty: true });
   const faults = [];
+  // 表示が要る枠の部品が、描画されている要素として 1 つ以上ある（無い・隠れたは「欠落」。描画されていれば下の走査で測る）。
+  for (const sel of required) {
+    if (![...document.querySelectorAll(sel)].some(shown)) faults.push({ id: sel, kind: '欠落' });
+  }
   // 縦に画面の外の要素は、スクロールで表示領域に入れてから測る（最後に元のスクロール位置へ戻す）。
   const sx = window.scrollX;
   const sy = window.scrollY;
@@ -219,7 +227,7 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
     .map(id);
   const de = document.documentElement;
   return { faults, small, scrollWidth: de.scrollWidth };
-}, [OPERABLE, TARGETS, WIDTH]);
+}, [OPERABLE, TARGETS, WIDTH, REQUIRED]);
 
 // 操作の直前に対象を測る包み。`point` は成果物のタブ、それ以外は操作のタブを paneAware が選んだ後に測る。
 // 送信は、入力（改行・補完を含む）を済ませた後に送信ボタンを測ってから実クリックで押す（Enter は glue がボタンの click() を
@@ -500,6 +508,9 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     assert.ok((await targetFaults(page, '[data-testid="hidden-probe"]')).kinds.includes('前提外'), '(1) a button clipped by overflow: hidden');
     assert.ok(!(await targetFaults(page, '[data-testid="frame-probe"]')).kinds.includes('前提外'), '(1) a button that fits inside an overflow: hidden frame');
 
+    // 隠した書き出しのボタン（display: none）は、走査から除かれても、枠の表示が要る部品の「欠落」に数える。
+    await page.evaluate(() => { document.querySelector('[data-testid="shell-export"]').style.display = 'none'; });
+    assert.ok((await screenFaults(page)).faults.some((f) => f.id === '[data-testid="shell-export"]' && f.kind === '欠落'), '(2) a hidden export button is missing');
     // 無効にした書き出しのボタンは、画面全体の走査 (2) で押せないに数える。
     const disabled = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
     await disabled.page.goto(`${srv.url}${QUERY}`);
