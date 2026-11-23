@@ -640,3 +640,20 @@ function decodeCssEscapes(css) {
     return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : '�';
   });
 }
+
+// a11y::TARGET_SIZE_SELECTOR の写し（Rust の定数は import できない。正は crates/web/src/a11y.rs）。
+export const TARGET_SIZE_SELECTOR = 'button, select, input:not([type="hidden"]), [data-action]';
+
+// 狭い幅の画面の観察（shell-narrow・shell-narrow-ch1 が共有する。負の対照は shell-narrow が持つ）。
+// ページの scrollWidth・clientWidth と、TARGET_SIZE_SELECTOR のうち描画されている（矩形の幅と高さが 0 より大きい）24×24 CSS ピクセル未満の要素。
+// 値は tag・testid・寸法だけ。
+export const observeNarrow = (page) => page.evaluate((targets) => {
+  const small = [...document.querySelectorAll(targets)].flatMap((el) => {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return [];
+    if (r.width >= 24 && r.height >= 24) return [];
+    return [{ tag: el.tagName.toLowerCase(), id: el.getAttribute('data-testid') ?? '-', w: Math.round(r.width), h: Math.round(r.height) }];
+  });
+  const de = document.documentElement;
+  return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, small };
+}, TARGET_SIZE_SELECTOR);

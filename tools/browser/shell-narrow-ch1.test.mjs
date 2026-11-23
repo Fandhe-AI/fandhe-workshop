@@ -8,7 +8,8 @@
 //   (1) 操作の欠け: 模範解答の操作の対象（選択肢・指す行・入力欄・送信ボタン・「次の章へ進む」）を、Playwright のクリック
 //       （表示・安定・有効・ポインターを受ける・自動スクロールの判定の後に押す）を 3 秒の上限で行い、通らないものを（Step, 対象）で数えて
 //       その時点で通しを止める（PoC-12 の手順 2 の「通常のクリック（3 秒の待ち）が失敗する」）。クリックで進む対象は実クリックそのものを、
-//       入力欄（後続が fill・キー）は `click({ trial: true })`（判定だけで押さない）を判定にする
+//       入力欄（後続が fill・キー）は `click({ trial: true })`（判定だけで押さない）を判定にする。「次の章へ進む」は、章の最後の達成の直後から
+//       `trial` のクリック 1 回（出るのを待つのも含めて期限 1 つ）を判定にし、(2)(3) を測った後に押す（押す前のボタンがある画面を測るため）
 //   (2) 入力待ち・確認待ちの 10 時点と章の終わりの 1 時点で、両方のタブを開き、ページの scrollWidth が clientWidth と 360 以下
 //   (3) 同じ時点・同じタブで、24×24 CSS ピクセル未満の操作対象（a11y::TARGET_SIZE_SELECTOR と同じ集合）が 0 件
 //   流れの確認は journey の台帳と、開始点・終わりの確かめを合わせたもの。
@@ -22,7 +23,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow,
 } from './harness.mjs';
 import {
   ledger, journey, paneAware, engine, choiceSel, rowSel, decideSel, reviseSel, DRAFT, SUBMIT, NEXT, T,
@@ -33,8 +34,6 @@ const QUERY = '?fixture=ch0-3-chapters&start=s-1-1';
 const WIDTH = 360;
 const HEIGHT = 900;
 const TRIAL = 3000;
-// a11y::TARGET_SIZE_SELECTOR の写し（正は crates/web/src/a11y.rs。shell-narrow.test.mjs と同じ）。
-const TARGETS = 'button, select, input:not([type="hidden"]), [data-action]';
 let browser;
 
 before(async () => {
@@ -50,17 +49,6 @@ after(async () => {
   if (browser) await browser.close();
 });
 
-// (2)(3) の観察（shell-narrow.test.mjs の observe と同じ形）。値は件数と testid だけ。
-const observe = (page) => page.evaluate((targets) => {
-  const small = [...document.querySelectorAll(targets)].flatMap((el) => {
-    const r = el.getBoundingClientRect();
-    if (!(r.width > 0 && r.height > 0)) return [];
-    if (r.width >= 24 && r.height >= 24) return [];
-    return [`${el.getAttribute('data-testid') ?? el.tagName.toLowerCase()} ${Math.round(r.width)}x${Math.round(r.height)}`];
-  });
-  const de = document.documentElement;
-  return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, small };
-}, TARGETS);
 
 // (1) で通らなかったときに通しを止める印。
 class Fault extends Error {}
@@ -91,6 +79,10 @@ async function walk(srv, page, rec, sabotage) {
   // 入力欄（後続がクリックでない）は `trial` を判定にする。対象が出るのを待つのも押すのも、この 1 回のクリック（期限 1 つ）が行う。
   const attempt = async (sel, opts = {}) => {
     probes += 1;
+    await press(sel, opts);
+  };
+  // 判定を済ませた対象（「次の章へ進む」）を押す。押せなければ欠けに数えるが、判定の数には足さない。
+  const press = async (sel, opts = {}) => {
     try {
       await page.locator(sel).click({ ...opts, timeout: TRIAL });
     } catch (err) {
@@ -129,7 +121,7 @@ async function walk(srv, page, rec, sabotage) {
       await draft();
       await page.press(DRAFT, 'Escape');
     },
-    nextChapter: () => attempt(NEXT),
+    nextChapter: () => press(NEXT),
   }, { clicks: 0 });
 
   // 両方のタブで (2)(3) を測り、操作のタブで終える。
@@ -139,27 +131,25 @@ async function walk(srv, page, rec, sabotage) {
     for (const pane of ['artifacts', 'ops']) {
       await page.click(`#pane-tab-${pane}`, { timeout: T });
       await page.locator(`#pane-${pane}`).waitFor({ state: 'visible', timeout: T });
-      const o = await observe(page);
+      const o = await observeNarrow(page);
       const at = `${uid}/${status}/${pane}`;
       if (!(o.scrollWidth <= o.clientWidth && o.scrollWidth <= WIDTH)) screen.push(`${at} scrollWidth=${o.scrollWidth}`);
-      for (const s of o.small) screen.push(`${at} small ${s}`);
+      for (const s of o.small) screen.push(`${at} small ${s.tag}[${s.id}] ${s.w}x${s.h}`);
     }
   }
   const onStep = async (uid, status) => {
     current = uid;
     await measure(uid, status);
   };
-  // 章の終わり: journey の件数の待ち（30 秒）の代わりに、「次の章へ進む」が出るのを Playwright の locator に 3 秒の上限で待たせ、
-  // 出なければ（Step, 対象）の欠けに数えて止める。返った後（ボタンがある画面）で (2)(3) を測る。押すのは nextChapter の attempt で、
-  // そのクリックも出るのを待って押す（期限 1 つ。測る間にボタンが消えても、押すまでの 3 秒で判定する）。
+  // 章の終わり: journey の件数の待ち（30 秒）の代わりに、章の最後の達成の直後から「次の章へ進む」の `trial` のクリックを 3 秒の上限で
+  // 1 回行う（出るのを待つのも押せる状態になるのを待つのも Playwright のこの 1 回で、期限は 1 つ）。通らなければ（Step, 対象）の欠けに数えて止める。
+  // 返った後（押せるボタンがある画面）で (2)(3) を測り、nextChapter の press で押す。測る時間は判定の期限に入れない。
+  // ボタンは操作のパネルの末尾にあるので、paneAware の nextChapter と同じく操作のタブを選んでから判定する。
   const beforeNext = async (uid) => {
-    try {
-      await page.locator(NEXT).waitFor({ state: 'attached', timeout: TRIAL });
-    } catch (err) {
-      faults.push(`${uid} ${NEXT}`);
-      throw new Fault(`${NEXT} is not present: ${err.message}`);
-    }
-    await measure(uid, 'chapter-end');
+    current = uid;
+    if ((await page.getAttribute('#pane-tab-ops', 'aria-selected')) !== 'true') await page.click('#pane-tab-ops', { timeout: T });
+    await attempt(NEXT, { trial: true });
+    await measure(current, 'chapter-end');
   };
 
   let stopped = null;
