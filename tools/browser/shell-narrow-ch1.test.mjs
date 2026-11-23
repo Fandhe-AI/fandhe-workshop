@@ -2,7 +2,8 @@
 //
 // 呼び出し元は `make test-browser`（scripts/test-browser.sh）である。試験の設定（TEST_HOOKS=1）の `?fixture=ch0-3-chapters&start=s-1-1` を
 // 幅 360px・高さ 900px で開き、ch0-3-journey.mjs の journey（from: 'main/st-1-1'）を実クリックで流し、st-1-6 の達成の後に
-// 「次の章へ進む」を押して main/st-2-1 に入るまで進める。タブは paneAware が要るときだけ選ぶ（タブの契約は shell-tabs が持つ）。
+// 「次の章へ進む」を押して main/st-2-1 に入るまで進める。操作の前のタブは paneAware が要るときだけ選ぶ（タブの契約は shell-tabs が持つ）。
+// 加えて (2)(3) の 11 時点で、測るために成果物・操作の順に両方のタブを押し、操作のタブを選んだ状態で通しを再開する。
 // 確かめること:
 //   (1) 操作の欠け: 模範解答の操作の対象（選択肢・指す行・入力欄・送信ボタン・「次の章へ進む」）を、Playwright のクリック
 //       （表示・安定・有効・ポインターを受ける・自動スクロールの判定の後に押す）を 3 秒の上限で行い、通らないものを（Step, 対象）で数えて
@@ -120,13 +121,10 @@ async function run(srv, sabotage = null) {
       await draft();
       await page.press(DRAFT, 'Escape');
     },
-    nextChapter: async () => {
-      await measure(current, 'chapter-end');
-      await attempt(NEXT);
-    },
+    nextChapter: () => attempt(NEXT),
   }, { clicks: 0 });
 
-  // 両方のタブで (2)(3) を測り、操作のタブで終える（章の終わりは paneAware が操作のタブを選んだ後に呼ぶため）。
+  // 両方のタブで (2)(3) を測り、操作のタブで終える。
   // 指す行の前は paneAware が成果物のタブを選び直す。タブを押した後、対応するパネル（PaneTab::panel_id）が表示されてから測る。
   async function measure(uid, status) {
     points += 1;
@@ -143,10 +141,21 @@ async function run(srv, sabotage = null) {
     current = uid;
     await measure(uid, status);
   };
+  // 章の終わり: 「次の章へ進む」が 3 秒で 1 個出なければ（Step, 対象）の欠けに数えて止める（journey の件数の待ちは 30 秒のため）。
+  // その後に章の終わりの (2)(3) を測る。
+  const beforeNext = async (uid) => {
+    try {
+      await page.waitForFunction((sel) => document.querySelectorAll(sel).length === 1, NEXT, { timeout: TRIAL });
+    } catch (err) {
+      faults.push(`${uid} ${NEXT}`);
+      throw new Fault(`${NEXT} is not present: ${err.message}`);
+    }
+    await measure(uid, 'chapter-end');
+  };
 
   let stopped = null;
   try {
-    await journey(page, d, '360px', L, 'main/st-2-1', { chaptered: true, onStep, from: 'main/st-1-1' });
+    await journey(page, d, '360px', L, 'main/st-2-1', { chaptered: true, onStep, beforeNext, from: 'main/st-1-1' });
   } catch (err) {
     if (!(err instanceof Fault)) {
       await context.close();

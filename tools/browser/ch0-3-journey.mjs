@@ -4,7 +4,8 @@
 // `.test.mjs` を import すると試験が二重に登録されるため、試験でない本モジュールに置く。
 // 操作は 2 種のドライバ（mouseDriver: page.click・fill・press、keyboardDriver: page.keyboard だけ）と journey が行い、
 // 合否は台帳 ledger に積む。journey の opts.onStep は、各 Step に入った（または確認待ちになった）直後に呼ぶ口で、
-// csp-runs が Step ごとに画面を走査するのに使う（ch0-3-run は渡さず、従来どおり）。入力した値は台帳に載せない。
+// csp-runs が Step ごとに画面を走査するのに使う（ch0-3-run は渡さず、従来どおり）。opts.beforeNext は、章の最後の達成の後、
+// 「次の章へ進む」の件数を確かめる前に呼ぶ口で、shell-narrow-ch1 がボタンの不在を 3 秒で操作の欠けに数えるのに使う。入力した値は台帳に載せない。
 // paneAware は、960px 未満で tablist が見えているときだけ、操作の前に要るタブを選ぶドライバの包みで、shell-widths と
 // shell-journey（TASK-548 1/2）が共有する。keyPaneAware はそのキーボード版で shell-boundary（TASK-369）が使う。「次の章へ進む」は操作の領域の末尾にあるので、操作のタブを選んでから押す。
 import assert from 'node:assert/strict';
@@ -236,7 +237,7 @@ export function keyPaneAware(page, d, counter) {
 // 偽（既定）のときは、章の境目を無条件の `next` が越えるのを待つだけで、従来の経路から変わらない。
 // `from` が 'main/st-1-1' のとき（開始点 `s-1-1` の直接リンクで開いた画面。shell-narrow-ch1。TASK-518 2/2）は、CH-0 を飛ばして CH-1 の先頭から進める。
 export async function journey(page, d, scene, L, stopAt = null, {
-  onStep = null, chaptered = false, observe = hookObserver, from = null,
+  onStep = null, chaptered = false, observe = hookObserver, from = null, beforeNext = null,
 } = {}) {
   assert.ok(from === null || from === 'main/st-1-1', `journey: unsupported from ${from}`);
   const at = (pg, uid, status) => observe.at(pg, uid, status);
@@ -270,6 +271,7 @@ export async function journey(page, d, scene, L, stopAt = null, {
       return;
     }
     await at(page, last, 'achieved');
+    if (beforeNext) await beforeNext(last);
     await waitCount(page, NEXT, 1);
     const info = await page.evaluate((sel) => ({
       texts: [...document.querySelectorAll(sel)].map((b) => b.textContent ?? ''),
