@@ -126,10 +126,12 @@ async function run(srv, motion, query = QUERY) {
     const t = x[KEEP] ?? null;
     if (keepTexts[keepTexts.length - 1] !== t) keepTexts.push(t);
   }
+  // 記録の最初（送信の前）の時点に既存の行 KEEP があったか。
+  const keepAtStart = Object.hasOwn(first.__attrs, KEEP);
   const s = summarize(rec);
   await context.close();
   return {
-    sawBusy, values, liveLeft, liveLeftStates, shownWhileBusy, busyDiffers, keepBusyDiffers, keepAttrs, keepTexts,
+    sawBusy, values, liveLeft, liveLeftStates, shownWhileBusy, busyDiffers, keepBusyDiffers, keepAtStart, keepAttrs, keepTexts,
     errors: s.pageErrors + s.csp,
   };
 }
@@ -166,7 +168,7 @@ test('reduce: 既存の行の印だけが変わる場面でも、処理中は行
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const r = await run(srv, 'reduce', MARKS_QUERY);
     console.log(`diagnostic reduce marks: keepAttrs=${r.keepAttrs.length - 1} keepTexts=${r.keepTexts.length - 1} busyDiffers=${r.busyDiffers} keepBusyDiffers=${r.keepBusyDiffers}`);
-    assert.ok(r.keepAttrs[0] !== null, '処理の前に既存の行がある');
+    assert.ok(r.keepAtStart, '送信の前の時点に既存の行がある');
     assert.equal(r.keepBusyDiffers, 0, '処理中（busy）の時点の既存の行の属性は処理の前と同じ');
     assert.equal(r.busyDiffers, 0, '処理中（busy）の時点の左は、文字も属性も処理の前と同じ');
     assert.equal(r.keepAttrs.length, 2, '既存の行の属性は処理中でなくなった時点で 1 回だけ変わる');
@@ -179,6 +181,7 @@ test('対照 no-preference: 既存の行の印が処理中に変わり、属性�
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const r = await run(srv, 'no-preference', MARKS_QUERY);
     console.log(`diagnostic no-preference marks: keepAttrs=${r.keepAttrs.length - 1} keepTexts=${r.keepTexts.length - 1} busyDiffers=${r.busyDiffers} keepBusyDiffers=${r.keepBusyDiffers}`);
+    assert.ok(r.keepAtStart, '送信の前の時点に既存の行がある');
     assert.ok(r.keepAttrs.length >= 2, `既存の行の属性が変わる: ${r.keepAttrs.length - 1} 回`);
     assert.ok(r.keepBusyDiffers > 0, '処理中（busy）の時点で既存の行の属性が処理の前と違う（観察の対照）');
     assert.equal(r.errors, 0);

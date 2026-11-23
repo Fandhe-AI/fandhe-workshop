@@ -2804,6 +2804,9 @@ impl EngineHost {
         // 空にする（遷移の上限の巻き戻しなど。控えた区間の変化を入力の成果として残さない）。
         let discarded = boundary && released.is_some();
         let released = released.filter(|_| !boundary);
+        // 区切りでなく外した操作は、処理の区間の終わりで 1 区間に 1 回だけ来る。前の区間と同じ文（同じ Step・同じ件数）でも
+        // 別の通知として書く（A11Y-8。#2218）。同じ文を積まない比較は、区間の中の更新の重複だけを除く。
+        let interval_end = released.is_some();
         let left_from = released
             .as_ref()
             .map_or(from_event, |h| h.log_from.min(log.len()));
@@ -2825,7 +2828,7 @@ impl EngineHost {
             .flatten()
         {
             let key = (left.step, left.text);
-            if key != self.live_left_key {
+            if key != self.live_left_key || (interval_end && !key.1.is_empty()) {
                 if key.1.is_empty() {
                     self.live_left = String::new();
                 } else {
@@ -4117,4 +4120,78 @@ fn events_summary(events: &[Event]) -> (usize, bool) {
         )
     });
     (events.len(), rejected)
+}
+
+#[cfg(test)]
+mod tests {
+    //! 内部の欄（前回の左の要約の鍵）を置く試験だけをここに置く。外から見える振る舞いは `tests/reduced_motion_left.rs`。
+    use std::path::Path;
+
+    use fandhe_workshop_core::input::{Input, Op};
+    use fandhe_workshop_core::{load_ir, Session};
+
+    use super::{EngineHost, HostAction};
+    use crate::engine_parts::standard_registry;
+    use crate::parts::Component;
+
+    /// CH-1 の試験用の教材の st-1-5（4 段の処理）に入った、動きを抑える設定のホスト。
+    fn reduced_host_at_st15() -> EngineHost {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/input-field-ime/test-data/ch1-pack");
+        let bytes = fandhe_workshop_pack::compile::compile_dir(&dir).unwrap();
+        let ir = load_ir(&bytes).unwrap();
+        let session = Session::entered_at(ir, "main/st-1-5");
+        let mut h = EngineHost::with_session(session, standard_registry()).unwrap();
+        h.set_reduced_motion(true);
+        h
+    }
+
+    /// 処理の区間の終わり（控えを外した操作）は、前の区間と同じ文（同じ Step・同じ件数）でも別の通知として書く
+    /// （EVT-19・A11Y-8。#2218）。前の区間の通知は、終わりの直前に鍵を同じ値へ置いて模す（今の core の効果は同じ値を
+    /// 書くだけで、同じ Step の 2 回目の区間は差が 0 件になり、外からは同じ文を作れない）。
+    #[test]
+    fn evt19_the_end_of_an_interval_is_announced_even_with_the_same_text() {
+        let mut h = reduced_host_at_st15();
+        h.update(HostAction::Engine(Op::Input(Input::Command(
+            "/make-card sample".to_owned(),
+        ))));
+        let tick = |h: &mut EngineHost| {
+            let addr = h.next_tick().unwrap();
+            h.update(HostAction::Engine(Op::Tick(addr)));
+        };
+        while h.model().session().unwrap().state().run.busy.is_some() {
+            let last = h
+                .model()
+                .session()
+                .unwrap()
+                .state()
+                .run
+                .busy
+                .as_ref()
+                .is_some_and(|b| b.done.saturating_add(1) >= b.total);
+            if last {
+                h.live_left_key = (
+                    Some("main/st-1-5".to_owned()),
+                    crate::live_region::left_text(
+                        &h.model()
+                            .session()
+                            .unwrap()
+                            .ir()
+                            .nodes
+                            .iter()
+                            .find(|n| n.uid == "main/st-1-5")
+                            .unwrap()
+                            .step
+                            .title,
+                        1,
+                    ),
+                );
+                h.live_left_seq = 7;
+            }
+            tick(&mut h);
+        }
+        assert_eq!(h.live_left_seq, 8, "同じ文でも区間の終わりに 1 回書く");
+        assert!(h.live_left.starts_with("左 8: "), "{}", h.live_left);
+        assert!(h.dirty.contains(&crate::live_region::LIVE_LEFT_FIELD.name));
+    }
 }
