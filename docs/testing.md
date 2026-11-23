@@ -14611,9 +14611,10 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 版 1 の履歴: 段 8 で `ops` を適用し直しながら各 `tick` の `started` をその時点の処理中の回で埋め（`history_replay::replay_legacy`）、写しと `started` を除いて一致すれば版 2 に変換して開く。一致しなければ今までどおり `replay_mismatch`・`replay_diverged`。
 - 試験:
   - `crates/core/tests/tick_rerun.rs`（1 件）: st-2 から st-1 へ戻る IR で、st-1 の処理を最後まで進めた後に同じ世代で始め直し、前の回の宛先（世代・Step・番号が新しい回と一致）を送ると `Ignored { reason: Stale }` が 1 件で状態が変わらず、新しい回の宛先は進む。
-  - `crates/core/tests/history_legacy.rs`（11 件）: 版 1 の写し（`crates/core/tests/data/history-v1/two-rounds.json`。契約の試料を版 2 にする前の `two-rounds`）を `replay_legacy` で適用し直した基準に対し、`started` を消した版 1 の包みが開いて状態・`ops` が基準と一致する、開いた後に書き出すと版 2 になり開ける、
+  - `crates/core/tests/history_legacy.rs`（13 件）: 版 1 の写し（`crates/core/tests/data/history-v1/two-rounds.json`。契約の試料を版 2 にする前の `two-rounds`）を `replay_legacy` で適用し直した基準に対し、`started` を消した版 1 の包みが開いて状態・`ops` が基準と一致する、開いた後に書き出すと版 2 になり開ける、
     版の欄だけを 2 にした `started` の無い包みは `replay_mismatch`（変換の経路の負の対照）、写しを書き換えた版 1 の包みは `replay_mismatch`。
     基準を `replay_legacy` 自身で作るため、それに依らない期待として、試料の進行 12 件のうち 7 件が進み、再読み込みの後に前の世代へ宛てた 5 件だけが `Stale` になること（版 1 の照合と同じ）を数で固定する。
+    同じく変換に依らない期待として、固定の版 1 の `ops` の各 `tick` に固定の回（`[0, 0, 8, 8, 8, 8, 8, 35, 35, 35, 35, 35]`）を書き入れた列と、それを版 2 の規則（`replay`）で適用し直した状態を期待にし、開いた `ops`・状態がそれと一致する（`fixed_legacy_ops_change_only_started`。変換が `started` 以外を書き換えれば食い違う）。
     処理の途中で保存した版 1 の履歴（写しの `run.busy` と、処理中に取ったチェックポイントの `busy` が非 0 の `started` になる）も開く。
     版 1 の包みの `tick`・写しの `run.busy`・チェックポイントの `run.busy` のどれかに `started: 0` を書き足すと `malformed`。同じ場所を欄の並びの配列の形にした包みは、`started` の要素の有無・履歴の形式の版（1・2）によらず `malformed`（エンジンは配列の形で書かない。`thread_local` の印は非決定性の源の検査 `determinism_sources` が断るため使わない）。
     長い下書きで大きさを寄せた版 1 の履歴で、変換した版 2 がちょうど上限なら開き、1 バイト超えると版 1 のファイルが上限の内でも `too_large`。
@@ -14628,7 +14629,7 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   - ブラウザ試験: 次の進行の宛先を比べる 5 本（confirm-burst・reload-ignore・restore-cancel・stop-move-ignore・tick-dispatch）は、宛先の `started` が処理中の `busy.started` と一致することを確かめてから 3 要素で比べる。
     stop-move-ignore の二重の届きは今の回の `started` を付けて送る。`l1-l2-fixed` の `ops` の許可リストに `started` を足した。
 - 変異: 新しい `EVT8-3`（照合から回を外す）・`EVT8-4`（版 1 の変換で回を埋めない）・`EVT8-5`（写しとの比較でチェックポイントの回を 0 にそろえない）・`EVT8-6`（処理中の回を 0 にそろえない）・`EVT8-7`（版 1 を読む間も版 2 の型で読む）・`EVT8-8`（変換で上限を超えた版 2 を断らない）・`EVT8-9`（照合で版 1 を版 2 として適用し直す）・`EVT8-10`（起動で再読み込みの後の大きさを見ない）・`EVT8-11`（埋めた `ops` を捨てる）が DETECTED。照合の行が変わった `M7`・`SAVE1-2`・`SAVE19-13`・`SAVE20-3`・`FEND4-2` は `find` を直し、照合を `verify_envelope_upgrading` に 1 か所にまとめたため `SAVE1-1`・`SAVE1-4` の `find` と、`SAVE19-14`・`SAVE20-5`・`VER4-1` の `target`（`history_open.rs` → `history_replay.rs`）・`find` を直した。どれも DETECTED のまま。
-  `EVT8-12`（変換した版 2 を保存の包みでなく履歴の版の欄のまま測る）・`EVT8-13`（進行の宛先・処理中を配列の形からも読む）・`EVT8-14`（型つきの版 1 の 0 でない `started` を、写しと `ops` の両方にあるときだけ断る）・`EVT8-15`（版 1 を版 2 の欄の型で表・配列の両方から読む）・`EVT8-16`（型つきの包みを開く口で、版 1 の 0 でない `started` を版・開始点の判定より前に断らない）も DETECTED。`EVT8-7`・`EVT8-8`・`EVT8-12`・`EVT8-14` は `find` を直した（DETECTED のまま）。
+  `EVT8-12`（変換した版 2 を保存の包みでなく履歴の版の欄のまま測る）・`EVT8-13`（進行の宛先・処理中を配列の形からも読む）・`EVT8-14`（型つきの版 1 の 0 でない `started` を、写しと `ops` の両方にあるときだけ断る）・`EVT8-15`（版 1 を版 2 の欄の型で表・配列の両方から読む）・`EVT8-16`（型つきの包みを開く口で、版 1 の 0 でない `started` を版・開始点の判定より前に断らない）も DETECTED。`EVT8-17`（版 1 の変換で、古い世代へ宛てた進行の世代を別の古い値に書き換える。判定は `Stale` のままで状態は変わらない）も DETECTED。`EVT8-7`・`EVT8-8`・`EVT8-12`・`EVT8-14` は `find` を直し、版 1 の照合で写しを複製せず適用し直した状態の回をその場で 0 にして比べるようにしたため `EVT8-5`・`EVT8-6` の `find` を直した（DETECTED のまま）。
   照合の比べ方を `match` にしたため、`SAVE1-1`・`SAVE19-14`・`SAVE20-5` の `find` を直した（DETECTED のまま）。
   非決定性の源の静的検査（`determinism_sources.rs`）の例外に `core/src/addr.rs` の `thread_local` 1 件を足した（読む間だけ立てて戻す印で、結果は入力だけで決まる）。
   版 1 の包みは、読む間だけ立てる印（`addr::reading_legacy`）で `TickAddr`・`Busy` を版 1 の欄の型（`started` が無い。欄の並びの配列も読む）で読む（`addr::by_format`）。JSON の値を名前の組で辿る検査は、参照元名・属性名の重なりで誤って断るため外した。`legacy_names_matching_the_started_fields_are_not_malformed` は、参照元名と写しの属性名を 2 つの名前の組にした版 1 の履歴が `malformed` にならないことを確かめる。`legacy_history_with_started_field_is_malformed` は、3 か所それぞれで版 1 の欄の数どおりの配列が開いて表の形と同じ状態になり、`started` を足した配列と版 2 の配列が `malformed` になることを確かめる。
@@ -14641,5 +14642,5 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   `l1-l2-fixed` の固定の列は凍結し直した（`expected_ops` の `tick` 4 件に `started` が付いただけ。`crates/web/tests/data/fixed_sequence_ch0_1/README.md` の再凍結の記録）。凍結し直した列で `l1-l2-fixed` 19 件・`l1-l2-match` 15 件・`l1-l2-origins` 8 件が合格。
   `make test-l2-run` の前段の `l2-run` は、手元の macOS で非 loopback のアドレスへの接続が通らず（対照 A が `EADDRNOTAVAIL`）9 件中 5 件が不合格のため、上の 3 本は同じ配布物で直接流した。`l2-run`・`l2-update` は CI の `browser-test` に任せる。
 - 部品の契約: `tick` の payload の書式を変えたため `PARTS_CONTRACT_VERSION` を 3 → 4 にした（`crates/web/tests/glue_contract.rs` の `契約の版は_4`）。spec は FEND-4・FEND-20・D-117（版 3 の中身も同じ決定で記録）。
-- 範囲外: 仕様（EVT-8 の 4 要素・契約の試料の版 9・履歴の試料の版 2）の更新は spec repo で別に出す。
+- 仕様との対応: EVT-8 の 4 要素と SAVE-2 の履歴の形式の版 2 は spec repo の D-116 で、`tick` の payload（FEND-4・FEND-20）は D-117 で記録済み（`docs/engine-api.md` の EVT-8 の 4 要素の行と同じ）。本 repo が同じ変更で更新した試料は、契約のイベント列 `testdata/contract/event-sequence.json`（版 9）と履歴の包み `testdata/contract/history/*.json` 3 本（版 2）。版 1 の試料は `crates/core/tests/data/history-v1/two-rounds.json` に凍結した。
 - 限界: 回はログの長さで決まるため、同じログの長さで同じ Step の処理を 2 度始めることは無い前提（処理を始める操作は必ずログに 1 件以上を足す）。試験の作成者は AI で、人の確認は得ていない。

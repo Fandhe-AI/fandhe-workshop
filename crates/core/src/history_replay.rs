@@ -300,8 +300,7 @@ pub fn verify_envelope_upgrading(
         return Err(VerifyError::LegacyStarted);
     }
     let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
-    let legacy_snapshot = legacy.then(|| without_started(envelope.snapshot.clone()));
-    let (replayed, filled) = if legacy {
+    let (mut replayed, filled) = if legacy {
         let (state, ops) =
             replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
         (state, Some(ops))
@@ -309,8 +308,21 @@ pub fn verify_envelope_upgrading(
         let state = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
         (state, None)
     };
-    let difference = match &legacy_snapshot {
-        Some(snapshot) => first_difference(&without_started(replayed.clone()), snapshot),
+    // 版 1 の写しの `started` はすべて 0（`legacy_started` を通った）。適用し直した状態の回をその場で 0 にして比べ、
+    // 比べた後に戻す（写しも状態も複製しない）。
+    let saved = legacy.then(|| {
+        busy_started(&mut replayed)
+            .map(std::mem::take)
+            .collect::<Vec<_>>()
+    });
+    let difference = match saved {
+        Some(saved) => {
+            let difference = first_difference(&envelope.snapshot, &replayed);
+            busy_started(&mut replayed)
+                .zip(saved)
+                .for_each(|(started, v)| *started = v);
+            difference
+        }
         None => first_difference(&replayed, &envelope.snapshot),
     };
     match difference {
@@ -385,24 +397,22 @@ fn has_tick_started(ops: &[SessionOp]) -> bool {
         .any(|op| matches!(op, HistoryOp::Engine(Op::Tick(a)) if a.started != 0))
 }
 
-/// 処理中の `started` を 0 にした写し。版 1 の写しは `started` を持たず 0 で読まれるため、版 1 の履歴の照合で使う。
-pub fn without_started(mut state: SessionState) -> SessionState {
-    fn clear(run: &mut crate::session::RunState) {
-        if let Some(b) = run.busy.as_mut() {
-            b.started = 0;
-        }
-    }
-    clear(&mut state.run);
-    if let Some(e) = state.entry.as_mut() {
-        clear(&mut e.run);
-    }
-    for cp in state.checkpoints.values_mut() {
-        clear(&mut cp.run);
-        if let Some(e) = cp.entry.as_mut() {
-            clear(&mut e.run);
-        }
-    }
-    state
+/// 状態の処理中（`run`・`entry.run`・各チェックポイントの `run`・`entry.run`）の `started` を固定の順で返す。
+/// 版 1 の照合が、適用し直した状態の回を 0 にそろえて比べ、比べた後に戻すために使う。
+fn busy_started(state: &mut SessionState) -> impl Iterator<Item = &mut u32> {
+    let SessionState {
+        run,
+        entry,
+        checkpoints,
+        ..
+    } = state;
+    std::iter::once(run)
+        .chain(entry.iter_mut().map(|e| &mut e.run))
+        .chain(checkpoints.values_mut().flat_map(|c| {
+            let crate::session::Checkpoint { run, entry, .. } = c;
+            std::iter::once(run).chain(entry.iter_mut().map(|e| &mut e.run))
+        }))
+        .filter_map(|r| r.busy.as_mut().map(|b| &mut b.started))
 }
 
 /// 「表示だけ」で開く場合の元。写しへの読み取り専用の参照だけを持ち、実行の状態へ変換する関数は持たない。

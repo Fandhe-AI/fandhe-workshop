@@ -2,7 +2,7 @@ id: EVT8-6
 package: fandhe-workshop-core
 test: history_legacy
 target: crates/core/src/history_replay.rs
-find:             b.started = 0;
-replace:             let _ = b;
+find:             .map(std::mem::take)
+replace:             .map(|s| *s)
 expect-fail: legacy_history_saved_while_busy_opens
 note: 版 1 の履歴の変換で、処理中の回を比べる前に 0 にそろえない（処理中に保存した版 1 の履歴が開かない。#2217）
