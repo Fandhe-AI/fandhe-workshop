@@ -273,12 +273,11 @@ export async function journey(page, d, scene, L, stopAt = null, {
     // ボタンの出現は Playwright の locator に待たせる（自前の件数の待ちは置かない）。beforeNext があれば、達成の待ちから
     // ボタンの判定までとその期限は呼び出し側が持つ（期限の起点を達成の観測にするため、ここでは at を呼ばない）。
     // 押すのはドライバの nextChapter の 1 回の操作で、押す側も出るのを待つ。
-    // 描画の更新中に一時的に複数一致しても止めないよう、strict でない first・nth で「1 件以上」と「2 件目が無い」を順に待つ。
+    // 出現は「NEXT があり 2 件目が無い」ルートの locator 1 つで待つ（1 回の観測でちょうど 1 件。描画の途中の一時的な複数一致では止めない）。
     if (beforeNext) await beforeNext(last);
     else {
       await at(page, last, 'achieved');
-      await page.locator(NEXT).first().waitFor({ state: 'attached', timeout: T });
-      await page.locator(NEXT).nth(1).waitFor({ state: 'detached', timeout: T });
+      await page.locator(':root').filter({ has: page.locator(NEXT), hasNot: page.locator(NEXT).nth(1) }).waitFor({ state: 'attached', timeout: T });
     }
     const info = await page.evaluate((sel) => ({
       texts: [...document.querySelectorAll(sel)].map((b) => b.textContent ?? ''),
