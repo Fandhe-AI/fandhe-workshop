@@ -128,7 +128,7 @@ pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReaso
 /// 段 5 の補い。版 1 の形には `started` が無い（版 1 のエンジンは知らない欄として `malformed` にしていた）。
 ///
 /// 現在の型は欠けた `started` を 0 で読むため、型の変換の前の値で欄の有無を見る。値の全体を辿り、欄の名前の組が
-/// `TickAddr`・`Busy` と同じ（`started` を含む）表を探す。入れ物（写し・チェックポイント）が serde の受け付ける配列の形でも
+/// `TickAddr`・`Busy` と同じ（`started` を含む）表を探す。欄の並びには依らない（`serde_json` の `preserve_order` でも同じ判定）。入れ物（写し・チェックポイント）が serde の受け付ける配列の形でも
 /// 漏れない。`TickAddr`・`Busy` 自体の配列の形は型の変換が断る（`addr::map_only`。#2217）。
 fn has_started(value: &Value) -> bool {
     const SHAPES: [&[&str]; 2] = [
@@ -139,7 +139,7 @@ fn has_started(value: &Value) -> bool {
         Value::Object(o) => {
             SHAPES
                 .iter()
-                .any(|keys| o.keys().map(String::as_str).eq(keys.iter().copied()))
+                .any(|keys| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)))
                 || o.values().any(has_started)
         }
         Value::Array(a) => a.iter().any(has_started),

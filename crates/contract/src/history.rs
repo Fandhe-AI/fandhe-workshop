@@ -62,12 +62,12 @@
 //! 注意: `S` に `Option<_>` を束縛してはならない。serde は欠落した欄を `Option` なら `None` で受けるため、
 //! `snapshot` の欠落（`ops` だけの包み）が通ってしまう。
 //!
-//! JSON の形（版 1。スキーマはこの表・型の `deny_unknown_fields`・サンプルとのバイト一致で固定する）:
+//! JSON の形（版 2。スキーマはこの表・型の `deny_unknown_fields`・サンプルとのバイト一致で固定する）:
 //!
 //! | 欄 | 型 | 必須 | 制約・例 |
 //! |---|---|---|---|
 //! | `format` | 文字列 | 必須 | 書くときは `"fandhe-workshop-history"` |
-//! | `history_format` | 整数 | 必須 | 書くときは `1` |
+//! | `history_format` | 整数 | 必須 | 書くときは `2`（[`HISTORY_CONTRACT_VERSION`]）。版 1 は読み込みだけ受け、core が版 2 に変換して開く |
 //! | `pack_id` | 文字列 | 必須 | 教材の ID。例 `"min-3step"` |
 //! | `versions` | 版の欄 | 必須 | `engine`・`ir_format`・`vocab`・`content`・`content_hash`・`refs`。`refs` は空でも `{}` |
 //! | `start` | 文字列 | 必須 | 最初の開始点の ID。例 `"s-1"` |
