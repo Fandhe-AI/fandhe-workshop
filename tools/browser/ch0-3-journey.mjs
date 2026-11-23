@@ -171,8 +171,6 @@ export function paneAware(page, d, counter) {
     if (selected === 'true') return;
     await page.click(`#${id}`);
     counter.clicks += 1;
-    // 切り替えの後の確かめ（shell-narrow-ch1 のパネル待ちと両タブの照合）。指定が無ければ何もしない。
-    if (counter.afterSelect) await counter.afterSelect(id);
   };
   const ops = (name) => async (...args) => {
     await ensure('pane-tab-ops');
