@@ -23,7 +23,7 @@ import {
   launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted,
 } from './harness.mjs';
 import {
-  ledger, mouseDriver, journey, paneAware, engine, choiceSel, rowSel, DRAFT, SUBMIT, NEXT, T,
+  ledger, mouseDriver, journey, paneAware, engine, choiceSel, rowSel, decideSel, reviseSel, DRAFT, SUBMIT, NEXT, T,
 } from './ch0-3-journey.mjs';
 
 const BASE = '/fandhe-shell-narrow-ch1/';
@@ -83,10 +83,11 @@ async function run(srv, sabotage = null) {
       await page.click(sel, { trial: true, timeout: TRIAL });
     } catch (err) {
       faults.push(`${current} ${sel}`);
-      throw new Fault(err.message.split('\n')[0]);
+      // 理由（Call log。`intercepts pointer events` など）を残す。
+      throw new Fault(err.message);
     }
   };
-  const before = (sel, fn) => async (...args) => {
+  const probed = (sel, fn) => async (...args) => {
     await probe(sel(...args));
     return fn(...args);
   };
@@ -97,8 +98,11 @@ async function run(srv, sabotage = null) {
   const inner = mouseDriver(page);
   const d = paneAware(page, {
     ...inner,
-    choose: before(choiceSel, inner.choose),
-    point: before(rowSel, inner.point),
+    choose: probed(choiceSel, inner.choose),
+    point: probed(rowSel, inner.point),
+    // CH-1 では使わない。stopAt を延ばしたときに試しなしで押されないよう包む。
+    decide: probed(decideSel, inner.decide),
+    revise: probed(reviseSel, inner.revise),
     async send(text) {
       await probe(DRAFT);
       await page.fill(DRAFT, text);
@@ -118,7 +122,7 @@ async function run(srv, sabotage = null) {
       await page.waitForFunction(([sel, v]) => document.querySelector(sel)?.value === v, [DRAFT, completed], { timeout: T });
       await clickSubmit();
     },
-    esc: before(() => DRAFT, inner.esc),
+    esc: probed(() => DRAFT, inner.esc),
     nextChapter: async () => {
       await measure(current, 'chapter-end');
       await probe(NEXT);
@@ -176,7 +180,7 @@ test('幅 360px で CH-1 を s-1-1 から模範解答で通すと、操作の欠
     assert.deepEqual(r.L.failed(), [], 'flow checks');
     // journey の CH-1 の 18 項目と、開始点・終わりの 5 項目（docs/testing.md 5.532）。
     assert.equal(r.L.items.length, 23, 'flow checks count');
-    // 模範解答の操作の対象 21 個（送信は入力欄と送信ボタンの 2 個）。試しが素通りで減っていないこと。
+    // 模範解答の操作の対象 21 個（送信 7 回は入力欄と送信ボタンの 2 個ずつ・指す行 2・選択肢 3・Esc の前の入力欄 1・「次の章へ進む」1）。試しが素通りで減っていないこと。
     assert.equal(r.probes, 21, 'probed targets');
     // 入力待ち 6 時点・確認待ち 4 時点・章の終わり 1 時点。
     assert.equal(r.points, 11, 'measured screen states');
@@ -201,5 +205,7 @@ test('対照: 送信ボタンを覆うと、st-1-1 の送信ボタンが操作�
       btn.parentElement.append(cover);
     });
     assert.deepEqual(r.faults, [`main/st-1-1 ${SUBMIT}`], `covered submit button: ${r.stopped}`);
+    // 見えない・無効・不在ではなく、ポインターを受けない理由で止まったこと。
+    assert.match(r.stopped, /intercepts pointer events/, 'stopped because the cover intercepts pointer events');
   });
 });
