@@ -101,6 +101,9 @@ pub(crate) enum MountFixture {
     MultiStart,
     /// 20 Step の通しの教材に、章の開始点 10 件を持たせた教材（直接リンクと再読み込みの試験。DLV-7。TASK-110 1/2）。
     Ch03Links,
+    /// [`MountFixture::Ch03Links`] の開始状態のログに前の Step（ST-1.4）で置いた行 `cards/keep` を積み、ST-1.5 の 1 段目で
+    /// 同じ行を文字に出ない属性（`note`）だけ違う値で書き直す教材（動きを抑える設定で、既存の行の印が処理中に変わらないことの試験。EVT-19。#2218）。
+    Ch03LeftMarks,
     /// 20 Step の通しの教材の確認 `answer` の選択肢から `label` を外した対照（選択肢の ID が見える文字に出ることの観察。TERM-25。TASK-446）。
     Ch03NoLabel,
     /// 20 Step の通しの教材の ST-2.6 に、「直す」の対象の候補と表示名（誤った候補つき）を宣言した教材。開始点 `s-2-6` を足す（TERM-28。TASK-448 1/2）。
@@ -283,6 +286,26 @@ pub(crate) fn ch03_links_ir_bytes() -> Option<Vec<u8>> {
         .map(|(id, node)| serde_json::json!({ "id": id, "node": node, "effects": [] }))
         .collect();
     obj.insert("starts".to_owned(), starts.into());
+    serde_json::to_vec(&value).ok()
+}
+
+/// [`MountFixture::Ch03LeftMarks`] の IR。[`ch03_links_ir_bytes`] を書き換え、`pack.id` を別にする（他の試験の鍵と分ける）。
+/// 呼び出し元はブラウザ試験 `reduced-motion-left`（`?fixture=ch0-3-left-marks&start=s-1-5`）。
+pub(crate) fn ch03_left_marks_ir_bytes() -> Option<Vec<u8>> {
+    let mut value: serde_json::Value = serde_json::from_slice(&ch03_links_ir_bytes()?).ok()?;
+    let obj = value.as_object_mut()?;
+    obj.get_mut("pack")?
+        .as_object_mut()?
+        .insert("id".to_owned(), "ch0-3-left-marks".into());
+    let node = obj
+        .get_mut("nodes")?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|n| n["uid"] == "main/st-1-5")?;
+    // 開始状態の core の世界には `cards/keep` が無い（ログにだけ積む）ので、`set_attr` ではなく同じ `state` の `put` で書く。
+    node["step"]["processing"][0]["effects"] = serde_json::json!([
+        { "put": { "path": "cards/keep", "attrs": { "state": "saved", "note": "b" } } }
+    ]);
     serde_json::to_vec(&value).ok()
 }
 
@@ -548,6 +571,7 @@ pub(crate) fn mount_fixture_from_search(search: &str) -> MountFixture {
         "?fixture=no-input" => MountFixture::NoInput,
         "?fixture=ch0-3" => MountFixture::Ch03,
         "?fixture=ch0-3-links" => MountFixture::Ch03Links,
+        "?fixture=ch0-3-left-marks" => MountFixture::Ch03LeftMarks,
         "?fixture=ch0-3-nolabel" => MountFixture::Ch03NoLabel,
         "?fixture=ch0-3-revise" => MountFixture::Ch03Revise,
         "?fixture=ch0-3-reapprove" => MountFixture::Ch03Reapprove,
@@ -632,6 +656,7 @@ fn mount_ir_bytes(fixture: MountFixture) -> Option<Vec<u8>> {
         MountFixture::NoInput => NO_INPUT_IR.to_vec(),
         MountFixture::Ch03 => CH03_IR.to_vec(),
         MountFixture::Ch03Links => ch03_links_ir_bytes()?,
+        MountFixture::Ch03LeftMarks => ch03_left_marks_ir_bytes()?,
         MountFixture::Ch03NoLabel => ch03_nolabel_ir_bytes()?,
         MountFixture::Ch03Revise => ch03_revise_ir_bytes()?,
         MountFixture::Ch03Reapprove => ch03_reapprove_ir_bytes()?,
@@ -972,6 +997,17 @@ fn mount_seed_log(fixture: MountFixture) -> Option<Vec<fandhe_workshop_core::eve
         MountFixture::ArtifactRedraw200 => seed_changed("p", 200, "main/st-1"),
         MountFixture::ArtifactRedraw500 => seed_changed("p", 500, "main/st-1"),
         MountFixture::ArtifactRedrawShaped(shape) => shaped_seed(shape),
+        // 前の Step で置いた行と、今の Step（ST-1.5）に入った基準点。処理の前は印が無く、1 段目の `note` の変更で印だけが付く。
+        MountFixture::Ch03LeftMarks => vec![
+            serde_json::json!({"changed": {
+                "at": {"generation": 1, "step": "main/st-1-4"},
+                "path": "cards/keep",
+                "before": null,
+                "after": {"fixture": null, "attrs": {"state": "saved"}},
+                "cause": "input",
+            }}),
+            serde_json::json!({"entered": {"at": {"generation": 1, "step": "main/st-1-5"}}}),
+        ],
         MountFixture::ArtifactFold => {
             let mut v = seed_changed("o", 1_100, "main/st-0");
             v.extend(seed_changed("p", 40, "main/st-1"));
@@ -2155,6 +2191,7 @@ mod tests {
             ),
             ("?fixture=chapter-a&start=s-1", MountFixture::ChapterA),
             ("?fixture=ch0-3-links", MountFixture::Ch03Links),
+            ("?fixture=ch0-3-left-marks", MountFixture::Ch03LeftMarks),
             ("?fixture=ch0-3-links&start=s-2-1", MountFixture::Ch03Links),
             ("?start=s-2-1&fixture=ch0-3-links", MountFixture::Ch03Links),
             (

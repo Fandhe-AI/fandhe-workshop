@@ -84,6 +84,7 @@ use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::ir_load::IrLoadError;
 use fandhe_workshop_core::learner_os::LearnerOs;
 use fandhe_workshop_core::ops_record::OpsRecorder;
+use fandhe_workshop_core::projection::Mark;
 use fandhe_workshop_core::receptor_gate::{
     self, Activation, LearnerConsent, ReceptorId, ReceptorSettings,
 };
@@ -168,13 +169,46 @@ pub struct HostModel {
     stale_tab: bool,
     /// `prefers-reduced-motion: reduce` のとき真（TASK-372 1/2）。表示だけの値で、`ops`・履歴・保存先の鍵には入れない。
     reduced_motion: bool,
+    /// 動きを抑える設定で処理中の間、左が描く処理の前の世界状態と変化の印（EVT-19。#984 の決定）。処理中でなくなった
+    /// 操作で外し、そこで 1 回だけ描き直す。`world` と `projection` は今どおり進める（履歴・状態・試験用の書き出しは変えない）。
+    left_hold: Option<LeftHold>,
     /// 表示だけで開いた履歴の理由（VER-8・TASK-176 1/2。`view-only-notice` の元）。`Some` の間は、操作の関門（`update`）が
     /// 状態・ログを変える action を捨て、保存と進行も止める。表示の状態で、履歴（`ops`）にも保存先にも書かない。
     /// 開ける履歴の読み込み（`install_recorded`）で `None` に戻る。
     view_only: Option<LoadReason>,
 }
 
+/// [`HostModel::left_hold`] の控え。
+#[derive(Debug)]
+struct LeftHold {
+    /// 処理の前の世界状態。
+    world: World,
+    /// 処理の前の変化の印。
+    marks: Vec<Mark>,
+    /// 控えた操作の前のログの長さ（外すときに、左の変化の要約をこの位置からの全体で作る）。
+    log_from: usize,
+}
+
 impl HostModel {
+    /// 左の成果物が描く世界状態。動きを抑える設定で処理中なら処理の前の値（EVT-19）、それ以外は [`Self::world`]。
+    pub fn left_world(&self) -> &World {
+        self.left_hold.as_ref().map_or(&self.world, |h| &h.world)
+    }
+
+    /// 左の成果物が描く変化の印（[`Self::left_world`] と同じ時点）。
+    pub fn left_marks(&self) -> &[Mark] {
+        self.left_hold
+            .as_ref()
+            .map_or(self.projection.marks(), |h| &h.marks)
+    }
+
+    /// 左の成果物の折り畳みに使うログの長さ（[`Self::left_world`] と同じ時点）。
+    pub fn left_log_len(&self) -> usize {
+        self.left_hold
+            .as_ref()
+            .map_or(self.world_consumed, |h| h.log_from)
+    }
+
     /// 表示だけで開いた理由。表示だけでなければ `None`（`view-only-notice` が空になる）。
     pub fn view_only_reason(&self) -> Option<LoadReason> {
         self.view_only
@@ -575,11 +609,89 @@ fn read_input_field(session: &Session) -> InputField {
     }
 }
 
+/// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
+fn world_diff(a: &World, b: &World) -> usize {
+    a.keys()
+        .chain(b.keys().filter(|k| !a.contains_key(*k)))
+        .filter(|k| a.get(*k) != b.get(*k))
+        .count()
+}
+
+/// 動きを抑える設定で、処理中の控えの区間を区切るイベントか（EVT-19。#2218 の判断）。区切りでないのは、処理の通常の
+/// 進行（受付・進行・達成・遷移・入る・変化など）と、状態を変えない記録（拒否・無視・保存・ヒント・診断・再読み込み）だけ。
+/// それ以外（停止・移動・開始・復帰・遷移の上限・省略と、今後足される種類）は既定で区切りに倒す。区切りを含む操作では
+/// 控えた区間の要約を捨て、その操作の分だけで作る。呼び出し元は [`EngineHost::step_engine`] と [`left_hold_of`]。
+fn ends_hold(e: &Event) -> bool {
+    !matches!(
+        e,
+        Event::Entered { .. }
+            | Event::ModuleEntered { .. }
+            | Event::ModuleExited { .. }
+            | Event::InputReceived { .. }
+            | Event::Progress { .. }
+            | Event::Judged { .. }
+            | Event::Accepted { .. }
+            | Event::Achieved { .. }
+            | Event::Transitioned { .. }
+            | Event::ChapterCompleted { .. }
+            | Event::Flag { .. }
+            | Event::Changed { .. }
+            | Event::CheckpointSaved { .. }
+            | Event::Reloaded { .. }
+            | Event::HintOpened { .. }
+            | Event::Refused { .. }
+            | Event::Ignored { .. }
+            | Event::Warning { .. }
+    )
+}
+
+/// ログの `Changed` だけから世界状態を組み立てる。
+fn world_of(log: &[Event]) -> World {
+    let mut world = World::new();
+    replay_changes(&mut world, log);
+    world
+}
+
+/// 動きを抑える設定で処理中のとき、左が描く処理の前の値を、ログから作る（再読み込み・差し替え・設定の反映の時点。EVT-19）。
+/// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）のうち後のもの。
+/// その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
+/// 区切り（[`ends_hold`]）が後なら、区切りの操作の後から控える。処理中のまま区切りを越えるのは復帰（`Restored`）だけで、
+/// 復帰先の世界状態から控える（操作の中では、区切りの操作で控えを外して描き、次の操作から控える。[`EngineHost::step_engine`]）。
+fn left_hold_of(session: &Session) -> Option<LeftHold> {
+    let current = session.state().run.current.as_ref()?;
+    session.state().run.busy.as_ref()?;
+    let log = session.log();
+    let from = log
+        .iter()
+        .rposition(|e| match e {
+            Event::Accepted { at } | Event::Entered { at } => at.step == *current,
+            e => ends_hold(e),
+        })
+        .map_or(0, |i| match log.get(i) {
+            Some(Event::Accepted { .. } | Event::Entered { .. }) => i,
+            // 区切りの操作（復帰は `Restored` と、末尾の `Changed` だけ）の後から。
+            _ => {
+                i + 1
+                    + log
+                        .get(i + 1..)
+                        .unwrap_or_default()
+                        .iter()
+                        .take_while(|e| matches!(e, Event::Changed { .. }))
+                        .count()
+            }
+        });
+    let before = log.get(..from).unwrap_or_default();
+    Some(LeftHold {
+        world: world_of(before),
+        marks: Projection::from_events(before).marks().to_vec(),
+        log_from: from,
+    })
+}
+
 /// ログ全体から表示用の値を導く。
 fn derive(session: &Session) -> Derived {
     let projection = Projection::from_events(session.log());
-    let mut world = World::new();
-    replay_changes(&mut world, session.log());
+    let world = world_of(session.log());
     let mut judged_texts = BTreeMap::new();
     restore_judged_texts(&mut judged_texts, session);
     let command_prefix =
@@ -927,6 +1039,7 @@ impl EngineHost {
                 secret_warning: Vec::new(),
                 stale_tab: false,
                 reduced_motion: false,
+                left_hold: None,
                 view_only: None,
             },
             registry: standard_registry(),
@@ -1101,6 +1214,7 @@ impl EngineHost {
                 secret_warning: Vec::new(),
                 stale_tab: false,
                 reduced_motion: false,
+                left_hold: None,
                 view_only: None,
             },
             registry,
@@ -1257,6 +1371,10 @@ impl EngineHost {
     /// `ops`・履歴・保存先の鍵には入れない。進行のイベント列は変わらない（EVT-19）。
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.model.reduced_motion = on;
+        // 処理中に設定が入ったら、処理の前の値を控える（再読み込みで処理中から始まる場合。EVT-19）。
+        self.model.left_hold = on
+            .then(|| self.model.session().and_then(left_hold_of))
+            .flatten();
     }
 
     /// 起動時に保存済みの履歴（あれば）を渡し、新しく始めるか復元するかを決めて実行環境を差し替える（TASK-319 1/3。SAVE-3・SAVE-28）。
@@ -2402,6 +2520,11 @@ impl EngineHost {
         self.model.projection = d.projection;
         self.model.world = d.world;
         self.model.world_consumed = d.world_consumed;
+        self.model.left_hold = self
+            .model
+            .reduced_motion
+            .then(|| self.model.session().and_then(left_hold_of))
+            .flatten();
         self.model.left_pane = d.left_pane;
         // 拒否の文面の控えはイベントの位置がキーのため、差し替え前の控えを残さず新しいログから作り直す。
         self.model.judged_texts = d.judged_texts;
@@ -2601,6 +2724,37 @@ impl EngineHost {
         let len_before = recorded.session().log().len();
         let (returned, rejected) = f(recorded);
         self.history_changed = true;
+        // 区切り（[`ends_hold`]。停止・移動・開始・復帰・遷移の上限など）を含む操作では控えを外して今の世界状態を描き、
+        // 処理中なら（復帰だけ）次の操作から控える。左の変化の要約は、その操作の分だけで作る（EVT-19。#2218 の判断）。
+        let boundary = recorded
+            .session()
+            .log()
+            .get(len_before..)
+            .is_some_and(|ev| ev.iter().any(ends_hold));
+        // 動きを抑える設定で処理中になったら、左が描く値を処理の前のまま控え、処理中でなくなった操作で外す（EVT-19。
+        // #984 の決定。区間は `busy` が `Some` の間で、結果は処理中でなくなった時点の世界状態）。控えは読み取りの口から作る
+        // （左の状態を書く形は `pane_isolation` の試験が固定している）。
+        let reduce_busy = self.model.reduced_motion
+            && self
+                .model
+                .session()
+                .is_some_and(|s| s.state().run.busy.is_some());
+        let hold = reduce_busy && !boundary;
+        if hold && self.model.left_hold.is_none() {
+            self.model.left_hold = Some(LeftHold {
+                world: self.model.world().clone(),
+                marks: self.model.projection().marks().to_vec(),
+                log_from: len_before,
+            });
+        }
+        let released = if hold {
+            None
+        } else {
+            self.model.left_hold.take()
+        };
+        let Some(recorded) = self.model.recorded.as_ref() else {
+            return rejected;
+        };
         let session = recorded.session();
         // extend はログの全体を受け取る（処理済みの先頭は読み飛ばす）。返ったイベントの列を渡さない。
         let log = session.log();
@@ -2612,6 +2766,16 @@ impl EngineHost {
         let from = self.model.world_consumed.min(log.len());
         replay_changes(&mut self.model.world, &log[from..]);
         self.model.world_consumed = log.len();
+        // 区切りの後も処理中なら（復帰）、この操作の後を次の区間の基準として控える。次の操作で処理が終わっても、
+        // 件数はこの基準との差分で数える（再読み込みの `left_hold_of` も区切りの操作の後から控える）。
+        if boundary && reduce_busy {
+            let base = LeftHold {
+                world: self.model.world().clone(),
+                marks: self.model.projection().marks().to_vec(),
+                log_from: log.len(),
+            };
+            self.model.left_hold = Some(base);
+        }
         // 1 回の応答で伸びた行から `live-response` の文を求める。数える行（契約 `a11y`）が 1 つ以上なら、
         // 行の数にかかわらず通し番号を 1 進めて 1 回だけ更新する（A11Y-6）。`received`・`progress` だけなら触らない。
         let from_event = len_before.min(log.len());
@@ -2634,12 +2798,43 @@ impl EngineHost {
         // 左の変化の要約（A11Y-8）。同じ文なら積まず、DOM に書かない。
         // `session` が `model.recorded` を借用中のため、`projection` は欄で直接借りる（別の欄で衝突しない）。
         let proj = &self.model.projection;
-        // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。
-        if let Some(left) =
-            crate::live_region::left_summary(&log[from_event..], proj.review(), session.ir())
+        // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
+        // 全体で 1 回だけ作る（EVT-19）。
+        // 区切りで外したときは控えた区間の要約を捨て、その操作の分だけで作る。その分に入力の変化も基準点も無くても
+        // 空にする（遷移の上限の巻き戻しなど。控えた区間の変化を入力の成果として残さない）。
+        let discarded = boundary && released.is_some();
+        let released = released.filter(|_| !boundary);
+        // 区切りでなく外した操作は、処理の区間の終わりで 1 区間に 1 回だけ来る。前の区間と同じ文（同じ Step・同じ件数）でも
+        // 別の通知として書く（A11Y-8。#2218）。同じ文を積まない比較は、区間の中の更新の重複だけを除く。
+        let interval_end = released.is_some();
+        // 区切りを含む操作では、最後の区切りのイベントから作る（#2218）。早送り・復帰など、1 回の操作に区切りより前の
+        // 進行がまとまっていても、区切りで取り消された途中の入力の変化を要約に入れない。区切りでなければ操作の分の全体。
+        let left_from = match released.as_ref() {
+            Some(h) => h.log_from.min(log.len()),
+            None => log[from_event..]
+                .iter()
+                .rposition(ends_hold)
+                .map_or(from_event, |i| from_event + i),
+        };
+        // 外した操作では、件数を控えた世界状態と今の世界状態の差で数える（途中で打ち消された変更は数えない）。
+        let summary = |events: &[Event]| match released.as_ref() {
+            Some(h) => crate::live_region::left_summary_counted(
+                events,
+                world_diff(&h.world, &self.model.world),
+                session.ir(),
+            ),
+            None => crate::live_region::left_summary(events, proj.review(), session.ir()),
+        };
+        let empty = || crate::live_region::LeftSummary {
+            step: None,
+            text: String::new(),
+        };
+        if let Some(left) = (!hold)
+            .then(|| summary(&log[left_from..]).or_else(|| discarded.then(empty)))
+            .flatten()
         {
             let key = (left.step, left.text);
-            if key != self.live_left_key {
+            if key != self.live_left_key || (interval_end && !key.1.is_empty()) {
                 if key.1.is_empty() {
                     self.live_left = String::new();
                 } else {
@@ -2678,7 +2873,7 @@ impl EngineHost {
         }
         if changed {
             self.save_due = true;
-            self.push_changed_lists(prev_view, prev_step);
+            self.push_changed_lists(prev_view, prev_step, hold);
         }
         rejected
     }
@@ -2690,14 +2885,16 @@ impl EngineHost {
     /// それ以外の list（ログ・選択肢・候補など）は従来どおりすべて積む。行の中身が変わったかは再導出せず
     /// `changed`（ログが伸びた）で代用する。行は世界状態と印だけから導かれ、どちらもログが伸びたときにしか
     /// 変わらない。迷う側は積みすぎる側で、束縛点として解決できるため全再描画にはならない。
-    fn push_changed_lists(&mut self, prev_view: ViewKind, prev_step: Option<StepUid>) {
+    /// 動きを抑える設定で左を控えている間（`hold`）は、左が描く世界状態・印が操作の前と同じなので、ビューが
+    /// 変わらない限りビューの list を積まない（EVT-19。控えを外した操作・区切りでは積む）。
+    fn push_changed_lists(&mut self, prev_view: ViewKind, prev_step: Option<StepUid>, hold: bool) {
         let next_view = self.model.selected_view();
         let next_step = self
             .model
             .session()
             .and_then(|s| s.state().run.current.clone());
         let view_lists: Vec<&'static str> = VIEW_LIST_FIELDS.iter().map(|f| f.name).collect();
-        let narrowed = dirty_list_fields(Some(prev_view), Some(next_view), true);
+        let narrowed = dirty_list_fields(Some(prev_view), Some(next_view), !hold);
         let select_changed = prev_step != next_step || prev_view != next_view;
         let lists: Vec<&'static str> = self
             .registry
@@ -3931,4 +4128,109 @@ fn events_summary(events: &[Event]) -> (usize, bool) {
         )
     });
     (events.len(), rejected)
+}
+
+#[cfg(test)]
+mod tests {
+    //! 内部の欄（前回の左の要約の鍵）を置く試験だけをここに置く。外から見える振る舞いは `tests/reduced_motion_left.rs`。
+    use std::path::Path;
+
+    use fandhe_workshop_core::input::{Input, Op};
+    use fandhe_workshop_core::{load_ir, Session};
+
+    use super::{EngineHost, HostAction};
+    use crate::engine_parts::standard_registry;
+    use crate::parts::Component;
+
+    /// CH-1 の試験用の教材の st-1-5（4 段の処理）に入った、動きを抑える設定のホスト。
+    fn reduced_host_at_st15() -> EngineHost {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/input-field-ime/test-data/ch1-pack");
+        let bytes = fandhe_workshop_pack::compile::compile_dir(&dir).unwrap();
+        let ir = load_ir(&bytes).unwrap();
+        let session = Session::entered_at(ir, "main/st-1-5");
+        let mut h = EngineHost::with_session(session, standard_registry()).unwrap();
+        h.set_reduced_motion(true);
+        h
+    }
+
+    /// 控えている間は、前に出した左の要約を消さず書き換えない（EVT-19・A11Y-8）。画面からは、処理が始まる前の経路
+    /// （Step に入る・復帰・停止）が先に要約を空にするため作れない場面で、前の通知が出たまま処理を始める。
+    #[test]
+    fn evt19_holding_keeps_the_previous_left_summary() {
+        let mut h = reduced_host_at_st15();
+        let shown = "左 3: 前の通知".to_owned();
+        h.live_left = shown.clone();
+        h.live_left_key = (Some("main/st-1-5".to_owned()), "前の通知".to_owned());
+        h.live_left_seq = 3;
+        h.dirty.clear();
+        h.update(HostAction::Engine(Op::Input(Input::Command(
+            "/make-card sample".to_owned(),
+        ))));
+        let field = crate::live_region::LIVE_LEFT_FIELD.name;
+        let mut ticks = 0;
+        while h.model().session().unwrap().state().run.busy.is_some() {
+            assert_eq!(
+                h.live_left, shown,
+                "処理中は前の通知のまま（{ticks} 回目の進行の後）"
+            );
+            assert!(!h.dirty.contains(&field), "処理中は live-left を積まない");
+            h.dirty.clear();
+            let addr = h.next_tick().unwrap();
+            h.update(HostAction::Engine(Op::Tick(addr)));
+            ticks += 1;
+        }
+        assert!(ticks > 1, "処理中の進行がある");
+        assert_ne!(h.live_left, shown, "処理中でなくなった時点で書く");
+        assert_eq!(h.live_left_seq, 4);
+    }
+
+    /// 処理の区間の終わり（控えを外した操作）は、前の区間と同じ文（同じ Step・同じ件数）でも別の通知として書く
+    /// （EVT-19・A11Y-8。#2218）。前の区間の通知は、終わりの直前に鍵を同じ値へ置いて模す（今の core の効果は同じ値を
+    /// 書くだけで、同じ Step の 2 回目の区間は差が 0 件になり、外からは同じ文を作れない）。
+    #[test]
+    fn evt19_the_end_of_an_interval_is_announced_even_with_the_same_text() {
+        let mut h = reduced_host_at_st15();
+        h.update(HostAction::Engine(Op::Input(Input::Command(
+            "/make-card sample".to_owned(),
+        ))));
+        let tick = |h: &mut EngineHost| {
+            let addr = h.next_tick().unwrap();
+            h.update(HostAction::Engine(Op::Tick(addr)));
+        };
+        while h.model().session().unwrap().state().run.busy.is_some() {
+            let last = h
+                .model()
+                .session()
+                .unwrap()
+                .state()
+                .run
+                .busy
+                .as_ref()
+                .is_some_and(|b| b.done.saturating_add(1) >= b.total);
+            if last {
+                h.live_left_key = (
+                    Some("main/st-1-5".to_owned()),
+                    crate::live_region::left_text(
+                        &h.model()
+                            .session()
+                            .unwrap()
+                            .ir()
+                            .nodes
+                            .iter()
+                            .find(|n| n.uid == "main/st-1-5")
+                            .unwrap()
+                            .step
+                            .title,
+                        1,
+                    ),
+                );
+                h.live_left_seq = 7;
+            }
+            tick(&mut h);
+        }
+        assert_eq!(h.live_left_seq, 8, "同じ文でも区間の終わりに 1 回書く");
+        assert!(h.live_left.starts_with("左 8: "), "{}", h.live_left);
+        assert!(h.dirty.contains(&crate::live_region::LIVE_LEFT_FIELD.name));
+    }
 }
