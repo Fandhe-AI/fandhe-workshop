@@ -88,12 +88,11 @@ async function walk(srv, page, rec, sabotage) {
   if (sabotage) await page.evaluate(sabotage, SUBMIT);
 
   // 模範解答の対象を 3 秒の上限で操作し、通らなければ（Step, 対象）で数えて止める。クリックで進む対象は実クリックそのものを、
-  // 入力欄（後続がクリックでない）は `trial` を判定にする。
-  // `deadline`（Date.now() の値）を渡すと、残りの時間を上限にする（章の終わりの出現の待ちとクリックで 3 秒を共有する）。
-  const attempt = async (sel, opts = {}, deadline = null) => {
+  // 入力欄（後続がクリックでない）は `trial` を判定にする。対象が出るのを待つのも押すのも、この 1 回のクリック（期限 1 つ）が行う。
+  const attempt = async (sel, opts = {}) => {
     probes += 1;
     try {
-      await page.click(sel, { ...opts, timeout: deadline === null ? TRIAL : Math.max(1, deadline - Date.now()) });
+      await page.locator(sel).click({ ...opts, timeout: TRIAL });
     } catch (err) {
       faults.push(`${current} ${sel}`);
       // 理由（Call log。`intercepts pointer events` など）を残す。
@@ -130,7 +129,7 @@ async function walk(srv, page, rec, sabotage) {
       await draft();
       await page.press(DRAFT, 'Escape');
     },
-    nextChapter: () => attempt(NEXT, {}, nextDeadline),
+    nextChapter: () => attempt(NEXT),
   }, { clicks: 0 });
 
   // 両方のタブで (2)(3) を測り、操作のタブで終える。
@@ -150,18 +149,17 @@ async function walk(srv, page, rec, sabotage) {
     current = uid;
     await measure(uid, status);
   };
-  // 章の終わり: (2)(3) を測った時点から 3 秒の期限を 1 つ置き、「次の章へ進む」の出現の待ちと nextChapter のクリックの両方を
-  // その期限で行う（journey の件数の待ちは 30 秒のため。PoC-12 の手順 2 の 3 秒を出現から押すまでで 1 回に数える）。
-  let nextDeadline = null;
+  // 章の終わり: journey の件数の待ち（30 秒）の代わりに、「次の章へ進む」が出るのを Playwright の locator に 3 秒の上限で待たせ、
+  // 出なければ（Step, 対象）の欠けに数えて止める。返った後（ボタンがある画面）で (2)(3) を測る。押すのは nextChapter の attempt で、
+  // そのクリックも出るのを待って押す（期限 1 つ。測る間にボタンが消えても、押すまでの 3 秒で判定する）。
   const beforeNext = async (uid) => {
-    await measure(uid, 'chapter-end');
-    nextDeadline = Date.now() + TRIAL;
     try {
-      await page.waitForFunction((sel) => document.querySelectorAll(sel).length === 1, NEXT, { timeout: TRIAL });
+      await page.locator(NEXT).waitFor({ state: 'attached', timeout: TRIAL });
     } catch (err) {
       faults.push(`${uid} ${NEXT}`);
       throw new Fault(`${NEXT} is not present: ${err.message}`);
     }
+    await measure(uid, 'chapter-end');
   };
 
   let stopped = null;

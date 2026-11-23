@@ -5,7 +5,7 @@
 // 操作は 2 種のドライバ（mouseDriver: page.click・fill・press、keyboardDriver: page.keyboard だけ）と journey が行い、
 // 合否は台帳 ledger に積む。journey の opts.onStep は、各 Step に入った（または確認待ちになった）直後に呼ぶ口で、
 // csp-runs が Step ごとに画面を走査するのに使う（ch0-3-run は渡さず、従来どおり）。opts.beforeNext は、章の最後の達成の後、
-// 「次の章へ進む」の件数を確かめる前に呼ぶ口で、shell-narrow-ch1 がボタンの不在を 3 秒で操作の欠けに数えるのに使う。入力した値は台帳に載せない。
+// 「次の章へ進む」の出現を待つ代わりに呼ぶ口で、shell-narrow-ch1 が出現を 3 秒の期限で待って欠けに数え、出た画面を測るのに使う。入力した値は台帳に載せない。
 // paneAware は、960px 未満で tablist が見えているときだけ、操作の前に要るタブを選ぶドライバの包みで、shell-widths と
 // shell-journey（TASK-548 1/2）が共有する。keyPaneAware はそのキーボード版で shell-boundary（TASK-369）が使う。「次の章へ進む」は操作の領域の末尾にあるので、操作のタブを選んでから押す。
 import assert from 'node:assert/strict';
@@ -271,8 +271,10 @@ export async function journey(page, d, scene, L, stopAt = null, {
       return;
     }
     await at(page, last, 'achieved');
+    // ボタンの出現は Playwright の locator に待たせる（自前の件数の待ちは置かない）。beforeNext があれば、待ちとその期限は呼び出し側が持つ。
+    // 押すのはドライバの nextChapter の 1 回の操作で、押す側も出るのを待つ。
     if (beforeNext) await beforeNext(last);
-    await waitCount(page, NEXT, 1);
+    else await page.locator(NEXT).waitFor({ state: 'attached', timeout: T });
     const info = await page.evaluate((sel) => ({
       texts: [...document.querySelectorAll(sel)].map((b) => b.textContent ?? ''),
       moves: [...document.querySelectorAll('button')].filter((b) => (b.textContent ?? '').startsWith('移動')).length,
@@ -289,7 +291,7 @@ export async function journey(page, d, scene, L, stopAt = null, {
       const after = (await engine(page)).stateWithoutLog.run.generation;
       L.check(scene, `${next} へ移って世代が進む`, after > before);
     }
-    await waitCount(page, NEXT, 0);
+    await page.locator(NEXT).waitFor({ state: 'detached', timeout: T });
   };
 
   // CH-0: 選択肢（3 件）と、答える確認 3 つ。
