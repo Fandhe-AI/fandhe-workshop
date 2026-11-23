@@ -61,7 +61,7 @@ pub(crate) enum OnAccept {
 
 /// Step の `confirm` から、受付と同時に達成にするかを決める。
 ///
-/// 呼び出し元は [`crate::accept::on_input`] だけ。教材が理由を添えて確認を省くと明示した Step（`none`）だけが
+/// 教材が理由を添えて確認を省くと明示した Step（`none`）だけが
 /// `Achieve` になる。`kind` が未知・読めないものは `AwaitConfirm` に倒し、受付後の判定（`judge_confirm` の宣言の誤り）で
 /// accept が `Warning` を出す。理由は読むだけで、返さず、文面にも出さない。
 pub(crate) fn on_accept_mode(step: &Step) -> OnAccept {

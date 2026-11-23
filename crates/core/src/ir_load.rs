@@ -5,13 +5,17 @@
 //! web から呼ばれ、pack の `compile` が書き出した IR を受ける。
 //! 大きさ・入れ子の上限は契約（TASK-199、`contract::limits`）に従う。判定の順序（大きさ、入れ子の深さ、
 //! JSON の解釈、型・内容）は contract の `LOAD_STAGE_ORDER` が正で、最初の 3 段と型の段の分離は
-//! 共有の関門（[`crate::load_gate`]）が持つ。ここでは関門の後ろで、版と参照の整合だけを確かめる。
+//! 共有の関門（[`crate::load_gate`]）が持つ。ここでは関門の後ろで、版と参照の整合と、確認を省く `wait` の Step の輪（#2219）だけを確かめる。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use fandhe_workshop_contract::ir::{is_supported_ir_format, Ir, SUPPORTED_IR_FORMATS};
-use fandhe_workshop_contract::limits::{IrValueLimitReason, LimitReason, LoadEntry};
+use fandhe_workshop_contract::effect::ProcessingTick;
+use fandhe_workshop_contract::input_spec::InputKind;
+use fandhe_workshop_contract::ir::{is_supported_ir_format, Ir, Node, SUPPORTED_IR_FORMATS};
+use fandhe_workshop_contract::limits::{
+    IrValueLimitReason, LimitReason, LoadEntry, MAX_TRANSITIONS_PER_INPUT,
+};
 use serde::Deserialize;
 
 use crate::load_gate::{check_limits, parse_json_value, LoadError};
@@ -47,6 +51,12 @@ pub enum IrLoadError {
         /// 存在しない宛先。
         to: String,
     },
+    /// 確認を省く `wait` の Step だけで同じ Step に戻る輪がある（#2219）。値は輪に入る Step の `uid` の 1 つ。
+    ///
+    /// 受講者の入力なしに進行が続いて止まらない（遷移の上限〔SAFE-23〕は 1 操作の中だけを数える）。pack の
+    /// `validate` は同じスコープの `next` で閉じる輪だけを `E-STRUCTURE` で断り、`compile` からは呼ばない。
+    /// `use` の出入りをまたぐ輪や、手で組んだ IR もここで断る。
+    AutoWaitCycle(String),
 }
 
 impl fmt::Display for IrLoadError {
@@ -68,6 +78,10 @@ impl fmt::Display for IrLoadError {
             IrLoadError::UnresolvedRef { from, to } => {
                 write!(f, "unresolved reference: {from} -> {to}")
             }
+            IrLoadError::AutoWaitCycle(u) => write!(
+                f,
+                "wait steps with confirm none form a cycle without learner input: {u}"
+            ),
         }
     }
 }
@@ -97,7 +111,8 @@ impl IrLoadError {
             IrLoadError::Json(m) if m == SYNTAX_ERROR => "not_json",
             IrLoadError::Json(_)
             | IrLoadError::DuplicateUid(_)
-            | IrLoadError::UnresolvedRef { .. } => "malformed",
+            | IrLoadError::UnresolvedRef { .. }
+            | IrLoadError::AutoWaitCycle(_) => "malformed",
             IrLoadError::FormatVersion(v) | IrLoadError::PackIrFormat(v) => version(*v),
             IrLoadError::FormatInconsistent { .. } => "format_inconsistent",
         }
@@ -159,7 +174,8 @@ fn probe_version(value: &serde_json::Value) -> Option<IrLoadError> {
 /// 解釈と `Ir` への変換を分ける（`from_slice::<Ir>` の 1 回だと、構文の誤りより先に型の誤りが返りうる）。
 /// 型・内容の段の中では、版の先読み、値の上限（要素数・文字列長。型が合うときだけ。合わなければ `malformed`）、型付きの変換、版の整合、参照の整合の順に確かめる（先読みの理由は
 /// `probe_version`）。拒否する側に倒す。確かめるのは、JSON の形（未知の欄を含む）・`format_version`・`pack.ir_format`（1 と 2 を読む。
-/// 2 つは同じ値で、版 2 の欄を使うなら 2）・`uid` の重複・開始と遷移の宛先の解決である。
+/// 2 つは同じ値で、版 2 の欄を使うなら 2）・`uid` の重複・開始と遷移の宛先の解決・確認を省く `wait` の Step の輪
+/// （`find_auto_wait_cycle`）である。
 pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
     let value = parse_json_value(LoadEntry::Ir, bytes).map_err(from_gate)?;
     if let Some(e) = probe_version(&value) {
@@ -214,7 +230,183 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
             }
         }
     }
+    if let Some(uid) = find_auto_wait_cycle(&ir) {
+        return Err(IrLoadError::AutoWaitCycle(uid));
+    }
     Ok(ir)
+}
+
+/// 入ると処理中になり、最後の進行で受講者の入力なしに達成する Step か（語彙 v1 の EP-1。#2205）。
+///
+/// `wait` の入力で `processing` を持ち、その全項目が読め（`ProcessingTick::from_value`）、確認の省略が読める
+/// （`confirm::on_accept_mode` が `Achieve`）もの。読めない進行の項目や省略の宣言を持つ Step は、進行の途中か完了で
+/// `tick` が `Warning` を出して止まり、達成にならないので含めない。
+/// `use` の Step は入ると呼び出し先へ移るので含めない。`wait` の宣言は `kind` だけを読む。実行時に処理中を始める
+/// 判定（#2207 の `transit::wait_busy`）も `kind` だけを読むので、`WaitSpec` が拒む余分な欄を持つ宣言も自動で進む。
+fn is_auto_wait(node: &Node) -> bool {
+    node.enter.is_none()
+        && !node.step.processing.is_empty()
+        && node
+            .step
+            .processing
+            .iter()
+            .all(|v| ProcessingTick::from_value(v).is_ok())
+        && node
+            .step
+            .input
+            .as_ref()
+            .and_then(|v| v.get("kind"))
+            .and_then(serde_json::Value::as_str)
+            .and_then(InputKind::from_str_opt)
+            == Some(InputKind::Wait)
+        && matches!(
+            crate::confirm::on_accept_mode(&node.step),
+            crate::confirm::OnAccept::Achieve(_)
+        )
+}
+
+/// 着く通常の Step と、そこまでの着地の回数（`transit` の予算が数える回数）。着けなければ `None`。
+type Landing<'a> = Option<(&'a Node, usize)>;
+
+/// 1 歩の結果。
+enum Hop<'a> {
+    /// ここで決まる。
+    Done(Landing<'a>),
+    /// 着地を 1 回数えて次の節点へ進む。
+    Via(&'a Node),
+}
+
+/// `start` から `hop` で 1 本道をたどり、着く Step と着地の回数を返す。途中の節点の結果も `memo` に残す。
+///
+/// 各節点は高々 1 回だけ解かれるので、同じ経路を共有する起点が多くても全体で節点の数に比例する。道が自分に
+/// 戻れば（壊れた出入り）着けないとする。再帰を使わない。
+fn chain<'a>(
+    memo: &mut BTreeMap<&'a str, Landing<'a>>,
+    start: &'a Node,
+    mut hop: impl FnMut(&'a Node) -> Hop<'a>,
+) -> Landing<'a> {
+    let mut path: Vec<&'a Node> = Vec::new();
+    let mut on_path: BTreeSet<&'a str> = BTreeSet::new();
+    let mut at = start;
+    let end = loop {
+        if let Some(v) = memo.get(at.uid.as_str()) {
+            break *v;
+        }
+        if !on_path.insert(at.uid.as_str()) {
+            break None;
+        }
+        match hop(at) {
+            Hop::Done(v) => {
+                memo.insert(at.uid.as_str(), v);
+                break v;
+            }
+            Hop::Via(next) => {
+                path.push(at);
+                at = next;
+            }
+        }
+    };
+    let mut v = end;
+    for n in path.into_iter().rev() {
+        v = v.map(|(t, c)| (t, c.saturating_add(1)));
+        memo.insert(n.uid.as_str(), v);
+    }
+    v
+}
+
+/// 達成の後の着地を、`transit::after_achieved`・`land` と同じ規則と数え方で解く。
+struct Landings<'a> {
+    index: BTreeMap<&'a str, &'a Node>,
+    /// `enter` を通常の Step までたどった結果（呼び出し先への着地を 1 回ずつ数える）。
+    entered: BTreeMap<&'a str, Landing<'a>>,
+    /// 達成の後に着く Step（最初の無条件の `next` の着地、`final` の `exit_to` への戻りを 1 回ずつ数える）。
+    achieved: BTreeMap<&'a str, Landing<'a>>,
+}
+
+/// 着いた `n` が `use` の Step なら呼び出し先へ 1 回進む（`transit::land`）。通常の Step なら着地が決まる。
+fn enter_hop<'a>(index: &BTreeMap<&'a str, &'a Node>, n: &'a Node) -> Hop<'a> {
+    match n.enter.as_deref() {
+        None => Hop::Done(Some((n, 0))),
+        Some(e) => index.get(e).map_or(Hop::Done(None), |c| Hop::Via(c)),
+    }
+}
+
+impl<'a> Landings<'a> {
+    /// 達成にした `node` の後に着く通常の Step（`transit::after_achieved`）。
+    ///
+    /// 最初の無条件の `next`（`when` が無いか `null`）の先へ着き、無ければ `final` の `exit_to` へ戻ってその先で
+    /// 同じことを繰り返す。
+    fn after(&mut self, node: &'a Node) -> Landing<'a> {
+        let Self {
+            index,
+            entered,
+            achieved,
+        } = self;
+        chain(achieved, node, |n| {
+            if let Some(edge) = n
+                .step
+                .next
+                .iter()
+                .find(|t| t.when.as_ref().is_none_or(serde_json::Value::is_null))
+            {
+                let Some(target) = index.get(edge.to.as_str()) else {
+                    return Hop::Done(None);
+                };
+                let landed = chain(entered, target, |m| enter_hop(index, m));
+                return Hop::Done(landed.map(|(t, c)| (t, c.saturating_add(1))));
+            }
+            match n.exit_to.as_deref().filter(|_| n.step.is_final) {
+                Some(back) => index.get(back).map_or(Hop::Done(None), |b| Hop::Via(b)),
+                None => Hop::Done(None),
+            }
+        })
+    }
+}
+
+/// 確認を省く `wait` の Step だけを達成の後の着地でたどって戻る輪を探し、輪に入る Step の `uid` を 1 つ返す（#2219）。
+///
+/// 1 回の達成の後の着地が遷移の上限（`MAX_TRANSITIONS_PER_INPUT`）を超える辺は、実行時に `transit` が止めて
+/// 操作の前へ戻すので辺に数えない。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて各 Step を 1 回ずつ見る
+/// （再帰を使わない）。着地は節点ごとに覚えるので、グラフの走査は Step の数 n と読む `next` の要素の合計 m に対して
+/// O((n + m) log n)。これとは別に、各 Step の宣言（`processing` の項目と効果、`confirm`・`on_achieved`）を
+/// `is_auto_wait` で 1 回ずつ読み、その量に比例する。
+fn find_auto_wait_cycle(ir: &Ir) -> Option<String> {
+    let mut landings = Landings {
+        index: ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect(),
+        entered: BTreeMap::new(),
+        achieved: BTreeMap::new(),
+    };
+    // 0: 未着手、1: いまの道の上、2: 済み。
+    let mut mark: BTreeMap<&str, u8> = BTreeMap::new();
+    for start in &ir.nodes {
+        let mut path: Vec<&str> = Vec::new();
+        let mut at = start;
+        loop {
+            match mark.get(at.uid.as_str()).copied().unwrap_or(0) {
+                1 => return Some(at.uid.clone()),
+                2 => break,
+                _ => {}
+            }
+            if !is_auto_wait(at) {
+                // 自動で進まない Step も済みにし、合流する起点ごとに判定し直さない。
+                mark.insert(at.uid.as_str(), 2);
+                break;
+            }
+            mark.insert(at.uid.as_str(), 1);
+            path.push(at.uid.as_str());
+            match landings
+                .after(at)
+                .filter(|(_, c)| *c <= MAX_TRANSITIONS_PER_INPUT)
+            {
+                Some((next, _)) => at = next,
+                None => break,
+            }
+        }
+        for u in path {
+            mark.insert(u, 2);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
