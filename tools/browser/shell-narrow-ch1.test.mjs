@@ -4,13 +4,14 @@
 // 幅 360px・高さ 900px で開き、ch0-3-journey.mjs の journey（from: 'main/st-1-1'）を実クリックで流し、st-1-6 の達成の後に
 // 「次の章へ進む」を押して main/st-2-1 に入るまで進める。タブは paneAware が要るときだけ選ぶ（タブの契約は shell-tabs が持つ）。
 // 確かめること:
-//   (1) 操作の欠け: 模範解答の操作の対象（選択肢・指す行・入力欄・送信ボタン・「次の章へ進む」）を、押す前に Playwright の
-//       `click({ trial: true })`（表示・安定・有効・ポインターを受ける・自動スクロールの判定だけを行い、押さない）で試す。
-//       3 秒で通らないものを（Step, 対象）で数え、その時点で通しを止める（PoC-12 の手順 2 の「通常のクリック（3 秒の待ち）が失敗する」）
+//   (1) 操作の欠け: 模範解答の操作の対象（選択肢・指す行・入力欄・送信ボタン・「次の章へ進む」）を、Playwright のクリック
+//       （表示・安定・有効・ポインターを受ける・自動スクロールの判定の後に押す）を 3 秒の上限で行い、通らないものを（Step, 対象）で数えて
+//       その時点で通しを止める（PoC-12 の手順 2 の「通常のクリック（3 秒の待ち）が失敗する」）。クリックで進む対象は実クリックそのものを、
+//       入力欄（後続が fill・キー）は `click({ trial: true })`（判定だけで押さない）を判定にする
 //   (2) 入力待ち・確認待ちの 10 時点と章の終わりの 1 時点で、両方のタブを開き、ページの scrollWidth が clientWidth と 360 以下
 //   (3) 同じ時点・同じタブで、24×24 CSS ピクセル未満の操作対象（a11y::TARGET_SIZE_SELECTOR と同じ集合）が 0 件
 //   流れの確認は journey の台帳と、開始点・終わりの確かめを合わせたもの。
-// 送信は入力を済ませた後に送信ボタンを試してから実クリックで押す（Enter は glue がボタンの click() を呼び、ポインターで押せなくても通るため）。
+// 送信は入力を済ませた後に送信ボタンを実クリックで押す（Enter は glue がボタンの click() を呼び、ポインターで押せなくても通るため）。
 // 負の対照: 送信ボタンを覆う要素を足すと、(1) が st-1-1 の送信ボタンを欠けに数えて止まる。
 // 限界（docs/testing.md 5.532）: 判定は Playwright の actionability に任せる。opacity: 0 の要素は Playwright が見えるとみなすため欠けにならない。
 // 範囲外: 模範解答の対象でない要素の押せる・見える（枠の部品は shell-narrow）、4 幅の観察（TASK-368）、縦の長さ・読みやすさ（TASK-387）。
@@ -23,7 +24,7 @@ import {
   launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted,
 } from './harness.mjs';
 import {
-  ledger, mouseDriver, journey, paneAware, engine, choiceSel, rowSel, decideSel, reviseSel, DRAFT, SUBMIT, NEXT, T,
+  ledger, journey, paneAware, engine, choiceSel, rowSel, decideSel, reviseSel, DRAFT, SUBMIT, NEXT, T,
 } from './ch0-3-journey.mjs';
 
 const BASE = '/fandhe-shell-narrow-ch1/';
@@ -77,65 +78,61 @@ async function run(srv, sabotage = null) {
   L.check('open', '開始点 s-1-1 の CH-1 の先頭で開く', (await engine(page)).current === 'main/st-1-1');
   if (sabotage) await page.evaluate(sabotage, SUBMIT);
 
-  const probe = async (sel) => {
+  // 模範解答の対象を 3 秒の上限で操作し、通らなければ（Step, 対象）で数えて止める。クリックで進む対象は実クリックそのものを、
+  // 入力欄（後続がクリックでない）は `trial` を判定にする。
+  const attempt = async (sel, opts = {}) => {
     probes += 1;
     try {
-      await page.click(sel, { trial: true, timeout: TRIAL });
+      await page.click(sel, { ...opts, timeout: TRIAL });
     } catch (err) {
       faults.push(`${current} ${sel}`);
       // 理由（Call log。`intercepts pointer events` など）を残す。
       throw new Fault(err.message);
     }
   };
-  const probed = (sel, fn) => async (...args) => {
-    await probe(sel(...args));
-    return fn(...args);
-  };
-  const clickSubmit = async () => {
-    await probe(SUBMIT);
-    await page.click(SUBMIT, { timeout: T });
-  };
-  const inner = mouseDriver(page);
+  const draft = () => attempt(DRAFT, { trial: true });
   const d = paneAware(page, {
-    ...inner,
-    choose: probed(choiceSel, inner.choose),
-    point: probed(rowSel, inner.point),
-    // CH-1 では使わない。stopAt を延ばしたときに試しなしで押されないよう包む。
-    decide: probed(decideSel, inner.decide),
-    revise: probed(reviseSel, inner.revise),
+    choose: (id) => attempt(choiceSel(id)),
+    point: (path) => attempt(rowSel(path)),
+    // CH-1 では使わない。stopAt を延ばしたときに判定なしで押されないよう同じ形にする。
+    decide: (x) => attempt(decideSel(x)),
+    revise: (t) => attempt(reviseSel(t)),
     async send(text) {
-      await probe(DRAFT);
+      await draft();
       await page.fill(DRAFT, text);
-      await clickSubmit();
+      await attempt(SUBMIT);
     },
     async sendMultiline(first, second) {
-      await probe(DRAFT);
+      await draft();
       await page.fill(DRAFT, first);
       await page.press(DRAFT, 'Shift+Enter');
       await page.keyboard.type(second);
-      await clickSubmit();
+      await attempt(SUBMIT);
     },
     async completeAndSend(prefix, completed) {
-      await probe(DRAFT);
+      await draft();
       await page.fill(DRAFT, prefix);
       await page.press(DRAFT, 'Tab');
       await page.waitForFunction(([sel, v]) => document.querySelector(sel)?.value === v, [DRAFT, completed], { timeout: T });
-      await clickSubmit();
+      await attempt(SUBMIT);
     },
-    esc: probed(() => DRAFT, inner.esc),
+    async esc() {
+      await draft();
+      await page.press(DRAFT, 'Escape');
+    },
     nextChapter: async () => {
       await measure(current, 'chapter-end');
-      await probe(NEXT);
-      return inner.nextChapter();
+      await attempt(NEXT);
     },
   }, { clicks: 0 });
 
   // 両方のタブで (2)(3) を測り、操作のタブで終える（章の終わりは paneAware が操作のタブを選んだ後に呼ぶため）。
-  // 指す行の前は paneAware が成果物のタブを選び直す。
+  // 指す行の前は paneAware が成果物のタブを選び直す。タブを押した後、対応するパネル（PaneTab::panel_id）が表示されてから測る。
   async function measure(uid, status) {
     points += 1;
     for (const pane of ['artifacts', 'ops']) {
       await page.click(`#pane-tab-${pane}`, { timeout: T });
+      await page.locator(`#pane-${pane}`).waitFor({ state: 'visible', timeout: T });
       const o = await observe(page);
       const at = `${uid}/${status}/${pane}`;
       if (!(o.scrollWidth <= o.clientWidth && o.scrollWidth <= WIDTH)) screen.push(`${at} scrollWidth=${o.scrollWidth}`);
@@ -180,7 +177,7 @@ test('幅 360px で CH-1 を s-1-1 から模範解答で通すと、操作の欠
     assert.deepEqual(r.L.failed(), [], 'flow checks');
     // journey の CH-1 の 18 項目と、開始点・終わりの 5 項目（docs/testing.md 5.532）。
     assert.equal(r.L.items.length, 23, 'flow checks count');
-    // 模範解答の操作の対象 21 個（送信 7 回は入力欄と送信ボタンの 2 個ずつ・指す行 2・選択肢 3・Esc の前の入力欄 1・「次の章へ進む」1）。試しが素通りで減っていないこと。
+    // 模範解答の操作の対象 21 個（送信 7 回は入力欄と送信ボタンの 2 個ずつ・指す行 2・選択肢 3・Esc の前の入力欄 1・「次の章へ進む」1）。判定が素通りで減っていないこと。
     assert.equal(r.probes, 21, 'probed targets');
     // 入力待ち 6 時点・確認待ち 4 時点・章の終わり 1 時点。
     assert.equal(r.points, 11, 'measured screen states');
