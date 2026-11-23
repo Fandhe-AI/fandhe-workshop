@@ -101,6 +101,23 @@ fn tick(h: &mut EngineHost) {
     h.update(HostAction::Engine(Op::Tick(addr)));
 }
 
+/// 処理中の進行ごとに、今のビューの list が dirty に積まれたか（最後の進行＝処理中でなくなった操作は除く）と、
+/// 処理中でなくなった操作で積まれたか。
+fn view_list_dirty_while_busy(reduced: bool) -> (Vec<bool>, bool) {
+    let mut h = host(reduced);
+    h.update(make_card());
+    let field = h.model().selected_view().list_field();
+    let mut during = Vec::new();
+    loop {
+        tick(&mut h);
+        let dirty = h.dirty_fields().contains(&field);
+        if !busy(&h) {
+            return (during, dirty);
+        }
+        during.push(dirty);
+    }
+}
+
 fn live_left(h: &EngineHost) -> String {
     match h.bound_value(LIVE_LEFT_FIELD.name) {
         Some(BoundValue::Text(t)) => t,
@@ -539,4 +556,23 @@ fn evt19_row_a_transition_limit_after_a_restore_says_nothing() {
         "巻き戻した今の値を描く"
     );
     assert_eq!(live_left(&h), "", "上限では左の変化を言わない");
+}
+
+/// 控えている間は左が描く値が変わらないので、ビューの list を積まない。処理中でなくなった操作で積む（EVT-19）。
+/// 対照: 動きを抑えない設定では、進行ごとに積む。
+#[test]
+fn evt19_reduce_skips_the_view_list_while_holding() {
+    let (during, end) = view_list_dirty_while_busy(true);
+    assert!(!during.is_empty(), "処理中の進行がある");
+    assert!(
+        during.iter().all(|d| !d),
+        "控えている間は積まない: {during:?}"
+    );
+    assert!(end, "処理中でなくなった操作で積む");
+    let (during, end) = view_list_dirty_while_busy(false);
+    assert!(
+        during.iter().all(|d| *d),
+        "対照: 進行ごとに積む: {during:?}"
+    );
+    assert!(end);
 }

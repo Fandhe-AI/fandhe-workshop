@@ -2867,7 +2867,7 @@ impl EngineHost {
         }
         if changed {
             self.save_due = true;
-            self.push_changed_lists(prev_view, prev_step);
+            self.push_changed_lists(prev_view, prev_step, hold);
         }
         rejected
     }
@@ -2879,14 +2879,16 @@ impl EngineHost {
     /// それ以外の list（ログ・選択肢・候補など）は従来どおりすべて積む。行の中身が変わったかは再導出せず
     /// `changed`（ログが伸びた）で代用する。行は世界状態と印だけから導かれ、どちらもログが伸びたときにしか
     /// 変わらない。迷う側は積みすぎる側で、束縛点として解決できるため全再描画にはならない。
-    fn push_changed_lists(&mut self, prev_view: ViewKind, prev_step: Option<StepUid>) {
+    /// 動きを抑える設定で左を控えている間（`hold`）は、左が描く世界状態・印が操作の前と同じなので、ビューが
+    /// 変わらない限りビューの list を積まない（EVT-19。控えを外した操作・区切りでは積む）。
+    fn push_changed_lists(&mut self, prev_view: ViewKind, prev_step: Option<StepUid>, hold: bool) {
         let next_view = self.model.selected_view();
         let next_step = self
             .model
             .session()
             .and_then(|s| s.state().run.current.clone());
         let view_lists: Vec<&'static str> = VIEW_LIST_FIELDS.iter().map(|f| f.name).collect();
-        let narrowed = dirty_list_fields(Some(prev_view), Some(next_view), true);
+        let narrowed = dirty_list_fields(Some(prev_view), Some(next_view), !hold);
         let select_changed = prev_step != next_step || prev_view != next_view;
         let lists: Vec<&'static str> = self
             .registry
