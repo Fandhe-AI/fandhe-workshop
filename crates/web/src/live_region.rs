@@ -12,6 +12,7 @@
 use fandhe_frontend_core::{bind_text, Node};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::NextAction;
+use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::{Cause, Event};
 use fandhe_workshop_core::projection::ReviewItem;
 
@@ -122,6 +123,25 @@ pub fn left_text(title: &str, count: usize) -> String {
 /// 今の Step の復習件数から文を作り直さない。復帰後の拒否で過去の変化を新しい要約として読み上げないため）。
 /// 節点・項目が見つからないときは空に倒す。
 pub fn left_summary(events: &[Event], review: &[ReviewItem], ir: &Ir) -> Option<LeftSummary> {
+    summarize(events, ir, |target| {
+        review
+            .iter()
+            .find(|item| &item.step == target)
+            .map_or(0, |item| item.changes.len())
+    })
+}
+
+/// [`left_summary`] と同じ対象の Step で、件数を `count` にした文（動きを抑える設定で、控えた左を外す更新。EVT-19）。
+pub fn left_summary_counted(events: &[Event], count: usize, ir: &Ir) -> Option<LeftSummary> {
+    summarize(events, ir, |_| count)
+}
+
+/// 2 つの要約の共通部分。対象の Step を決め、節点を 1 回だけ探して、件数を `count` で求めた文を作る。
+fn summarize(
+    events: &[Event],
+    ir: &Ir,
+    count: impl FnOnce(&StepUid) -> usize,
+) -> Option<LeftSummary> {
     let changed_by_input = events.iter().rev().find_map(|e| match e {
         Event::Changed {
             at,
@@ -153,30 +173,9 @@ pub fn left_summary(events: &[Event], review: &[ReviewItem], ir: &Ir) -> Option<
             text: String::new(),
         });
     };
-    let count = review
-        .iter()
-        .find(|item| &item.step == target)
-        .map_or(0, |item| item.changes.len());
     Some(LeftSummary {
         step: Some(target.0.clone()),
-        text: left_text(&node.step.title, count),
-    })
-}
-
-/// [`left_summary`] と同じ対象の Step で、件数を `count` にした文（動きを抑える設定で、控えた左を外す更新。EVT-19）。
-pub fn left_summary_counted(events: &[Event], count: usize, ir: &Ir) -> Option<LeftSummary> {
-    let summary = left_summary(events, &[], ir)?;
-    let Some(step) = summary.step.as_deref() else {
-        return Some(summary);
-    };
-    let title = ir
-        .nodes
-        .iter()
-        .find(|n| n.uid == step)
-        .map_or("", |n| n.step.title.as_str());
-    Some(LeftSummary {
-        text: left_text(title, count),
-        step: summary.step,
+        text: left_text(&node.step.title, count(target)),
     })
 }
 

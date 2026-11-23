@@ -619,3 +619,59 @@ fn evt19_reduce_skips_the_view_list_while_holding() {
     );
     assert!(end);
 }
+
+#[test]
+fn evt19_a_fast_forward_ending_at_the_limit_counts_only_from_the_boundary() {
+    // 区切りの範囲（#2218）: 早送りは複数の進行を 1 回の操作にまとめる。最後の進行が遷移の上限で受付の時点へ巻き戻すと、
+    // 左の変化の要約は最後の区切り（`TransitionLimitReached`）からの分だけで作り、取り消された途中の進行の入力の変化で
+    // 作らない。上限に達した操作の前の通知（早送りでは受付で置いた `cards/accepted` の 1 件）を、上限を単発の進行で
+    // 迎えたとき（対照。動きを抑えない設定なので、途中の進行ごとに通知が進む）と同じく保つ。
+    let ir = {
+        let mut v = serde_json::to_value(ir_limit_at_end()).unwrap();
+        let st = v["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|n| n["uid"] == "main/st-1-5")
+            .expect("st-1-5");
+        st["step"]["rules"][0]["outcome"]["effects"] =
+            serde_json::json!([{ "put": { "path": "cards/accepted", "attrs": { "state": "x" } } }]);
+        load_ir(&serde_json::to_vec(&v).unwrap()).expect("load_ir")
+    };
+    let end = |fast: bool| {
+        let mut h = host_with(ir.clone(), false);
+        h.update(make_card());
+        let accepted = live_left(&h);
+        assert!(
+            accepted.ends_with("左の画面が 1 件変わりました"),
+            "{accepted}"
+        );
+        if fast {
+            h.update(HostAction::ToggleFastForward);
+        }
+        let n0 = h.model().session().unwrap().log().len();
+        let mut last = live_left(&h);
+        for _ in 0..8 {
+            if !busy(&h) {
+                break;
+            }
+            last = live_left(&h);
+            tick(&mut h);
+        }
+        let log = h.model().session().unwrap().log();
+        assert!(
+            log[n0..]
+                .iter()
+                .any(|e| matches!(e, Event::TransitionLimitReached { .. })),
+            "最後の進行で上限に達する"
+        );
+        assert!(!busy(&h));
+        (accepted, last, live_left(&h))
+    };
+    let (accepted, before, fast) = end(true);
+    assert_eq!(before, accepted, "早送りは 1 回の操作");
+    assert_eq!(fast, accepted, "早送り: 途中の進行の変化で作り直さない");
+    let (_, before, single) = end(false);
+    assert_ne!(before, "", "{before}");
+    assert_eq!(single, before, "対照: 単発の進行で上限に達しても保つ");
+}

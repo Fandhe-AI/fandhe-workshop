@@ -2807,9 +2807,15 @@ impl EngineHost {
         // 区切りでなく外した操作は、処理の区間の終わりで 1 区間に 1 回だけ来る。前の区間と同じ文（同じ Step・同じ件数）でも
         // 別の通知として書く（A11Y-8。#2218）。同じ文を積まない比較は、区間の中の更新の重複だけを除く。
         let interval_end = released.is_some();
-        let left_from = released
-            .as_ref()
-            .map_or(from_event, |h| h.log_from.min(log.len()));
+        // 区切りを含む操作では、最後の区切りのイベントから作る（#2218）。早送り・復帰など、1 回の操作に区切りより前の
+        // 進行がまとまっていても、区切りで取り消された途中の入力の変化を要約に入れない。区切りでなければ操作の分の全体。
+        let left_from = match released.as_ref() {
+            Some(h) => h.log_from.min(log.len()),
+            None => log[from_event..]
+                .iter()
+                .rposition(ends_hold)
+                .map_or(from_event, |i| from_event + i),
+        };
         // 外した操作では、件数を控えた世界状態と今の世界状態の差で数える（途中で打ち消された変更は数えない）。
         let summary = |events: &[Event]| match released.as_ref() {
             Some(h) => crate::live_region::left_summary_counted(
