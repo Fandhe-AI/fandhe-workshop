@@ -14564,3 +14564,30 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 範囲外: 「入力欄に入れる」ボタン（TASK-455 2/2。#997。教材が「例」と明示したコマンドの印が語彙に要る）。
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.526 と同じ理由）。
 - 限界: Chromium だけ。人が他のアプリへ貼り付ける確認は扱わない（#992 で人が確かめた貼り付けは逆向き）。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.546 同じ世代で始め直した処理に前の回の進行を当てない（#2217。EVT-8。PR #2207 のレビューから）
+
+実行日: 2026-11-23。
+
+- 目的: 入力・通常の遷移は世代を変えないため、同じ Step の処理を同じ世代のうちに始め直すと、前の回のタイマーが届けた進行（世代・Step・番号が一致）が新しい回の進行として受け付けられていた。
+  進行の宛先 `TickAddr` と処理中 `Busy` に `started`（どの回の処理か。処理を始めた操作の前のログの長さ）を足し、EVT-8 の照合を世代・Step・回・番号の 4 要素にする。
+- 版: `CONTRACT_VERSION` 8 → 9（`docs/engine-api.md`）、`HISTORY_CONTRACT_VERSION` 1 → 2（`docs/history-format.md` の 7 節）。`started` は 0 のとき書き出さず、無ければ 0 で読む。
+  web の `tick` の payload は 4 項目（`世代 番号 回 Step`）にし、旧い 3 項目の形は断る。
+- 版 1 の履歴: 段 8 で `ops` を適用し直しながら各 `tick` の `started` をその時点の処理中の回で埋め（`history_replay::replay_legacy`）、写しと `started` を除いて一致すれば版 2 に変換して開く。一致しなければ今までどおり `replay_mismatch`・`replay_diverged`。
+- 試験:
+  - `crates/core/tests/tick_rerun.rs`（1 件）: st-2 から st-1 へ戻る IR で、st-1 の処理を最後まで進めた後に同じ世代で始め直し、前の回の宛先（世代・Step・番号が新しい回と一致）を送ると `Ignored { reason: Stale }` が 1 件で状態が変わらず、新しい回の宛先は進む。
+  - `crates/core/tests/history_legacy.rs`（5 件）: 契約の試料（`two-rounds`。版 1）を `replay_legacy` で適用し直した基準に対し、`started` を消した版 1 の包みが開いて状態・`ops` が基準と一致する、開いた後に書き出すと版 2 になり開ける、
+    版の欄だけを 2 にした `started` の無い包みは `replay_mismatch`（変換の経路の負の対照）、写しを書き換えた版 1 の包みは `replay_mismatch`。
+    基準を `replay_legacy` 自身で作るため、それに依らない期待として、試料の進行 12 件のうち 7 件が進み、再読み込みの後に前の世代へ宛てた 5 件だけが `Stale` になること（版 1 の照合と同じ）を数で固定する。
+    処理の途中で保存した版 1 の履歴（写しの `run.busy` と、処理中に取ったチェックポイントの `busy` が非 0 の `started` になる）も開く。
+  - 契約の試料 `testdata/contract/event-sequence.json` を版 9（`started` つき）にした。仕様の試料の更新は spec repo 側で別に行う。
+  - 版 1 の試料から開ける履歴を作る試験・試験用の固定データ（`test_fixture.rs` の `loadable_envelope` など）は `replay` の代わりに `replay_legacy` を使う（`replay` のままだと進行が `Stale` で無視され、進まない履歴になる）。
+  - ブラウザ試験: 次の進行の宛先を比べる 5 本（confirm-burst・reload-ignore・restore-cancel・stop-move-ignore・tick-dispatch）は、宛先の `started` が処理中の `busy.started` と一致することを確かめてから 3 要素で比べる。
+    stop-move-ignore の二重の届きは今の回の `started` を付けて送る。`l1-l2-fixed` の `ops` の許可リストに `started` を足した。
+- 変異: 新しい `EVT8-3`（照合から回を外す）・`EVT8-4`（版 1 の変換で回を埋めない）・`EVT8-5`（写しとの比較でチェックポイントの回を 0 にそろえない）・`EVT8-6`（処理中の回を 0 にそろえない）が DETECTED。照合の行が変わった `M7`・`SAVE1-2`・`SAVE19-13`・`SAVE20-3`・`FEND4-2` は `find` を直し、DETECTED のまま。
+- 結果（2026-11-23。base は `b185867f`。手元の macOS）: native 4,375 件合格（`cargo test --workspace --no-fail-fast`）。`make lint`・`make check`・`make check-deps` が通過。
+  `make test-browser`（`SKIP_WASM_OPT=1`）は 2,387 件のうち 2,384 件が合格。不合格の 3 件（modifier-key-right-pane の (C) の CSP なし 1 件、reject-draft-select の 2 件）は進行の宛先に関わらない試験で、その 2 ファイルだけを流し直すと 2 回とも 16 件すべて合格した（全体を流したときの負荷による揺れと見ている。原因は確かめていない）。
+  `l1-l2-fixed` の固定の列は凍結し直した（`expected_ops` の `tick` 4 件に `started` が付いただけ。`crates/web/tests/data/fixed_sequence_ch0_1/README.md` の再凍結の記録）。凍結し直した列で `l1-l2-fixed` 19 件・`l1-l2-match` 15 件・`l1-l2-origins` 8 件が合格。
+  `make test-l2-run` の前段の `l2-run` は、手元の macOS で非 loopback のアドレスへの接続が通らず（対照 A が `EADDRNOTAVAIL`）9 件中 5 件が不合格のため、上の 3 本は同じ配布物で直接流した。`l2-run`・`l2-update` は CI の `browser-test` に任せる。
+- 範囲外: 仕様（EVT-8 の 4 要素・契約の試料の版 9・履歴の試料の版 2）の更新は spec repo で別に出す。
+- 限界: 回はログの長さで決まるため、同じログの長さで同じ Step の処理を 2 度始めることは無い前提（処理を始める操作は必ずログに 1 件以上を足す）。試験の作成者は AI で、人の確認は得ていない。

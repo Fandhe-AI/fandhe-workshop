@@ -14,6 +14,7 @@ use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
 use fandhe_workshop_contract::history_version::{HistoryVersions, Verdict};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::LoadReason;
+use fandhe_workshop_core::event::{Event, IgnoreReason};
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{
@@ -21,8 +22,9 @@ use fandhe_workshop_core::history_load::{
 };
 use fandhe_workshop_core::history_open::OpeningCaps;
 use fandhe_workshop_core::history_replay::replay_legacy;
-use fandhe_workshop_core::input::Op;
+use fandhe_workshop_core::input::{Control, Op};
 use fandhe_workshop_core::ops_record::SessionOp;
+use fandhe_workshop_core::session::RunState;
 use fandhe_workshop_core::version_record::record_versions;
 use fandhe_workshop_core::{load_ir, SessionState};
 use serde_json::Value;
@@ -36,13 +38,24 @@ fn opening(ir: &Ir) -> HistoryVersions {
     record_versions(ir, &content_hash(ir).expect("hash")).expect("versions")
 }
 
-/// 基準（`started` を埋めた `ops`・状態）と、その版 2 の包みの JSON の値。
-fn upgraded() -> (Vec<SessionOp>, SessionState, Value) {
-    let ir = ir();
+/// 試料の `ops`（版 1）と開始点。
+fn sample_ops() -> (Vec<SessionOp>, String) {
     let env = parse_history_envelope(parse_history_json(&read_bytes("two-rounds")).expect("json"))
         .expect("envelope");
-    let (state, ops) = replay_legacy(&ir, load_sample().initial, &env.ops).expect("replay");
-    let built = build_envelope(&ir, &env.start, ops.clone(), state.clone()).expect("build");
+    (env.ops, env.start)
+}
+
+/// 基準（`started` を埋めた `ops`・状態）と、その版 2 の包みの JSON の値。
+fn upgraded() -> (Vec<SessionOp>, SessionState, Value) {
+    let (ops, start) = sample_ops();
+    upgraded_from(&ops, &start)
+}
+
+/// `ops`（版 1）を `replay_legacy` で適用し直した基準と、その版 2 の包みの JSON の値。
+fn upgraded_from(ops: &[SessionOp], start: &str) -> (Vec<SessionOp>, SessionState, Value) {
+    let ir = ir();
+    let (state, ops) = replay_legacy(&ir, load_sample().initial, ops).expect("replay");
+    let built = build_envelope(&ir, start, ops.clone(), state.clone()).expect("build");
     let value = serde_json::from_slice(&export_bytes(&built).expect("export")).expect("value");
     (ops, state, value)
 }
@@ -84,6 +97,25 @@ fn legacy_history_opens_with_started_filled() {
     assert!(ops
         .iter()
         .any(|o| matches!(o, HistoryOp::Engine(Op::Tick(a)) if a.started != 0)));
+    // `replay_legacy` に依らない期待（版 1 の照合と同じ判定）: 試料の進行 12 件のうち、1 周目の停止までの 2 件と 2 周目の 5 件の
+    // 計 7 件が進み、再読み込みで世代が上がった後に前の世代へ宛てた 5 件だけが `Stale` で無視される。
+    let ticks = ops
+        .iter()
+        .filter(|o| matches!(o, HistoryOp::Engine(Op::Tick(_))))
+        .count();
+    assert_eq!(ticks, 12);
+    let count = |f: fn(&Event) -> bool| state.log.iter().filter(|e| f(e)).count();
+    assert_eq!(count(|e| matches!(e, Event::Progress { .. })), 7);
+    assert_eq!(
+        count(|e| matches!(
+            e,
+            Event::Ignored {
+                reason: IgnoreReason::Stale,
+                ..
+            }
+        )),
+        5
+    );
     let loaded = load(&legacy_bytes(value, 1)).expect("legacy history opens");
     assert_eq!(loaded.session.state(), &state);
     assert_eq!(loaded.ops, ops, "the opened ops carry the filled started");
@@ -124,4 +156,28 @@ fn tampered_legacy_snapshot_is_replay_mismatch() {
     value["snapshot"]["run"]["generation"] = 99.into();
     let v = load(&legacy_bytes(value, 1)).expect_err("does not open");
     assert_eq!(v.code(), Some(&LoadReason::ReplayMismatch));
+}
+
+#[test]
+fn legacy_history_saved_while_busy_opens() {
+    // 処理の途中で保存した版 1 の履歴（処理中の写し・処理中に取ったチェックポイント）も変換して開く。
+    // 写しの `run.busy`・チェックポイントの `busy` の `started` は版 1 では無いため、比べるときに 0 にそろえる分が要る。
+    let (mut ops, start) = sample_ops();
+    ops.truncate(9);
+    ops.push(HistoryOp::Engine(Op::Control(Control::Save)));
+    let (_, state, value) = upgraded_from(&ops, &start);
+    let busy_started = |r: &RunState| r.busy.as_ref().map(|b| b.started);
+    assert!(
+        matches!(busy_started(&state.run), Some(n) if n != 0),
+        "前提: 処理中で終わる"
+    );
+    assert!(
+        state
+            .checkpoints
+            .values()
+            .any(|c| matches!(busy_started(&c.run), Some(n) if n != 0)),
+        "前提: 処理中に取ったチェックポイントがある"
+    );
+    let loaded = load(&legacy_bytes(value, 1)).expect("legacy history saved while busy opens");
+    assert_eq!(loaded.session.state(), &state);
 }

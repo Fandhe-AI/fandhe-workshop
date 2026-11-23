@@ -266,6 +266,9 @@ impl std::error::Error for VerifyError {}
 /// # Errors
 ///
 /// [`VerifyError`]。適用し直せないとき、結果が写しと食い違うとき。どちらも開いてはならない。
+///
+/// 版 2 の照合（進行の宛先に `started` がある）で適用し直す。進行を含む版 1 の包みは不一致になるため、
+/// 版 1 を開くなら [`load_session`](crate::history_load::load_session) を使う（#2217）。
 pub fn verify_envelope(
     ir: &Ir,
     initial: SessionState,

@@ -151,6 +151,10 @@ impl Opened {
 ///
 /// `opening` は開く側の 4 軸の版（[`record_versions`](crate::version_record::record_versions) 系で作る。
 /// エンジンの版を模せるよう引数で受ける）。`initial` は初期状態、`history` は段 1〜5 の型の検査を済ませた包み。
+///
+/// 版 1 の履歴を変換して開いたとき、`started` を埋めた `ops` は返さない。開いた後の記録を元の包みの `ops` に続けて
+/// 書き出すと、次の読み込みで進行が `Stale` になり開かない。`ops` を引き継ぐなら
+/// [`load_session`](crate::history_load::load_session) を使う（#2217）。
 pub fn open_history(
     ir: &Ir,
     opening: &HistoryVersions,
