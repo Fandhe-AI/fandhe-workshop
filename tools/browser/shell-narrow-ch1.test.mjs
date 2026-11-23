@@ -17,8 +17,8 @@
 // 負の対照（CSSOM の el.style だけで変える）: 幅 500px の要素は (3) を、送信ボタンの覆いは (1)・(2) の押せないを、
 // `pointer-events: none` のボタン（中心で祖先が返る）は (2) の押せないを、透明にしたボタンは (1) の見えないを、高さ 20px のボタンは (4) を出す。
 // 範囲外: 4 幅の観察（TASK-368）、縦の長さ・読みやすさ（人の評価。TASK-387）、Tab の出入り（tab-exit・shell-boundary）。
-// 前提: 操作要素の祖先に、受講者がスクロールできない枠（overflow: hidden・clip）が無い。あれば「前提外」の欠けとして数えて失敗させる
-//   （2026-11-22 の CH-1 の通しの全 21 時点で 0 件）。前提の外の画面の判定は扱わない（docs/testing.md の限界）。
+// 前提: 操作要素が、受講者がスクロールできない枠（overflow: hidden・clip）に切り取られていない。切り取られていれば「前提外」の欠けとして
+//   数えて失敗させる（枠の中に収まるだけなら数えない。2026-11-22 の CH-1 の通しの全 21 時点で 0 件）。前提の外の画面の判定は扱わない（docs/testing.md の限界）。
 // 出力には testid・件数・合否だけを出す（入力した値は出さない）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
@@ -60,12 +60,32 @@ after(async () => {
   if (browser) await browser.close();
 });
 
+// 要素が、祖先の受講者がスクロールできない枠（overflow: hidden・clip）の表示範囲（境界線とスクロールバーを除いた内側）から
+// 0.5px を超えてはみ出しているか（その軸の overflow が hidden・clip のときだけ見る）。枠があっても中に収まっていれば偽
+// （装飾の枠を前提外に数えない）。ページの中で動かす。
+const CLIPPED_BY_FRAME = (el) => {
+  const r = el.getBoundingClientRect();
+  const cut = (v) => v === 'hidden' || v === 'clip';
+  for (let n = el.parentElement; n instanceof Element; n = n.parentElement) {
+    const o = getComputedStyle(n);
+    const c = n.getBoundingClientRect();
+    const l = c.left + n.clientLeft;
+    const t = c.top + n.clientTop;
+    if (cut(o.overflowX) && (r.left < l - 0.5 || r.right > l + n.clientWidth + 0.5)) return true;
+    if (cut(o.overflowY) && (r.top < t - 0.5 || r.bottom > t + n.clientHeight + 0.5)) return true;
+  }
+  return false;
+};
+
 // (1) 操作の対象 1 つの観察。スクロールで表示領域に入れてから測る。識別子と欠けの種類の列を返す。
 async function targetFaults(page, sel) {
   const loc = page.locator(sel).first();
   if ((await loc.count()) === 0 || !(await loc.isVisible())) return { id: sel, kinds: ['見えない'] };
+  // 前提: 受講者がスクロールできない枠（overflow: hidden・clip）に切り取られていない。スクロールで入れる前に測る
+  // （入れると、その枠の中も動いて届かない位置が見えるに数えうる）。画面全体の走査と同じ判定。
+  const outside = await loc.evaluate(CLIPPED_BY_FRAME);
   await loc.scrollIntoViewIfNeeded();
-  return loc.evaluate((node, [w, h]) => {
+  const r = await loc.evaluate((node, [w, h]) => {
     // 要素の識別子。testid に、選択肢・行・承認の決定・直す対象の値を足す（同じ testid の要素を区別する）。2 つの観察で同じ形にする。
     const id = (el) => {
       const extra = ['data-choice', 'data-row', 'data-decision', 'data-revise-target']
@@ -74,14 +94,6 @@ async function targetFaults(page, sel) {
     };
     const b = node.getBoundingClientRect();
     const kinds = [];
-    // 前提: 祖先に overflow: hidden・clip の枠が無い（画面全体の走査と同じ。あれば「前提外」で失敗させる）。
-    for (let n = node.parentElement; n instanceof Element; n = n.parentElement) {
-      const o = getComputedStyle(n);
-      if ([o.overflowX, o.overflowY].some((v) => v === 'hidden' || v === 'clip')) {
-        kinds.push('前提外');
-        break;
-      }
-    }
     // 自身か祖先が透明（opacity 0）なら、寸法があり押せても見えない。
     let transparent = false;
     for (let n = node; n instanceof Element; n = n.parentElement) {
@@ -93,6 +105,8 @@ async function targetFaults(page, sel) {
     if (!(top !== null && (top === node || node.contains(top)))) kinds.push('押せない');
     return { id: id(node), kinds };
   }, [WIDTH, HEIGHT]);
+  if (outside) r.kinds.unshift('前提外');
+  return r;
 }
 
 // (2)〜(4) その時点の画面全体の観察。要素の識別子は (1) と同じ形。
@@ -110,10 +124,17 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   // 縦に画面の外の要素は、スクロールで表示領域に入れてから測る（最後に元のスクロール位置へ戻す）。
   const sx = window.scrollX;
   const sy = window.scrollY;
+  // CLIPPED_BY_FRAME の写し（ページの中の関数は引数で渡せず、CSP が eval を禁じるため複製する。2 か所で同じ形にする）。
   const clippedByAncestor = (el) => {
+    const r = el.getBoundingClientRect();
+    const cut = (v) => v === 'hidden' || v === 'clip';
     for (let n = el.parentElement; n instanceof Element; n = n.parentElement) {
       const o = getComputedStyle(n);
-      if ([o.overflowX, o.overflowY].some((v) => v === 'hidden' || v === 'clip')) return true;
+      const c = n.getBoundingClientRect();
+      const l = c.left + n.clientLeft;
+      const t = c.top + n.clientTop;
+      if (cut(o.overflowX) && (r.left < l - 0.5 || r.right > l + n.clientWidth + 0.5)) return true;
+      if (cut(o.overflowY) && (r.top < t - 0.5 || r.bottom > t + n.clientHeight + 0.5)) return true;
     }
     return false;
   };
@@ -126,8 +147,9 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
   };
   for (const el of document.querySelectorAll(operable)) {
     if (!shown(el)) continue;
-    // 前提: 祖先に受講者がスクロールできない枠（overflow: hidden・clip）が無い。あれば「前提外」の欠けにして失敗させる
+    // 前提: 受講者がスクロールできない枠（overflow: hidden・clip）に切り取られていない。切り取られていれば「前提外」の欠けにして失敗させる
     // （スクロールで入れる測り方が、受講者の届かない位置を見えるに数えうるため。2026-11-22 の CH-1 の通しの 21 時点で 0 件）。
+    // スクロールで入れる前（祖先の位置は前の要素の分を戻した後）に測る。
     if (clippedByAncestor(el)) faults.push({ id: id(el), kind: '前提外' });
     if (transparent(el)) faults.push({ id: id(el), kind: '見えない' });
     const r0 = el.getBoundingClientRect();
@@ -252,7 +274,7 @@ async function selectPane(page, pane) {
   return tabsMatch(page, pane);
 }
 
-// 押したタブの対応のパネルが表示され、もう一方が隠れるまで待つ。`timeout` を過ぎると Playwright の TimeoutError で失敗する。
+// 押したタブの対応のパネルが表示され、もう一方が DOM にあって隠れるまで待つ。`timeout` を過ぎると Playwright の TimeoutError で失敗する。
 async function waitPane(page, pane, timeout) {
   const want = PANEL_OF[pane];
   const other = PANEL_OF[PANES.find((p) => p !== pane)];
@@ -262,7 +284,8 @@ async function waitPane(page, pane, timeout) {
     if (!panel || panel.hidden) return false;
     const cs = getComputedStyle(panel);
     const shown = cs.display !== 'none' && cs.visibility === 'visible' && Number(cs.opacity) > 0 && panel.getBoundingClientRect().height > 0;
-    const restHidden = !rest || getComputedStyle(rest).display === 'none';
+    // もう一方のパネルも DOM にあり、隠れている（無いと、そのタブの aria-controls が存在しないパネルを指したまま通る）。
+    const restHidden = rest !== null && getComputedStyle(rest).display === 'none';
     return shown && restHidden;
   }, [want, other], { timeout });
 }
@@ -418,7 +441,7 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     const inner = await screenFaults(page);
     assert.ok(!inner.faults.some((f) => f.id.includes('[scroll-probe]')), `(2) a button reachable by an inner scroll: ${JSON.stringify(inner.faults)}`);
     assert.equal(await page.evaluate(() => document.querySelector('[data-testid="scroll-probe-box"]').scrollTop), 0, 'inner scroll restored');
-    // overflow: hidden の領域の中のボタンは、前提外として数える（前提の検査が素通りでないこと）。境界線のあるスクロール領域で
+    // overflow: hidden の領域に切り取られたボタンは、前提外として数える（前提の検査が素通りでないこと）。領域に収まるボタンは数えない。境界線のあるスクロール領域で
     // 端だけが見えるボタンは、境界線を除いた内側で中心を取るので欠けにならない。
     await page.evaluate(() => {
       const probe = (testid, box) => {
@@ -436,6 +459,8 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
         return wrap;
       };
       probe('hidden-probe', 'height: 60px; overflow: hidden;');
+      // 枠の中に収まる装飾の枠（overflow: hidden。中の余白を 0 にしてボタンが収まる）は切り取っていない。
+      probe('frame-probe', 'overflow: hidden; border-radius: 8px;').firstChild.style.height = '0';
       const edge = probe('border-probe', 'box-sizing: content-box; height: 316px; overflow: auto; border-bottom: 40px solid;');
       // ボタンの上端の 16px だけが内側に見え、残りは下の境界線の裏に隠れる位置。
       edge.scrollTop = 0;
@@ -443,6 +468,10 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
     const clipped = await screenFaults(page);
     assert.ok(clipped.faults.some((f) => f.id.includes('[hidden-probe]') && f.kind === '前提外'), `(2) a button inside overflow: hidden is out of the precondition: ${JSON.stringify(clipped.faults)}`);
     assert.ok(!clipped.faults.some((f) => f.id.includes('[border-probe]')), `(2) a button partly visible above a scroll border: ${JSON.stringify(clipped.faults)}`);
+    assert.ok(!clipped.faults.some((f) => f.id.includes('[frame-probe]')), `(2) a button that fits inside an overflow: hidden frame: ${JSON.stringify(clipped.faults)}`);
+    // (1) も同じ判定: 切り取られたボタンは前提外、枠に収まるボタンは前提外にしない。
+    assert.ok((await targetFaults(page, '[data-testid="hidden-probe"]')).kinds.includes('前提外'), '(1) a button clipped by overflow: hidden');
+    assert.ok(!(await targetFaults(page, '[data-testid="frame-probe"]')).kinds.includes('前提外'), '(1) a button that fits inside an overflow: hidden frame');
 
     // 無効にした書き出しのボタンは、画面全体の走査 (2) で押せないに数える。
     const disabled = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
@@ -500,7 +529,7 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
 });
 
 // 負の対照: タブの選択の確認が、PaneTab::panel_id の対応と排他の選択を、切り替えた後の両方のタブで照合していること。
-test('対照: タブが違うパネルを指す・反対側のタブも選ばれたまま・押しても操作のパネルが見えたままなら、タブの選択の確認が通らない', { timeout: 120000 }, async () => {
+test('対照: タブが違うパネルを指す・反対側のタブも選ばれたまま・選ばれていないパネルが無い・押しても操作のパネルが見えたままなら、タブの選択の確認が通らない', { timeout: 120000 }, async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: HEIGHT } });
     await page.goto(`${srv.url}${QUERY}`);
@@ -528,6 +557,19 @@ test('対照: タブが違うパネルを指す・反対側のタブも選ばれ
     assert.equal(await selectPane(page, 'pane-tab-artifacts'), false, 'aria-selected left true on the other tab is detected');
     await page.evaluate(() => { window.__break = ''; });
     await selectPane(page, 'pane-tab-ops');
+    // 成果物のパネルが DOM から消えると、操作のタブを選んでいても、パネルの待ちが時間切れになる（成果物のタブが存在しないパネルを指す）。
+    const removed = await page.evaluate(() => {
+      const p = document.getElementById('pane-artifacts');
+      const next = p.nextSibling;
+      const parent = p.parentNode;
+      p.remove();
+      window.__restorePanel = () => parent.insertBefore(p, next);
+      return true;
+    });
+    assert.ok(removed);
+    await assert.rejects(waitPane(page, 'pane-tab-ops', 2000), { name: 'TimeoutError' }, 'a missing unselected panel is detected');
+    await page.evaluate(() => window.__restorePanel());
+    await waitPane(page, 'pane-tab-ops', T);
     // 押しても操作のパネルが見えたまま: クリックは成功し、パネルの待ちだけが時間切れになる。
     await page.evaluate(() => document.getElementById('pane-ops').style.setProperty('display', 'block', 'important'));
     await page.click('#pane-tab-artifacts', { timeout: T });
