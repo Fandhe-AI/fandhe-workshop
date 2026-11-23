@@ -21,6 +21,9 @@ const BASE = '/fandhe-reduced-motion-left/';
 const QUERY = '?fixture=ch0-3-links&start=s-1-5';
 const RAW = '[data-testid="raw-trigger"]';
 const CARD = 'cards/sample';
+// 既存の行の印だけが変わる教材（試験の設定だけ）。開始点で KEEP を置き、1 段目で文字に出ない属性 note だけを変える。
+const MARKS_QUERY = '?fixture=ch0-3-left-marks&start=s-1-5';
+const KEEP = 'cards/keep';
 let browser;
 
 before(async () => {
@@ -33,13 +36,18 @@ after(async () => {
   if (browser) await browser.close();
 });
 
-// 左の行（経路 → 文字と data-* 属性）を変化のたびに記録する。live-left の文字の更新も数える。
+// 左の行（経路 → 文字）と、行とその子孫の全属性（data-mark・class など。印は属性にも出る）を変化のたびに記録する。
+// live-left の文字の更新も数える。
 const WATCH = () => {
   // 行とあわせて、同じ時点の実行の状態（run-status の data-state）も控える。
   const state = () => document.querySelector('[data-testid="run-status"]')?.getAttribute('data-state') ?? null;
+  const rows = () => [...document.querySelectorAll('[data-testid="shell-left"] [data-path]')];
+  const attrs = (el) => [el, ...el.querySelectorAll('*')]
+    .map((n) => `${n.tagName}[${[...n.attributes].map((a) => `${a.name}=${a.value}`).sort().join(' ')}]`).join('/');
   const snap = () => ({
     __state: state(),
-    ...Object.fromEntries([...document.querySelectorAll('[data-testid="shell-left"] [data-path]')]
+    __attrs: Object.fromEntries(rows().map((el) => [el.getAttribute('data-path'), attrs(el)])),
+    ...Object.fromEntries(rows()
       .map((el) => [el.getAttribute('data-path'), (el.textContent ?? '').replace(/\s+/g, ' ').trim()])),
   });
   window.__left = [snap()];
@@ -66,10 +74,10 @@ const WATCH = () => {
   }).observe(live, { childList: true, subtree: true, characterData: true });
 };
 
-async function run(srv, motion) {
+async function run(srv, motion, query = QUERY) {
   const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 900 } });
   await page.emulateMedia({ reducedMotion: motion });
-  await page.goto(`${srv.url}${QUERY}`);
+  await page.goto(`${srv.url}${query}`);
   await waitMounted(page);
   await page.evaluate(WATCH);
   await page.evaluate(([sel, json]) => {
@@ -99,10 +107,30 @@ async function run(srv, motion) {
     const v = s[CARD] ?? null;
     if (values[values.length - 1] !== v) values.push(v);
   }
+  // 処理中（busy）の時点の左（文字と属性）が、処理の前の左と違った回数。既存の行の印だけの変化もここで数える。
+  const { __state: _s, ...first } = seq[0];
+  const same = (x) => {
+    const { __state: _t, ...rest } = x;
+    return JSON.stringify(rest) === JSON.stringify(first);
+  };
+  const busyDiffers = seq.filter((x) => x.__state === 'busy' && !same(x)).length;
+  // 処理中の時点で、既存の行 KEEP の属性が処理の前と違った回数。
+  const keepBusyDiffers = seq
+    .filter((x) => x.__state === 'busy' && (x.__attrs[KEEP] ?? null) !== (first.__attrs[KEEP] ?? null)).length;
+  // 既存の行 KEEP の属性の列（連続する同じ値はまとめる）と、文字の列。
+  const keepAttrs = [];
+  const keepTexts = [];
+  for (const x of seq) {
+    const a = x.__attrs[KEEP] ?? null;
+    if (keepAttrs[keepAttrs.length - 1] !== a) keepAttrs.push(a);
+    const t = x[KEEP] ?? null;
+    if (keepTexts[keepTexts.length - 1] !== t) keepTexts.push(t);
+  }
   const s = summarize(rec);
   await context.close();
   return {
-    sawBusy, values, liveLeft, liveLeftStates, shownWhileBusy, errors: s.pageErrors + s.csp,
+    sawBusy, values, liveLeft, liveLeftStates, shownWhileBusy, busyDiffers, keepBusyDiffers, keepAttrs, keepTexts,
+    errors: s.pageErrors + s.csp,
   };
 }
 
@@ -116,6 +144,7 @@ test('reduce: 処理中は左に途中の値を出さず、処理中でなくな
     assert.ok(r.values[1]?.includes('saved') && !r.values[1].includes('building'), '処理中でなくなった時点の値 saved を描く');
     assert.equal(r.liveLeft, 1, '左の変化の要約の更新は 1 回');
     assert.equal(r.shownWhileBusy, 0, '処理中（busy）の時点の左にはカードが出ない');
+    assert.equal(r.busyDiffers, 0, '処理中（busy）の時点の左は、文字も属性も処理の前と同じ');
     assert.ok(r.liveLeftStates.every((st) => st !== 'busy'), `左の変化の要約は処理中に更新しない: ${JSON.stringify(r.liveLeftStates)}`);
     assert.equal(r.errors, 0);
   });
@@ -129,6 +158,29 @@ test('対照 no-preference: 処理中に途中の値 building が左に出る', 
     assert.ok(r.values.some((v) => v?.includes('building')), '途中の値が出る');
     assert.ok(r.shownWhileBusy > 0, '処理中（busy）の時点の左にカードが出る（観察の対照）');
     assert.ok(r.values[r.values.length - 1]?.includes('saved'));
+    assert.equal(r.errors, 0);
+  });
+});
+
+test('reduce: 既存の行の印だけが変わる場面でも、処理中は行の属性を処理の前のまま保つ（EVT-19）', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const r = await run(srv, 'reduce', MARKS_QUERY);
+    console.log(`diagnostic reduce marks: keepAttrs=${r.keepAttrs.length - 1} keepTexts=${r.keepTexts.length - 1} busyDiffers=${r.busyDiffers} keepBusyDiffers=${r.keepBusyDiffers}`);
+    assert.ok(r.keepAttrs[0] !== null, '処理の前に既存の行がある');
+    assert.equal(r.keepBusyDiffers, 0, '処理中（busy）の時点の既存の行の属性は処理の前と同じ');
+    assert.equal(r.busyDiffers, 0, '処理中（busy）の時点の左は、文字も属性も処理の前と同じ');
+    assert.equal(r.keepAttrs.length, 2, '既存の行の属性は処理中でなくなった時点で 1 回だけ変わる');
+    assert.equal(r.liveLeft, 1, '左の変化の要約の更新は 1 回');
+    assert.equal(r.errors, 0);
+  });
+});
+
+test('対照 no-preference: 既存の行の印が処理中に変わり、属性の比較で見つかる', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const r = await run(srv, 'no-preference', MARKS_QUERY);
+    console.log(`diagnostic no-preference marks: keepAttrs=${r.keepAttrs.length - 1} keepTexts=${r.keepTexts.length - 1} busyDiffers=${r.busyDiffers} keepBusyDiffers=${r.keepBusyDiffers}`);
+    assert.ok(r.keepAttrs.length >= 2, `既存の行の属性が変わる: ${r.keepAttrs.length - 1} 回`);
+    assert.ok(r.keepBusyDiffers > 0, '処理中（busy）の時点で既存の行の属性が処理の前と違う（観察の対照）');
     assert.equal(r.errors, 0);
   });
 });

@@ -617,6 +617,34 @@ fn world_diff(a: &World, b: &World) -> usize {
         .count()
 }
 
+/// 動きを抑える設定で、処理中の控えの区間を区切るイベントか（EVT-19。#2218 の判断）。区切りでないのは、処理の通常の
+/// 進行（受付・進行・達成・遷移・入る・変化など）と、状態を変えない記録（拒否・無視・保存・ヒント・診断・再読み込み）だけ。
+/// それ以外（停止・移動・開始・復帰・遷移の上限・省略と、今後足される種類）は既定で区切りに倒す。区切りを含む操作では
+/// 控えた区間の要約を捨て、その操作の分だけで作る。呼び出し元は [`EngineHost::step_engine`] と [`left_hold_of`]。
+fn ends_hold(e: &Event) -> bool {
+    !matches!(
+        e,
+        Event::Entered { .. }
+            | Event::ModuleEntered { .. }
+            | Event::ModuleExited { .. }
+            | Event::InputReceived { .. }
+            | Event::Progress { .. }
+            | Event::Judged { .. }
+            | Event::Accepted { .. }
+            | Event::Achieved { .. }
+            | Event::Transitioned { .. }
+            | Event::ChapterCompleted { .. }
+            | Event::Flag { .. }
+            | Event::Changed { .. }
+            | Event::CheckpointSaved { .. }
+            | Event::Reloaded { .. }
+            | Event::HintOpened { .. }
+            | Event::Refused { .. }
+            | Event::Ignored { .. }
+            | Event::Warning { .. }
+    )
+}
+
 /// ログの `Changed` だけから世界状態を組み立てる。
 fn world_of(log: &[Event]) -> World {
     let mut world = World::new();
@@ -627,8 +655,8 @@ fn world_of(log: &[Event]) -> World {
 /// 動きを抑える設定で処理中のとき、左が描く処理の前の値を、ログから作る（再読み込み・差し替え・設定の反映の時点。EVT-19）。
 /// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）のうち後のもの。
 /// その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
-/// 復帰（`Restored`）は区間の区切りで、それが後なら、復帰の操作の後（復帰先の世界状態）から控える
-/// （操作の中では、復帰した操作で控えを外して復帰先を描き、次の操作から控える。[`EngineHost::step_engine`]）。
+/// 区切り（[`ends_hold`]）が後なら、区切りの操作の後から控える。処理中のまま区切りを越えるのは復帰（`Restored`）だけで、
+/// 復帰先の世界状態から控える（操作の中では、区切りの操作で控えを外して描き、次の操作から控える。[`EngineHost::step_engine`]）。
 fn left_hold_of(session: &Session) -> Option<LeftHold> {
     let current = session.state().run.current.as_ref()?;
     session.state().run.busy.as_ref()?;
@@ -637,12 +665,12 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
         .iter()
         .rposition(|e| match e {
             Event::Accepted { at } | Event::Entered { at } => at.step == *current,
-            Event::Restored { .. } => true,
-            _ => false,
+            e => ends_hold(e),
         })
         .map_or(0, |i| match log.get(i) {
-            // 復帰の操作は `Restored` と、末尾の `Changed` だけを記録する。
-            Some(Event::Restored { .. }) => {
+            Some(Event::Accepted { .. } | Event::Entered { .. }) => i,
+            // 区切りの操作（復帰は `Restored` と、末尾の `Changed` だけ）の後から。
+            _ => {
                 i + 1
                     + log
                         .get(i + 1..)
@@ -651,7 +679,6 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
                         .take_while(|e| matches!(e, Event::Changed { .. }))
                         .count()
             }
-            _ => i,
         });
     let before = log.get(..from).unwrap_or_default();
     Some(LeftHold {
@@ -2697,13 +2724,13 @@ impl EngineHost {
         let len_before = recorded.session().log().len();
         let (returned, rejected) = f(recorded);
         self.history_changed = true;
-        // 復帰は区間の区切り（EVT-19。#2218 の判断）。復帰した操作では控えを外して復帰先の世界状態を描き、処理中なら
-        // 次の操作から控える。左の変化の要約は、その操作の分だけで作る（A11Y-8 の基準点の規則で空になる）。
-        let restored = recorded
+        // 区切り（[`ends_hold`]。停止・移動・開始・復帰・遷移の上限など）を含む操作では控えを外して今の世界状態を描き、
+        // 処理中なら（復帰だけ）次の操作から控える。左の変化の要約は、その操作の分だけで作る（EVT-19。#2218 の判断）。
+        let boundary = recorded
             .session()
             .log()
             .get(len_before..)
-            .is_some_and(|ev| ev.iter().any(|e| matches!(e, Event::Restored { .. })));
+            .is_some_and(|ev| ev.iter().any(ends_hold));
         // 動きを抑える設定で処理中になったら、左が描く値を処理の前のまま控え、処理中でなくなった操作で外す（EVT-19。
         // #984 の決定。区間は `busy` が `Some` の間で、結果は処理中でなくなった時点の世界状態）。控えは読み取りの口から作る
         // （左の状態を書く形は `pane_isolation` の試験が固定している）。
@@ -2712,7 +2739,7 @@ impl EngineHost {
                 .model
                 .session()
                 .is_some_and(|s| s.state().run.busy.is_some());
-        let hold = reduce_busy && !restored;
+        let hold = reduce_busy && !boundary;
         if hold && self.model.left_hold.is_none() {
             self.model.left_hold = Some(LeftHold {
                 world: self.model.world().clone(),
@@ -2739,9 +2766,9 @@ impl EngineHost {
         let from = self.model.world_consumed.min(log.len());
         replay_changes(&mut self.model.world, &log[from..]);
         self.model.world_consumed = log.len();
-        // 復帰して処理中になったら、復帰先（この操作の後）を次の区間の基準として控える。次の操作で処理が終わっても、
-        // 件数はこの基準との差分で数える（再読み込みの `left_hold_of` も復帰の操作の後から控える）。
-        if restored && reduce_busy {
+        // 区切りの後も処理中なら（復帰）、この操作の後を次の区間の基準として控える。次の操作で処理が終わっても、
+        // 件数はこの基準との差分で数える（再読み込みの `left_hold_of` も区切りの操作の後から控える）。
+        if boundary && reduce_busy {
             let base = LeftHold {
                 world: self.model.world().clone(),
                 marks: self.model.projection().marks().to_vec(),
@@ -2773,17 +2800,9 @@ impl EngineHost {
         let proj = &self.model.projection;
         // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
         // 全体で 1 回だけ作る（EVT-19）。
-        // 開始・移動・停止（`Begun`・`Moved`・`Stopped`）で外したときも、控えた区間の要約を捨て、その操作の分だけで作る
-        // （A11Y-8 の基準点。停止は処理の前へ巻き戻すので、入力の成果として読み上げない）。
-        let boundary = restored
-            || log.get(from_event..).is_some_and(|ev| {
-                ev.iter().any(|e| {
-                    matches!(
-                        e,
-                        Event::Moved { .. } | Event::Begun { .. } | Event::Stopped { .. }
-                    )
-                })
-            });
+        // 区切りで外したときは控えた区間の要約を捨て、その操作の分だけで作る。その分に入力の変化も基準点も無くても
+        // 空にする（遷移の上限の巻き戻しなど。控えた区間の変化を入力の成果として残さない）。
+        let discarded = boundary && released.is_some();
         let released = released.filter(|_| !boundary);
         let left_from = released
             .as_ref()
@@ -2797,7 +2816,14 @@ impl EngineHost {
             ),
             None => crate::live_region::left_summary(events, proj.review(), session.ir()),
         };
-        if let Some(left) = (!hold).then(|| summary(&log[left_from..])).flatten() {
+        let empty = || crate::live_region::LeftSummary {
+            step: None,
+            text: String::new(),
+        };
+        if let Some(left) = (!hold)
+            .then(|| summary(&log[left_from..]).or_else(|| discarded.then(empty)))
+            .flatten()
+        {
             let key = (left.step, left.text);
             if key != self.live_left_key {
                 if key.1.is_empty() {

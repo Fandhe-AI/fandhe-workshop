@@ -13,6 +13,7 @@ use fandhe_frontend_interactive::DirtyTracked;
 use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::StepUid;
+use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::input::{CheckpointId, Control, Input, Op};
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::session::{RunState, Session, SessionState, Slice};
@@ -472,4 +473,70 @@ fn evt19_row_a_restore_just_before_the_end_counts_from_the_restored_world() {
         "{}",
         live_left(&h)
     );
+}
+
+/// [`ir_more_paths`] で、st-1-5 を確認を省く Step（st-1-3 の `confirm`）にし、達成の後の遷移を、自分を呼び出し先にする
+/// 節点（`enter` が自分）へ向けた写し。最後の進行で遷移の上限に達し、core は受付の時点へ巻き戻して処理中を外す
+/// （SAFE-34・SAFE-35）。
+fn ir_limit_at_end() -> Ir {
+    let mut v = serde_json::to_value(ir_more_paths()).unwrap();
+    let nodes = v["nodes"].as_array_mut().unwrap();
+    let confirm = nodes
+        .iter()
+        .find(|n| n["uid"] == "main/st-1-3")
+        .expect("st-1-3")["step"]["confirm"]
+        .clone();
+    let st = nodes
+        .iter_mut()
+        .find(|n| n["uid"] == "main/st-1-5")
+        .expect("st-1-5");
+    st["step"]["next"] = serde_json::json!([{ "to": "main/u-self", "when": null }]);
+    st["step"]["on_achieved"] = serde_json::json!([]);
+    st["step"]["confirm"] = confirm;
+    let scope = st["scope"].clone();
+    let unit = st["unit"].clone();
+    nodes.push(serde_json::json!({
+        "uid": "main/u-self", "scope": scope, "unit": unit,
+        "step": {
+            "id": "u-self", "title": "u-self", "final": true,
+            "use": { "module": "loop", "instance": "self", "args": {} }
+        },
+        "enter": "main/u-self", "exit_to": null
+    }));
+    load_ir(&serde_json::to_vec(&v).unwrap()).expect("load_ir")
+}
+
+#[test]
+fn evt19_row_a_transition_limit_after_a_restore_says_nothing() {
+    // 表の「遷移の上限」の行（k6z2）: 処理中の時点へ復帰した後、途中の段で別のカードが置かれ、最後の進行で遷移の上限に
+    // 達すると、core は受付の時点へ巻き戻す。控えとの差分は 0 でないが、上限は区切りなので、入力の成果として読み上げない。
+    let mut h = host_with(ir_limit_at_end(), true);
+    h.update(make_card());
+    tick(&mut h);
+    tick(&mut h);
+    let id = save(&mut h);
+    while busy(&h) {
+        tick(&mut h);
+    }
+    restore(&mut h, id);
+    assert!(busy(&h));
+    assert_eq!(cards(&h), 2, "復帰先（extra と building の sample）を描く");
+    tick(&mut h);
+    assert_eq!(cards(&h), 2, "途中の段の other は描かない");
+    tick(&mut h);
+    let log = h.model().session().unwrap().log();
+    assert_eq!(
+        log.iter()
+            .filter(|e| matches!(e, Event::TransitionLimitReached { .. }))
+            .count(),
+        2,
+        "1 周目と復帰後の最後の進行で上限に達する"
+    );
+    assert!(!busy(&h));
+    assert_eq!(
+        h.model().left_world(),
+        h.model().world(),
+        "巻き戻した今の値を描く"
+    );
+    assert_eq!(live_left(&h), "", "上限では左の変化を言わない");
 }
