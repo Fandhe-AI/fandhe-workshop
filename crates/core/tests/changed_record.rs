@@ -100,6 +100,7 @@ fn evt13_cause_of_table() {
         generation: Generation::INITIAL,
         step: StepUid("main/a".into()),
         index: 0,
+        started: 0,
     };
     assert_eq!(cause_of(&Op::Input(Input::Cancel)), Cause::Input);
     assert_eq!(cause_of(&Op::Tick(t)), Cause::Input);

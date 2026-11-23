@@ -117,6 +117,19 @@ pub fn replay_with<P>(
     ir: &Ir,
     initial: SessionState,
     ops: &[SessionOp],
+    before_apply: impl FnMut(&SessionState, &Op) -> P,
+    after_apply: impl FnMut(P, &[Event]),
+) -> Result<SessionState, ReplayError> {
+    replay_core(ir, initial, ops, |_, op| op, before_apply, after_apply)
+}
+
+/// 適用し直しの規則の本体。`rewrite` は `Engine` の操作を `apply` の前に操作の前の状態で書き換える口で、
+/// [`replay_with`] は書き換えず、[`replay_legacy`] だけが版 1 の進行の宛先を埋めるのに使う。
+fn replay_core<P>(
+    ir: &Ir,
+    initial: SessionState,
+    ops: &[SessionOp],
+    mut rewrite: impl FnMut(&SessionState, Op) -> Op,
     mut before_apply: impl FnMut(&SessionState, &Op) -> P,
     mut after_apply: impl FnMut(P, &[Event]),
 ) -> Result<SessionState, ReplayError> {
@@ -127,8 +140,9 @@ pub fn replay_with<P>(
     for (index, op) in ops.iter().enumerate() {
         match op {
             HistoryOp::Engine(op) => {
-                let p = before_apply(&state, op);
-                let (next, events) = apply(ir, state, op.clone());
+                let op = rewrite(&state, op.clone());
+                let p = before_apply(&state, &op);
+                let (next, events) = apply(ir, state, op);
                 state = next;
                 after_apply(p, &events);
             }
@@ -262,6 +276,65 @@ pub fn verify_envelope(
         None => Ok(replayed),
         Some(field) => Err(VerifyError::Mismatch { field }),
     }
+}
+
+/// 履歴の形式の版 1 の `ops` を適用し直し、進行の宛先の `started` を埋めた `ops` と状態を返す（#2217）。
+///
+/// 版 1 の進行の宛先は `started` を持たず、読むと 0 になる。版 1 の照合は世代・Step・番号の 3 要素だったので、
+/// 各 `Tick` の `started` をその時点の処理中の `started`（処理中でなければ 0）で埋めて適用すれば、版 1 と同じ判定になる。
+/// 戻りの `ops` は埋めた後の列で、版 2 の履歴として書き出し直すとそのまま照合が通る。
+///
+/// # Errors
+///
+/// [`replay`] と同じ。
+pub fn replay_legacy(
+    ir: &Ir,
+    initial: SessionState,
+    ops: &[SessionOp],
+) -> Result<(SessionState, Vec<SessionOp>), ReplayError> {
+    let mut filled = Vec::new();
+    let fill = |state: &SessionState, op: Op| {
+        let op = match op {
+            Op::Tick(mut addr) => {
+                addr.started = state.run.busy.as_ref().map_or(0, |b| b.started);
+                Op::Tick(addr)
+            }
+            other => other,
+        };
+        filled.push(op.clone());
+        op
+    };
+    let state = replay_core(ir, initial, ops, fill, |_, _| (), |(), _| ())?;
+    // `rewrite` は `Engine` の要素ごとに 1 回ずつ呼ばれるので、同じ順に差し戻す。
+    let mut filled = filled.into_iter();
+    let upgraded = ops
+        .iter()
+        .map(|op| match op {
+            HistoryOp::Engine(_) => filled.next().map_or_else(|| op.clone(), HistoryOp::Engine),
+            _ => op.clone(),
+        })
+        .collect();
+    Ok((state, upgraded))
+}
+
+/// 処理中の `started` を 0 にした写し。版 1 の写しは `started` を持たず 0 で読まれるため、版 1 の履歴の照合で使う。
+pub fn without_started(mut state: SessionState) -> SessionState {
+    fn clear(run: &mut crate::session::RunState) {
+        if let Some(b) = run.busy.as_mut() {
+            b.started = 0;
+        }
+    }
+    clear(&mut state.run);
+    if let Some(e) = state.entry.as_mut() {
+        clear(&mut e.run);
+    }
+    for cp in state.checkpoints.values_mut() {
+        clear(&mut cp.run);
+        if let Some(e) = cp.entry.as_mut() {
+            clear(&mut e.run);
+        }
+    }
+    state
 }
 
 /// 「表示だけ」で開く場合の元。写しへの読み取り専用の参照だけを持ち、実行の状態へ変換する関数は持たない。

@@ -61,7 +61,8 @@ use fandhe_workshop_contract::ir::{Ir, SUPPORTED_IR_FORMATS};
 use fandhe_workshop_contract::load_reason::LoadReason;
 
 use crate::history_envelope::SessionEnvelope;
-use crate::history_replay::replay;
+use crate::history_replay::{replay, replay_legacy, without_started};
+use crate::ops_record::SessionOp;
 use crate::session::SessionState;
 
 /// エンジンが読める語彙の版の上限（正）。
@@ -157,8 +158,52 @@ pub fn open_history(
     initial: SessionState,
     history: &SessionEnvelope,
 ) -> Opened {
-    let refuse = |code| Opened::Refused { code };
-    let view_only = |code| Opened::ViewOnly { code };
+    open_history_upgrading(ir, opening, caps, initial, history).0
+}
+
+/// [`open_history`] と同じ判定で、版 1 の包みを変換して開いたときは `started` を埋めた `ops` も返す（#2217）。
+///
+/// 呼び出し元は読み込みの経路（`history_load`）で、開いた後の記録を埋めた `ops` の続きに書くために要る。
+/// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。
+pub(crate) fn open_history_upgrading(
+    ir: &Ir,
+    opening: &HistoryVersions,
+    caps: &OpeningCaps,
+    initial: SessionState,
+    history: &SessionEnvelope,
+) -> (Opened, Option<Vec<SessionOp>>) {
+    let opened = |state| match ConversionNotes::new(history.versions.diff(opening)) {
+        None => Opened::Open { state },
+        Some(notes) => Opened::Converted { state, notes },
+    };
+    if let Some(early) = open_before_replay(ir, opening, caps, history) {
+        return (early, None);
+    }
+    // 段 8。適用し直した結果が写しと一致したときだけ開く。版 1 の包みは進行の宛先の `started` を埋めながら適用し直し、
+    // `started` を除いて写しと比べる（`docs/history-format.md` の 7 節）。
+    if history.history_format < HISTORY_CONTRACT_VERSION {
+        if let Ok((state, ops)) = replay_legacy(ir, initial, &history.ops) {
+            if without_started(state.clone()) == without_started(history.snapshot.clone()) {
+                return (opened(state), Some(ops));
+            }
+        }
+    } else if let Ok(state) = replay(ir, initial, &history.ops) {
+        if state == history.snapshot {
+            return (opened(state), None);
+        }
+    }
+    (mismatch(opening, history), None)
+}
+
+/// 段 5 の残り〜段 7。開く可否が適用し直す前に決まれば、その結果を返す。
+fn open_before_replay(
+    ir: &Ir,
+    opening: &HistoryVersions,
+    caps: &OpeningCaps,
+    history: &SessionEnvelope,
+) -> Option<Opened> {
+    let refuse = |code| Some(Opened::Refused { code });
+    let view_only = |code| Some(Opened::ViewOnly { code });
     // 段 5 の残り（包みから判定できるもの）。
     if history.history_format > HISTORY_CONTRACT_VERSION {
         return refuse(LoadReason::HistoryFormatNewer);
@@ -195,15 +240,12 @@ pub fn open_history(
     if !ir.starts.iter().any(|s| s.id == history.start) {
         return view_only(LoadReason::StartMissing);
     }
-    // 段 8。適用し直した結果が写しと一致したときだけ開く。
-    if let Ok(state) = replay(ir, initial, &history.ops) {
-        if state == history.snapshot {
-            return match ConversionNotes::new(hv.diff(opening)) {
-                None => Opened::Open { state },
-                Some(notes) => Opened::Converted { state, notes },
-            };
-        }
-    }
+    None
+}
+
+/// 段 8 で適用し直した結果が写しと一致しなかったときの判定。
+fn mismatch(opening: &HistoryVersions, history: &SessionEnvelope) -> Opened {
+    let hv = &history.versions;
     // 版の違いで説明できない不一致は、書き換え・壊れとみなして開かない。比べるのは 6 欄すべてで、
     // 参照元の commit（`refs`）だけの違いも版の違いに数える（冒頭の VER-4 と同じ線引き）。
     let same_version = hv.content_hash == opening.content_hash
@@ -213,8 +255,12 @@ pub fn open_history(
         && hv.vocab == opening.vocab
         && hv.refs == opening.refs;
     if same_version {
-        refuse(LoadReason::ReplayMismatch)
+        Opened::Refused {
+            code: LoadReason::ReplayMismatch,
+        }
     } else {
-        view_only(LoadReason::ReplayDiverged)
+        Opened::ViewOnly {
+            code: LoadReason::ReplayDiverged,
+        }
     }
 }

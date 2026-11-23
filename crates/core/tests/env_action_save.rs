@@ -200,7 +200,11 @@ fn pack34_invalid_confirm_none_warns_and_changes_nothing() {
 #[test]
 fn pack34_busy_step_is_not_accepted() {
     let mut state = state_at("st-save");
-    state.run.busy = Some(fandhe_workshop_core::session::Busy { done: 0, total: 2 });
+    state.run.busy = Some(fandhe_workshop_core::session::Busy {
+        done: 0,
+        total: 2,
+        started: 0,
+    });
     let (_, events) = apply(&ir(), state, save());
     assert_eq!(shape(&events), ["saved"], "{events:?}");
 }

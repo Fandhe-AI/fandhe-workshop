@@ -210,7 +210,11 @@ fn run_at(step: &str, status: StepStatus, busy: bool) -> RunState {
     RunState {
         generation: Generation(1),
         current: Some(u),
-        busy: busy.then_some(Busy { done: 0, total: 1 }),
+        busy: busy.then_some(Busy {
+            done: 0,
+            total: 1,
+            started: 0,
+        }),
         slices,
         ..RunState::default()
     }

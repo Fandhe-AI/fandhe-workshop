@@ -136,12 +136,14 @@ pub struct Stamp {
     pub step: StepUid,
 }
 
-/// 進行（`Tick`）の宛先。世代・Step の実体 ID・何番目の進行かの 3 要素で届き先を一意にする（EVT-8）。
+/// 進行（`Tick`）の宛先。世代・Step の実体 ID・処理の回・何番目の進行かの 4 要素で届き先を一意にする（EVT-8）。
 ///
 /// `index` は、同じ番号の進行が二重に届いても 1 回だけ効かせるために要る（F-5）。
+/// `started` は、同じ世代のうちに同じ Step で処理を始め直したとき、前の回の進行を新しい回に効かせないために要る
+/// （入力の操作は世代を変えないため、世代・Step・番号だけでは回を区別できない。#2217）。
 ///
-/// 照合の規則: 3 要素がすべて現在の状態と一致したときだけ進む。食い違いはコマンドの分類より先に判定し、
-/// 古い宛先は状態を変えない（EVT-8）。照合の実装は TASK-210 が持つ。
+/// 照合の規則: 4 要素がすべて現在の状態と一致したときだけ進む。食い違いはコマンドの分類より先に判定し、
+/// 古い宛先は状態を変えない（EVT-8）。照合の実装は `judge::judge_tick` が持つ。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TickAddr {
@@ -151,4 +153,19 @@ pub struct TickAddr {
     pub step: StepUid,
     /// その Step の何番目の進行か（0 始まり）。
     pub index: u32,
+    /// どの回の処理への進行か。処理中の [`Busy::started`](crate::session::Busy::started) と同じ値を持つ。
+    ///
+    /// 履歴の形式の版 1 の `ops` には無い欄で、読むときは 0 にする。版 1 の履歴は `history_open::open_history` の段 8 が
+    /// 適用し直しながら正しい値で埋める（`docs/history-format.md` の 7 節）。0 のときは書かない（版 1 の写しのバイト列を保つ）。
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub started: u32,
+}
+
+/// `started` の直列化の省略の判定（`TickAddr`・`Busy` が使う）。0 は欄が無いのと同じに読む。
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde の skip_serializing_if は参照を渡す"
+)]
+pub(crate) fn is_zero(v: &u32) -> bool {
+    *v == 0
 }

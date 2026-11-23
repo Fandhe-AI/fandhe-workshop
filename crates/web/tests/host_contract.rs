@@ -463,6 +463,7 @@ fn addr(generation: u64, step: &str, index: u32) -> TickAddr {
         generation: Generation(generation),
         step: StepUid::parse(step).unwrap(),
         index,
+        started: 0,
     }
 }
 
@@ -481,6 +482,19 @@ fn make_note() -> HostAction {
     )))
 }
 
+/// 処理中の `Busy::started`（処理の回）。
+fn busy_started(host: &EngineHost) -> u32 {
+    host.model()
+        .session()
+        .unwrap()
+        .state()
+        .run
+        .busy
+        .as_ref()
+        .unwrap()
+        .started
+}
+
 fn ignored_count(host: &EngineHost) -> usize {
     host.model()
         .session()
@@ -493,7 +507,7 @@ fn ignored_count(host: &EngineHost) -> usize {
 
 #[test]
 fn tick_と_complete_は_runtime_の復号で_op_とホストの_action_になる() {
-    let tick = EngineHost::decode_action("tick", "1 0 main/st-1");
+    let tick = EngineHost::decode_action("tick", "1 0 0 main/st-1");
     assert!(matches!(
         tick,
         Some(HostAction::Engine(Op::Tick(ref a))) if *a == addr(1, "main/st-1", 0)
@@ -504,10 +518,11 @@ fn tick_と_complete_は_runtime_の復号で_op_とホストの_action_にな�
     ));
     for bad in [
         "",
-        "01 0 main/st-1",
+        "01 0 0 main/st-1",
         "1 0",
-        "1 0 main/st-1 x",
-        "1 -1 main/st-1",
+        "1 0 main/st-1",
+        "1 0 0 main/st-1 x",
+        "1 -1 0 main/st-1",
         "x",
     ] {
         assert!(EngineHost::decode_action("tick", bad).is_none(), "{bad}");
@@ -575,13 +590,22 @@ fn 停止の後の古い宛先は_ignored_1件で状態を変えず_再入力で
     assert_eq!(session.generation(), Generation(2));
     assert_eq!(seen.borrow().last(), Some(&None));
     // 同じ宛先をもう一度届けても、記録が 1 件ずつ増えるだけで状態は変わらない。
-    host.update(HostAction::Engine(Op::Tick(stale)));
+    host.update(HostAction::Engine(Op::Tick(stale.clone())));
     assert_eq!(
         host.model().session().unwrap().state().run,
         state_after_stop.run
     );
     host.update(make_note());
-    assert_eq!(seen.borrow().last(), Some(&Some(addr(2, "main/st-1", 0))));
+    // 新しい世代の処理の回（`started`）は再入力の時点のログの長さで、0 ではない（#2217）。
+    let started = busy_started(&host);
+    assert_ne!(started, stale.started);
+    assert_eq!(
+        seen.borrow().last(),
+        Some(&Some(TickAddr {
+            started,
+            ..addr(2, "main/st-1", 0)
+        }))
+    );
 }
 
 // ---- TASK-221 2/2: 再読み込みの後に届く古い宛先（EVT-6・EVT-8・EVT-12。試験の設定だけ） ----

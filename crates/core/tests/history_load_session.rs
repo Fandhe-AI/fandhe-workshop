@@ -18,7 +18,7 @@ use fandhe_workshop_core::history_load::{
     load_session, parse_history_envelope, parse_history_json,
 };
 use fandhe_workshop_core::history_open::OpeningCaps;
-use fandhe_workshop_core::history_replay::replay;
+use fandhe_workshop_core::history_replay::replay_legacy;
 use fandhe_workshop_core::version_record::record_versions;
 use fandhe_workshop_core::{load_ir, SessionState};
 
@@ -36,8 +36,8 @@ fn loadable() -> (Vec<u8>, SessionState) {
     let ir = ir();
     let value = parse_history_json(&read_bytes("two-rounds")).expect("json");
     let env = parse_history_envelope(value).expect("envelope");
-    let state = replay(&ir, load_sample().initial, &env.ops).expect("replay");
-    let built = build_envelope(&ir, &env.start, env.ops, state.clone()).expect("build");
+    let (state, ops) = replay_legacy(&ir, load_sample().initial, &env.ops).expect("replay");
+    let built = build_envelope(&ir, &env.start, ops, state.clone()).expect("build");
     (export_bytes(&built).expect("export"), state)
 }
 

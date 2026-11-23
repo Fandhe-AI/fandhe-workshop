@@ -93,7 +93,11 @@ fn restore_replaces_only_owner_slice() {
         .slices
         .insert(root("r-c"), slice(&["c1"], "r-c/y", StepStatus::Skipped));
     st.run.current = Some(uid("r-b/y"));
-    st.run.busy = Some(Busy { done: 1, total: 4 });
+    st.run.busy = Some(Busy {
+        done: 1,
+        total: 4,
+        started: 0,
+    });
     st.run.completed = true;
     let before = st.clone();
     let (next, events) = apply(&ir, st, restore());
@@ -172,7 +176,11 @@ fn restore_keeps_drafts_and_hints() {
 fn stop_after_restore_keeps_other_roots() {
     let ir = ir();
     let mut st = base_state();
-    st.run.busy = Some(Busy { done: 1, total: 4 });
+    st.run.busy = Some(Busy {
+        done: 1,
+        total: 4,
+        started: 0,
+    });
     st.entry = Some(EntryCopy {
         run: {
             let mut r = st.run.clone();
@@ -226,7 +234,11 @@ fn restore_slice_and_position_properties() {
             let mut st = SessionState::default();
             st.run.current = Some(uid(&format!("{}/x", names[owner_ix])));
             st.run.completed = done;
-            st.run.busy = busy.map(|(d, t)| Busy { done: d, total: t });
+            st.run.busy = busy.map(|(d, t)| Busy {
+                done: d,
+                total: t,
+                started: 0,
+            });
             for (n, f) in names.iter().zip(&before_save) {
                 let sl = Slice {
                     flags: f.clone(),

@@ -62,6 +62,13 @@ pub struct Busy {
     pub done: u32,
     /// 進行の総数。
     pub total: u32,
+    /// 処理の回。処理を始めた操作の前のログの長さで、進行の宛先の [`TickAddr::started`](crate::addr::TickAddr::started) と照らす（EVT-8・#2217）。
+    ///
+    /// ログは追記だけで停止・復帰でも縮まず、処理を始める操作はログに 1 件以上を足すため、回ごとに値が違う。
+    /// 履歴の形式の版 1 の写しには無い欄で、読むときは 0 にする（`history_open::open_history` の段 8 が埋め直す）。
+    /// 0 のときは書かない（版 1 の写しのバイト列を保つ）。
+    #[serde(default, skip_serializing_if = "crate::addr::is_zero")]
+    pub started: u32,
 }
 
 /// 実体の根ごとの切り身。停止・復帰で持ち主の根の分だけを戻す（MOD-3・MOD-9）。

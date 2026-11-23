@@ -221,6 +221,7 @@ fn step_op(session: Session, op: &TestOp) -> (Session, Vec<Event>) {
                 generation: session.generation(),
                 step,
                 index: 0,
+                started: session.state().run.busy.as_ref().map_or(0, |b| b.started),
             });
             let ev = match addr {
                 Some(a) => session.apply(Op::Tick(a)).to_vec(),

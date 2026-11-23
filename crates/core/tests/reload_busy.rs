@@ -21,7 +21,7 @@ use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_replay::verify_envelope;
 use fandhe_workshop_core::input::{Control, Input, Op};
 use fandhe_workshop_core::projection::Projection;
-use fandhe_workshop_core::session::{reload, Busy, Session, SessionState};
+use fandhe_workshop_core::session::{reload, Session, SessionState};
 use fandhe_workshop_core::{apply, load_ir};
 
 const ST1: &str = "main/st-1";
@@ -73,7 +73,10 @@ fn without_generation_and_log(state: &SessionState) -> SessionState {
 fn reload_while_busy_keeps_busy_and_bumps_generation() {
     let ir = ir();
     let before = busy_state(&ir, 2);
-    assert_eq!(before.run.busy, Some(Busy { done: 2, total: 5 }));
+    assert_eq!(
+        before.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((2, 5))
+    );
     assert_eq!(before.run.generation, Generation(1));
     let (after, events) = reload(before.clone());
     assert_eq!(

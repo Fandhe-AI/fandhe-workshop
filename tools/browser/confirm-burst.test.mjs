@@ -75,7 +75,16 @@ async function sendBurst(page, op, n = BURST, gap = GAP_MS) {
 }
 
 const engine = async (page) => JSON.parse(await page.evaluate(() => window.__fandheTest.stateJson())).engine;
-const nextTick = async (page) => JSON.parse(await page.evaluate(() => window.__fandheTest.nextTick()));
+// 次の進行の宛先から処理の回（`started`。値はログの長さで決まる）を外した 3 要素。外す前に、処理中の `busy.started` と
+// 一致することを確かめる（#2217）。処理中でなければ `null`。
+const nextTick = async (page) => {
+  const [addr, state] = (await page.evaluate(() => [window.__fandheTest.nextTick(), window.__fandheTest.stateJson()]))
+    .map((s) => JSON.parse(s));
+  if (addr === null) return null;
+  const { started, ...rest } = addr;
+  assert.equal(started, state.engine.stateWithoutLog.run.busy?.started ?? 0);
+  return rest;
+};
 
 // 条件が真になるまで待つ。上限を超えたら、最後の状態を添えて失敗にする。
 async function waitUntil(page, what, pred, timeout = 8000) {

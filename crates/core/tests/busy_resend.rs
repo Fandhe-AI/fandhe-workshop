@@ -172,7 +172,10 @@ fn burst_of_20_accepts_once_and_rejects_19_as_busy() {
     for r in &b.results[1..] {
         assert!(is_busy_rejection_only(r), "{r:?}");
     }
-    assert_eq!(b.after_first.run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        b.after_first.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     assert_eq!(state.run, b.after_first.run);
     assert_eq!(state.log.len(), b.after_first.log.len() + 19 * 2);
     assert_eq!(state.run.generation, Generation(1));
@@ -233,16 +236,31 @@ fn not_busy_when_idle_or_awaiting_confirm() {
     // 現在の Step が無ければ、処理中でも判定しない。
     let mut none = entered();
     none.run.current = None;
-    none.run.busy = Some(Busy { done: 0, total: 5 });
+    none.run.busy = Some(Busy {
+        done: 0,
+        total: 5,
+        started: 0,
+    });
     assert!(classify_busy(&none.run, &input).is_none());
 }
 
 #[test]
 fn busy_rejection_carries_progress() {
     let mut s = entered();
-    s.run.busy = Some(Busy { done: 2, total: 5 });
+    s.run.busy = Some(Busy {
+        done: 2,
+        total: 5,
+        started: 0,
+    });
     let r = classify_busy(&s.run, &first_note()).expect("busy");
-    assert_eq!(r.busy, Busy { done: 2, total: 5 });
+    assert_eq!(
+        r.busy,
+        Busy {
+            done: 2,
+            total: 5,
+            started: 0
+        }
+    );
     assert_eq!(r.category(), RejectCategory::Busy);
 }
 

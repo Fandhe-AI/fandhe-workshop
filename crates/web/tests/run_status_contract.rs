@@ -51,6 +51,7 @@ fn tick(index: u32) -> HostAction {
         generation: Generation(1),
         step: StepUid::parse("main/st-1").unwrap(),
         index,
+        started: 0,
     }))
 }
 
@@ -243,6 +244,15 @@ fn 停止の後の再送信で処理中になり_最後まで届くと待機中�
             generation: Generation(generation),
             step: StepUid::parse("main/st-1").unwrap(),
             index: i,
+            started: host
+                .model()
+                .session()
+                .unwrap()
+                .state()
+                .run
+                .busy
+                .as_ref()
+                .map_or(0, |b| b.started),
         })));
     }
     assert_shows(&host, RunStatus::Idle);

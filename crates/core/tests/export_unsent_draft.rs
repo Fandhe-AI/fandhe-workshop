@@ -205,6 +205,7 @@ fn stale_tick() -> Op {
         generation: Generation(99),
         step: uid("m@r1/s1"),
         index: 0,
+        started: 0,
     })
 }
 

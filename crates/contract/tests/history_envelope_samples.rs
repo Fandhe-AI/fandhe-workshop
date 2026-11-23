@@ -43,7 +43,8 @@ fn samples_parse_without_core() {
     for name in SAMPLES {
         let env: Env = serde_json::from_str(&read(name)).unwrap();
         assert_eq!(env.format, HISTORY_FORMAT_NAME, "{name}");
-        assert_eq!(env.history_format, HISTORY_CONTRACT_VERSION, "{name}");
+        // サンプルは仕様の写しのまま版 1 で置き、開くときに変換する（`docs/history-format.md` の 7 節）。
+        assert!(env.history_format < HISTORY_CONTRACT_VERSION, "{name}");
         env.versions.parse().unwrap();
     }
 }

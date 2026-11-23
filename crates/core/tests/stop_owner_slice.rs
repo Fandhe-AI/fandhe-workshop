@@ -120,7 +120,11 @@ fn stopping_state() -> SessionState {
         },
     ];
     let mut run = copy_run();
-    run.busy = Some(Busy { done: 1, total: 4 });
+    run.busy = Some(Busy {
+        done: 1,
+        total: 4,
+        started: 0,
+    });
     run.completed = true;
     run.slices
         .insert(root("r-a"), slice("a1", "r-a/x", StepStatus::Accepted));
@@ -218,7 +222,11 @@ fn derived_entry_keeps_other_root_writes() {
     let ir = ir();
     let mut st = SessionState::default();
     let mut run = copy_run();
-    run.busy = Some(Busy { done: 1, total: 4 });
+    run.busy = Some(Busy {
+        done: 1,
+        total: 4,
+        started: 0,
+    });
     run.slices
         .insert(root("r-a"), slice("a0", "r-a/x", StepStatus::Accepted));
     run.slices
@@ -293,7 +301,11 @@ fn single_root_matches_whole_copy() {
     };
     st.log = vec![changed("r-a/x", "pa"), changed("r-a/x", "pn")];
     let mut run = copy.clone();
-    run.busy = Some(Busy { done: 1, total: 2 });
+    run.busy = Some(Busy {
+        done: 1,
+        total: 2,
+        started: 0,
+    });
     run.world.insert("pa".into(), el("1"));
     run.world.insert("pn".into(), el("1"));
     st.run = run;
@@ -324,7 +336,11 @@ fn stop_owner_properties() {
                 ..RunState::default()
             };
             let mut run = copy.clone();
-            run.busy = Some(Busy { done: 1, total: 2 });
+            run.busy = Some(Busy {
+                done: 1,
+                total: 2,
+                started: 0,
+            });
             let mut log = Vec::new();
             for (n, d) in names.iter().zip(&differ) {
                 copy.slices

@@ -261,7 +261,7 @@ fn 表示だけのモードでは出さず押下も捨てる() {
     use fandhe_workshop_core::history_envelope::build_envelope;
     use fandhe_workshop_core::history_export::export_bytes;
     use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
-    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_core::history_replay::replay_legacy;
     use fandhe_workshop_web::host::ImportOutcome;
 
     let td = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
@@ -290,8 +290,8 @@ fn 表示だけのモードでは出さず押下も捨てる() {
     let ir2 = load_ir(&ir_json("2.0.0")).unwrap();
     let sample = std::fs::read(td.join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    let state = replay(&ir2, initial, &env.ops).unwrap();
-    let bytes = export_bytes(&build_envelope(&ir2, &env.start, env.ops, state).unwrap()).unwrap();
+    let (state, ops) = replay_legacy(&ir2, initial, &env.ops).unwrap();
+    let bytes = export_bytes(&build_envelope(&ir2, &env.start, ops, state).unwrap()).unwrap();
     let _ = h.dirty_fields();
     assert!(matches!(h.open_history(&bytes), ImportOutcome::ViewOnly(_)));
     assert!(h.dirty_fields().contains(&CHECKPOINT_OPS_FIELD.name));

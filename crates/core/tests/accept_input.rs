@@ -14,7 +14,7 @@ use fandhe_workshop_contract::judgment::Judgment;
 use fandhe_workshop_core::addr::{Generation, Root, StepUid};
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::input::{Decision, Input, Op};
-use fandhe_workshop_core::session::{Busy, RunState, SessionState, Slice};
+use fandhe_workshop_core::session::{RunState, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::Element;
 use fandhe_workshop_core::{load_ir, Session};
@@ -147,7 +147,10 @@ fn command_accept_makes_step_accepted_not_achieved() {
     assert_eq!(status(&s, "main/st-1"), StepStatus::Accepted);
     assert_eq!(attr(&s, "state").as_deref(), Some("created"));
     assert_eq!(attr(&s, "kind").as_deref(), Some("none"));
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        s.state().run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     assert_eq!(s.state().run.current, Some(uid("main/st-1")));
     no_achieved(&s);
 }
@@ -271,7 +274,10 @@ fn text_accept_is_not_achievement() {
     );
     assert_eq!(status(&s, "main/st-1"), StepStatus::Accepted);
     // processing を持つ Step なので処理中になる。
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        s.state().run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     no_achieved(&s);
 }
 

@@ -58,7 +58,18 @@ async function sendRaw(page, op) {
 }
 
 const engine = async (page) => JSON.parse(await page.evaluate(() => window.__fandheTest.stateJson())).engine;
-const nextTick = async (page) => JSON.parse(await page.evaluate(() => window.__fandheTest.nextTick()));
+// 次の進行の宛先から処理の回（`started`。値はログの長さで決まる）を外した 3 要素。外す前に、処理中の `busy.started` と
+// 一致することを確かめる（#2217）。処理中でなければ `null`。
+const nextTick = async (page) => {
+  const [addr, state] = (await page.evaluate(() => [window.__fandheTest.nextTick(), window.__fandheTest.stateJson()]))
+    .map((s) => JSON.parse(s));
+  if (addr === null) return null;
+  const { started, ...rest } = addr;
+  assert.equal(started, state.engine.stateWithoutLog.run.busy?.started ?? 0);
+  return rest;
+};
+// 宛先から処理の回を外す（比べる値はログの長さによらない 3 要素だけにする）。
+const withoutStarted = ({ started: _started, ...rest }) => rest;
 
 // 進行がちょうど n 段になった瞬間に、同じ同期区間で ops を順に click し、click ごとの後の書き出し（afters）を返す。
 // ops の要素は `{ op }`（その Op を送る）、`{ reload: true }`（再読み込みの合図を送る）、
@@ -187,7 +198,7 @@ test('R-2 再読み込みの直後に再読み込み前の宛先を送ると、�
     const { page, context, rec } = await openTestPage(srv);
     await sendRaw(page, COMMAND);
     const { addr, afters: [a, b] } = await actWhenTicks(page, 2, [{ reload: true }, { useNextTick: true }]);
-    assert.deepEqual(addr, { generation: 1, step: ST1, index: 2 });
+    assert.deepEqual(withoutStarted(addr), { generation: 1, step: ST1, index: 2 });
     assert.equal(a.generation, 2);
     assert.deepEqual(stateOf(b), stateOf(a));
     assert.equal(b.logLen - a.logLen, 1);

@@ -38,6 +38,7 @@ fn representative(key: &str) -> Op {
             generation: Generation::INITIAL,
             step: uid(),
             index: 0,
+            started: 0,
         }),
         "Op::Control(Control::Stop)" => Op::Control(Control::Stop),
         "Op::Control(Control::GoTo(_))" => Op::Control(Control::GoTo(uid())),

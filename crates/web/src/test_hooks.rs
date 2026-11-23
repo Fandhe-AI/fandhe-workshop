@@ -451,7 +451,7 @@ pub fn debug_render_tree(kind: &str, variant: &str) -> String {
 
 /// 予約済みの次の進行の宛先を JSON 文字列で返す（読み取りのみ）。無ければ `null`。
 ///
-/// 形は `{"generation":..,"step":"..","index":..}`。Step の実体 ID の文字列は `serde_json` でエスケープする。
+/// 形は `{"generation":..,"step":"..","index":..,"started":..}`。Step の実体 ID の文字列は `serde_json` でエスケープする。
 #[wasm_bindgen]
 pub fn debug_next_tick() -> String {
     match crate::glue::scheduled_tick() {
@@ -459,6 +459,7 @@ pub fn debug_next_tick() -> String {
             "generation": a.generation.0,
             "step": a.step.0,
             "index": a.index,
+            "started": a.started,
         })
         .to_string(),
         None => "null".to_string(),

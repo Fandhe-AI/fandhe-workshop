@@ -13,5 +13,6 @@ pub fn next_tick(state: &SessionState) -> Option<TickAddr> {
         generation: state.run.generation,
         step,
         index: busy.done,
+        started: busy.started,
     })
 }

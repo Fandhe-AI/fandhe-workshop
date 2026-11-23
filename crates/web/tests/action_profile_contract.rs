@@ -97,6 +97,7 @@ fn addr(g: u64, step: &str, i: u32) -> TickAddr {
         generation: Generation(g),
         step: StepUid::parse(step).unwrap(),
         index: i,
+        started: 0,
     }
 }
 
@@ -126,6 +127,14 @@ fn 宛先つきの_tick_は符号化と復号で往復する() {
         addr(1, "main/a", 0),
         addr(7, "m@x/b@y/step", 3),
         addr(u64::MAX, "main/s", u32::MAX),
+        TickAddr {
+            started: 12,
+            ..addr(1, "main/a", 0)
+        },
+        TickAddr {
+            started: u32::MAX,
+            ..addr(1, "main/a", 0)
+        },
     ];
     for a in cases {
         let act = RuntimeAction::Tick(a);
@@ -135,7 +144,16 @@ fn 宛先つきの_tick_は符号化と復号で往復する() {
     }
     assert_eq!(
         RuntimeAction::Tick(addr(2, "main/a", 5)).encode().1,
-        "2 5 main/a"
+        "2 5 0 main/a"
+    );
+    assert_eq!(
+        RuntimeAction::Tick(TickAddr {
+            started: 9,
+            ..addr(2, "main/a", 5)
+        })
+        .encode()
+        .1,
+        "2 5 9 main/a"
     );
 }
 
@@ -160,6 +178,15 @@ fn 不正な_payload_は_none_で_panic_しない() {
         ("tick", "1 4294967296 main/a"),
         ("tick", "1 0 noslash"),
         ("tick", "1 0 bad@/x"),
+        // 処理の回（`started`）を持たない旧い 3 項目の形と、3 項目目の数の誤り（#2217）。
+        ("tick", "1 0 main/a"),
+        ("tick", "1 0 0 main/a extra"),
+        ("tick", "1 0 00 main/a"),
+        ("tick", "1 0 +0 main/a"),
+        ("tick", "1 0 -1 main/a"),
+        ("tick", "1 0 4294967296 main/a"),
+        ("tick", "1 0 0 noslash"),
+        ("tick", "1 0 0 "),
         ("complete", "x"),
         ("complete", " "),
         ("esc", ""),

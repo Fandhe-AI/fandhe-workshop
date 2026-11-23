@@ -186,6 +186,7 @@ fn tick(s: &mut Session, ev: &mut Vec<Event>) {
         generation: run.generation,
         step: run.current.clone().expect("current"),
         index: run.busy.as_ref().expect("busy").done,
+        started: run.busy.as_ref().expect("busy").started,
     };
     ev.extend_from_slice(s.apply(Op::Tick(addr)));
 }

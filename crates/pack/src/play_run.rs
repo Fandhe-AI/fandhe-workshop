@@ -517,7 +517,7 @@ fn to_op(session: &Session, prefix: Option<&str>, op: &PlayOp) -> Option<Op> {
         PlayOp::Cancel => Op::Input(Input::Cancel),
         PlayOp::Tick => {
             let run = &session.state().run;
-            // web の tick_schedule::next_tick と同じ式。処理中でなければ index 0 で送り、core が無視する。
+            // web の tick_schedule::next_tick と同じ式。処理中でなければ index・started 0 で送り、core が無視する。
             Op::Tick(TickAddr {
                 generation: run.generation,
                 step: run
@@ -525,6 +525,7 @@ fn to_op(session: &Session, prefix: Option<&str>, op: &PlayOp) -> Option<Op> {
                     .clone()
                     .unwrap_or_else(|| StepUid(String::new())),
                 index: run.busy.as_ref().map_or(0, |b| b.done),
+                started: run.busy.as_ref().map_or(0, |b| b.started),
             })
         }
     })

@@ -90,7 +90,11 @@ fn begin_clears_busy_and_entry_and_keeps_drafts_and_hints() {
     let ir = ir();
     let state = SessionState::default();
     let (mut state, _) = apply(&ir, state, begin("s-1"));
-    state.run.busy = Some(Busy { total: 3, done: 1 });
+    state.run.busy = Some(Busy {
+        total: 3,
+        done: 1,
+        started: 0,
+    });
     state.entry = Some(EntryCopy {
         run: state.run.clone(),
         log_len: 0,

@@ -23,7 +23,7 @@ fn uid(s: &str) -> StepUid {
 
 #[test]
 fn contract_version_is_two() {
-    assert_eq!(CONTRACT_VERSION, 8);
+    assert_eq!(CONTRACT_VERSION, 9);
 }
 
 #[test]
@@ -122,6 +122,7 @@ fn generation_rule_table() {
         generation: Generation(1),
         step: uid("main/a"),
         index: 0,
+        started: 0,
     };
     let cases = [
         (Op::Input(Input::Command("x".into())), GenerationRule::Keep),
@@ -181,7 +182,11 @@ fn populated() -> SessionState {
     let mut run = RunState {
         current: Some(uid("main/a")),
         guidance_level: GuidanceLevel::C,
-        busy: Some(Busy { done: 1, total: 3 }),
+        busy: Some(Busy {
+            done: 1,
+            total: 3,
+            started: 0,
+        }),
         ..RunState::default()
     };
     run.slices.insert(Root("main".into()), slice);

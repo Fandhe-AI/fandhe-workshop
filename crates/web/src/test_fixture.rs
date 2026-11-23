@@ -1584,18 +1584,19 @@ pub(crate) fn two_rounds_envelope(
 ///
 /// 契約の試料（2 周分）の `ops` を、試験の教材と開始直後の状態に適用し直し、得た状態を写しにして包み直す。
 /// 試料そのままの写しは再読み込みの意味の実装前の値で、読み込みの段 8 で `replay_mismatch` になるため使えない。
+/// 試料は版 1（進行の宛先に処理の回が無い）のため、`replay_legacy` で回を埋めて適用し直し、埋めた `ops` で包む（#2217）。
 /// 受講中に記録した `ops` ではなく、試料を適用し直したものである（ホストは受講中の `ops` を記録するが、この試料は受講中の記録ではない）。
 /// 2 周分・停止・保存・再読み込みを含むため、復習・チェックポイント・世界状態は空でない。
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn loadable_envelope() -> Option<fandhe_workshop_core::history_envelope::SessionEnvelope>
 {
     use fandhe_workshop_core::history_envelope::build_envelope;
-    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_core::history_replay::replay_legacy;
 
     let ir = load_ir(IR).ok()?;
     let env = two_rounds_envelope()?;
-    let state = replay(&ir, start_state_at(SAMPLE_START)?, &env.ops).ok()?;
-    build_envelope(&ir, &env.start, env.ops, state).ok()
+    let (state, ops) = replay_legacy(&ir, start_state_at(SAMPLE_START)?, &env.ops).ok()?;
+    build_envelope(&ir, &env.start, ops, state).ok()
 }
 
 /// 10MB に近い履歴の合成の種類（TASK-166・SAFE-31）。`large_loadable_envelope` が完全一致で受ける。
@@ -1682,14 +1683,14 @@ pub(crate) fn large_loadable_envelope(
     kind: LargeKind,
 ) -> Option<fandhe_workshop_core::history_envelope::SessionEnvelope> {
     use fandhe_workshop_core::history_envelope::build_envelope;
-    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_core::history_replay::replay_legacy;
     use fandhe_workshop_core::ops_record::SessionOp;
 
     let ir = load_ir(IR).ok()?;
     let env = two_rounds_envelope()?;
     let mut ops = env.ops;
     ops.extend((0..LARGE_OP_COUNT).map(|i| SessionOp::Submit(large_op_text(kind, i))));
-    let state = replay(&ir, start_state_at(SAMPLE_START)?, &ops).ok()?;
+    let (state, ops) = replay_legacy(&ir, start_state_at(SAMPLE_START)?, &ops).ok()?;
     build_envelope(&ir, &env.start, ops, state).ok()
 }
 
@@ -1704,7 +1705,7 @@ pub(crate) fn ops_count_loadable_envelope(
     text_len: usize,
 ) -> Option<fandhe_workshop_core::history_envelope::SessionEnvelope> {
     use fandhe_workshop_core::history_envelope::build_envelope;
-    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_core::history_replay::replay_legacy;
     use fandhe_workshop_core::ops_record::SessionOp;
 
     let ir = load_ir(IR).ok()?;
@@ -1717,7 +1718,7 @@ pub(crate) fn ops_count_loadable_envelope(
     while ops.len() < n {
         ops.push(SessionOp::Submit(text.clone()));
     }
-    let state = replay(&ir, start_state_at(SAMPLE_START)?, &ops).ok()?;
+    let (state, ops) = replay_legacy(&ir, start_state_at(SAMPLE_START)?, &ops).ok()?;
     build_envelope(&ir, &env.start, ops, state).ok()
 }
 

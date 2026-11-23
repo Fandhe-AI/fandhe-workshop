@@ -518,12 +518,12 @@ fn min3_history(version: &str) -> Vec<u8> {
     use fandhe_workshop_core::history_envelope::build_envelope;
     use fandhe_workshop_core::history_export::export_bytes;
     use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
-    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_core::history_replay::replay_legacy;
     let ir = min3_ir(version);
     let sample = data("../../testdata/contract/history/two-rounds.json");
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    let state = replay(&ir, min3_initial(), &env.ops).unwrap();
-    let built = build_envelope(&ir, &env.start, env.ops, state).unwrap();
+    let (state, ops) = replay_legacy(&ir, min3_initial(), &env.ops).unwrap();
+    let built = build_envelope(&ir, &env.start, ops, state).unwrap();
     export_bytes(&built).unwrap()
 }
 

@@ -57,7 +57,18 @@ async function sendRaw(page, op) {
 }
 
 const engine = async (page) => JSON.parse(await page.evaluate(() => window.__fandheTest.stateJson())).engine;
-const nextTick = async (page) => JSON.parse(await page.evaluate(() => window.__fandheTest.nextTick()));
+// 次の進行の宛先から処理の回（`started`。値はログの長さで決まる）を外した 3 要素。外す前に、処理中の `busy.started` と
+// 一致することを確かめる（#2217）。処理中でなければ `null`。
+const nextTick = async (page) => {
+  const [addr, state] = (await page.evaluate(() => [window.__fandheTest.nextTick(), window.__fandheTest.stateJson()]))
+    .map((s) => JSON.parse(s));
+  if (addr === null) return null;
+  const { started, ...rest } = addr;
+  assert.equal(started, state.engine.stateWithoutLog.run.busy?.started ?? 0);
+  return rest;
+};
+// 宛先から処理の回を外す（比べる値はログの長さによらない 3 要素だけにする）。
+const withoutStarted = ({ started: _started, ...rest }) => rest;
 const interval = (page) => page.evaluate(() => window.__fandheTest.tickIntervalMs());
 
 // 進行がちょうど n 段になった瞬間に、同じ同期区間で ops を順に click し、click ごとの後の書き出し（afters）を返す。
@@ -155,7 +166,7 @@ test('B-6 復帰で世代が 2 になり、保存時の状態へ戻り、復帰�
     assert.equal(kindCount(saved, 'checkpoint_saved'), 1);
     assert.equal(saved.generation, 1);
     assert.equal(stateOf(saved).run.busy.done, 3);
-    assert.deepEqual(addr, { generation: 1, step: ST1, index: 4 });
+    assert.deepEqual(withoutStarted(addr), { generation: 1, step: ST1, index: 4 });
 
     assert.equal(restored.generation, 2);
     assert.equal(restored.current, ST1);

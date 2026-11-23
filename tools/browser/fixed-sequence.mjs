@@ -133,7 +133,7 @@ export function compareOps(expected, actual) {
 export const OP_KEY_ALLOWLIST = new Set([
   'draft', 'submit', 'input', 'tick', 'control',
   'choice', 'command', 'text', 'ui', 'view', 'path', 'approval', 'decision', 'target', 'cancel',
-  'generation', 'step', 'index',
+  'generation', 'step', 'index', 'started',
   'stop', 'save', 'open_hint', 'go_to', 'restore', 'begin', 'set_guidance',
 ]);
 const ISO_DATETIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

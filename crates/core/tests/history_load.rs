@@ -437,7 +437,7 @@ fn stage5_too_many_ops_through_load_history() {
 
 #[test]
 fn stage5_newer_history_format_and_other_pack() {
-    let b = bytes_of(|v| v["history_format"] = json!(2));
+    let b = bytes_of(|v| v["history_format"] = json!(3));
     assert_eq!(refused(&b), LoadReason::HistoryFormatNewer);
     let b = bytes_of(|v| v["pack_id"] = json!("other"));
     assert_eq!(refused(&b), LoadReason::OtherPack);
@@ -520,14 +520,14 @@ fn stages_4_to_6_follow_history_load_order() {
         (
             bytes_of(|v| {
                 v["ops"] = ops_of(MAX_OPS + 1);
-                v["history_format"] = json!(2);
+                v["history_format"] = json!(3);
             }),
             LoadReason::TooManyOps,
             LoadReason::HistoryFormatNewer,
         ),
         (
             bytes_of(|v| {
-                v["history_format"] = json!(2);
+                v["history_format"] = json!(3);
                 v["pack_id"] = json!("other");
             }),
             LoadReason::HistoryFormatNewer,
@@ -923,7 +923,7 @@ fn all_nineteen_reasons_reach_the_single_entry() {
             refuse,
         ),
         (
-            ver(|v| v["history_format"] = json!(2)),
+            ver(|v| v["history_format"] = json!(3)),
             no_edit(),
             R::HistoryFormatNewer,
             refuse,

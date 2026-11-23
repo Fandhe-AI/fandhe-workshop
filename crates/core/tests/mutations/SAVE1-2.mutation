@@ -2,8 +2,8 @@ id: SAVE1-2
 package: fandhe-workshop-core
 test: history_replay
 target: crates/core/src/history_replay.rs
-find:                 let (next, events) = apply(ir, state, op.clone());
-replace:                 let (next, events) = if matches!(op, Op::Control(_)) { (state, Vec::new()) } else { apply(ir, state, op.clone()) };
+find:                 let op = rewrite(&state, op.clone());
+replace:                 let op = rewrite(&state, op.clone()); if matches!(op, Op::Control(_)) { continue; }
 expect-fail: scripted_history_replays_to_snapshot
 expect-fail: property_replay_matches_snapshot_fixed
 expect-fail: property_replay_matches_snapshot_guided

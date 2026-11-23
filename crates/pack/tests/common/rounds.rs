@@ -72,6 +72,7 @@ pub fn run_plan(d: &mut impl Drive, plan: &[PlanStep]) -> Vec<Event> {
                     generation: run.generation,
                     step: run.current.clone().expect("current"),
                     index: run.busy.as_ref().expect("busy").done,
+                    started: run.busy.as_ref().expect("busy").started,
                 };
                 events.extend(d.apply(Op::Tick(addr)));
             }

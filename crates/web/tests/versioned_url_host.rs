@@ -14,7 +14,7 @@ use fandhe_workshop_contract::storage::{DeliveryScope, HistoryKey};
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
-use fandhe_workshop_core::history_replay::replay;
+use fandhe_workshop_core::history_replay::replay_legacy;
 use fandhe_workshop_core::{load_ir, Session, SessionState};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
@@ -52,8 +52,8 @@ fn history(version: &str) -> Vec<u8> {
     let ir = load_ir(&ir_json(version)).unwrap();
     let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    let state = replay(&ir, initial(), &env.ops).unwrap();
-    let built = build_envelope(&ir, &env.start, env.ops, state).unwrap();
+    let (state, ops) = replay_legacy(&ir, initial(), &env.ops).unwrap();
+    let built = build_envelope(&ir, &env.start, ops, state).unwrap();
     export_bytes(&built).unwrap()
 }
 

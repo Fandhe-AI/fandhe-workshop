@@ -1,6 +1,6 @@
 {
-  "sample_version": 8,
-  "contract_version": 8,
+  "sample_version": 9,
+  "contract_version": 9,
   "ir": "engine-event-consistency/test-data/min-3step.json",
   "initial": {
     "run": {
@@ -161,7 +161,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 0,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -253,7 +254,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 0,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -282,7 +284,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 0,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -346,7 +349,8 @@
         "tick": {
           "generation": 1,
           "step": "main/st-1",
-          "index": 0
+          "index": 0,
+          "started": 2
         }
       },
       "before": {
@@ -354,7 +358,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 0,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -383,7 +388,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 1,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -432,7 +438,8 @@
         "tick": {
           "generation": 1,
           "step": "main/st-1",
-          "index": 1
+          "index": 1,
+          "started": 2
         }
       },
       "before": {
@@ -440,7 +447,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 1,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -469,7 +477,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 2,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -522,7 +531,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 2,
-          "total": 5
+          "total": 5,
+          "started": 2
         },
         "completed": false,
         "slices": {
@@ -605,7 +615,8 @@
         "tick": {
           "generation": 1,
           "step": "main/st-1",
-          "index": 2
+          "index": 2,
+          "started": 2
         }
       },
       "before": {
@@ -691,7 +702,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 0,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -777,7 +789,8 @@
         "tick": {
           "generation": 2,
           "step": "main/st-1",
-          "index": 0
+          "index": 0,
+          "started": 13
         }
       },
       "before": {
@@ -785,7 +798,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 0,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -814,7 +828,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 1,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -863,7 +878,8 @@
         "tick": {
           "generation": 2,
           "step": "main/st-1",
-          "index": 1
+          "index": 1,
+          "started": 13
         }
       },
       "before": {
@@ -871,7 +887,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 1,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -900,7 +917,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 2,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -949,7 +967,8 @@
         "tick": {
           "generation": 2,
           "step": "main/st-1",
-          "index": 2
+          "index": 2,
+          "started": 13
         }
       },
       "before": {
@@ -957,7 +976,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 2,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -986,7 +1006,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 3,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -1059,7 +1080,8 @@
         "tick": {
           "generation": 2,
           "step": "main/st-1",
-          "index": 3
+          "index": 3,
+          "started": 13
         }
       },
       "before": {
@@ -1067,7 +1089,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 3,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -1096,7 +1119,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 4,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {
@@ -1145,7 +1169,8 @@
         "tick": {
           "generation": 2,
           "step": "main/st-1",
-          "index": 4
+          "index": 4,
+          "started": 13
         }
       },
       "before": {
@@ -1153,7 +1178,8 @@
         "current": "main/st-1",
         "busy": {
           "done": 4,
-          "total": 5
+          "total": 5,
+          "started": 13
         },
         "completed": false,
         "slices": {

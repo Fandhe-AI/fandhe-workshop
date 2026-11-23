@@ -170,9 +170,12 @@ pub(crate) fn on_input(ir: &Ir, state: &mut SessionState, input: Input) -> Vec<E
         confirm::OnAccept::Achieve(items) => Some(items),
     };
     events.push(judged);
+    // 処理の回は操作の前のログの長さ（`Busy::started`）。ログへは `apply` の最後に足すため、ここではまだ操作の前の長さである。
+    let started = u32::try_from(state.log.len()).unwrap_or(u32::MAX);
     events.extend(accept(
         ir,
         &mut state.run,
+        started,
         &current,
         &step,
         &effects,
@@ -289,9 +292,14 @@ fn accepted_effects(
 ///
 /// 自然文も同じ経路で適用する（`text_judge::accept_text` と同じ結果になる）。`processing` を持つ Step は
 /// 処理中（`busy`）にする。`total` が `u32` に収まらなければ最大値に倒す。
+#[allow(
+    clippy::too_many_arguments,
+    reason = "受付の材料を 1 か所で受ける私的な関数で、束ねる型を作るほどの呼び出し元が無い"
+)]
 fn accept(
     ir: &Ir,
     run: &mut RunState,
+    started: u32,
     uid: &StepUid,
     step: &Step,
     effects: &[EffectItem],
@@ -317,6 +325,7 @@ fn accept(
         run.busy = Some(Busy {
             done: 0,
             total: u32::try_from(step.processing.len()).unwrap_or(u32::MAX),
+            started,
         });
     }
     events

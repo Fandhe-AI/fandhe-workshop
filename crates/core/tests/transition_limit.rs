@@ -400,7 +400,11 @@ fn busy_state(with_entry: bool) -> (Ir, SessionState, TickAddr) {
         .or_default()
         .status
         .insert(uid("main/f1"), StepStatus::Accepted);
-    before.run.busy = Some(Busy { done: 0, total: 1 });
+    before.run.busy = Some(Busy {
+        done: 0,
+        total: 1,
+        started: 0,
+    });
     if with_entry {
         // 入口の写しは入力を受け付け直せる状態（Entered）。進行からの復帰はここへ戻る。
         before.entry = Some(EntryCopy {
@@ -412,6 +416,7 @@ fn busy_state(with_entry: bool) -> (Ir, SessionState, TickAddr) {
         generation: before.run.generation,
         step: uid("main/f1"),
         index: 0,
+        started: before.run.busy.as_ref().map_or(0, |b| b.started),
     };
     (ir, before, addr)
 }
@@ -435,7 +440,11 @@ fn tick_path_returns_without_busy_and_does_not_loop() {
     );
     // 再入力で同じ Step が処理中になっても、復帰前の宛先は無視される。
     let mut again_busy = state.clone();
-    again_busy.run.busy = Some(Busy { done: 0, total: 1 });
+    again_busy.run.busy = Some(Busy {
+        done: 0,
+        total: 1,
+        started: 0,
+    });
     let (_, again) = apply(&ir, again_busy, Op::Tick(addr.clone()));
     assert!(limit_landings(&again).is_empty(), "{again:?}");
     assert_eq!(
@@ -473,7 +482,11 @@ fn busy_limit_without_entry_copy_keeps_current_step() {
     assert_eq!(moved.run.current, Some(uid("main/f1")));
     // 復帰前の宛先は無効。
     let mut again_busy = state;
-    again_busy.run.busy = Some(Busy { done: 0, total: 1 });
+    again_busy.run.busy = Some(Busy {
+        done: 0,
+        total: 1,
+        started: 0,
+    });
     let (_, again) = apply(&ir, again_busy, Op::Tick(addr));
     assert_eq!(
         count(&again, |e| matches!(e, Event::Ignored { .. })),
@@ -506,6 +519,7 @@ fn busy_restore_then_limit_rewinds_review_to_entry() {
             generation: state.run.generation,
             step: uid("main/f1"),
             index: busy.done,
+            started: busy.started,
         })
     };
     let (state, _) = apply(&ir, state_at("main/f1"), text());
@@ -605,6 +619,7 @@ fn next_tick(state: &SessionState) -> Op {
         generation: state.run.generation,
         step: uid("main/f1"),
         index: busy.done,
+        started: busy.started,
     })
 }
 
@@ -796,7 +811,11 @@ fn entry_is_not_derived_across_a_step_entry() {
         .or_default()
         .status
         .insert(uid("main/f1"), StepStatus::Accepted);
-    broken.run.busy = Some(Busy { done: 0, total: 1 });
+    broken.run.busy = Some(Busy {
+        done: 0,
+        total: 1,
+        started: 0,
+    });
     let (stopped, events) = apply(&ir, broken.clone(), Op::Control(Control::Stop));
     assert!(
         matches!(events.as_slice(), [Event::Warning { .. }]),

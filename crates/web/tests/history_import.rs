@@ -20,7 +20,7 @@ use fandhe_workshop_core::changed::replay_changes;
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
-use fandhe_workshop_core::history_replay::replay;
+use fandhe_workshop_core::history_replay::replay_legacy;
 use fandhe_workshop_core::input::{Control, Op};
 use fandhe_workshop_core::version_record::record_versions;
 use fandhe_workshop_core::world::World;
@@ -55,8 +55,8 @@ fn loadable() -> (Vec<u8>, SessionState) {
     let ir = ir();
     let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    let state = replay(&ir, initial(), &env.ops).unwrap();
-    let built = build_envelope(&ir, &env.start, env.ops, state.clone()).unwrap();
+    let (state, ops) = replay_legacy(&ir, initial(), &env.ops).unwrap();
+    let built = build_envelope(&ir, &env.start, ops, state.clone()).unwrap();
     (export_bytes(&built).unwrap(), state)
 }
 
@@ -81,8 +81,8 @@ fn loadable_with(word: &str) -> Vec<u8> {
         .unwrap()
         .replace("first-note", word);
     let env = parse_history_envelope(parse_history_json(text.as_bytes()).unwrap()).unwrap();
-    let state = replay(&ir, initial(), &env.ops).unwrap();
-    let built = build_envelope(&ir, &env.start, env.ops, state).unwrap();
+    let (state, ops) = replay_legacy(&ir, initial(), &env.ops).unwrap();
+    let built = build_envelope(&ir, &env.start, ops, state).unwrap();
     export_bytes(&built).unwrap()
 }
 
