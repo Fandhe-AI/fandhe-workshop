@@ -141,13 +141,19 @@ async function walk(srv, page, rec, sabotage) {
     current = uid;
     await measure(uid, status);
   };
-  // 章の終わり: 章の最後の達成の直後に 3 秒の期限を 1 つ決め、操作のタブの確認・切り替えと「次の章へ進む」の `trial` のクリックに
-  // その残りを渡す（出るのを待つのも押せる状態になるのを待つのも Playwright の操作で、期限はこの 1 つ）。期限が切れるか通らなければ
-  // （Step, 対象）の欠けに数えて止める。ボタンは操作のパネルの末尾にあるので、paneAware の nextChapter と同じく操作のタブを選んでから判定する。
+  // 章の終わり: journey は beforeNext があると達成を待たずに渡す。章の最後の Step の達成（status が achieved）を観測した時点で
+  // 3 秒の期限を 1 つ決め、処理の終わり（nextTick が null）の待ち・操作のタブの確認と切り替え・「次の章へ進む」の `trial` のクリックに
+  // その残りを渡す（出るのを待つのも押せる状態になるのを待つのもこの期限の中）。期限が切れるか通らなければ（Step, 対象）の欠けに数えて止める。
+  // ボタンは操作のパネルの末尾にあるので、paneAware の nextChapter と同じく操作のタブを選んでから判定する。
   // 返った後（押せるボタンがある画面）で (2)(3) を測り、nextChapter の press で押す。測るのと押すのは期限の外。
   const beforeNext = async (uid) => {
     current = uid;
     probes += 1;
+    // 達成までは模範解答の最後の操作の後の処理で、journey の at と同じ上限 T で待つ（ここは判定の期限の外）。
+    await page.waitForFunction((u) => {
+      const e = JSON.parse(window.__fandheTest.stateJson()).engine;
+      return e.current === u && e.stateWithoutLog.run.slices.main?.status?.[u] === 'achieved';
+    }, uid, { timeout: T });
     const end = Date.now() + TRIAL;
     // Playwright の timeout: 0 は「上限なし」なので、残りが 0 以下なら操作に渡さず期限切れにする。
     const left = () => {
@@ -156,6 +162,7 @@ async function walk(srv, page, rec, sabotage) {
       return r;
     };
     try {
+      await page.waitForFunction(() => window.__fandheTest.nextTick() === 'null', null, { timeout: left() });
       if ((await page.getAttribute('#pane-tab-ops', 'aria-selected', { timeout: left() })) !== 'true') {
         await page.click('#pane-tab-ops', { timeout: left() });
       }
