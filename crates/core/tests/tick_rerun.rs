@@ -27,11 +27,22 @@ fn first_note() -> Op {
     Op::Input(Input::Command("/make-note first-note".into()))
 }
 
-/// 処理中が解けるまで、次の宛先の進行を送る。
+/// 処理中が解けるまで、次の宛先の進行を送る。st-1 の進行は 5 つなので 5 回を上限にし、各回で進んだことと、
+/// 最後に処理中が解けたことを確かめる（正しい宛先まで `Stale` になる回帰で無限に送り続けない）。
 fn finish(s: &mut Session) {
-    while let Some(addr) = next_tick(s.state()) {
+    for _ in 0..5 {
+        let Some(addr) = next_tick(s.state()) else {
+            return;
+        };
+        let done = s.state().run.busy.as_ref().map(|b| b.done);
         s.apply(Op::Tick(addr));
+        assert_ne!(
+            s.state().run.busy.as_ref().map(|b| b.done),
+            done,
+            "進行が受け付けられる"
+        );
     }
+    assert!(s.state().run.busy.is_none(), "5 回で処理中が解ける");
 }
 
 #[test]
