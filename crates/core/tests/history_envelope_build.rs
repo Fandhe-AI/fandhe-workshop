@@ -15,7 +15,7 @@ use common::history_sample::{
 };
 use common::property::{check, DEFAULT_CASES, MAX_OPS};
 use fandhe_workshop_contract::content_hash::content_hash;
-use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
+use fandhe_workshop_contract::history::HistoryOp;
 use fandhe_workshop_contract::history_version::Version3;
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::limits::MAX_INPUT_CODE_POINTS;
@@ -60,10 +60,7 @@ fn samples_are_rebuilt_byte_for_byte() {
         let h = load(name);
         let engine = Version3::parse(&h.versions.engine).unwrap();
         let versions = record_versions_with(&ir, engine, &hash).unwrap();
-        let mut rebuilt = build_envelope_with(&ir, versions, &h.start, h.ops, h.snapshot).unwrap();
-        // 組み立ては今の版で書く。サンプルは版 1 のまま置くので、版の欄だけをそろえて比べる（#2217）。
-        assert_eq!(rebuilt.history_format, HISTORY_CONTRACT_VERSION);
-        rebuilt.history_format = h.history_format;
+        let rebuilt = build_envelope_with(&ir, versions, &h.start, h.ops, h.snapshot).unwrap();
         assert!(reference_export(&rebuilt) == golden, "{name}");
     }
 }
@@ -244,11 +241,9 @@ fn sample_rebuild_roundtrips_and_keeps_positions() {
         let h = load(name);
         let engine = Version3::parse(&h.versions.engine).unwrap();
         let versions = record_versions_with(&ir, engine, &hash).unwrap();
-        let mut rebuilt =
+        let rebuilt =
             build_envelope_with(&ir, versions, &h.start, h.ops.clone(), h.snapshot.clone())
                 .unwrap();
-        assert_eq!(rebuilt.history_format, HISTORY_CONTRACT_VERSION);
-        rebuilt.history_format = h.history_format;
         check_roundtrip(reference_export, import, &rebuilt)
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         check_log_positions(&rebuilt.snapshot).unwrap_or_else(|e| panic!("{name}: {e}"));

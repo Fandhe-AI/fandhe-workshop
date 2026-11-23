@@ -1,6 +1,6 @@
 //! 履歴の形式の版 1（進行の宛先と処理中に `started` が無い）の履歴を、変換して開く経路の試験（#2217、`docs/history-format.md` の 7 節）。
 //!
-//! 契約の試料（`two-rounds`。版 1）の `ops` を `replay_legacy` で適用し直し、`started` を埋めた `ops` と状態を基準にする。
+//! 版 1 の写し（`tests/data/history-v1/two-rounds.json`。契約の試料を版 2 にする前の `two-rounds`）の `ops` を `replay_legacy` で適用し直し、`started` を埋めた `ops` と状態を基準にする。
 //! その包みから `started` を全部消して版 1 にしたバイト列を `load_session` に渡し、基準と同じ状態・`ops` で開くこと、
 //! 書き出し直した版 2 の包みが変換なしで開くこと、版 1 のまま版の欄だけを 2 にした包み（変換を通らない）は開かないこと、
 //! 写しを書き換えた版 1 は今までどおり `replay_mismatch` になることを確かめる。呼び出し元は CI の `make test` のみである。
@@ -8,7 +8,7 @@
 mod common;
 
 use common::contract_sample::{load as load_sample, testdata_dir};
-use common::history_sample::read_bytes;
+use common::history_sample::read_legacy_bytes;
 use fandhe_workshop_contract::content_hash::content_hash;
 use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
 use fandhe_workshop_contract::history_version::{HistoryVersions, Verdict};
@@ -17,7 +17,7 @@ use fandhe_workshop_contract::limits::MAX_HISTORY_BYTES;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_core::event::{Event, IgnoreReason};
 use fandhe_workshop_core::history_boot::{boot_session, BootOutcome};
-use fandhe_workshop_core::history_envelope::build_envelope;
+use fandhe_workshop_core::history_envelope::{build_envelope, SessionEnvelope};
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{
     load_session, parse_history_envelope, parse_history_json, LoadedSession,
@@ -44,8 +44,9 @@ fn opening(ir: &Ir) -> HistoryVersions {
 
 /// 試料の `ops`（版 1）と開始点。
 fn sample_ops() -> (Vec<SessionOp>, String) {
-    let env = parse_history_envelope(parse_history_json(&read_bytes("two-rounds")).expect("json"))
-        .expect("envelope");
+    let env =
+        parse_history_envelope(parse_history_json(&read_legacy_bytes("two-rounds")).expect("json"))
+            .expect("envelope");
     (env.ops, env.start)
 }
 
@@ -447,4 +448,58 @@ fn booted_legacy_history_stays_savable_after_the_reload() {
         ),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn typed_legacy_envelope_with_nonzero_started_is_refused() {
+    // 型つきの包みを直接受ける公開の照合では、JSON の入口の欄の検査を通らない。版 1 の照合は写しの `started` を 0 にそろえ、
+    // `ops` の `started` を埋め直すので、書き足した 0 でない値はその前に断る（どの場所でも。`malformed`）。
+    let (ops, start) = busy_saved_ops();
+    let (_, _, value) = upgraded_from(&ops, &start);
+    let ir = ir();
+    let base = parse_history_envelope(parse_history_json(&legacy_bytes(value, 1)).expect("json"))
+        .expect("envelope");
+    assert!(
+        verify_envelope(&ir, load_sample().initial, &base).is_ok(),
+        "前提: 書き足さなければ開く"
+    );
+    let tick_at = base
+        .ops
+        .iter()
+        .position(|o| matches!(o, HistoryOp::Engine(Op::Tick(_))))
+        .expect("tick");
+    let places: [&dyn Fn(&mut SessionEnvelope); 3] = [
+        &|e| {
+            if let HistoryOp::Engine(Op::Tick(a)) = &mut e.ops[tick_at] {
+                a.started = 1;
+            }
+        },
+        &|e| e.snapshot.run.busy.as_mut().expect("busy").started = 1,
+        &|e| {
+            e.snapshot
+                .checkpoints
+                .values_mut()
+                .find_map(|c| c.run.busy.as_mut())
+                .expect("busy checkpoint")
+                .started = 1;
+        },
+    ];
+    for (i, place) in places.iter().enumerate() {
+        let mut env = base.clone();
+        place(&mut env);
+        let err = verify_envelope(&ir, load_sample().initial, &env).expect_err("refused");
+        assert!(
+            matches!(err, VerifyError::LegacyStarted),
+            "place {i}: {err}"
+        );
+        assert_eq!(err.load_reason(), Some(LoadReason::Malformed), "place {i}");
+        let (opened, _) = open_history_upgrading(
+            &ir,
+            &opening(&ir),
+            &OpeningCaps::current(),
+            load_sample().initial,
+            &env,
+        );
+        assert_eq!(opened.state(), None, "place {i}");
+    }
 }

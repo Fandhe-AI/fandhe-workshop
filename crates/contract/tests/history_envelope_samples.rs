@@ -7,7 +7,9 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use fandhe_workshop_contract::history::{HistoryEnvelope, EXPORT_FORM, HISTORY_FORMAT_NAME};
+use fandhe_workshop_contract::history::{
+    HistoryEnvelope, EXPORT_FORM, HISTORY_CONTRACT_VERSION, HISTORY_FORMAT_NAME,
+};
 use serde_json::Value;
 
 const SAMPLES: [&str; 3] = ["empty", "two-rounds", "draft-rejected"];
@@ -41,8 +43,7 @@ fn samples_parse_without_core() {
     for name in SAMPLES {
         let env: Env = serde_json::from_str(&read(name)).unwrap();
         assert_eq!(env.format, HISTORY_FORMAT_NAME, "{name}");
-        // サンプルは仕様の写しのまま版 1 で置き、開くときに変換する（`docs/history-format.md` の 7 節）。
-        assert_eq!(env.history_format, 1, "{name}");
+        assert_eq!(env.history_format, HISTORY_CONTRACT_VERSION, "{name}");
         env.versions.parse().unwrap();
     }
 }

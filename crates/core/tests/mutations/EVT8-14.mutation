@@ -1,0 +1,8 @@
+id: EVT8-14
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_replay.rs
+find:         .is_some_and(|s| *s != envelope.snapshot || has_tick_started(&envelope.ops))
+replace:         .is_some_and(|s| *s != envelope.snapshot && has_tick_started(&envelope.ops))
+expect-fail: typed_legacy_envelope_with_nonzero_started_is_refused
+note: 型つきの包みを受ける公開の照合で、版 1 の 0 でない `started` を写しと `ops` の両方にあるときだけ断る（片方だけ書き足した包みがそろえ・埋め直しで通る。#2217）

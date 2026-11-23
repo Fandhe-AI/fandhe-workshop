@@ -95,7 +95,8 @@
 - 版 1 のエンジンは版 2 の履歴を開かない。`started` を知らず（`TickAddr`・`Busy` は知らない欄を断る）、履歴の形式の版も新しいためで、理由は型の段の `malformed` か版の段の理由のどちらかになる
 - 起動の復元（`history_boot::boot_session`）は開いた後に再読み込み（`Reload`・`Reloaded`）を足す。変換した版 2 に足した保存用の包みが保存の上限（大きさ・件数）を超えるときは、開かずに `too_large`（件数なら `too_many_ops`）で断り、保存先の版 1 は上書きしない
 - core の `open_history`・`verify_envelope` は埋めた `ops` を返さない。版 1 の履歴を開いて続きを記録するなら、埋めた `ops` も返す `open_history_upgrading`・`verify_envelope_upgrading` か、`history_load::load_session` を使う
-- 版 1 のサンプル（`testdata/contract/history/`・`testdata/save-restore-versions/`）は、仕様の写しのまま版 1 で置き、変換の経路の試験に使う
+- 型つきの包みを直接受ける公開の照合（`verify_envelope`・`verify_envelope_upgrading`・`open_history_upgrading`）は、JSON の入口の段 5 を通らない。版 1 の包みの `ops` の `tick`・写しの `run.busy`・チェックポイントの `run.busy` に 0 でない `started` があれば、0 へのそろえと埋め直しの前に `VerifyError::LegacyStarted`（`malformed`）で断る
+- 契約のサンプル（`testdata/contract/history/`）は版 2 で置き、版 1 の `two-rounds.json` は変換の経路の試験の入力として `crates/core/tests/data/history-v1/` に置く。`testdata/save-restore-versions/` は仕様の写しのまま版 1 で置く
 
 ## 変更履歴
 

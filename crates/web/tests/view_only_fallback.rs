@@ -74,7 +74,7 @@ fn history(version: &str) -> Vec<u8> {
     let ir = load_ir(&ir_json(version)).unwrap();
     let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    // 試料は版 1（進行の宛先に処理の回が無い）。回を埋めて適用し、進行が実際に進む履歴にする（#2217）。
+    // 試料の進行の宛先の回は試料の手で組んだログの添字で、この教材では合わない。回を埋め直して適用し、進行が実際に進む履歴にする（#2217）。
     let (state, ops) = replay_legacy(&ir, initial(), &env.ops).unwrap();
     let built = build_envelope(&ir, &env.start, ops, state).unwrap();
     export_bytes(&built).unwrap()

@@ -62,8 +62,7 @@ fn samples_parse_with_core_types() {
     for name in SAMPLES {
         let h = load(name);
         assert_eq!(h.format, HISTORY_FORMAT_NAME, "{name}");
-        // サンプルは仕様の写しのまま版 1 で置く（`docs/history-format.md` の 7 節）。
-        assert_eq!(h.history_format, 1, "{name}");
+        assert_eq!(h.history_format, HISTORY_CONTRACT_VERSION, "{name}");
         h.versions
             .parse()
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
@@ -239,18 +238,14 @@ fn rebuild(h: &H) -> H {
     let ir_path = common::contract_sample::testdata_dir()
         .join("engine-event-consistency/test-data/min-3step.json");
     let ir = load_ir(&std::fs::read(ir_path).unwrap()).unwrap();
-    let mut e = build_envelope_with(
+    build_envelope_with(
         &ir,
         h.versions.clone(),
         &h.start,
         h.ops.clone(),
         h.snapshot.clone(),
     )
-    .expect("start must be in the IR");
-    // 組み立ては今の版で書く。サンプルは版 1 のまま置くので、版の欄だけをそろえて比べる（#2217）。
-    assert_eq!(e.history_format, HISTORY_CONTRACT_VERSION);
-    e.history_format = h.history_format;
-    e
+    .expect("start must be in the IR")
 }
 
 #[test]

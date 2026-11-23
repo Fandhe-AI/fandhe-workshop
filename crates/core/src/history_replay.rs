@@ -227,6 +227,8 @@ pub enum VerifyError {
         /// 最初に食い違った欄。
         field: SnapshotField,
     },
+    /// 履歴の形式の版 1 の包みに、0 でない `started`（進行の宛先・処理中）がある。版 1 の形に `started` は無い（#2217）。
+    LegacyStarted,
 }
 
 impl VerifyError {
@@ -240,6 +242,8 @@ impl VerifyError {
             VerifyError::Mismatch { .. } | VerifyError::Replay(ReplayError::BlankSubmit { .. }) => {
                 Some(LoadReason::ReplayMismatch)
             }
+            // JSON の入口（段 5）で欄があれば `malformed` にするのと同じ理由にする。
+            VerifyError::LegacyStarted => Some(LoadReason::Malformed),
             VerifyError::Replay(_) => None,
         }
     }
@@ -252,6 +256,7 @@ impl fmt::Display for VerifyError {
             VerifyError::Mismatch { field } => {
                 write!(f, "replayed state differs from the snapshot in {field:?}")
             }
+            VerifyError::LegacyStarted => f.write_str("history format 1 has a nonzero started"),
         }
     }
 }
@@ -292,6 +297,15 @@ pub fn verify_envelope_upgrading(
     envelope: &SessionEnvelope,
 ) -> Result<(SessionState, Option<Vec<SessionOp>>), VerifyError> {
     let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+    // 版 1 の照合は写しの `started` を 0 にそろえ、`ops` の `started` を埋め直す。型つきの包みを直接受ける公開の口では、
+    // 書き足した 0 でない値がそろえ・埋め直しで消えて通るため、その前に断る（欄の有無は JSON の入口の段 5 が見る）。
+    let legacy_snapshot = legacy.then(|| without_started(envelope.snapshot.clone()));
+    if legacy_snapshot
+        .as_ref()
+        .is_some_and(|s| *s != envelope.snapshot || has_tick_started(&envelope.ops))
+    {
+        return Err(VerifyError::LegacyStarted);
+    }
     let (replayed, filled) = if legacy {
         let (state, ops) =
             replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
@@ -300,13 +314,9 @@ pub fn verify_envelope_upgrading(
         let state = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
         (state, None)
     };
-    let difference = if legacy {
-        first_difference(
-            &without_started(replayed.clone()),
-            &without_started(envelope.snapshot.clone()),
-        )
-    } else {
-        first_difference(&replayed, &envelope.snapshot)
+    let difference = match &legacy_snapshot {
+        Some(snapshot) => first_difference(&without_started(replayed.clone()), snapshot),
+        None => first_difference(&replayed, &envelope.snapshot),
     };
     match difference {
         None => Ok((replayed, filled)),
@@ -351,6 +361,12 @@ pub fn replay_legacy(
         })
         .collect();
     Ok((state, upgraded))
+}
+
+/// `ops` の進行の宛先に 0 でない `started` があるか。
+fn has_tick_started(ops: &[SessionOp]) -> bool {
+    ops.iter()
+        .any(|op| matches!(op, HistoryOp::Engine(Op::Tick(a)) if a.started != 0))
 }
 
 /// 処理中の `started` を 0 にした写し。版 1 の写しは `started` を持たず 0 で読まれるため、版 1 の履歴の照合で使う。

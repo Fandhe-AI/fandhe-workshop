@@ -1,6 +1,6 @@
 {
   "format": "fandhe-workshop-history",
-  "history_format": 1,
+  "history_format": 2,
   "pack_id": "min-3step",
   "versions": {
     "engine": "0.0.0",
@@ -45,35 +45,40 @@
       "tick": {
         "generation": 2,
         "step": "main/st-1",
-        "index": 0
+        "index": 0,
+        "started": 7
       }
     },
     {
       "tick": {
         "generation": 2,
         "step": "main/st-1",
-        "index": 1
+        "index": 1,
+        "started": 7
       }
     },
     {
       "tick": {
         "generation": 2,
         "step": "main/st-1",
-        "index": 2
+        "index": 2,
+        "started": 7
       }
     },
     {
       "tick": {
         "generation": 2,
         "step": "main/st-1",
-        "index": 3
+        "index": 3,
+        "started": 7
       }
     },
     {
       "tick": {
         "generation": 2,
         "step": "main/st-1",
-        "index": 4
+        "index": 4,
+        "started": 7
       }
     },
     {
@@ -108,35 +113,40 @@
       "tick": {
         "generation": 3,
         "step": "main/st-1",
-        "index": 0
+        "index": 0,
+        "started": 31
       }
     },
     {
       "tick": {
         "generation": 3,
         "step": "main/st-1",
-        "index": 1
+        "index": 1,
+        "started": 31
       }
     },
     {
       "tick": {
         "generation": 3,
         "step": "main/st-1",
-        "index": 2
+        "index": 2,
+        "started": 31
       }
     },
     {
       "tick": {
         "generation": 3,
         "step": "main/st-1",
-        "index": 3
+        "index": 3,
+        "started": 31
       }
     },
     {
       "tick": {
         "generation": 3,
         "step": "main/st-1",
-        "index": 4
+        "index": 4,
+        "started": 31
       }
     },
     {

@@ -1,6 +1,6 @@
 {
   "format": "fandhe-workshop-history",
-  "history_format": 1,
+  "history_format": 2,
   "pack_id": "min-3step",
   "versions": {
     "engine": "0.0.0",

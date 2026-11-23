@@ -2,8 +2,8 @@ id: SAVE1-1
 package: fandhe-workshop-core
 test: history_verify
 target: crates/core/src/history_replay.rs
-find:         first_difference(&replayed, &envelope.snapshot)
-replace:         None::<SnapshotField>
+find:         None => first_difference(&replayed, &envelope.snapshot),
+replace:         None => None::<SnapshotField>,
 expect-fail: tampered_snapshot_is_replay_mismatch
 expect-fail: tampered_ops_is_replay_mismatch
 expect-fail: property_tampered_ops_never_open_wrong_state_fixed

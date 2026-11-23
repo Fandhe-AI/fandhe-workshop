@@ -1,10 +1,10 @@
 # contract/history
 
-履歴の包み `HistoryEnvelope`（`HISTORY_CONTRACT_VERSION` = 1）のサンプルです。書き出し→読み込みの往復でログの並びと位置が
+履歴の包み `HistoryEnvelope`（`HISTORY_CONTRACT_VERSION` = 2）のサンプルです。書き出し→読み込みの往復でログの並びと位置が
 変わらないことの基準になります（TASK-309 3/3）。保存・読み込みの担当（TASK-174・TASK-310・TASK-315・TASK-330）が参照します。
 JSON はコメントを書けないため、説明は本ファイルに置きます。
 
-- サンプル: `empty.json`・`two-rounds.json`・`draft-rejected.json`（サンプルの版 1）
+- サンプル: `empty.json`・`two-rounds.json`・`draft-rejected.json`（サンプルの版 2）
 - 読む部品: `crates/core/tests/common/history_sample.rs`
 - 組み立て直す試験: `crates/core/tests/history_envelope_build.rs`（実装の `history_envelope` で包み直し、バイト一致を見ます。TASK-315 2/2）
 - 適合試験: `crates/core/tests/history_envelope_conformance.rs`（core の型で往復・バイト一致・性質テスト・比較器の自己確認）
@@ -30,7 +30,7 @@ spec は private のため、本文を写さず ID（SAVE-2・SAVE-17・SAVE-18�
 | 欄 | 意味 |
 |---|---|
 | `format` | 形式名。`fandhe-workshop-history` |
-| `history_format` | 包みの形の版。1 |
+| `history_format` | 包みの形の版。2 |
 | `pack_id`・`start` | 教材の ID と最初の開始点の ID |
 | `versions` | 4 軸の版の欄（`engine`・`ir_format`・`vocab`・`content`・`content_hash`・`refs`） |
 | `ops` | 入力の列。`submit`・`draft`・`reload`・`input`・`tick`・`control` の 6 種だけ。順を変えない |
@@ -67,6 +67,7 @@ TASK-205 の `event-sequence.json` の並べ方と細目に揃えています。
 - 2 周目は、`Control::Begin` が `Begun` と `Entered` を出し、実行の状態を開始直後へ戻します（世代は進みます）
 - `ChapterCompleted` は、章の最後の Step を達成した操作のイベントの最後に並びます
 - 2 周目のチェックポイントの ID は、1 周目の次の番号（2）です
+- 進行の宛先 `tick` の `started`（どの回の処理か）は、写しのログで処理を始めた送信の `input_received` の添字（その前のログの長さ）です。`two-rounds.json` の 1 周目は 0（書き出さない）、停止の後の送り直しは 7、2 周目は 31 です。写しは手で組んだものなので、別の教材や `apply()` で適用し直したログとは添字が合いません（適用し直す試験は `replay_legacy` で埋め直します）
 
 ## 机上の照合
 
@@ -85,3 +86,4 @@ TASK-9（D-52）の決定と、スキーマ（型・サンプル）の欄を対�
 | サンプルの版 | 日付 | 内容 |
 |---|---|---|
 | 1 | 2026-10-15 | 新規（TASK-309 3/3）。空・2 周分・下書きと拒否の 3 本 |
+| 2 | 2026-11-23 | `HISTORY_CONTRACT_VERSION` 2 に合わせて 3 本を書き直した（#2217）。`history_format` を 2 にし、`two-rounds.json` の `tick` に `started` を足した。版 1 の `two-rounds.json` は、版 1 を変換して開く試験の入力として `crates/core/tests/data/history-v1/` へ移した |

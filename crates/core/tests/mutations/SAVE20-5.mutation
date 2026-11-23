@@ -2,7 +2,7 @@ id: SAVE20-5
 package: fandhe-workshop-core
 test: ops_rewrites
 target: crates/core/src/history_replay.rs
-find:         first_difference(&replayed, &envelope.snapshot)
-replace:         (replayed.run != envelope.snapshot.run).then_some(SnapshotField::Run)
+find:         None => first_difference(&replayed, &envelope.snapshot),
+replace:         None => (replayed.run != envelope.snapshot.run).then_some(SnapshotField::Run),
 expect-fail: every_rewrite_is_refused_or_same_value
 note: 写しとの照合を実行の位置と世界の状態だけに弱め、ログだけが変わる ops の書き換えが誤った状態で開くことを検出させる
