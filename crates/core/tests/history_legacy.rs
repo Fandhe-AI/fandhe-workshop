@@ -265,21 +265,51 @@ fn legacy_history_with_started_field_is_malformed() {
         .find(|(_, c)| c["run"]["busy"].is_object())
         .map(|(k, _)| k.clone())
         .expect("busy checkpoint");
+    // 場所ごとの、型の欄の並び（配列の形の要素の順）。
+    let tick_fields: &[&str] = &["generation", "step", "index"];
+    let busy_fields: &[&str] = &["done", "total"];
+    let orders = [tick_fields, busy_fields, busy_fields];
     let places: [&dyn Fn(&mut Value) -> &mut Value; 3] = [
         &|v| &mut v["ops"][tick_at]["tick"],
         &|v| &mut v["snapshot"]["run"]["busy"],
         &|v| &mut v["snapshot"]["checkpoints"][checkpoint.as_str()]["run"]["busy"],
     ];
+    let refused = |v: &Value| {
+        load(&serde_json::to_vec(v).expect("bytes")).err()
+            == Some(Verdict::Refused {
+                code: LoadReason::Malformed,
+            })
+    };
     for (i, place) in places.iter().enumerate() {
         let mut v = base.clone();
         place(&mut v)["started"] = 0.into();
+        assert!(refused(&v), "place {i}");
+        // serde の derive は構造体を欄の並びの配列からも読むが、配列の形では `started` を名前で見分けられない。
+        // エンジンは配列の形で書かないので、`started` の有無によらず断る（版 2 でも同じ）。
+        let object = place(&mut base.clone()).clone();
         assert_eq!(
-            load(&serde_json::to_vec(&v).expect("bytes")).err(),
-            Some(Verdict::Refused {
-                code: LoadReason::Malformed
-            }),
-            "place {i}"
+            object.as_object().map(serde_json::Map::len),
+            Some(orders[i].len())
         );
+        let fields: Vec<Value> = orders[i].iter().map(|k| object[*k].clone()).collect();
+        for (extra, format) in [(false, 1), (true, 1), (false, 2)] {
+            let mut array = if format == 1 {
+                base.clone()
+            } else {
+                let mut v2 = base.clone();
+                v2["history_format"] = 2.into();
+                v2
+            };
+            let mut items = fields.clone();
+            if extra {
+                items.push(0.into());
+            }
+            *place(&mut array) = Value::Array(items);
+            assert!(
+                refused(&array),
+                "array place {i} started {extra} format {format}"
+            );
+        }
     }
 }
 
@@ -300,6 +330,43 @@ fn legacy_history_growing_past_the_size_limit_is_too_large() {
     assert!(over.len() <= limit, "前提: 版 1 のファイルは上限の内");
     assert_eq!(
         load(&over).err(),
+        Some(Verdict::Refused {
+            code: LoadReason::TooLarge
+        })
+    );
+}
+
+#[test]
+fn legacy_history_is_measured_with_the_versions_it_will_be_saved_with() {
+    // 開いた後の保存の包みの版の欄は、履歴の版の欄ではなく今の IR のもの（`envelope_for_save`）。参照元の commit が
+    // 増えた教材で開くと、履歴の版の欄のままの版 2 が上限ちょうどでも保存の包みは上限を超えるので `too_large` で断る。
+    let limit = limit();
+    let fill = fill_below(limit);
+    let (_, near) = padded(fill, 0);
+    let (at_limit, v2) = padded(fill, limit - near);
+    assert_eq!(v2, limit, "前提: 履歴の版の欄のままの版 2 がちょうど上限");
+    assert!(load(&at_limit).is_ok(), "前提: 同じ IR なら開く");
+    let mut longer = ir();
+    longer
+        .refs
+        .push(serde_json::json!({ "name": "r", "commit": "c".repeat(40) }));
+    let open = |bytes: &[u8]| {
+        let op = opening(&longer);
+        load_session(
+            bytes,
+            longer.clone(),
+            &op,
+            &OpeningCaps::current(),
+            load_sample().initial,
+        )
+    };
+    let (small, _) = padded(0, 0);
+    assert!(
+        open(&small).is_ok_and(|l| l.notes.is_some()),
+        "前提: 参照元の違いは変換して開く"
+    );
+    assert_eq!(
+        open(&at_limit).err(),
         Some(Verdict::Refused {
             code: LoadReason::TooLarge
         })

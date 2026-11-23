@@ -2,7 +2,7 @@ id: EVT8-7
 package: fandhe-workshop-core
 test: history_legacy
 target: crates/core/src/history_load.rs
-find:     if legacy_started {
-replace:     if legacy_started && false {
+find:     let legacy_started = legacy && has_started(&value);
+replace:     let legacy_started = legacy && has_started(&value) && false;
 expect-fail: legacy_history_with_started_field_is_malformed
 note: 版 1 の包みに `started` の欄があっても断らない（版 1 の形に無い欄を書き足した履歴が変換を通る。#2217）

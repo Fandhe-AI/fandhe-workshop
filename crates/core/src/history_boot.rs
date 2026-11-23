@@ -18,9 +18,7 @@ use fandhe_workshop_contract::history_version::{ConversionNotes, HistoryVersions
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::LoadReason;
 
-use crate::history_export::export_bytes;
-use crate::history_limit::check_save;
-use crate::history_load::load_history_with_envelope;
+use crate::history_load::{load_history_with_envelope, savable};
 use crate::history_open::{Opened, OpeningCaps};
 use crate::ops_record::OpsRecorder;
 use crate::recorded_session::RecordedSession;
@@ -107,11 +105,4 @@ pub fn boot_session(
         }
     }
     BootOutcome::Restored { session, notes }
-}
-
-/// 実行環境の保存用の包みが保存の上限（[`check_save`]）の内か。作れない・書き出せない包みも保存できないので `too_large`。
-fn savable(session: &RecordedSession) -> Result<(), LoadReason> {
-    let envelope = session.envelope_for_save().ok_or(LoadReason::TooLarge)?;
-    let bytes = export_bytes(&envelope).map_err(|_| LoadReason::TooLarge)?;
-    check_save(bytes.len(), envelope.ops.len()).map_err(LoadReason::from)
 }

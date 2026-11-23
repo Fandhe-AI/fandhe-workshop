@@ -1,0 +1,8 @@
+id: EVT8-13
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/addr.rs
+find:     d.deserialize_map(MapOnly(PhantomData))
+replace:     T::deserialize(d)
+expect-fail: legacy_history_with_started_field_is_malformed
+note: 進行の宛先・処理中を配列の形からも読む（配列の形では `started` を名前で見分けられず、版 1 に書き足した `started` が通る。#2217）

@@ -34,15 +34,17 @@
 use fandhe_workshop_contract::history::{HISTORY_CONTRACT_VERSION, HISTORY_FORMAT_NAME};
 use fandhe_workshop_contract::history_version::{ConversionNotes, HistoryVersions, Verdict};
 use fandhe_workshop_contract::ir::Ir;
-use fandhe_workshop_contract::limits::{LoadEntry, MAX_HISTORY_BYTES, MAX_HISTORY_OPS};
+use fandhe_workshop_contract::limits::{LoadEntry, MAX_HISTORY_OPS};
 use fandhe_workshop_contract::load_reason::LoadReason;
 use serde_json::Value;
 
 use crate::history_envelope::SessionEnvelope;
 use crate::history_export::export_bytes;
+use crate::history_limit::check_save;
 use crate::history_open::{open_history_upgrading, Opened, OpeningCaps};
 use crate::load_gate::check_limits;
-use crate::ops_record::SessionOp;
+use crate::ops_record::{OpsRecorder, SessionOp};
+use crate::recorded_session::RecordedSession;
 use crate::session::{Session, SessionState};
 use crate::version_record::check_versions_present;
 
@@ -107,7 +109,11 @@ pub fn check_history_head(value: &Value) -> Result<(), LoadReason> {
 /// 版 1 の包みの進行の宛先・処理中に `started` の欄があれば、値が 0 でも `malformed`（`docs/history-format.md` の 7 節）。
 pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReason> {
     check_history_head(&value)?;
-    let legacy_started = legacy_has_started(&value);
+    let legacy = value
+        .get("history_format")
+        .and_then(Value::as_u64)
+        .is_some_and(|v| v < u64::from(HISTORY_CONTRACT_VERSION));
+    let legacy_started = legacy && has_started(&value);
     let env =
         serde_json::from_value::<SessionEnvelope>(value).map_err(|_| LoadReason::Malformed)?;
     if legacy_started {
@@ -121,39 +127,24 @@ pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReaso
 
 /// 段 5 の補い。版 1 の形には `started` が無い（版 1 のエンジンは知らない欄として `malformed` にしていた）。
 ///
-/// 現在の型は欠けた `started` を 0 で読むため、型の変換の前の値で欄の有無を見る。見る場所は、`ops` の `tick` と、
-/// 写しの `run.busy`・`entry.run.busy`・各チェックポイントの `run.busy`・`entry.run.busy`（`Busy`・`TickAddr` が
-/// 直列化される場所のすべて）。版の欄が版 1 でなければ見ない（#2217）。
-fn legacy_has_started(value: &Value) -> bool {
-    let legacy = value
-        .get("history_format")
-        .and_then(Value::as_u64)
-        .is_some_and(|v| v < u64::from(HISTORY_CONTRACT_VERSION));
-    if !legacy {
-        return false;
+/// 現在の型は欠けた `started` を 0 で読むため、型の変換の前の値で欄の有無を見る。値の全体を辿り、欄の名前の組が
+/// `TickAddr`・`Busy` と同じ（`started` を含む）表を探す。入れ物（写し・チェックポイント）が serde の受け付ける配列の形でも
+/// 漏れない。`TickAddr`・`Busy` 自体の配列の形は型の変換が断る（`addr::map_only`。#2217）。
+fn has_started(value: &Value) -> bool {
+    const SHAPES: [&[&str]; 2] = [
+        &["generation", "index", "started", "step"],
+        &["done", "started", "total"],
+    ];
+    match value {
+        Value::Object(o) => {
+            SHAPES
+                .iter()
+                .any(|keys| o.keys().map(String::as_str).eq(keys.iter().copied()))
+                || o.values().any(has_started)
+        }
+        Value::Array(a) => a.iter().any(has_started),
+        _ => false,
     }
-    let has = |v: Option<&Value>| {
-        v.and_then(Value::as_object)
-            .is_some_and(|o| o.contains_key("started"))
-    };
-    let busy_of = |holder: &Value| {
-        has(holder.get("run").and_then(|r| r.get("busy")))
-            || has(holder
-                .get("entry")
-                .and_then(|e| e.get("run"))
-                .and_then(|r| r.get("busy")))
-    };
-    let in_ops = value
-        .get("ops")
-        .and_then(Value::as_array)
-        .is_some_and(|ops| ops.iter().any(|o| has(o.get("tick"))));
-    let in_snapshot = value.get("snapshot").is_some_and(|s| {
-        busy_of(s)
-            || s.get("checkpoints")
-                .and_then(Value::as_object)
-                .is_some_and(|c| c.values().any(busy_of))
-    });
-    in_ops || in_snapshot
 }
 
 /// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history`](crate::history_open::open_history) へ渡す入口。
@@ -192,18 +183,18 @@ pub(crate) fn load_history_with_envelope(
                 env.history_format = HISTORY_CONTRACT_VERSION;
                 env.ops = ops;
                 env.snapshot = state.clone();
-                // 変換で `started` の分だけ長くなる。上限を超える版 2 は保存も読み込み直しもできないため、
-                // 版 1 のまま上限の内でも `too_large` で断つ（開いた後に保存されない状態を作らない。#2217）。
-                let fits = export_bytes(&env)
-                    .is_ok_and(|b| u64::try_from(b.len()).is_ok_and(|n| n <= MAX_HISTORY_BYTES));
-                if !fits {
-                    return (
-                        Opened::Refused {
-                            code: LoadReason::TooLarge,
-                        },
-                        None,
-                        false,
+                // 変換で `started` の分だけ長くなる。開いた後の保存と同じ包み（今の IR の版の欄。[`savable`]）が
+                // 上限を超えるなら保存も読み込み直しもできないため、版 1 のまま上限の内でも開かずに断つ（#2217）。
+                // 起動（[`crate::history_boot`]）も同じ関数で確かめる。`ops` が 0 件なら保存しないので測らない。
+                if !env.ops.is_empty() {
+                    let recorded = RecordedSession::with_recorder(
+                        Session::from_state(ir.clone(), state.clone()),
+                        OpsRecorder::from_ops(env.ops.clone()),
+                        env.start.clone(),
                     );
+                    if let Err(code) = savable(&recorded) {
+                        return (Opened::Refused { code }, None, false);
+                    }
                 }
                 return (opened, Some(env), true);
             }
@@ -211,6 +202,15 @@ pub(crate) fn load_history_with_envelope(
         }
         Err(code) => (Opened::Refused { code }, None, false),
     }
+}
+
+/// 実行環境の保存用の包み（[`RecordedSession::envelope_for_save`]。版の欄は今の IR のもの）が保存の上限（[`check_save`]）の内か。
+///
+/// 版 1 を変換して開く経路の読み込みと起動の両方が呼ぶ（#2217）。作れない・書き出せない包みも保存できないので `too_large`。
+pub(crate) fn savable(session: &RecordedSession) -> Result<(), LoadReason> {
+    let envelope = session.envelope_for_save().ok_or(LoadReason::TooLarge)?;
+    let bytes = export_bytes(&envelope).map_err(|_| LoadReason::TooLarge)?;
+    check_save(bytes.len(), envelope.ops.len()).map_err(LoadReason::from)
 }
 
 /// 開いた履歴から作った実行環境と、変換の記録（TASK-330 2/2）。
