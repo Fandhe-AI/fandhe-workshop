@@ -2,7 +2,7 @@
 //
 // 呼び出し元は `make test-browser`（scripts/test-browser.sh）である。試験の設定（TEST_HOOKS=1）の `?fixture=ch0-3-chapters&start=s-1-1` を
 // 幅 360px・高さ 900px で開き、ch0-3-journey.mjs の journey（from: 'main/st-1-1'）を実クリックで流し、CH-1 の最後（st-1-6）の達成の後に
-// 「次の章へ進む」を押して main/st-2-1 に入るまで進める。タブは paneAware が要るときだけ選ぶ。
+// 「次の章へ進む」を押して main/st-2-1 に入るまで進める。タブは paneAware が要るときだけ選び、選んだ後も走査と同じパネル待ちと両タブの照合をする。
 // 数え方は PoC-12 の手順 2（`docs/spec/03-poc/screen-reader-narrow/test-data/measurement-definitions.md`）に合わせる:
 //   (1) 模範解答の操作の対象（選択肢・指す行・入力欄と送信ボタン・「次の章へ進む」）は、操作の直前に、見えない・押せない・はみ出すを数える
 //       （見えない = 描画されていないか、自身か祖先が透明か、スクロールで入れた後も表示領域と重ならない。押せない = 中心の elementFromPoint が自身か子孫でない。
@@ -163,20 +163,28 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
     let r = el.getBoundingClientRect();
     if (r.left < 0 || r.right > w + 0.5) faults.push({ id: id(el), kind: 'はみ出す' });
     // 表示されている範囲は、ウィンドウと切り取る祖先（overflow が visible 以外）の表示範囲の重なり。祖先の表示範囲は
-    // 境界線とスクロールバーを除いた内側（clientLeft・clientTop から clientWidth・clientHeight）。
+    // 境界線とスクロールバーを除いた内側（clientLeft・clientTop から clientWidth・clientHeight）。祖先は切り取る軸だけで狭める
+    // （`overflow-x: clip; overflow-y: visible` のように片軸だけの祖先で、もう一方の軸を狭めない）。
     const scrollers = [];
     for (let n = el.parentElement; n instanceof Element; n = n.parentElement) {
       const o = getComputedStyle(n);
-      if ([o.overflowX, o.overflowY].some((v) => v !== 'visible')) scrollers.push(n);
+      const x = o.overflowX !== 'visible';
+      const y = o.overflowY !== 'visible';
+      if (x || y) scrollers.push({ n, x, y });
     }
-    const clip = (rect) => scrollers.reduce((a, n) => {
+    const clip = (rect) => scrollers.reduce((a, { n, x, y }) => {
       const c = n.getBoundingClientRect();
       const l = c.left + n.clientLeft;
       const t = c.top + n.clientTop;
-      return { l: Math.max(a.l, l), r: Math.min(a.r, l + n.clientWidth), t: Math.max(a.t, t), b: Math.min(a.b, t + n.clientHeight) };
+      return {
+        l: x ? Math.max(a.l, l) : a.l,
+        r: x ? Math.min(a.r, l + n.clientWidth) : a.r,
+        t: y ? Math.max(a.t, t) : a.t,
+        b: y ? Math.min(a.b, t + n.clientHeight) : a.b,
+      };
     }, { l: Math.max(rect.left, 0), r: Math.min(rect.right, window.innerWidth), t: Math.max(rect.top, 0), b: Math.min(rect.bottom, window.innerHeight) });
     // スクロールで動かす祖先の位置を控え、測った後に戻す（次の要素の測定に持ち越さない）。
-    const saved = scrollers.map((n) => [n, n.scrollLeft, n.scrollTop]);
+    const saved = scrollers.map(({ n }) => [n, n.scrollLeft, n.scrollTop]);
     let v = clip(r);
     if (!(v.r > v.l && v.b > v.t)) {
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -217,7 +225,8 @@ const screenFaults = (page) => page.evaluate(([operable, targets, w]) => {
 // 送信は、入力（改行・補完を含む）を済ませた後に送信ボタンを測ってから実クリックで押す（Enter は glue がボタンの click() を
 // 呼ぶため、ポインターで押せないボタンでも通ってしまう）。
 // `beforeNext` は「次の章へ進む」を押す直前に呼ぶ口（章の終わりの画面を走査する。ボタンの大きさは (4) で測る）。
-function measuringDriver(page, inner, record, beforeNext) {
+// `afterSelect` は paneAware がタブを押した後に呼ぶ口（走査の selectPane と同じパネル待ちと両タブの照合をする）。
+function measuringDriver(page, inner, record, beforeNext, afterSelect) {
   const measure = async (sel) => {
     const { id, kinds } = await targetFaults(page, sel);
     for (const kind of kinds) record(id, kind);
@@ -262,7 +271,7 @@ function measuringDriver(page, inner, record, beforeNext) {
       await measure(NEXT);
       return inner.nextChapter();
     },
-  }, { clicks: 0 });
+  }, { clicks: 0, afterSelect });
 }
 
 // タブを押し、対応するパネル（PANEL_OF）が表示され、もう一方が隠れるのを待つ（押しただけでは切り替わった保証がなく、
@@ -343,7 +352,12 @@ async function run(srv) {
     await scan(current, 'chapter-end', 'pane-tab-ops');
     points += 1;
   };
-  const d = measuringDriver(page, mouseDriver(page), record, beforeNext);
+  // 指す行の操作などで paneAware がタブを切り替えたときも、走査と同じパネル待ちと両タブの照合をする。
+  const afterSelect = async (pane) => {
+    await waitPane(page, pane, T);
+    if (!(await tabsMatch(page, pane))) controlsOk = false;
+  };
+  const d = measuringDriver(page, mouseDriver(page), record, beforeNext, afterSelect);
   // 操作が失敗して通しが止まっても、それまでに数えた欠けと止まった Step を出してから失敗させる。
   try {
     await journey(page, d, '360px', L, 'main/st-2-1', { chaptered: true, onStep, from: 'main/st-1-1' });
@@ -465,7 +479,20 @@ test('対照: 幅 500px の要素・送信ボタンの覆い・pointer-events �
       // ボタンの上端の 16px だけが内側に見え、残りは下の境界線の裏に隠れる位置。
       edge.scrollTop = 0;
     });
+    // 横だけ切り取る祖先（overflow-x: clip・overflow-y: visible）の下へはみ出して見えるボタンは、縦の範囲を狭めないので欠けにならない。
+    await page.evaluate(() => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'height: 10px; overflow-x: clip; overflow-y: visible; margin-bottom: 60px;';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-testid', 'axis-probe');
+      b.textContent = 'axis probe';
+      b.style.cssText = 'min-height: 32px; margin-top: 20px;';
+      wrap.append(b);
+      document.body.prepend(wrap);
+    });
     const clipped = await screenFaults(page);
+    assert.ok(!clipped.faults.some((f) => f.id.includes('[axis-probe]')), `(2) a button below an ancestor that clips only the x axis: ${JSON.stringify(clipped.faults)}`);
     assert.ok(clipped.faults.some((f) => f.id.includes('[hidden-probe]') && f.kind === '前提外'), `(2) a button inside overflow: hidden is out of the precondition: ${JSON.stringify(clipped.faults)}`);
     assert.ok(!clipped.faults.some((f) => f.id.includes('[border-probe]')), `(2) a button partly visible above a scroll border: ${JSON.stringify(clipped.faults)}`);
     assert.ok(!clipped.faults.some((f) => f.id.includes('[frame-probe]')), `(2) a button that fits inside an overflow: hidden frame: ${JSON.stringify(clipped.faults)}`);
