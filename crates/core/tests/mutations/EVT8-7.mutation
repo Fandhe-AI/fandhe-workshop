@@ -1,8 +1,8 @@
 id: EVT8-7
 package: fandhe-workshop-core
 test: history_legacy
-target: crates/core/src/history_load.rs
-find:     let legacy_started = legacy && has_started(&value);
-replace:     let legacy_started = legacy && has_started(&value) && false;
+target: crates/core/src/addr.rs
+find:     if READING_LEGACY.with(Cell::get) {
+replace:     if false {
 expect-fail: legacy_history_with_started_field_is_malformed
-note: 版 1 の包みに `started` の欄があっても断らない（版 1 の形に無い欄を書き足した履歴が変換を通る。#2217）
+note: 版 1 を読む間も版 2 の型（`started` を 0 で補う・表だけ）で読む（版 1 に書き足した `started` が変換を通り、版 1 の配列の形が開かない。#2217）

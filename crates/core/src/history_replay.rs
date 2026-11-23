@@ -296,16 +296,11 @@ pub fn verify_envelope_upgrading(
     initial: SessionState,
     envelope: &SessionEnvelope,
 ) -> Result<(SessionState, Option<Vec<SessionOp>>), VerifyError> {
-    let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
-    // 版 1 の照合は写しの `started` を 0 にそろえ、`ops` の `started` を埋め直す。型つきの包みを直接受ける公開の口では、
-    // 書き足した 0 でない値がそろえ・埋め直しで消えて通るため、その前に断る（欄の有無は JSON の入口の段 5 が見る）。
-    let legacy_snapshot = legacy.then(|| without_started(envelope.snapshot.clone()));
-    if legacy_snapshot
-        .as_ref()
-        .is_some_and(|s| *s != envelope.snapshot || has_tick_started(&envelope.ops))
-    {
+    if legacy_started(envelope) {
         return Err(VerifyError::LegacyStarted);
     }
+    let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+    let legacy_snapshot = legacy.then(|| without_started(envelope.snapshot.clone()));
     let (replayed, filled) = if legacy {
         let (state, ops) =
             replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
@@ -361,6 +356,27 @@ pub fn replay_legacy(
         })
         .collect();
     Ok((state, upgraded))
+}
+
+/// 版 1 の包みに 0 でない `started`（`ops` の進行の宛先、写しと各チェックポイントの `run.busy`・`entry.run.busy`）があるか。
+///
+/// 版 1 の照合は写しの `started` を 0 にそろえ、`ops` の `started` を埋め直す。型つきの包みを直接受ける公開の口では、
+/// 書き足した 0 でない値がそろえ・埋め直しで消えて通るため、その前に断る（欄の有無は JSON の入口の段 5 が見る）。
+/// [`verify_envelope_upgrading`] と、版・開始点の判定より前の `history_open::open_history_upgrading`（段 5 相当）が使う。
+pub(crate) fn legacy_started(envelope: &SessionEnvelope) -> bool {
+    fn busy(run: &crate::session::RunState) -> bool {
+        run.busy.as_ref().is_some_and(|b| b.started != 0)
+    }
+    let s = &envelope.snapshot;
+    let mut runs = std::iter::once(&s.run)
+        .chain(s.entry.iter().map(|e| &e.run))
+        .chain(
+            s.checkpoints
+                .values()
+                .flat_map(|c| std::iter::once(&c.run).chain(c.entry.iter().map(|e| &e.run))),
+        );
+    envelope.history_format < HISTORY_CONTRACT_VERSION
+        && (has_tick_started(&envelope.ops) || runs.any(busy))
 }
 
 /// `ops` の進行の宛先に 0 でない `started` があるか。

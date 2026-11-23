@@ -70,7 +70,7 @@ pub struct Busy {
     pub started: u32,
 }
 
-/// [`Busy`] の欄（逆直列化の写し。知らない欄は断り、無い `started` は 0 で読む）。表の形だけを読む（`addr::map_only`）。
+/// [`Busy`] の欄（逆直列化の写し。知らない欄は断り、無い `started` は 0 で読む）。版 2 は表の形だけを読む（`addr::by_format`）。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BusyFields {
@@ -80,13 +80,31 @@ struct BusyFields {
     started: u32,
 }
 
+/// 履歴の形式の版 1 の [`Busy`] の欄。`started` は無く（あれば知らない欄として断る）、欄の並びの配列（2 要素）からも読む。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BusyV1 {
+    done: u32,
+    total: u32,
+}
+
+impl From<BusyV1> for BusyFields {
+    fn from(v: BusyV1) -> Self {
+        Self {
+            done: v.done,
+            total: v.total,
+            started: 0,
+        }
+    }
+}
+
 impl<'de> Deserialize<'de> for Busy {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let BusyFields {
             done,
             total,
             started,
-        } = crate::addr::map_only(d)?;
+        } = crate::addr::by_format::<D, BusyV1, BusyFields>(d)?;
         Ok(Self {
             done,
             total,

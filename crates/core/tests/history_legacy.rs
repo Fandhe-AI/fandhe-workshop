@@ -22,7 +22,7 @@ use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{
     load_session, parse_history_envelope, parse_history_json, LoadedSession,
 };
-use fandhe_workshop_core::history_open::{open_history_upgrading, OpeningCaps};
+use fandhe_workshop_core::history_open::{open_history_upgrading, Opened, OpeningCaps};
 use fandhe_workshop_core::history_replay::{
     replay_legacy, verify_envelope, SnapshotField, VerifyError,
 };
@@ -285,8 +285,8 @@ fn legacy_history_with_started_field_is_malformed() {
         let mut v = base.clone();
         place(&mut v)["started"] = 0.into();
         assert!(refused(&v), "place {i}");
-        // serde の derive は構造体を欄の並びの配列からも読むが、配列の形では `started` を名前で見分けられない。
-        // エンジンは配列の形で書かないので、`started` の有無によらず断る（版 2 でも同じ）。
+        // 版 1 のエンジンの型は欄の並びの配列も読んだ。版 1 で欄の数どおりの配列は表へ直して開き（`started` を
+        // 足した配列は名前で見分けられないので要素の数で断る）、版 2 の配列の形は断る（エンジンは配列の形で書かない）。
         let object = place(&mut base.clone()).clone();
         assert_eq!(
             object.as_object().map(serde_json::Map::len),
@@ -306,11 +306,65 @@ fn legacy_history_with_started_field_is_malformed() {
                 items.push(0.into());
             }
             *place(&mut array) = Value::Array(items);
-            assert!(
-                refused(&array),
-                "array place {i} started {extra} format {format}"
-            );
+            let bytes = serde_json::to_vec(&array).expect("bytes");
+            if !extra && format == 1 {
+                let opened = load(&bytes).expect("legacy array form opens");
+                let expected = load(&serde_json::to_vec(&base).expect("bytes")).expect("base");
+                assert_eq!(
+                    opened.session.state(),
+                    expected.session.state(),
+                    "array place {i}"
+                );
+            } else {
+                assert!(
+                    refused(&array),
+                    "array place {i} started {extra} format {format}"
+                );
+            }
         }
+    }
+}
+
+#[test]
+fn legacy_names_matching_the_started_fields_are_not_malformed() {
+    // `started` の検査は型の位置（進行の宛先・処理中）だけで行う。参照元名・属性名が `done`・`started`・`total`
+    // （や `generation`・`step`・`index`・`started`）と重なる版 1 の履歴を `malformed` にしない（#2217）。
+    let (ops, start) = busy_saved_ops();
+    let (_, _, value) = upgraded_from(&ops, &start);
+    let base = legacy_value(value, 1);
+    let malformed = |v: &Value| {
+        load(&serde_json::to_vec(v).expect("bytes")).err()
+            == Some(Verdict::Refused {
+                code: LoadReason::Malformed,
+            })
+    };
+    fn first_attrs(v: &mut Value) -> Option<&mut serde_json::Map<String, Value>> {
+        match v {
+            Value::Object(o) => {
+                if o.get("attrs").is_some_and(Value::is_object) {
+                    return o.get_mut("attrs").and_then(Value::as_object_mut);
+                }
+                o.values_mut().find_map(first_attrs)
+            }
+            Value::Array(a) => a.iter_mut().find_map(first_attrs),
+            _ => None,
+        }
+    }
+    for names in [
+        &["done", "started", "total"][..],
+        &["generation", "index", "started", "step"][..],
+    ] {
+        let mut refs = base.clone();
+        refs["versions"]["refs"] = names
+            .iter()
+            .map(|k| ((*k).to_owned(), Value::from("0")))
+            .collect();
+        assert!(!malformed(&refs), "refs {names:?}");
+        let mut attrs = base.clone();
+        let map = first_attrs(&mut attrs["snapshot"]).expect("前提: 写しに属性がある");
+        map.clear();
+        map.extend(names.iter().map(|k| ((*k).to_owned(), Value::from("v"))));
+        assert!(!malformed(&attrs), "attrs {names:?}");
     }
 }
 
@@ -484,7 +538,34 @@ fn typed_legacy_envelope_with_nonzero_started_is_refused() {
                 .started = 1;
         },
     ];
+    // 開く口では、版・開始点の判定（表示だけ・`replay_diverged`）より前に `malformed` で断る。
+    let variants: [&dyn Fn(&mut SessionEnvelope); 3] =
+        [&|_| {}, &|e| e.start = "no-such-start".to_owned(), &|e| {
+            e.versions.refs.insert("other".to_owned(), "1".to_owned());
+        }];
     for (i, place) in places.iter().enumerate() {
+        for (j, variant) in variants.iter().enumerate() {
+            let mut env = base.clone();
+            place(&mut env);
+            variant(&mut env);
+            let (opened, ops) = open_history_upgrading(
+                &ir,
+                &opening(&ir),
+                &OpeningCaps::current(),
+                load_sample().initial,
+                &env,
+            );
+            assert!(
+                matches!(
+                    opened,
+                    Opened::Refused {
+                        code: LoadReason::Malformed
+                    }
+                ),
+                "place {i} variant {j}: {opened:?}"
+            );
+            assert!(ops.is_none(), "place {i} variant {j}");
+        }
         let mut env = base.clone();
         place(&mut env);
         let err = verify_envelope(&ir, load_sample().initial, &env).expect_err("refused");
@@ -493,13 +574,5 @@ fn typed_legacy_envelope_with_nonzero_started_is_refused() {
             "place {i}: {err}"
         );
         assert_eq!(err.load_reason(), Some(LoadReason::Malformed), "place {i}");
-        let (opened, _) = open_history_upgrading(
-            &ir,
-            &opening(&ir),
-            &OpeningCaps::current(),
-            load_sample().initial,
-            &env,
-        );
-        assert_eq!(opened.state(), None, "place {i}");
     }
 }

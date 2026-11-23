@@ -12,7 +12,6 @@ use std::path::PathBuf;
 use fandhe_frontend_interactive::{Component, DirtyTracked};
 use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::key_decide::{decide, KeyInput};
-use fandhe_workshop_core::addr::{Generation, StepUid, TickAddr};
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::input::{Input, Op};
 use fandhe_workshop_core::learner_os::{estimate, LearnerOs};
@@ -50,15 +49,6 @@ fn make_note() -> HostAction {
     HostAction::Engine(Op::Input(Input::Command(
         "/make-note first-note".to_owned(),
     )))
-}
-
-fn tick0() -> HostAction {
-    HostAction::Engine(Op::Tick(TickAddr {
-        generation: Generation(1),
-        step: StepUid::parse("main/st-1").unwrap(),
-        index: 0,
-        started: 0,
-    }))
 }
 
 fn key(name: &str, shift: bool) -> KeyInput {
@@ -149,7 +139,19 @@ fn run_ops(os: LearnerOs, switch: Option<&str>) -> Vec<String> {
     // 4. Esc で停止（処理中）
     act(&mut host, "draft", "");
     host.update(make_note());
-    host.update(tick0());
+    // 進行は今の処理の宛先（回 `started` を含む）で送り、1 段進んだことを確かめてから止める。
+    let tick = host.next_tick().expect("処理中");
+    host.update(HostAction::Engine(Op::Tick(tick)));
+    let done = host
+        .model()
+        .session()
+        .unwrap()
+        .state()
+        .run
+        .busy
+        .as_ref()
+        .map(|b| b.done);
+    assert_eq!(done, Some(1), "進行が 1 段受け付けられる");
     pick(&mut host);
     let gen0 = host.model().session().unwrap().state().run.generation.0;
     let stopped0 = stopped_count(&host);

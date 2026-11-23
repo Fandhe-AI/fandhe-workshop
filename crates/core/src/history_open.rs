@@ -61,7 +61,7 @@ use fandhe_workshop_contract::ir::{Ir, SUPPORTED_IR_FORMATS};
 use fandhe_workshop_contract::load_reason::LoadReason;
 
 use crate::history_envelope::SessionEnvelope;
-use crate::history_replay::verify_envelope_upgrading;
+use crate::history_replay::{legacy_started, verify_envelope_upgrading};
 use crate::ops_record::SessionOp;
 use crate::session::SessionState;
 
@@ -181,6 +181,16 @@ pub fn open_history_upgrading(
         None => Opened::Open { state },
         Some(notes) => Opened::Converted { state, notes },
     };
+    // 段 5 相当。型つきの包みの版 1 に 0 でない `started` があれば、版・開始点の判定より前に断る（JSON の入口なら段 5 の
+    // `malformed` になる包みが、表示だけや `replay_mismatch` に変わらないようにする。#2217）。
+    if legacy_started(history) {
+        return (
+            Opened::Refused {
+                code: LoadReason::Malformed,
+            },
+            None,
+        );
+    }
     if let Some(early) = open_before_replay(ir, opening, caps, history) {
         return (early, None);
     }
