@@ -13,6 +13,7 @@ use fandhe_workshop_contract::content_hash::content_hash;
 use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
 use fandhe_workshop_contract::history_version::{HistoryVersions, Verdict};
 use fandhe_workshop_contract::ir::Ir;
+use fandhe_workshop_contract::limits::MAX_HISTORY_BYTES;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_core::event::{Event, IgnoreReason};
 use fandhe_workshop_core::history_envelope::build_envelope;
@@ -72,10 +73,22 @@ fn strip_started(v: &mut Value) {
     }
 }
 
-fn legacy_bytes(mut v: Value, history_format: u32) -> Vec<u8> {
+fn legacy_value(mut v: Value, history_format: u32) -> Value {
     strip_started(&mut v);
     v["history_format"] = history_format.into();
-    serde_json::to_vec(&v).expect("bytes")
+    v
+}
+
+fn legacy_bytes(v: Value, history_format: u32) -> Vec<u8> {
+    serde_json::to_vec(&legacy_value(v, history_format)).expect("bytes")
+}
+
+/// 処理の途中で保存した版 1 の履歴の `ops`（写しとチェックポイントの `busy` が非 0 の `started` になる）。
+fn busy_saved_ops() -> (Vec<SessionOp>, String) {
+    let (mut ops, start) = sample_ops();
+    ops.truncate(9);
+    ops.push(HistoryOp::Engine(Op::Control(Control::Save)));
+    (ops, start)
 }
 
 fn load(bytes: &[u8]) -> Result<LoadedSession, Verdict<LoadReason>> {
@@ -162,9 +175,7 @@ fn tampered_legacy_snapshot_is_replay_mismatch() {
 fn legacy_history_saved_while_busy_opens() {
     // 処理の途中で保存した版 1 の履歴（処理中の写し・処理中に取ったチェックポイント）も変換して開く。
     // 写しの `run.busy`・チェックポイントの `busy` の `started` は版 1 では無いため、比べるときに 0 にそろえる分が要る。
-    let (mut ops, start) = sample_ops();
-    ops.truncate(9);
-    ops.push(HistoryOp::Engine(Op::Control(Control::Save)));
+    let (ops, start) = busy_saved_ops();
     let (_, state, value) = upgraded_from(&ops, &start);
     let busy_started = |r: &RunState| r.busy.as_ref().map(|b| b.started);
     assert!(
@@ -180,4 +191,79 @@ fn legacy_history_saved_while_busy_opens() {
     );
     let loaded = load(&legacy_bytes(value, 1)).expect("legacy history saved while busy opens");
     assert_eq!(loaded.session.state(), &state);
+}
+
+#[test]
+fn legacy_history_with_started_field_is_malformed() {
+    // 版 1 の形に `started` は無い。進行の宛先・処理中のどこかに欄があれば、値が 0 でも `malformed`（版 1 のエンジンと同じ）。
+    let (ops, start) = busy_saved_ops();
+    let (_, _, value) = upgraded_from(&ops, &start);
+    let base = legacy_value(value, 1);
+    assert!(
+        load(&serde_json::to_vec(&base).expect("bytes")).is_ok(),
+        "前提: 欄が無ければ開く"
+    );
+    let tick_at = base["ops"]
+        .as_array()
+        .expect("ops")
+        .iter()
+        .position(|o| o.get("tick").is_some())
+        .expect("tick");
+    let checkpoint = base["snapshot"]["checkpoints"]
+        .as_object()
+        .expect("checkpoints")
+        .iter()
+        .find(|(_, c)| c["run"]["busy"].is_object())
+        .map(|(k, _)| k.clone())
+        .expect("busy checkpoint");
+    let places: [&dyn Fn(&mut Value) -> &mut Value; 3] = [
+        &|v| &mut v["ops"][tick_at]["tick"],
+        &|v| &mut v["snapshot"]["run"]["busy"],
+        &|v| &mut v["snapshot"]["checkpoints"][checkpoint.as_str()]["run"]["busy"],
+    ];
+    for (i, place) in places.iter().enumerate() {
+        let mut v = base.clone();
+        place(&mut v)["started"] = 0.into();
+        assert_eq!(
+            load(&serde_json::to_vec(&v).expect("bytes")).err(),
+            Some(Verdict::Refused {
+                code: LoadReason::Malformed
+            }),
+            "place {i}"
+        );
+    }
+}
+
+#[test]
+fn legacy_history_growing_past_the_size_limit_is_too_large() {
+    // 変換で `started` の分だけ長くなる。版 1 のファイルが上限の内でも、版 2 が上限を超えるなら `too_large` で断る。
+    // 長い下書きで大きさを上限の手前まで寄せ、最後から 2 番目の下書きの長さで 1 バイトずつ合わせる（最後の下書きが写しに残る）。
+    let (sample, start) = sample_ops();
+    let limit = usize::try_from(MAX_HISTORY_BYTES).expect("limit");
+    let build = |fill: usize, tune: usize| {
+        let mut ops = sample.clone();
+        ops.extend((0..fill).map(|_| HistoryOp::Draft("b".repeat(10_000))));
+        ops.push(HistoryOp::Draft("a".repeat(tune)));
+        ops.push(HistoryOp::Draft("x".to_owned()));
+        let (_, _, value) = upgraded_from(&ops, &start);
+        let v2 = serde_json::to_vec(&value).expect("v2").len();
+        (legacy_bytes(value, 1), v2)
+    };
+    let (_, empty) = build(0, 0);
+    let (_, one) = build(1, 0);
+    let fill = (limit - empty) / (one - empty);
+    let (_, near) = build(fill, 0);
+    let tune = limit - near;
+    let (at_limit, v2) = build(fill, tune);
+    assert_eq!(v2, limit, "前提: 版 2 がちょうど上限");
+    assert!(load(&at_limit).is_ok(), "版 2 がちょうど上限なら開く");
+    let (over, v2) = build(fill, tune + 1);
+    assert_eq!(v2, limit + 1);
+    assert!(over.len() <= limit, "前提: 版 1 のファイルは上限の内");
+    assert_eq!(
+        load(&over).err(),
+        Some(Verdict::Refused {
+            code: LoadReason::TooLarge
+        })
+    );
 }

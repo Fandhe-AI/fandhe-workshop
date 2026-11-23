@@ -89,6 +89,8 @@
 - 変換は core の `history_open::open_history` の段 8 が行う。各 `tick` の `started` を、その時点の処理中の `started`（処理中でなければ 0）で埋めて適用する。版 1 の照合（世代・Step・番号の 3 要素）と同じ判定になる
 - 適用し直した状態と写しを、`started` を 0 にそろえて比べる。一致すれば、埋めた `ops` と適用し直した状態で版 2 の包みにして開く（読み込みの経路 `history_load` が包みを差し替える）。段 5〜7 で断る包みは適用し直さない。開いた後の記録はその続きに書くので、書き出すと版 2 の履歴になる
 - 一致しないときは包みを変えず、今までどおり `replay_mismatch`（同じ版）か `replay_diverged`（版が違う）になる
+- 版 1 の包みの進行の宛先（`ops` の `tick`）・処理中（写しと各チェックポイントの `run.busy`・`entry.run.busy`）に `started` の欄があれば、値が 0 でも段 5 で `malformed` にする。版 1 の形に無い欄で、版 1 のエンジンも知らない欄として断っていたため
+- 変換した版 2 の包みが大きさの上限（`MAX_HISTORY_BYTES`）を超えるときは、版 1 のファイルが上限の内でも `too_large` で断る。上限を超える版 2 は保存も読み込み直しもできず、開いた後の記録が残らないため
 - 版 1 のエンジンは版 2 の履歴を開かない。`started` を知らず（`TickAddr`・`Busy` は知らない欄を断る）、履歴の形式の版も新しいためで、理由は型の段の `malformed` か版の段の理由のどちらかになる
 - core の `open_history`・`verify_envelope` は埋めた `ops` を返さない。版 1 の履歴を開いて続きを記録する経路は `history_load::load_session` を使う
 - 版 1 のサンプル（`testdata/contract/history/`・`testdata/save-restore-versions/`）は、仕様の写しのまま版 1 で置き、変換の経路の試験に使う

@@ -1,0 +1,8 @@
+id: EVT8-8
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_load.rs
+find:                 if !fits {
+replace:                 if !fits && false {
+expect-fail: legacy_history_growing_past_the_size_limit_is_too_large
+note: 版 1 の変換で上限を超えた版 2 を断らない（開いた後に保存も読み込み直しもできない。#2217）
