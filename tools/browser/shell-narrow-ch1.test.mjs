@@ -89,10 +89,11 @@ async function walk(srv, page, rec, sabotage) {
 
   // 模範解答の対象を 3 秒の上限で操作し、通らなければ（Step, 対象）で数えて止める。クリックで進む対象は実クリックそのものを、
   // 入力欄（後続がクリックでない）は `trial` を判定にする。
-  const attempt = async (sel, opts = {}) => {
+  // `deadline`（Date.now() の値）を渡すと、残りの時間を上限にする（章の終わりの出現の待ちとクリックで 3 秒を共有する）。
+  const attempt = async (sel, opts = {}, deadline = null) => {
     probes += 1;
     try {
-      await page.click(sel, { ...opts, timeout: TRIAL });
+      await page.click(sel, { ...opts, timeout: deadline === null ? TRIAL : Math.max(1, deadline - Date.now()) });
     } catch (err) {
       faults.push(`${current} ${sel}`);
       // 理由（Call log。`intercepts pointer events` など）を残す。
@@ -129,7 +130,7 @@ async function walk(srv, page, rec, sabotage) {
       await draft();
       await page.press(DRAFT, 'Escape');
     },
-    nextChapter: () => attempt(NEXT),
+    nextChapter: () => attempt(NEXT, {}, nextDeadline),
   }, { clicks: 0 });
 
   // 両方のタブで (2)(3) を測り、操作のタブで終える。
@@ -149,10 +150,12 @@ async function walk(srv, page, rec, sabotage) {
     current = uid;
     await measure(uid, status);
   };
-  // 章の終わり: (2)(3) を測った後、「次の章へ進む」が 3 秒で 1 個出なければ（Step, 対象）の欠けに数えて止める
-  // （journey の件数の待ちは 30 秒のため。測るタブの切り替えより後に確かめ、journey の件数の確認とクリックの直前に置く）。
+  // 章の終わり: (2)(3) を測った時点から 3 秒の期限を 1 つ置き、「次の章へ進む」の出現の待ちと nextChapter のクリックの両方を
+  // その期限で行う（journey の件数の待ちは 30 秒のため。PoC-12 の手順 2 の 3 秒を出現から押すまでで 1 回に数える）。
+  let nextDeadline = null;
   const beforeNext = async (uid) => {
     await measure(uid, 'chapter-end');
+    nextDeadline = Date.now() + TRIAL;
     try {
       await page.waitForFunction((sel) => document.querySelectorAll(sel).length === 1, NEXT, { timeout: TRIAL });
     } catch (err) {
