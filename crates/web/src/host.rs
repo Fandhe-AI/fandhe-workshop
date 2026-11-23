@@ -4148,6 +4148,37 @@ mod tests {
         h
     }
 
+    /// 控えている間は、前に出した左の要約を消さず書き換えない（EVT-19・A11Y-8）。画面からは、処理が始まる前の経路
+    /// （Step に入る・復帰・停止）が先に要約を空にするため作れない場面で、前の通知が出たまま処理を始める。
+    #[test]
+    fn evt19_holding_keeps_the_previous_left_summary() {
+        let mut h = reduced_host_at_st15();
+        let shown = "左 3: 前の通知".to_owned();
+        h.live_left = shown.clone();
+        h.live_left_key = (Some("main/st-1-5".to_owned()), "前の通知".to_owned());
+        h.live_left_seq = 3;
+        h.dirty.clear();
+        h.update(HostAction::Engine(Op::Input(Input::Command(
+            "/make-card sample".to_owned(),
+        ))));
+        let field = crate::live_region::LIVE_LEFT_FIELD.name;
+        let mut ticks = 0;
+        while h.model().session().unwrap().state().run.busy.is_some() {
+            assert_eq!(
+                h.live_left, shown,
+                "処理中は前の通知のまま（{ticks} 回目の進行の後）"
+            );
+            assert!(!h.dirty.contains(&field), "処理中は live-left を積まない");
+            h.dirty.clear();
+            let addr = h.next_tick().unwrap();
+            h.update(HostAction::Engine(Op::Tick(addr)));
+            ticks += 1;
+        }
+        assert!(ticks > 1, "処理中の進行がある");
+        assert_ne!(h.live_left, shown, "処理中でなくなった時点で書く");
+        assert_eq!(h.live_left_seq, 4);
+    }
+
     /// 処理の区間の終わり（控えを外した操作）は、前の区間と同じ文（同じ Step・同じ件数）でも別の通知として書く
     /// （EVT-19・A11Y-8。#2218）。前の区間の通知は、終わりの直前に鍵を同じ値へ置いて模す（今の core の効果は同じ値を
     /// 書くだけで、同じ Step の 2 回目の区間は差が 0 件になり、外からは同じ文を作れない）。

@@ -5,9 +5,10 @@
 // 幅 1280px で開き（左が見える）、st-1-5（4 段。2 段目でカード cards/sample を building で置き、4 段目で saved にする）へ
 // `/make-card sample` を送り、MutationObserver で左の各行（data-path）の文字と属性を変化のたびに記録する。
 //   reduce         処理中はカードの行が出ず（処理の前のまま）、処理中でなくなった時点で saved の行が 1 回で出る。途中の値 building が 0 回。
-//                  左の変化の要約（live-left）の文字の更新は 1 回。左の各時点と live-left の更新には同じ時点の run-status の data-state を控え、
-//                  busy の時点にカードが出ず、live-left が busy の間に更新されないことを確かめる。同じタスクの中の複数の更新を
-//                  取り逃さないよう、左は変更レコードの旧値・追加・削除した節も、live-left は変更レコードごとの書き換えも数える
+//                  左の変化の要約（live-left）の文字の更新は 1 回。run-status・左・live-left の変更を 1 つの observer で順序つきに受け、
+//                  各レコードの時点の data-state を復元して、busy の時点にカードが出ず、live-left が busy の間に書き換わらない（消去を含む）
+//                  ことを確かめる。同じタスクの中の複数の更新を取り逃さないよう、左は変更レコードの旧値・追加・削除した節も、
+//                  live-left は変更レコードごとの書き換えも数える
 //   no-preference  対照。途中の値 building が見える（2026-11-22 に観察した今までの挙動）
 // 設定は読み込み時に 1 回読むため、emulateMedia は goto より前に呼ぶ。出力には経路と件数だけを出す。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
@@ -38,7 +39,7 @@ after(async () => {
 });
 
 // 左の行（経路 → 文字）と、行とその子孫の全属性（data-mark・class など。印は属性にも出る）を変化のたびに記録する。
-// live-left の文字の更新も数える。
+// live-left の書き換えも数える。
 const WATCH = () => {
   // 行とあわせて、同じ時点の実行の状態（run-status の data-state）も控える。
   const state = () => document.querySelector('[data-testid="run-status"]')?.getAttribute('data-state') ?? null;
@@ -52,45 +53,49 @@ const WATCH = () => {
       .map((el) => [el.getAttribute('data-path'), (el.textContent ?? '').replace(/\s+/g, ' ').trim()])),
   });
   window.__left = [snap()];
-  // 実行の状態の変化を送信の前から記録する（ポーリングでは処理中を取り逃しうる）。
+  // 実行の状態・左・live-left の変更を 1 つの observer で順序つきに受け、各レコードの時点の状態を復元する。
+  // コールバックの時点の data-state を付けると、同じタスクの中で busy の間に書き換えてから idle に戻った変更も
+  // idle に分類されるため。data-state の変更レコードの後の値は、次の変更レコードの旧値か、最後ならいまの値。
   const status = document.querySelector('[data-testid="run-status"]');
-  window.__states = [state()];
-  new MutationObserver(() => {
-    const now = state();
-    if (window.__states[window.__states.length - 1] !== now) window.__states.push(now);
-  }).observe(status, { attributes: true, attributeFilter: ['data-state'] });
-  // 同じタスクの中の複数の更新は 1 回のコールバックにまとまるため、変更レコードごとに旧値と追加・削除した節の
-  // 文字・属性も控える（コールバックの時点の値だけでは途中の値を取り逃す）。
   const leftRoot = document.querySelector('[data-testid="shell-left"]');
-  const nodeText = (n) => (n.nodeType === Node.ELEMENT_NODE ? n.outerHTML : (n.textContent ?? ''));
-  window.__leftRecords = [];
-  new MutationObserver((records) => {
-    const st = state();
-    for (const r of records) {
-      const parts = [r.oldValue ?? '', ...[...r.addedNodes, ...r.removedNodes].map(nodeText)];
-      if (r.type === 'attributes') parts.push(`${r.attributeName}=${r.target.getAttribute(r.attributeName)}`);
-      // 行の内側の変更は対象から、行そのものの追加・削除は追加・削除した節から、行の経路を求める。
-      const row = (r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement)?.closest('[data-path]')
-        ?? [...r.addedNodes, ...r.removedNodes].find((n) => n.nodeType === Node.ELEMENT_NODE && n.matches('[data-path]'));
-      window.__leftRecords.push({ state: st, path: row?.getAttribute('data-path') ?? null, text: parts.join('\n') });
-    }
-    window.__left.push(snap());
-  }).observe(leftRoot, {
-    childList: true, subtree: true, characterData: true, attributes: true, characterDataOldValue: true, attributeOldValue: true,
-  });
   const live = document.querySelector('[data-testid="live-left"]');
+  let cur = state();
+  window.__states = [cur];
+  window.__leftRecords = [];
   window.__liveLeft = 0;
   window.__liveLeftStates = [];
-  // 書き換えを変更レコードごとに数える（同じタスクの中の 2 回の書き換えも 2 回になる）。文字の節の差し替えは
-  // 追加の節を、文字の節の値の変更は characterData を 1 回の書き換えとして数え、削除だけのレコードは数えない。
+  window.__liveRecordStates = [];
+  const nodeText = (n) => (n.nodeType === Node.ELEMENT_NODE ? n.outerHTML : (n.textContent ?? ''));
+  const isState = (r) => r.type === 'attributes' && r.target === status && r.attributeName === 'data-state';
   new MutationObserver((records) => {
+    const stateRecords = records.filter(isState);
     for (const r of records) {
-      if (r.type === 'characterData' || r.addedNodes.length > 0) {
-        window.__liveLeft += 1;
-        window.__liveLeftStates.push(state());
+      if (isState(r)) {
+        const next = stateRecords[stateRecords.indexOf(r) + 1];
+        cur = next ? next.oldValue : state();
+        if (window.__states[window.__states.length - 1] !== cur) window.__states.push(cur);
+      } else if (live.contains(r.target)) {
+        // 削除だけのレコード（通知の消去）も含めて、書き換えた時点の状態を控える。
+        window.__liveRecordStates.push(cur);
+        // 書き換えの回数は、文字の節の差し替え（追加の節）と値の変更（characterData）で数える。
+        if (r.type === 'characterData' || r.addedNodes.length > 0) {
+          window.__liveLeft += 1;
+          window.__liveLeftStates.push(cur);
+        }
+      } else if (leftRoot.contains(r.target)) {
+        // 同じタスクの中の複数の更新は 1 回のコールバックにまとまるため、旧値と追加・削除した節の文字・属性も控える。
+        const parts = [r.oldValue ?? '', ...[...r.addedNodes, ...r.removedNodes].map(nodeText)];
+        if (r.type === 'attributes') parts.push(`${r.attributeName}=${r.target.getAttribute(r.attributeName)}`);
+        // 行の内側の変更は対象から、行そのものの追加・削除は追加・削除した節から、行の経路を求める。
+        const row = (r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement)?.closest('[data-path]')
+          ?? [...r.addedNodes, ...r.removedNodes].find((n) => n.nodeType === Node.ELEMENT_NODE && n.matches('[data-path]'));
+        window.__leftRecords.push({ state: cur, path: row?.getAttribute('data-path') ?? null, text: parts.join('\n') });
       }
     }
-  }).observe(live, { childList: true, subtree: true, characterData: true });
+    if (records.some((r) => leftRoot.contains(r.target))) window.__left.push(snap());
+  }).observe(document.body, {
+    childList: true, subtree: true, characterData: true, attributes: true, characterDataOldValue: true, attributeOldValue: true,
+  });
 };
 
 async function run(srv, motion, query = QUERY) {
@@ -120,6 +125,8 @@ async function run(srv, motion, query = QUERY) {
   const liveLeft = await page.evaluate(() => window.__liveLeft);
   const liveLeftStates = await page.evaluate(() => window.__liveLeftStates);
   const leftRecords = await page.evaluate(() => window.__leftRecords);
+  // 処理中（busy）の時点に live-left を書き換えたレコード（消去を含む）の数。
+  const liveBusyRecords = (await page.evaluate(() => window.__liveRecordStates)).filter((st) => st === 'busy').length;
   // 変更レコードの旧値・追加・削除した節のどこかに途中の値 building が出た回数と、処理中（busy）の時点に
   // KEEP の行・いずれかの行（data-path の内側）が変わったレコードの数。行の外（受け付けた入力の数の隠れた欄など）は数えない。
   const recordsBuilding = leftRecords.filter((r) => r.text.includes('building')).length;
@@ -157,7 +164,7 @@ async function run(srv, motion, query = QUERY) {
   await context.close();
   return {
     sawBusy, values, liveLeft, liveLeftStates, shownWhileBusy, busyDiffers, keepBusyDiffers, keepAtStart, keepAttrs, keepTexts,
-    recordsBuilding, keepBusyRecords, busyRowRecords,
+    recordsBuilding, keepBusyRecords, busyRowRecords, liveBusyRecords,
     errors: s.pageErrors + s.csp,
   };
 }
@@ -165,7 +172,7 @@ async function run(srv, motion, query = QUERY) {
 test('reduce: 処理中は左に途中の値を出さず、処理中でなくなった時点で 1 回だけ描く（EVT-19）', { timeout: 120000 }, async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const r = await run(srv, 'reduce');
-    console.log(`diagnostic reduce: changes=${r.values.length - 1} liveLeft=${r.liveLeft} building=${r.recordsBuilding} busyRowRecords=${r.busyRowRecords}`);
+    console.log(`diagnostic reduce: changes=${r.values.length - 1} liveLeft=${r.liveLeft} building=${r.recordsBuilding} busyRowRecords=${r.busyRowRecords} liveBusyRecords=${r.liveBusyRecords}`);
     assert.ok(r.sawBusy, '処理中を観察できなかった');
     assert.equal(r.values.length, 2, `カードの行は 1 回だけ変わる: ${r.values.length - 1} 回`);
     assert.equal(r.values[0], null, '処理の前はカードが無い');
@@ -176,6 +183,7 @@ test('reduce: 処理中は左に途中の値を出さず、処理中でなくな
     assert.equal(r.recordsBuilding, 0, '変更レコードの旧値・追加・削除した節にも途中の値 building が出ない');
     assert.equal(r.busyRowRecords, 0, '処理中（busy）の時点に行を書き換えたレコードが無い');
     assert.ok(r.liveLeftStates.every((st) => st !== 'busy'), `左の変化の要約は処理中に更新しない: ${JSON.stringify(r.liveLeftStates)}`);
+    assert.equal(r.liveBusyRecords, 0, '処理中（busy）の時点に live-left を書き換えたレコード（消去を含む）が無い');
     assert.equal(r.errors, 0);
   });
 });
@@ -183,12 +191,13 @@ test('reduce: 処理中は左に途中の値を出さず、処理中でなくな
 test('対照 no-preference: 処理中に途中の値 building が左に出る', { timeout: 120000 }, async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const r = await run(srv, 'no-preference');
-    console.log(`diagnostic no-preference: changes=${r.values.length - 1} liveLeft=${r.liveLeft} building=${r.recordsBuilding} busyRowRecords=${r.busyRowRecords}`);
+    console.log(`diagnostic no-preference: changes=${r.values.length - 1} liveLeft=${r.liveLeft} building=${r.recordsBuilding} busyRowRecords=${r.busyRowRecords} liveBusyRecords=${r.liveBusyRecords}`);
     assert.ok(r.sawBusy);
     assert.ok(r.values.some((v) => v?.includes('building')), '途中の値が出る');
     assert.ok(r.shownWhileBusy > 0, '処理中（busy）の時点の左にカードが出る（観察の対照）');
     assert.ok(r.recordsBuilding > 0, '変更レコードにも途中の値 building が出る（観察の対照）');
     assert.ok(r.busyRowRecords > 0, '処理中（busy）の時点に行を書き換えたレコードがある（観察の対照）');
+    assert.ok(r.liveBusyRecords > 0, '処理中（busy）の時点に live-left を書き換えたレコードがある（観察の対照）');
     assert.ok(r.values[r.values.length - 1]?.includes('saved'));
     assert.equal(r.errors, 0);
   });
