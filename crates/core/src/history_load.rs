@@ -175,13 +175,14 @@ pub fn load_history(
 ///
 /// 呼び出し元は起動の分岐（[`crate::history_boot`]）で、開いた履歴の `ops` と開始点を引き継ぐために包みが要る。
 /// 判定の条件はここに 1 か所だけ置き、複製しない。段 1〜5 で断ったときの包みは `None`。
+/// 3 つ目は版 1 の包みを変換して開いたか（起動の経路が、再読み込みを足した後の大きさを確かめ直すため。#2217）。
 pub(crate) fn load_history_with_envelope(
     bytes: &[u8],
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
-) -> (Opened, Option<SessionEnvelope>) {
+) -> (Opened, Option<SessionEnvelope>, bool) {
     match parse_history_json(bytes).and_then(parse_history_envelope) {
         Ok(mut env) => {
             let (opened, upgraded) = open_history_upgrading(ir, opening, caps, initial, &env);
@@ -201,12 +202,14 @@ pub(crate) fn load_history_with_envelope(
                             code: LoadReason::TooLarge,
                         },
                         None,
+                        false,
                     );
                 }
+                return (opened, Some(env), true);
             }
-            (opened, Some(env))
+            (opened, Some(env), false)
         }
-        Err(code) => (Opened::Refused { code }, None),
+        Err(code) => (Opened::Refused { code }, None, false),
     }
 }
 
@@ -240,7 +243,7 @@ pub fn load_session(
     caps: &OpeningCaps,
     initial: SessionState,
 ) -> Result<LoadedSession, Verdict<LoadReason>> {
-    let (opened, envelope) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
+    let (opened, envelope, _) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
         Opened::Converted { state, notes } => (state, Some(notes)),

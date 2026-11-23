@@ -39,7 +39,7 @@
 
 use std::fmt;
 
-use fandhe_workshop_contract::history::HistoryOp;
+use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_contract::profile::{
@@ -267,16 +267,49 @@ impl std::error::Error for VerifyError {}
 ///
 /// [`VerifyError`]。適用し直せないとき、結果が写しと食い違うとき。どちらも開いてはならない。
 ///
-/// 版 2 の照合（進行の宛先に `started` がある）で適用し直す。進行を含む版 1 の包みは不一致になるため、
-/// 版 1 を開くなら [`load_session`](crate::history_load::load_session) を使う（#2217）。
+/// 履歴の形式の版 1 の包みは、[`verify_envelope_upgrading`] と同じく進行の宛先の `started` を埋めて照合する（#2217）。
 pub fn verify_envelope(
     ir: &Ir,
     initial: SessionState,
     envelope: &SessionEnvelope,
 ) -> Result<SessionState, VerifyError> {
-    let replayed = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
-    match first_difference(&replayed, &envelope.snapshot) {
-        None => Ok(replayed),
+    verify_envelope_upgrading(ir, initial, envelope).map(|(state, _)| state)
+}
+
+/// [`verify_envelope`] と同じ照合で、版 1 の包みなら `started` を埋めた `ops` も返す（#2217）。
+///
+/// 呼び出し元は [`verify_envelope`] と、読み込みの段 8（[`open_history_upgrading`](crate::history_open::open_history_upgrading)）。
+/// 照合の規則はここに 1 か所だけ置く。版 1 は [`replay_legacy`] で適用し直し、`started` を除いて写しと比べる
+/// （版 1 の写しは `started` を持たない。`docs/history-format.md` の 7 節）。版 2 以降は適用し直した状態をそのまま比べ、
+/// `ops` は `None`（包みの `ops` のまま続きを書ける）。
+///
+/// # Errors
+///
+/// [`verify_envelope`] と同じ。
+pub fn verify_envelope_upgrading(
+    ir: &Ir,
+    initial: SessionState,
+    envelope: &SessionEnvelope,
+) -> Result<(SessionState, Option<Vec<SessionOp>>), VerifyError> {
+    let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+    let (replayed, filled) = if legacy {
+        let (state, ops) =
+            replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
+        (state, Some(ops))
+    } else {
+        let state = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
+        (state, None)
+    };
+    let difference = if legacy {
+        first_difference(
+            &without_started(replayed.clone()),
+            &without_started(envelope.snapshot.clone()),
+        )
+    } else {
+        first_difference(&replayed, &envelope.snapshot)
+    };
+    match difference {
+        None => Ok((replayed, filled)),
         Some(field) => Err(VerifyError::Mismatch { field }),
     }
 }

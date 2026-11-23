@@ -61,7 +61,7 @@ use fandhe_workshop_contract::ir::{Ir, SUPPORTED_IR_FORMATS};
 use fandhe_workshop_contract::load_reason::LoadReason;
 
 use crate::history_envelope::SessionEnvelope;
-use crate::history_replay::{replay, replay_legacy, without_started};
+use crate::history_replay::verify_envelope_upgrading;
 use crate::ops_record::SessionOp;
 use crate::session::SessionState;
 
@@ -153,7 +153,7 @@ impl Opened {
 /// エンジンの版を模せるよう引数で受ける）。`initial` は初期状態、`history` は段 1〜5 の型の検査を済ませた包み。
 ///
 /// 版 1 の履歴を変換して開いたとき、`started` を埋めた `ops` は返さない。開いた後の記録を元の包みの `ops` に続けて
-/// 書き出すと、次の読み込みで進行が `Stale` になり開かない。`ops` を引き継ぐなら
+/// 書き出すと、次の読み込みで進行が `Stale` になり開かない。`ops` を引き継ぐなら [`open_history_upgrading`] か
 /// [`load_session`](crate::history_load::load_session) を使う（#2217）。
 pub fn open_history(
     ir: &Ir,
@@ -167,9 +167,10 @@ pub fn open_history(
 
 /// [`open_history`] と同じ判定で、版 1 の包みを変換して開いたときは `started` を埋めた `ops` も返す（#2217）。
 ///
-/// 呼び出し元は読み込みの経路（`history_load`）で、開いた後の記録を埋めた `ops` の続きに書くために要る。
-/// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。
-pub(crate) fn open_history_upgrading(
+/// 戻りの `ops` が `Some` なら、開いた後の記録は包みの `ops` ではなくこの列の続きに書く（書き出すと版 2 の履歴になる）。
+/// 呼び出し元は読み込みの経路（`history_load`）と、型つきの包みを開く利用者。
+/// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。照合は [`verify_envelope_upgrading`] と共有する。
+pub fn open_history_upgrading(
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
@@ -183,20 +184,11 @@ pub(crate) fn open_history_upgrading(
     if let Some(early) = open_before_replay(ir, opening, caps, history) {
         return (early, None);
     }
-    // 段 8。適用し直した結果が写しと一致したときだけ開く。版 1 の包みは進行の宛先の `started` を埋めながら適用し直し、
-    // `started` を除いて写しと比べる（`docs/history-format.md` の 7 節）。
-    if history.history_format < HISTORY_CONTRACT_VERSION {
-        if let Ok((state, ops)) = replay_legacy(ir, initial, &history.ops) {
-            if without_started(state.clone()) == without_started(history.snapshot.clone()) {
-                return (opened(state), Some(ops));
-            }
-        }
-    } else if let Ok(state) = replay(ir, initial, &history.ops) {
-        if state == history.snapshot {
-            return (opened(state), None);
-        }
+    // 段 8。適用し直した結果が写しと一致したときだけ開く。版 1 は `started` を埋めながら適用し直す。
+    match verify_envelope_upgrading(ir, initial, history) {
+        Ok((state, ops)) => (opened(state), ops),
+        Err(_) => (mismatch(opening, history), None),
     }
-    (mismatch(opening, history), None)
 }
 
 /// 段 5 の残り〜段 7。開く可否が適用し直す前に決まれば、その結果を返す。

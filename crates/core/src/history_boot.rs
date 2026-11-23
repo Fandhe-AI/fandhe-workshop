@@ -18,6 +18,8 @@ use fandhe_workshop_contract::history_version::{ConversionNotes, HistoryVersions
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::LoadReason;
 
+use crate::history_export::export_bytes;
+use crate::history_limit::check_save;
 use crate::history_load::load_history_with_envelope;
 use crate::history_open::{Opened, OpeningCaps};
 use crate::ops_record::OpsRecorder;
@@ -62,7 +64,8 @@ pub fn boot_session(
     let Some(bytes) = saved else {
         return BootOutcome::Fresh(fresh(ir, initial));
     };
-    let (opened, envelope) = load_history_with_envelope(bytes, &ir, opening, caps, initial.clone());
+    let (opened, envelope, upgraded) =
+        load_history_with_envelope(bytes, &ir, opening, caps, initial.clone());
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
         Opened::Converted { state, notes } => (state, Some(notes)),
@@ -85,11 +88,30 @@ pub fn boot_session(
     if envelope.ops.is_empty() {
         return BootOutcome::Fresh(fresh(ir, initial));
     }
+    // 版 1 を変換して開いたときだけ、断ったときの新しい実行環境のために IR を残す（変換しない履歴では写さない）。
+    let fallback = upgraded.then(|| ir.clone());
     let mut session = RecordedSession::with_recorder(
         Session::from_state(ir, state),
         OpsRecorder::from_ops(envelope.ops),
         envelope.start,
     );
     session.reload();
+    // 変換した版 2 に起動の再読み込み（`Reload`・`Reloaded`）を足した包みが保存の上限を超えると、開いた後に
+    // 1 度も保存されない。読み込みの上限の判定（`load_history_with_envelope`）と同じく、開かずに断る（#2217）。
+    if let Some(ir) = fallback {
+        if let Err(code) = savable(&session) {
+            return BootOutcome::NotOpened {
+                session: fresh(ir, initial),
+                verdict: Verdict::Refused { code },
+            };
+        }
+    }
     BootOutcome::Restored { session, notes }
+}
+
+/// 実行環境の保存用の包みが保存の上限（[`check_save`]）の内か。作れない・書き出せない包みも保存できないので `too_large`。
+fn savable(session: &RecordedSession) -> Result<(), LoadReason> {
+    let envelope = session.envelope_for_save().ok_or(LoadReason::TooLarge)?;
+    let bytes = export_bytes(&envelope).map_err(|_| LoadReason::TooLarge)?;
+    check_save(bytes.len(), envelope.ops.len()).map_err(LoadReason::from)
 }

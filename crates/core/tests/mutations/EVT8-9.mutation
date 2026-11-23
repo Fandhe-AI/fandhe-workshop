@@ -1,0 +1,9 @@
+id: EVT8-9
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_replay.rs
+find:     let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+replace:     let legacy = false;
+expect-fail: legacy_history_verifies_through_the_public_apis
+expect-fail: legacy_history_opens_with_started_filled
+note: 照合で版 1 の包みを版 2 として適用し直す（版 1 の進行が `Stale` になり、公開の照合と読み込みが正常な版 1 を断る。#2217）

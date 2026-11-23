@@ -1,0 +1,8 @@
+id: EVT8-10
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_boot.rs
+find:     let fallback = upgraded.then(|| ir.clone());
+replace:     let fallback: Option<Ir> = None;
+expect-fail: booted_legacy_history_stays_savable_after_the_reload
+note: 起動で変換した版 1 の、再読み込みを足した保存用の包みの大きさを確かめない（開いた後に 1 度も保存されない。#2217）

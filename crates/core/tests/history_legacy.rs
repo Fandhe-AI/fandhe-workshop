@@ -16,13 +16,16 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::limits::MAX_HISTORY_BYTES;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_core::event::{Event, IgnoreReason};
+use fandhe_workshop_core::history_boot::{boot_session, BootOutcome};
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{
     load_session, parse_history_envelope, parse_history_json, LoadedSession,
 };
-use fandhe_workshop_core::history_open::OpeningCaps;
-use fandhe_workshop_core::history_replay::replay_legacy;
+use fandhe_workshop_core::history_open::{open_history_upgrading, OpeningCaps};
+use fandhe_workshop_core::history_replay::{
+    replay_legacy, verify_envelope, SnapshotField, VerifyError,
+};
 use fandhe_workshop_core::input::{Control, Op};
 use fandhe_workshop_core::ops_record::SessionOp;
 use fandhe_workshop_core::session::RunState;
@@ -81,6 +84,52 @@ fn legacy_value(mut v: Value, history_format: u32) -> Value {
 
 fn legacy_bytes(v: Value, history_format: u32) -> Vec<u8> {
     serde_json::to_vec(&legacy_value(v, history_format)).expect("bytes")
+}
+
+fn limit() -> usize {
+    usize::try_from(MAX_HISTORY_BYTES).expect("limit")
+}
+
+/// 試料の `ops` に 10,000 字の下書きを `fill` 件、`tune` 字の下書き、短い下書きを足した版 1 のバイト列と、変換した版 2 の長さ。
+/// 最後の短い下書きが写しに残るので、`tune` を 1 増やすと版 1・版 2 とも 1 バイト長くなる。
+fn padded(fill: usize, tune: usize) -> (Vec<u8>, usize) {
+    let (mut ops, start) = sample_ops();
+    ops.extend((0..fill).map(|_| HistoryOp::Draft("b".repeat(10_000))));
+    ops.push(HistoryOp::Draft("a".repeat(tune)));
+    ops.push(HistoryOp::Draft("x".to_owned()));
+    let (_, _, value) = upgraded_from(&ops, &start);
+    let v2 = serde_json::to_vec(&value).expect("v2").len();
+    (legacy_bytes(value, 1), v2)
+}
+
+/// 版 2 が `limit` を超えない最大の `fill`（残りは 10,000 字の下書き 1 件分より短い）。
+fn fill_below(limit: usize) -> usize {
+    let (_, empty) = padded(0, 0);
+    let (_, one) = padded(1, 0);
+    (limit - empty) / (one - empty)
+}
+
+fn boot(bytes: &[u8]) -> BootOutcome {
+    let ir = ir();
+    let op = opening(&ir);
+    boot_session(
+        Some(bytes),
+        ir,
+        &op,
+        &OpeningCaps::current(),
+        load_sample().initial,
+        "unused",
+    )
+}
+
+/// 起動で復元した実行環境の、保存用の包みの長さ。
+fn saved_len(outcome: &BootOutcome) -> usize {
+    let BootOutcome::Restored { session, .. } = outcome else {
+        panic!("must restore: {outcome:?}");
+    };
+    export_bytes(&session.envelope_for_save().expect("envelope"))
+        .expect("export")
+        .len()
 }
 
 /// 処理の途中で保存した版 1 の履歴の `ops`（写しとチェックポイントの `busy` が非 0 の `started` になる）。
@@ -238,20 +287,9 @@ fn legacy_history_with_started_field_is_malformed() {
 fn legacy_history_growing_past_the_size_limit_is_too_large() {
     // 変換で `started` の分だけ長くなる。版 1 のファイルが上限の内でも、版 2 が上限を超えるなら `too_large` で断る。
     // 長い下書きで大きさを上限の手前まで寄せ、最後から 2 番目の下書きの長さで 1 バイトずつ合わせる（最後の下書きが写しに残る）。
-    let (sample, start) = sample_ops();
-    let limit = usize::try_from(MAX_HISTORY_BYTES).expect("limit");
-    let build = |fill: usize, tune: usize| {
-        let mut ops = sample.clone();
-        ops.extend((0..fill).map(|_| HistoryOp::Draft("b".repeat(10_000))));
-        ops.push(HistoryOp::Draft("a".repeat(tune)));
-        ops.push(HistoryOp::Draft("x".to_owned()));
-        let (_, _, value) = upgraded_from(&ops, &start);
-        let v2 = serde_json::to_vec(&value).expect("v2").len();
-        (legacy_bytes(value, 1), v2)
-    };
-    let (_, empty) = build(0, 0);
-    let (_, one) = build(1, 0);
-    let fill = (limit - empty) / (one - empty);
+    let limit = limit();
+    let build = padded;
+    let fill = fill_below(limit);
     let (_, near) = build(fill, 0);
     let tune = limit - near;
     let (at_limit, v2) = build(fill, tune);
@@ -265,5 +303,81 @@ fn legacy_history_growing_past_the_size_limit_is_too_large() {
         Some(Verdict::Refused {
             code: LoadReason::TooLarge
         })
+    );
+}
+
+#[test]
+fn legacy_history_verifies_through_the_public_apis() {
+    // 型つきの包みを受ける公開の照合（`verify_envelope`・`open_history_upgrading`）も、版 1 を `load_session` と同じく開く。
+    let (ops, state, value) = upgraded();
+    let ir = ir();
+    let envelope = |v: &Value| {
+        parse_history_envelope(parse_history_json(&legacy_bytes(v.clone(), 1)).expect("json"))
+            .expect("envelope")
+    };
+    let env = envelope(&value);
+    let verified = verify_envelope(&ir, load_sample().initial, &env).expect("verifies");
+    assert_eq!(verified, state);
+    let (opened, filled) = open_history_upgrading(
+        &ir,
+        &opening(&ir),
+        &OpeningCaps::current(),
+        load_sample().initial,
+        &env,
+    );
+    assert_eq!(opened.state(), Some(&state));
+    assert_eq!(filled, Some(ops), "the filled ops come back with the state");
+    // 版 2 の包みは埋めた `ops` を返さない（包みの `ops` のまま続きを書ける）。
+    let current = parse_history_envelope(value.clone()).expect("v2 envelope");
+    let (opened, filled) = open_history_upgrading(
+        &ir,
+        &opening(&ir),
+        &OpeningCaps::current(),
+        load_sample().initial,
+        &current,
+    );
+    assert_eq!(opened.state(), Some(&state));
+    assert_eq!(filled, None);
+    // 写しを書き換えた版 1 は、今までどおり食い違いの欄つきで断る。
+    let mut tampered = value;
+    tampered["snapshot"]["run"]["generation"] = 99.into();
+    assert!(matches!(
+        verify_envelope(&ir, load_sample().initial, &envelope(&tampered)),
+        Err(VerifyError::Mismatch {
+            field: SnapshotField::Run
+        })
+    ));
+}
+
+#[test]
+fn booted_legacy_history_stays_savable_after_the_reload() {
+    // 起動は復元の後に再読み込み（`Reload`・`Reloaded`）を足す。変換した版 2 に足した保存用の包みが上限を超えるなら、
+    // 開いた後に 1 度も保存されないので、読み込みの上限の内でも起動では `too_large` で断る（保存先の版 1 は上書きしない）。
+    let limit = limit();
+    // 再読み込みの分の余地を残す（下書き 1 件分 = 10,000 字以上）。
+    let fill = fill_below(limit) - 1;
+    let base = saved_len(&boot(&padded(fill, 0).0));
+    let tune = limit - base;
+    let (at_limit, _) = padded(fill, tune);
+    assert_eq!(
+        saved_len(&boot(&at_limit)),
+        limit,
+        "保存用の包みがちょうど上限なら復元する"
+    );
+    let (over, v2) = padded(fill, tune + 1);
+    assert!(v2 <= limit, "前提: 変換した版 2 は読み込みの上限の内");
+    assert!(load(&over).is_ok(), "前提: 読み込みの経路では開く");
+    let outcome = boot(&over);
+    assert!(
+        matches!(
+            outcome,
+            BootOutcome::NotOpened {
+                verdict: Verdict::Refused {
+                    code: LoadReason::TooLarge
+                },
+                ..
+            }
+        ),
+        "{outcome:?}"
     );
 }
