@@ -18,7 +18,6 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::input::{Control, Input, Op};
-use fandhe_workshop_core::session::Busy;
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::{load_ir, Session};
 use serde_json::json;
@@ -70,6 +69,11 @@ fn at_wait(ir: Ir) -> Session {
     s
 }
 
+/// 処理中の（次の進行の番号, 総数）。処理の回（`started`）は入った操作で決まるので、ここでは比べない。
+fn progress(s: &Session) -> Option<(u32, u32)> {
+    s.state().run.busy.as_ref().map(|b| (b.done, b.total))
+}
+
 fn tick(s: &mut Session) -> Vec<Event> {
     let addr = next_tick(s.state()).expect("処理中");
     s.apply(Op::Tick(addr)).to_vec()
@@ -78,11 +82,7 @@ fn tick(s: &mut Session) -> Vec<Event> {
 #[test]
 fn ep1_wait_step_starts_processing_on_entry_and_accepts_after_the_last_tick() {
     let mut s = at_wait(wait_ir());
-    assert_eq!(
-        s.state().run.busy,
-        Some(Busy { done: 0, total: 2 }),
-        "入った時点で処理中"
-    );
+    assert_eq!(progress(&s), Some((0, 2)), "入った時点で処理中");
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
     let first = tick(&mut s);
     assert!(
@@ -145,8 +145,8 @@ fn evt20_stop_during_wait_restarts_processing_from_the_entry() {
     assert_eq!(run.current, Some(uid("main/st-2")));
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
     assert_eq!(
-        run.busy,
-        Some(Busy { done: 0, total: 2 }),
+        run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 2)),
         "最初の進行から始め直す"
     );
     assert!(
@@ -187,7 +187,7 @@ fn evt20_a_second_stop_on_the_same_wait_step_rewinds_again() {
         "2 回目の停止も効く: {ev:?}"
     );
     assert_eq!(s.state().run.generation.0, generation.0 + 1);
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 2 }));
+    assert_eq!(progress(&s), Some((0, 2)));
     assert!(!s.state().run.world.contains_key("checks/w"));
 }
 
@@ -214,14 +214,14 @@ fn evt20_stop_works_after_restoring_a_save_made_during_the_wait() {
     tick(&mut s);
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Accepted);
     s.apply(Op::Control(Control::Restore(id)));
-    assert_eq!(s.state().run.busy, Some(Busy { done: 1, total: 2 }));
+    assert_eq!(progress(&s), Some((1, 2)));
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
     let ev = s.apply(Op::Control(Control::Stop)).to_vec();
     assert!(
         ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
         "{ev:?}"
     );
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 2 }));
+    assert_eq!(progress(&s), Some((0, 2)));
 }
 
 #[test]
@@ -238,11 +238,7 @@ fn evt20_stop_keeps_the_effects_of_the_operation_that_entered_the_wait_step() {
     });
     let mut s = Session::new(ir);
     s.apply(Op::Control(Control::Begin("s-w".into())));
-    assert_eq!(
-        s.state().run.busy,
-        Some(Busy { done: 0, total: 2 }),
-        "開始点から wait の Step に入る"
-    );
+    assert_eq!(progress(&s), Some((0, 2)), "開始点から wait の Step に入る");
     assert!(s.state().run.world.contains_key("start/x"));
     tick(&mut s);
     let ev = s.apply(Op::Control(Control::Stop)).to_vec();
@@ -270,17 +266,13 @@ fn evt20_stop_works_after_opening_a_hint_during_the_wait() {
         opened.iter().any(|e| matches!(e, Event::HintOpened { .. })),
         "st-2 のヒント h-2-1 が開く: {opened:?}"
     );
-    assert_eq!(
-        s.state().run.busy,
-        Some(Busy { done: 1, total: 2 }),
-        "ヒントで処理は止まらない"
-    );
+    assert_eq!(progress(&s), Some((1, 2)), "ヒントで処理は止まらない");
     let ev = s.apply(Op::Control(Control::Stop)).to_vec();
     assert!(
         ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
         "{ev:?}"
     );
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 2 }));
+    assert_eq!(progress(&s), Some((0, 2)));
 }
 
 #[test]
@@ -348,15 +340,11 @@ fn ep1_the_entered_at_test_entry_also_starts_processing_on_a_wait_step() {
     // 試験用の入口 `Session::entered_at` も着地と同じく、`wait` の Step なら最初の進行から処理中にし、入口の写しも
     // 同じ値にする（停止で最初の進行から始め直す）。対照: `wait` でない Step では処理中にしない。
     let mut s = Session::entered_at(wait_ir(), "main/st-2");
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 2 }));
+    assert_eq!(progress(&s), Some((0, 2)));
     tick(&mut s);
-    assert_eq!(s.state().run.busy, Some(Busy { done: 1, total: 2 }));
+    assert_eq!(progress(&s), Some((1, 2)));
     s.apply(Op::Control(Control::Stop));
-    assert_eq!(
-        s.state().run.busy,
-        Some(Busy { done: 0, total: 2 }),
-        "停止で最初の進行から始め直す"
-    );
+    assert_eq!(progress(&s), Some((0, 2)), "停止で最初の進行から始め直す");
     let last = {
         tick(&mut s);
         tick(&mut s)
@@ -369,4 +357,67 @@ fn ep1_the_entered_at_test_entry_also_starts_processing_on_a_wait_step() {
         Session::entered_at(wait_ir(), "main/st-1").state().run.busy,
         None
     );
+}
+
+#[test]
+fn evt8_reentering_the_same_wait_step_in_the_same_generation_ignores_the_previous_run() {
+    // st-2（`wait`・`confirm: none`）→ st-3（承認を待つ）→ st-2 へ戻る輪。受講者の承認を挟むので巡回の検査は通り、
+    // 遷移も入力も世代を変えないため、同じ世代のまま st-2 に入り直す。着地ごとに処理の回（`started`）が違い、
+    // 前の回の最初の進行は `Stale` の `Ignored` 1 件だけで状態を変えない（EVT-8・#2217）。
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-3" {
+            n.step.is_final = false;
+            n.step.next = vec![fandhe_workshop_contract::ir::Transition {
+                to: "main/st-2".into(),
+                when: None,
+            }];
+        }
+    }
+    let mut s = at_wait(ir);
+    let old = next_tick(s.state()).expect("入った時点で処理中");
+    while next_tick(s.state()).is_some() {
+        tick(&mut s);
+    }
+    assert_eq!(s.state().run.current, Some(uid("main/st-3")));
+    s.apply(Op::Input(Input::Approval {
+        decision: fandhe_workshop_core::input::Decision::Approve,
+        target: None,
+    }));
+    s.apply(Op::Input(Input::Approval {
+        decision: fandhe_workshop_core::input::Decision::Approve,
+        target: None,
+    }));
+    assert_eq!(
+        s.state().run.current,
+        Some(uid("main/st-2")),
+        "承認で st-2 へ戻る"
+    );
+    let new = next_tick(s.state()).expect("入り直した時点で処理中");
+    assert_eq!(new.generation, old.generation, "同じ世代のまま");
+    assert_eq!((new.step.clone(), new.index), (old.step.clone(), old.index));
+    assert_ne!(new.started, old.started, "入った操作ごとに処理の回が違う");
+
+    let mut expected = s.state().clone();
+    let events = s.apply(Op::Tick(old)).to_vec();
+    assert!(
+        matches!(
+            events.as_slice(),
+            [Event::Ignored {
+                reason: fandhe_workshop_core::event::IgnoreReason::Stale,
+                ..
+            }]
+        ),
+        "前の回の進行は当たらない: {events:?}"
+    );
+    expected.log.extend(events);
+    assert_eq!(s.state(), &expected, "Ignored を足すだけ");
+    // 今の回の宛先は進み、最後の進行で受付・達成になる。
+    tick(&mut s);
+    let last = tick(&mut s);
+    assert!(
+        last.iter().any(|e| matches!(e, Event::Accepted { .. })),
+        "{last:?}"
+    );
+    assert_eq!(s.state().run.current, Some(uid("main/st-3")));
 }

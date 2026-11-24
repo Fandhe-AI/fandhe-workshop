@@ -219,12 +219,12 @@ enum Phase {
     Idle,
 }
 
-/// 処理を持つ `wait` の Step か（入ると処理中になる Step。`transit::wait_busy` と同じ判定）。
+/// 処理を持つ `wait` の Step か（`uid` で Step を引き、`transit::is_processing_wait` で判定する）。
 fn is_processing_wait(ir: &Ir, uid: &StepUid) -> bool {
     ir.nodes
         .iter()
         .find(|n| n.uid == uid.0)
-        .is_some_and(|n| crate::transit::wait_busy(&n.step).is_some())
+        .is_some_and(|n| crate::transit::is_processing_wait(&n.step))
 }
 
 fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {

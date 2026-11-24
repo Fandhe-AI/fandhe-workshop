@@ -229,9 +229,10 @@ pub(crate) fn derive(
                     .get_mut(&crate::instance::root_of(current))?
                     .status
                     .insert(current.clone(), StepStatus::Entered);
+                // 処理の回（`started`）は今の回のまま引き継ぐ。停止は世代を進めるので、前の世代の進行は世代で外れる（EVT-8）。
                 base.busy = run.busy.as_ref().map(|b| crate::session::Busy {
                     done: 0,
-                    total: b.total,
+                    ..b.clone()
                 });
                 return Some(EntryCopy {
                     run: base,

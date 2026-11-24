@@ -98,9 +98,8 @@ fn set_status(ir: &Ir, state: &mut SessionState, uid: &str, status: StepStatus) 
         .insert(uid, status);
 }
 
-/// `wait` の Step（`input.kind == "wait"` で `processing` を持つ）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。
-/// それ以外の Step は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
-pub(crate) fn wait_busy(step: &fandhe_workshop_contract::ir::Step) -> Option<crate::session::Busy> {
+/// 処理を持つ `wait` の Step（`input.kind == "wait"` で `processing` を持つ。入ると処理中になる。EP-1・EVT-20）か。
+pub(crate) fn is_processing_wait(step: &fandhe_workshop_contract::ir::Step) -> bool {
     let is_wait = step
         .input
         .as_ref()
@@ -108,9 +107,20 @@ pub(crate) fn wait_busy(step: &fandhe_workshop_contract::ir::Step) -> Option<cra
         .and_then(Value::as_str)
         .and_then(fandhe_workshop_contract::input_spec::InputKind::from_str_opt)
         == Some(fandhe_workshop_contract::input_spec::InputKind::Wait);
-    (is_wait && !step.processing.is_empty()).then(|| crate::session::Busy {
+    is_wait && !step.processing.is_empty()
+}
+
+/// 処理を持つ `wait` の Step（[`is_processing_wait`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。
+/// それ以外の Step は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
+/// `started` は処理の回（[`crate::session::Busy::started`]。EVT-8・#2217）で、呼び出し元が入った操作の前のログの長さを渡す。
+pub(crate) fn wait_busy(
+    step: &fandhe_workshop_contract::ir::Step,
+    started: u32,
+) -> Option<crate::session::Busy> {
+    is_processing_wait(step).then(|| crate::session::Busy {
         done: 0,
         total: u32::try_from(step.processing.len()).unwrap_or(u32::MAX),
+        started,
     })
 }
 
@@ -339,7 +349,10 @@ fn land(
             replace_entry_on_enter(state);
             set_status(ir, state, &node.uid, StepStatus::Entered);
             // `wait` の Step は入った時点で処理中になる（EP-1）。受付は最後の進行で行う（`tick`）。
-            state.run.busy = wait_busy(&node.step);
+            // 処理の回は `accept` と同じく操作の前のログの長さ（ログへは `apply` の最後に足す）。同じ世代のうちに同じ
+            // `wait` へ入り直しても、入った操作ごとに値が違うので、前の回の進行は当たらない（EVT-8・#2217）。
+            let started = u32::try_from(state.log.len()).unwrap_or(u32::MAX);
+            state.run.busy = wait_busy(&node.step, started);
             events.push(Event::Entered {
                 at: Stamp {
                     generation,

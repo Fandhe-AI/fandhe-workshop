@@ -132,7 +132,7 @@ pub(crate) fn on_tick(ir: &Ir, state: &mut SessionState, addr: TickAddr) -> Vec<
     }
     state.run.busy = None;
     // `wait` の Step は入力を待たず、最後の進行で受付になる（EP-1）。入った時点の状態（`Entered`）のままここへ来る。
-    if crate::transit::wait_busy(step).is_some()
+    if crate::transit::is_processing_wait(step)
         && crate::instance::status_of(ir, &state.run, &current) == StepStatus::Entered
     {
         crate::instance::slice_mut(&mut state.run, crate::instance::owner_of(ir, &current))
