@@ -55,6 +55,9 @@ use crate::step_status::StepStatus;
 /// 遷移先が IR に無いときの固定文。
 const UNKNOWN_TARGET: &str = "transition target is not in the course; transition skipped";
 
+/// 処理の宣言を読めない `wait` の Step に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
+const WAIT_NOT_RUNNABLE: &str = "the wait step's processing cannot be read; processing not started";
+
 /// 上限に達して止めたときの固定文。
 const LIMIT_REACHED: &str = "internal transitions reached the per-input limit; run stopped";
 
@@ -111,17 +114,30 @@ pub(crate) fn is_processing_wait(step: &fandhe_workshop_contract::ir::Step) -> b
 }
 
 /// 処理を持つ `wait` の Step（[`is_processing_wait`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。
-/// それ以外の Step は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
+/// それ以外の Step と、処理の宣言を読めない `wait` の Step（`wait_runnable`）は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
 /// `started` は処理の回（[`crate::session::Busy::started`]。EVT-8・#2217）で、呼び出し元が入った操作の前のログの長さを渡す。
 pub(crate) fn wait_busy(
     step: &fandhe_workshop_contract::ir::Step,
     started: u32,
 ) -> Option<crate::session::Busy> {
-    is_processing_wait(step).then(|| crate::session::Busy {
+    (is_processing_wait(step) && wait_runnable(step)).then(|| crate::session::Busy {
         done: 0,
         total: u32::try_from(step.processing.len()).unwrap_or(u32::MAX),
         started,
     })
+}
+
+/// 処理を持つ `wait` の Step の、処理に要る宣言（進行の項目と確認の宣言）がどれも読めるか。読めない Step は入っても
+/// 処理中にしない。処理中にすると、読めない進行で `tick` が `Warning` を返して宛先が残り、表示層が同じ進行を予約し直し
+/// 続ける（受講者が何もしなくても警告が増える）。`load_ir` はこの IR を断らないので、ここで止める（fail-closed）。
+fn wait_runnable(step: &fandhe_workshop_contract::ir::Step) -> bool {
+    step.processing
+        .iter()
+        .all(|v| fandhe_workshop_contract::effect::ProcessingTick::from_value(v).is_ok())
+        && !matches!(
+            crate::confirm::on_accept_mode(step),
+            crate::confirm::OnAccept::Invalid
+        )
 }
 
 /// Step に入るたびに、状態の入口の写しを無効にする（MOD-10、TASK-242 1/2。不変条件 I-1）。
@@ -359,6 +375,10 @@ fn land(
                     step: uid,
                 },
             });
+            // 処理の宣言を読めない `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_runnable`）。
+            if is_processing_wait(&node.step) && state.run.busy.is_none() {
+                events.push(warning(stamp(generation, &node.uid), WAIT_NOT_RUNNABLE));
+            }
             return;
         };
         let here = stamp(generation, &node.uid);

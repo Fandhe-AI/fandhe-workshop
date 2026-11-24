@@ -447,3 +447,40 @@ fn ep1_fast_forward_finishes_when_the_last_tick_enters_the_next_wait_step() {
     assert_eq!(ff.ticks.len(), 1);
     assert_eq!(progress(&s), None);
 }
+
+/// 進行の項目が読めない `wait` の Step は、着地で処理中にせず、警告を 1 回だけ出す。
+/// 予約できる進行が無いので、宛先の予約し直し（壊れた進行への `Tick` の繰り返し）が続かない。
+#[test]
+fn ep1_a_wait_step_with_an_unreadable_processing_item_does_not_start_processing() {
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.processing.push(json!({ "name": 5 }));
+        }
+    }
+    let mut s = Session::new(ir);
+    s.apply(Op::Control(Control::Begin("s-1".into())));
+    s.apply(Op::Input(Input::Command("/make-note first-note".into())));
+    while let Some(addr) = next_tick(s.state()) {
+        s.apply(Op::Tick(addr));
+    }
+    let landed = s
+        .apply(Op::Input(Input::Ui {
+            view: "v-files".into(),
+            path: "notes/draft".into(),
+        }))
+        .to_vec();
+    assert_eq!(
+        s.state().run.current,
+        Some(uid("main/st-2")),
+        "st-2 に入った"
+    );
+    assert_eq!(s.state().run.busy, None, "読めない進行では処理中にしない");
+    assert_eq!(next_tick(s.state()), None, "予約できる進行が無い");
+    let warnings = landed
+        .iter()
+        .filter(|e| matches!(e, Event::Warning { .. }))
+        .count();
+    assert_eq!(warnings, 1, "{landed:?}");
+    assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+}
