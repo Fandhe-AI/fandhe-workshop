@@ -663,8 +663,21 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
     let current = session.state().run.current.as_ref()?;
     session.state().run.busy.as_ref()?;
     let log = session.log();
-    let from = log
-        .iter()
+    let from = hold_from(log, current);
+    let before = log.get(..from).unwrap_or_default();
+    Some(LeftHold {
+        world: world_of(before),
+        marks: Projection::from_events(before).marks().to_vec(),
+        log_from: from,
+    })
+}
+
+/// 控えの基準のログの位置（[`left_hold_of`] の規則）。操作の切れ目はログに残らないので、入った操作・区切りの操作の
+/// 終わりは、後ろに続く `Changed` の終わりで近似する。操作の中で基準を置く [`EngineHost::step_engine`] も同じ関数で
+/// 求め、再読み込みの後と同じ値にする（章末の自動保存の `CheckpointSaved` など、`Changed` の後ろに同じ操作で足される
+/// 記録は基準に含めない。直後の手動の保存と見分けられないため）。
+fn hold_from(log: &[Event], current: &StepUid) -> usize {
+    log.iter()
         .rposition(|e| match e {
             Event::Accepted { at } | Event::Entered { at } => at.step == *current,
             e => ends_hold(e),
@@ -681,13 +694,7 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
                         .take_while(|e| matches!(e, Event::Changed { .. }))
                         .count()
             }
-        });
-    let before = log.get(..from).unwrap_or_default();
-    Some(LeftHold {
-        world: world_of(before),
-        marks: Projection::from_events(before).marks().to_vec(),
-        log_from: from,
-    })
+        })
 }
 
 /// ログ全体から表示用の値を導く。
@@ -2781,11 +2788,15 @@ impl EngineHost {
         self.model.world_consumed = log.len();
         // 区切りの後も処理中なら（復帰・`wait` の Step の停止）か、処理を持つ `wait` の Step に入ったなら、この操作の後を次の区間の基準として控える。次の操作で処理が終わっても、
         // 件数はこの基準との差分で数える（再読み込みの `left_hold_of` も区切りの操作の後から控える）。
-        if reduce_busy && (boundary || entered_now) {
+        // 基準の位置は再読み込みと同じ `hold_from` で求める（`Changed` の後ろの記録は世界状態と印を変えない）。
+        if let (true, Some(current)) = (
+            reduce_busy && (boundary || entered_now),
+            session.state().run.current.as_ref(),
+        ) {
             let base = LeftHold {
                 world: self.model.world().clone(),
                 marks: self.model.projection().marks().to_vec(),
-                log_from: log.len(),
+                log_from: hold_from(log, current),
             };
             self.model.left_hold = Some(base);
         }
