@@ -109,7 +109,8 @@ fn export_and_open(ir: &Ir, s: &RecordedSession) -> (Vec<u8>, SessionState) {
         &versions(ir),
         &OpeningCaps::current(),
         SessionState::default(),
-    );
+    )
+    .0;
     let Opened::Open { state } = opened else {
         panic!("history must open: {:?}", opened.verdict());
     };

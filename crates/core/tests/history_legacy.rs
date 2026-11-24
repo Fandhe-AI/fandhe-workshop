@@ -22,7 +22,7 @@ use fandhe_workshop_core::history_boot::{boot_session, BootOutcome};
 use fandhe_workshop_core::history_envelope::{build_envelope, SessionEnvelope};
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{
-    load_session, parse_history_envelope, parse_history_json, LoadedSession,
+    load_history, load_session, parse_history_envelope, parse_history_json, LoadedSession,
 };
 use fandhe_workshop_core::history_open::{open_history_upgrading, Opened, OpeningCaps};
 use fandhe_workshop_core::history_replay::{
@@ -549,7 +549,11 @@ fn legacy_history_verifies_through_the_public_apis() {
         &env,
     );
     assert_eq!(opened.state(), Some(&state));
-    assert_eq!(filled, Some(ops), "the filled ops come back with the state");
+    assert_eq!(
+        filled.as_ref(),
+        Some(&ops),
+        "the filled ops come back with the state"
+    );
     // 版 2 の包みは埋めた `ops` を返さない（包みの `ops` のまま続きを書ける）。
     let current = parse_history_envelope(value.clone()).expect("v2 envelope");
     let (opened, filled) = open_history_upgrading(
@@ -559,6 +563,22 @@ fn legacy_history_verifies_through_the_public_apis() {
         load_sample().initial,
         &current,
     );
+    assert_eq!(opened.state(), Some(&state));
+    assert_eq!(filled, None);
+    // バイト列を判定する公開の `load_history` も、版 1 では埋めた `ops` を、版 2 では `None` を返す。
+    let by_bytes = |bytes: &[u8]| {
+        load_history(
+            bytes,
+            &ir,
+            &opening(&ir),
+            &OpeningCaps::current(),
+            load_sample().initial,
+        )
+    };
+    let (opened, filled) = by_bytes(&legacy_bytes(value.clone(), 1));
+    assert_eq!(opened.state(), Some(&state));
+    assert_eq!(filled.as_ref(), Some(&ops));
+    let (opened, filled) = by_bytes(&serde_json::to_vec(&value).expect("v2 bytes"));
     assert_eq!(opened.state(), Some(&state));
     assert_eq!(filled, None);
     // 写しを書き換えた版 1 は、今までどおり食い違いの欄つきで断る。

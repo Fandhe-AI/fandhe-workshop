@@ -341,7 +341,7 @@ fn open_row(row: &Row) -> (Opened, SessionEnvelope) {
     let h = make_history(&row.history);
     let (ir, opening, caps) = opening_side(row);
     let bytes = serde_json::to_vec(&h).expect("serialize");
-    (load_history(&bytes, &ir, &opening, &caps, initial()), h)
+    (load_history(&bytes, &ir, &opening, &caps, initial()).0, h)
 }
 
 /// 軸の写し。`VersionAxis` の全種を網羅し、Debug 名に頼らない。
@@ -440,7 +440,7 @@ fn view_only_rows_open_with_their_own_versions() {
         let vocab_max = VocabVersion::parse(&h.versions.vocab.to_string()).expect("vocab");
         let caps = OpeningCaps::with_vocab_max(vocab_max);
         let bytes = serde_json::to_vec(&h).expect("serialize");
-        let opened = load_history(&bytes, &ir, &h.versions, &caps, initial());
+        let opened = load_history(&bytes, &ir, &h.versions, &caps, initial()).0;
         // V-iv-4 は IR の構造の版 0 の履歴で、現行のエンジンは版 0 の IR を組めない（旧い写しは旧い構造のエンジンごと残るため
         // 実在すれば開けるが、本試験では再現できない）。そのため表示だけのまま残ることを確かめ、再現の限界として記録する。
         if row.id == "V-iv-4" {

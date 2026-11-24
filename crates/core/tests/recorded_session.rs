@@ -82,7 +82,7 @@ fn 作った包みは読み込みで開けて適用し直しが写しと一致�
     let env = rs.envelope_for_save().expect("envelope");
     let bytes = export_bytes(&env).expect("export");
     let opening = record_versions(&ir, &content_hash(&ir).expect("hash")).expect("versions");
-    let opened = load_history(&bytes, &ir, &opening, &OpeningCaps::current(), initial);
+    let opened = load_history(&bytes, &ir, &opening, &OpeningCaps::current(), initial).0;
     let Opened::Open { state } = opened else {
         panic!("must open: {:?}", opened.verdict());
     };

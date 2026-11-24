@@ -296,6 +296,7 @@ fn run_with(bytes: &[u8], opening_edit: impl FnOnce(&mut HistoryVersions)) -> Op
         &OpeningCaps::current(),
         load_sample().initial,
     )
+    .0
 }
 
 fn run(bytes: &[u8]) -> Opened {
@@ -668,6 +669,7 @@ fn load_with(bytes: &[u8], edit: &OpeningEdit) -> Opened {
         &OpeningCaps::current(),
         load_sample().initial,
     )
+    .0
 }
 
 /// 開く履歴の包み。記録の経路で Step 1 の処理を終えるまで進める。

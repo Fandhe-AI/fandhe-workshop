@@ -133,14 +133,20 @@ pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReaso
 /// 段 1〜5 前半で断ったものは `Opened::Refused` にする（`version-expectations.md` の 1〜7 がすべて「開かない」のため）。
 /// 戻り値を `Opened` に揃えるのは、呼び出し元が 1 つの型で扱えるようにするためである。
 /// 純関数で、保存領域にも画面にも触れない。段 7・8 も同じ呼び出しで通る。
+///
+/// 2 つ目は [`open_history_upgrading`] と同じく、版 1 を変換して開いたときの `started` を埋めた `ops`（それ以外は `None`）。
+/// `Some` なら、開いた後の記録はファイルの `ops` ではなくこの列の続きに書く。埋めた `ops` を捨てて元の `ops` に続けると
+/// 次の読み込みで開かなくなるため、`ops` を返さない入口は置かない（契約の版 9。#2217）。
 pub fn load_history(
     bytes: &[u8],
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
-) -> Opened {
-    load_history_with_envelope(bytes, ir, opening, caps, initial).0
+) -> (Opened, Option<Vec<SessionOp>>) {
+    let (opened, envelope, upgraded) =
+        load_history_with_envelope(bytes, ir, opening, caps, initial);
+    (opened, envelope.filter(|_| upgraded).map(|e| e.ops))
 }
 
 /// [`load_history`] と同じ判定で、段 5 までに型を通った包みも一緒に返す。

@@ -124,7 +124,8 @@ fn save_without_waiting_and_reload(
         &opening,
         &OpeningCaps::current(),
         initial.clone(),
-    );
+    )
+    .0;
     let Opened::Open { state: restored } = opened else {
         panic!("history must open: {:?}", opened.verdict());
     };

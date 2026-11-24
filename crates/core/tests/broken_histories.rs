@@ -174,6 +174,7 @@ fn open(id: &str) -> Opened {
         &OpeningCaps::current(),
         load().initial,
     )
+    .0
 }
 
 #[test]
@@ -297,7 +298,8 @@ fn a_cut_inside_a_multibyte_char_is_also_truncated() {
         &opening(&ir),
         &OpeningCaps::current(),
         load().initial,
-    );
+    )
+    .0;
     assert!(
         matches!(
             o,

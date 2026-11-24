@@ -69,7 +69,8 @@ fn save_and_reload(ir: &Ir, path: RecordPath<'_>) -> SessionState {
         &opening,
         &OpeningCaps::current(),
         load().initial,
-    );
+    )
+    .0;
     let Opened::Open { state: restored } = opened else {
         panic!("history must open: {:?}", opened.verdict());
     };

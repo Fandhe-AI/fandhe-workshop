@@ -107,7 +107,8 @@ fn round2_skips_survive_export_import() {
         &opening,
         &OpeningCaps::current(),
         SessionState::default(),
-    );
+    )
+    .0;
     let Opened::Open { state } = opened else {
         panic!("history must open: {:?}", opened.verdict());
     };
