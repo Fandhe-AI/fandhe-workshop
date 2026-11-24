@@ -26,8 +26,8 @@
 //!    復帰は `run` を写しへ丸ごと戻すので、それより後の差分は捨てる。写しが無い・`log_len` が控えと合わない・
 //!    いまの位置より前を指さない・写しが同じ Step の処理中でない、のどれかなら導かない
 //! 4. 現在の Step の `Accepted` に当たったら、そこが受付の時点である。控えた変更前の値を世界状態へ当て、Step の
-//!    状態を `Entered`、`busy` を空にする。受付は `Entered` で処理中でない Step でだけ起きる（`accept` の
-//!    `Phase::AwaitInput`）ので、この 2 つは一意に決まる。写しの `log_len` は受付の操作の先頭（`InputReceived`）の位置
+//!    状態を `Entered`、`busy` を空にする。入力による受付は `Entered` で処理中でない Step でだけ起き（`accept` の
+//!    `Phase::AwaitInput`）、`wait` の Step の最後の進行による受付（`tick`）も処理を終えた後なので、この 2 つは一意に決まる。写しの `log_len` は受付の操作の先頭（`InputReceived`）の位置
 //! 5. `wait` の Step（処理中なのに状態が `Entered`。入った時点から処理中で受付を持たない。EP-1）では、現在の Step の
 //!    `Entered`（入った操作）か `Stopped`（前の停止。停止の後も処理中を始め直す）に当たったら、そこが入口である。境目は
 //!    その操作の末尾にまとめて記録された変化（`changed::record_changes`）の後ろで、それらは戻さない。Step の状態は

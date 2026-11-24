@@ -86,6 +86,9 @@ const INVALID_DECLARATION: &str =
 const UNSUPPORTED_CANCEL: &str =
     "cancel acceptance is not available after the step is accepted; input ignored";
 
+/// 処理中の `wait` の Step で入力が受付と判定されたときの固定文。受付は最後の進行で起こす（EP-1）。入力値を含めない。
+const WAIT_NOT_ACCEPTING: &str = "the step accepts when processing finishes; input ignored";
+
 /// 確認を省く宣言が不正なときの固定文。理由・入力値・教材の値を含めない。
 const INVALID_SKIP: &str = "confirm none declaration could not be read; input rejected";
 
@@ -127,7 +130,7 @@ pub(crate) fn on_input(ir: &Ir, state: &mut SessionState, input: Input) -> Vec<E
             match outcome.judgment {
                 Judgment::Accepted(_) => events.push(Event::Warning {
                     at: at.clone(),
-                    message: UNSUPPORTED_CANCEL.to_string(),
+                    message: WAIT_NOT_ACCEPTING.to_string(),
                 }),
                 _ => events.push(judged),
             }
