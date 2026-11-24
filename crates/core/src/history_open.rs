@@ -152,22 +152,10 @@ impl Opened {
 /// `opening` は開く側の 4 軸の版（[`record_versions`](crate::version_record::record_versions) 系で作る。
 /// エンジンの版を模せるよう引数で受ける）。`initial` は初期状態、`history` は段 1〜5 の型の検査を済ませた包み。
 ///
-/// 版 1 の履歴を変換して開いたとき、`started` を埋めた `ops` は返さない。開いた後の記録を元の包みの `ops` に続けて
-/// 書き出すと、次の読み込みで進行が `Stale` になり開かない。`ops` を引き継ぐなら [`open_history_upgrading`] か
-/// [`load_session`](crate::history_load::load_session) を使う（#2217）。
-pub fn open_history(
-    ir: &Ir,
-    opening: &HistoryVersions,
-    caps: &OpeningCaps,
-    initial: SessionState,
-    history: &SessionEnvelope,
-) -> Opened {
-    open_history_upgrading(ir, opening, caps, initial, history).0
-}
-
-/// [`open_history`] と同じ判定で、版 1 の包みを変換して開いたときは `started` を埋めた `ops` も返す（#2217）。
+/// 版 1 の包みを変換して開いたときは `started` を埋めた `ops` も返す（#2217）。
 ///
 /// 戻りの `ops` が `Some` なら、開いた後の記録は包みの `ops` ではなくこの列の続きに書く（書き出すと版 2 の履歴になる）。
+/// 埋めた `ops` を捨てて元の `ops` に続けると次の読み込みで開かなくなるため、`ops` を返さない入口は置かない（契約の版 9）。
 /// 呼び出し元は読み込みの経路（`history_load`）と、型つきの包みを開く利用者。
 /// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。照合は [`verify_envelope_upgrading`] と共有する。
 pub fn open_history_upgrading(

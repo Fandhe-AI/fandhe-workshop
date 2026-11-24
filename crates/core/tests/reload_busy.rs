@@ -18,7 +18,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::{Generation, Stamp, StepUid, TickAddr};
 use fandhe_workshop_core::event::{Event, IgnoreReason};
 use fandhe_workshop_core::history_envelope::build_envelope;
-use fandhe_workshop_core::history_replay::verify_envelope;
+use fandhe_workshop_core::history_replay::verify_envelope_upgrading;
 use fandhe_workshop_core::input::{Control, Input, Op};
 use fandhe_workshop_core::projection::Projection;
 use fandhe_workshop_core::session::{reload, Session, SessionState};
@@ -251,7 +251,10 @@ fn recorded_reload_replays_to_the_same_state() {
         .count();
     assert_eq!(reloads, 1);
     let env = build_envelope(&ir, "s-1", rec.into_ops(), state.clone()).expect("build");
-    assert_eq!(verify_envelope(&ir, load().initial, &env), Ok(state));
+    assert_eq!(
+        verify_envelope_upgrading(&ir, load().initial, &env),
+        Ok((state, None))
+    );
 }
 
 /// 古い宛先を送り、`Ignored(Stale)` がちょうど 1 件で、ログ以外の状態が変わらないことを確かめて新しい状態を返す。

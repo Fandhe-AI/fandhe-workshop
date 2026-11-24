@@ -14620,8 +14620,8 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
     長い下書きで大きさを寄せた版 1 の履歴で、変換した版 2 がちょうど上限なら開き、1 バイト超えると版 1 のファイルが上限の内でも `too_large`。
     参照元（`refs`）を 1 件足した IR で開くと、履歴の版の欄のままの版 2 がちょうど上限でも、保存の包み（今の IR の版の欄）が上限を超えるので `too_large`（同じ IR なら開き、小さい履歴は変換して開く）。
     起動の復元（`boot_session`）では、再読み込みを足した保存用の包みがちょうど上限なら復元し、1 バイト超えると、読み込みの経路では開く履歴でも `too_large` で開かない。
-    型つきの包みを受ける公開の照合 `verify_envelope`・`open_history_upgrading` も版 1 を開き、後者は埋めた `ops` を返す（版 2 の包みでは `None`）。写しを書き換えた版 1 は `Mismatch { field: Run }`。
-    型つきの版 1 の包みの `tick`・写しの `run.busy`・チェックポイントの `run.busy` のどれか 1 か所に 0 でない `started` を書き足すと、`verify_envelope` は `LegacyStarted`（理由は `malformed`）で、`open_history_upgrading` も開かない（JSON の入口の欄の検査を通らない経路。0 へのそろえと埋め直しで消える前に断る）。
+    型つきの包みを受ける公開の照合 `verify_envelope_upgrading`・`open_history_upgrading` も版 1 を開き、どちらも埋めた `ops` を返す（版 2 の包みでは `None`）。写しを書き換えた版 1 は `Mismatch { field: Run }`。
+    型つきの版 1 の包みの `tick`・写しの `run.busy`・チェックポイントの `run.busy` のどれか 1 か所に 0 でない `started` を書き足すと、`verify_envelope_upgrading` は `LegacyStarted`（理由は `malformed`）で、`open_history_upgrading` も開かない（JSON の入口の欄の検査を通らない経路。0 へのそろえと埋め直しで消える前に断る）。
   - `crates/core/tests/tick_rerun.rs` の進め方は、st-1 の進行の数（5）を上限にし、各回で進行が受け付けられることと、最後に処理中が解けることを確かめる（正しい宛先まで `Stale` になる回帰で止まらずに送り続けない）。
   - 契約の試料 `testdata/contract/event-sequence.json` を版 9（`started` つき）にした。仕様の試料の更新は spec repo 側で別に行う。
   - 履歴の契約のサンプル（`testdata/contract/history/` の 3 本）を版 2 で書き直した（サンプルの版 2。`two-rounds.json` の `tick` の `started` は写しのログで処理を始めた送信の添字 0・7・31）。適合試験・組み立て直しの試験・contract の補助の試験は、版の欄をそろえずに今の版とのバイト一致・定数との一致に戻した。
@@ -14635,6 +14635,7 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   版 1 の包みは、読む間だけ立てる印（`addr::reading_legacy`）で `TickAddr`・`Busy` を版 1 の欄の型（`started` が無い。欄の並びの配列も読む）で読む（`addr::by_format`）。JSON の値を名前の組で辿る検査は、参照元名・属性名の重なりで誤って断るため外した。`legacy_names_matching_the_started_fields_are_not_malformed` は、参照元名と写しの属性名を 2 つの名前の組にした版 1 の履歴が `malformed` にならないことを確かめる。`legacy_history_with_started_field_is_malformed` は、3 か所それぞれで版 1 の欄の数どおりの配列が開いて表の形と同じ状態になり、`started` を足した配列と版 2 の配列が `malformed` になることを確かめる。
   型つきの包みを開く口（`open_history_upgrading`）は、版 1 の 0 でない `started` を版・開始点の判定より前に `Refused(Malformed)` にする（`history_replay::legacy_started`）。`typed_legacy_envelope_with_nonzero_started_is_refused` は 3 か所 × そのまま・開始点が無い・参照元の版が違うの 3 通りで、表示だけや `replay_mismatch` にならず `malformed` になることを確かめる。
   版 1 の変換後の大きさは、組み立てた保存の包みから `ops` と写しを取り戻して測る（実行環境を作り直して複製を重ねない）。
+  埋めた `ops` を返さない入口 `history_open::open_history`・`history_replay::verify_envelope` は消した（利用者の決定。埋めた `ops` を捨てて元の `ops` に続けると、書き出した版 2 の進行が `Stale` になり次の読み込みで開かない）。試験は `open_history_upgrading`・`verify_envelope_upgrading` を呼ぶ手元の小さな関数に置き換え、版 2 の包みで埋めた `ops` が `None` であることも確かめる（`history_open.rs`・`history_verify.rs`・`reload_busy.rs`）。
   web の `os_independent_ops` の停止の場面は、進行を今の処理の宛先（`host.next_tick()`）で送り、1 段進んだことを確かめてから止める（`started` 0 の固定の宛先では `Stale` になり、進んだ後の比較が素通りだった）。
   履歴のサンプルを版 2 にした後、サンプルを読むブラウザ試験 8 本（history-export・history-import・history-versions・e4-history・history-xss・history-continue・history-ops・history-regular）を流し、45 件すべて合格（2026-11-23。`SKIP_WASM_OPT=1`）。`SAVE2-1`（サンプルの往復）も DETECTED。
 - 結果（2026-11-23。base は `f4b06d41`（main の #2218 を取り込んだ後）。手元の macOS）: native 4,402 件合格（`cargo test --workspace --no-fail-fast`）。`make lint`・`make check`・`make check-deps` が通過。

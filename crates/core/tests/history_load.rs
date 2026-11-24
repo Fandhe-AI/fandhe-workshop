@@ -638,7 +638,7 @@ fn reasons_carry_no_input_text() {
 
 // ---- 段 7・8（開始点・適用し直しと写しとの照合。TASK-331 3/3）----
 //
-// 判定の実体は `open_history` にあり、ここは `load_history`（バイト列の入口）から通して確かめる。
+// 判定の実体は `open_history_upgrading` にあり、ここは `load_history`（バイト列の入口）から通して確かめる。
 // 開く履歴は、`history_open` の試験と同じく記録の経路（`RecordPath`）で作る。固定の履歴のうち `two-rounds` は
 // `reload` を含み、再読み込みの意味の実装（TASK-320）まで適用し直せない。
 

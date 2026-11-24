@@ -26,7 +26,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::{HistoryLoadStage, LoadReason, HISTORY_LOAD_ORDER};
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::history_envelope::{build_envelope, SessionEnvelope};
-use fandhe_workshop_core::history_open::{open_history, Opened, OpeningCaps, VOCAB_MAX};
+use fandhe_workshop_core::history_open::{open_history_upgrading, Opened, OpeningCaps, VOCAB_MAX};
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::version_record::{record_versions, record_versions_with};
@@ -589,6 +589,19 @@ fn view_only_reasons_are_non_empty_and_classified() {
 
 fn vocab(major: u32, minor: u32) -> VocabVersion {
     VocabVersion { major, minor }
+}
+
+/// 開く可否だけを見る（本ファイルの包みは版 2 で、埋めた `ops` は `None`）。
+fn open_history(
+    ir: &Ir,
+    opening: &HistoryVersions,
+    caps: &OpeningCaps,
+    initial: SessionState,
+    history: &SessionEnvelope,
+) -> Opened {
+    let (opened, filled) = open_history_upgrading(ir, opening, caps, initial, history);
+    assert!(filled.is_none(), "版 2 の包みは変換しない");
+    opened
 }
 
 /// 語彙の上限を `max` に模して、`h` を開く。

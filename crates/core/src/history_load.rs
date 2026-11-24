@@ -1,7 +1,7 @@
 //! 履歴ファイルを読む経路の段 1〜8（大きさ・深さ・JSON・版の欄・型・版の判定・適用し直し・写しとの照合）の入口（TASK-331 1/3〜3/3、SAVE-19・SAVE-20）。
 //!
 //! 呼び出し元は、web の復元（TASK-176・TASK-178）・ファイル選択（TASK-531）・ホストの読み込み（[`load_session`]、TASK-330 2/2）である。
-//! 段 7・8（開始点・適用し直しと写しとの照合）は [`load_history`] が最後に呼ぶ [`open_history`](crate::history_open::open_history) の中にあり、
+//! 段 7・8（開始点・適用し直しと写しとの照合）は [`load_history`] が最後に呼ぶ [`open_history_upgrading`] の中にあり、
 //! 条件は複製しない。試験は `tests/history_load.rs`、所要時間の記録は `docs/testing.md` の 5.65 にある。
 //! `reload` を含む履歴は、再読み込みの意味の実装（TASK-320）まで適用し直せず `replay_mismatch` になる。
 //! 順序の正は contract の `HISTORY_LOAD_ORDER`。段 1・2 は [`crate::load_gate::check_limits`] を呼び、比較を複製しない。
@@ -20,8 +20,8 @@
 //!   そう期待しているためである。`check_versions_present` は VER-1 の範囲（`versions` の表だけ）のまま変えない。
 //! - 段 5（型）: [`parse_history_envelope`]。値から包みへの変換の失敗は `malformed`（`history_format` の型違い・`versions` の中の欄の
 //!   欠落や未知の欄を含む）、`ops` が [`MAX_HISTORY_OPS`] を超えれば `too_many_ops`。`history_format_newer`・`other_pack` は
-//!   [`open_history`](crate::history_open::open_history) の冒頭にあり、条件を複製しない。
-//! - 段 6（版の判定）: [`open_history`](crate::history_open::open_history) にある 7 種（`bad_version` から `content_major`）をそのまま使う。
+//!   [`open_history_upgrading`] の冒頭にあり、条件を複製しない。
+//! - 段 6（版の判定）: [`open_history_upgrading`] にある 7 種（`bad_version` から `content_major`）をそのまま使う。
 //!
 //! 意図して固定しないもの: 受講者向けの文面、IR の経路の UTF-8 の扱い
 //! （`load_gate` では不正な UTF-8 は解釈の段の失敗のまま）。
@@ -130,7 +130,7 @@ pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReaso
     Ok(env)
 }
 
-/// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history`](crate::history_open::open_history) へ渡す入口。
+/// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history_upgrading`] へ渡す入口。
 ///
 /// 段 1〜5 前半で断ったものは `Opened::Refused` にする（`version-expectations.md` の 1〜7 がすべて「開かない」のため）。
 /// 戻り値を `Opened` に揃えるのは、呼び出し元が 1 つの型で扱えるようにするためである。

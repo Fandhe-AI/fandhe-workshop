@@ -158,7 +158,7 @@ pub struct TickAddr {
     pub index: u32,
     /// どの回の処理への進行か。処理中の [`Busy::started`](crate::session::Busy::started) と同じ値を持つ。
     ///
-    /// 履歴の形式の版 1 の `ops` には無い欄で、読むときは 0 にする。版 1 の履歴は `history_open::open_history` の段 8 が
+    /// 履歴の形式の版 1 の `ops` には無い欄で、読むときは 0 にする。版 1 の履歴は `history_open::open_history_upgrading` の段 8 が
     /// 適用し直しながら正しい値で埋める（`docs/history-format.md` の 7 節）。0 のときは書かない（版 1 の写しのバイト列を保つ）。
     #[serde(skip_serializing_if = "is_zero")]
     pub started: u32,

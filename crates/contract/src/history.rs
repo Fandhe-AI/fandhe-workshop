@@ -96,7 +96,7 @@ use crate::history_version::HistoryVersions;
 /// この契約の版。履歴の包みを含む TASK-309 全体で共有する。
 ///
 /// 版 2 で進行の宛先に `started`（どの回の処理か）を足した（#2217）。版 1 の履歴は core の
-/// `history_open::open_history` の段 8 が適用し直して版 2 に変換して開く（`docs/history-format.md` の 7 節）。
+/// `history_open::open_history_upgrading` の段 8 が適用し直して版 2 に変換して開く（`docs/history-format.md` の 7 節）。
 pub const HISTORY_CONTRACT_VERSION: u32 = 2;
 
 /// 履歴の入力の列 `ops` の 1 件。`E` はエンジンの操作（core の `Op`）。

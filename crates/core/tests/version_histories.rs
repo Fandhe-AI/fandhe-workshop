@@ -8,7 +8,7 @@
 //! 決定で採らなかった読みで期待を書くと食い違うことは、`rejected_readings_of_the_decision_mismatch_the_fifteen` が確かめる。
 //! TASK-178 2/2: 版つき URL が無いと表示だけになる 5 件の ID・起動時の経路・D-52 との対応を `without_a_versioned_url_*`・`boot_without_*`・`only_content_major_*` が固定する。
 //! 写しの一致と `Session` を作らないことの確認は、自動ブラウザの試験（`tools/browser/version-histories.test.mjs`、#449）が担う。
-//! `open_history` は写しが一致したときだけ開くため、本試験の `state()` の検査は構造上ほぼ自明である。
+//! `open_history_upgrading` は写しが一致したときだけ開くため、本試験の `state()` の検査は構造上ほぼ自明である。
 //! ブラウザ試験が開く 15 件の履歴と教材は、同じ作り方を `emit_histories_for_browser`（`#[ignore]`）が書き出す
 //! （`scripts/test-browser.sh` だけが `--ignored` で呼ぶ。バイト列を native の試験と同じにするため）。
 

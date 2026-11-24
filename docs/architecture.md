@@ -102,8 +102,8 @@ TASK-24 が置く `cargo metadata` の検査は、上表の禁止を機械的に
 | 受け口の有効化の関門（`receptor_gate::activation`。実行環境の設定 `ReceptorSettings` と受講者の同意 `LearnerConsent` の両方があるときだけ有効で、既定は無効。IR・教材を入力に取らず、serde を実装しない。web の `EngineHost` が既定値を持ち、同意は保存しない。EXT-10・D-53。版は `RECEPTOR_GATE_CONTRACT_VERSION` で別に持つ） | core・web | TASK-191 |
 | 受講者の OS の推定（`learner_os::estimate`・`LearnerOs`。User-Agent の部分一致の純関数で、履歴・`Session` には入れない）。修飾キーの語と案内文（`modifier_key`）と `key-hint` の束縛は web が持つ。受講者が選ぶ欄（`os-select`・`data-action-change="os"`・`HelloAction::SetOs`）で表示を切り替えられ、選んだ値は保存しない。JUDGE-28 | core（推定）・web（表示） | TASK-285 |
 | 秘密情報らしい文字列の検出（`secret_scan`。固定の 15 形（SAFE-27 の 10 形と SAFE-30 の 5 形）・値を持たない `Finding`。純関数で、保存の直前の警告は web の `secret_notice`・`host`・`persist` が、書き出しの関門（`EngineHost::export_live`）と、警告の選択（「このまま保存する」の確認済みの除外・「この入力を残さない」の読み直し。確認済みは形と指紋だけを持つ）は web の `host` が持ち、教材を取り込むときの検査は pack が再利用する）。SAFE-27 | core | TASK-164 |
-| 履歴の読み込みの段 1〜8 の入口（`history_load::load_history`。段 1〜3 は `parse_history_json`、段 4 の 3 条件・型・件数は `parse_history_envelope`、段 5 の後半〜段 8 は `open_history` を呼ぶ） | core | TASK-331 |
-| 履歴を開く可否の判定（`history_open::open_history`）・開く側の上限 `OpeningCaps`・エンジンが読める語彙の上限 `VOCAB_MAX`（pack の `vocab::LATEST` との一致は pack の試験が見る） | core | TASK-174 |
+| 履歴の読み込みの段 1〜8 の入口（`history_load::load_history`。段 1〜3 は `parse_history_json`、段 4 の 3 条件・型・件数は `parse_history_envelope`、段 5 の後半〜段 8 は `open_history_upgrading` を呼ぶ） | core | TASK-331 |
+| 履歴を開く可否の判定（`history_open::open_history_upgrading`。版 1 を変換して開いたときは `started` を埋めた `ops` も返す）・開く側の上限 `OpeningCaps`・エンジンが読める語彙の上限 `VOCAB_MAX`（pack の `vocab::LATEST` との一致は pack の試験が見る） | core | TASK-174 |
 | 開いた履歴から実行環境を作る入口（`history_load::load_session`。判定は `load_history` に任せ、開いたときだけ `Session::from_state` を呼ぶ。状態から実行環境を作り直す処理は保存復元の担当のため core に置く） | core | TASK-330 |
 | 操作を `ops` に記録しながら進める実行環境（`recorded_session::RecordedSession`。`Session`・`OpsRecorder`・最初の開始点を束ね、下書きの写しとの同期も core で行う。`ops` が 0 件なら保存用の包みを作らない。SAVE-28） | core | TASK-319 |
 | 起動の分岐（`history_boot::boot_session`。保存済みが無い・未操作なら新しく始めて世代を上げず、開けたら再読み込みとして復元し、開かなければ初期状態で始める。判定は `history_load` の段 1〜8 に任せて複製しない。再読み込みを呼ぶため web ではなく core に置く） | core | TASK-319 |
@@ -148,7 +148,7 @@ TASK-24 が置く `cargo metadata` の検査は、上表の禁止を機械的に
 | 受講者の操作を履歴の `ops` に追記する記録（`ops_record`。`SessionOp` は contract の `HistoryOp<Op>` の別名。契約の版の対象外。再読み込みは含まない） | core | TASK-315 |
 | `ops`・写し・4 軸の版を履歴の包み（`SessionEnvelope` = contract の `HistoryEnvelope<Op, SessionState>`）に組み立てる処理と、下書きの記録と写しの `drafts` の同期（`history_envelope`。契約の版の対象外。適用し直しによる復元・読み込み・書き出しは含まない） | core | TASK-315 |
 | 保存の前に、直列化したバイト数と `ops` の件数が読み込みの上限を超えないかを判定する純関数（`history_limit`。契約の版の対象外。記録は止めず、超える包みは保存しない仮の規則。文面と上限の値は持たない） | core | #1414 |
-| `ops` を初期状態に順に適用し直す復元と送信の分類（`history_replay`。契約の版の対象外。写しとの照合と `replay_mismatch` への対応づけ（`verify_envelope`）を含み、再読み込みは含まない） | core | TASK-316 |
+| `ops` を初期状態に順に適用し直す復元と送信の分類（`history_replay`。契約の版の対象外。写しとの照合と `replay_mismatch` への対応づけ（`verify_envelope_upgrading`）を含み、再読み込みは含まない） | core | TASK-316 |
 | 確認の操作による達成と外れた指し先（`confirm`。公開しない。達成の効果と `next` の無条件の先頭の辺への遷移まで。章の完了・`on_enter`・`Judged` は含まない） | core | TASK-207 |
 | 診断の型（`Diagnostic`）、診断コード（`E-*`）の一覧、CLI の外部仕様 | pack（`E-LIMIT-*` の拒否理由の型は contract） | TASK-195・TASK-399 |
 | Component の口、action の名前と宛先の形、操作プロファイル、glue の許される操作、左のビューの行データ、右のエリアの識別子、枠の区画と通知の口、アクセシビリティの構造 | web | TASK-343・TASK-467・TASK-431・TASK-511・TASK-366 |

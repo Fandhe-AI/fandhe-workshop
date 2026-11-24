@@ -26,7 +26,7 @@ use fandhe_workshop_core::history_load::{
 };
 use fandhe_workshop_core::history_open::{open_history_upgrading, Opened, OpeningCaps};
 use fandhe_workshop_core::history_replay::{
-    replay, replay_legacy, verify_envelope, SnapshotField, VerifyError,
+    replay, replay_legacy, verify_envelope_upgrading, SnapshotField, VerifyError,
 };
 use fandhe_workshop_core::input::{Control, Op};
 use fandhe_workshop_core::ops_record::SessionOp;
@@ -465,7 +465,8 @@ fn legacy_history_is_measured_with_the_versions_it_will_be_saved_with() {
 
 #[test]
 fn legacy_history_verifies_through_the_public_apis() {
-    // 型つきの包みを受ける公開の照合（`verify_envelope`・`open_history_upgrading`）も、版 1 を `load_session` と同じく開く。
+    // 型つきの包みを受ける公開の照合（`verify_envelope_upgrading`・`open_history_upgrading`）も、版 1 を `load_session` と
+    // 同じく開き、埋めた `ops` を返す。
     let (ops, state, value) = upgraded();
     let ir = ir();
     let envelope = |v: &Value| {
@@ -473,8 +474,14 @@ fn legacy_history_verifies_through_the_public_apis() {
             .expect("envelope")
     };
     let env = envelope(&value);
-    let verified = verify_envelope(&ir, load_sample().initial, &env).expect("verifies");
+    let (verified, filled) =
+        verify_envelope_upgrading(&ir, load_sample().initial, &env).expect("verifies");
     assert_eq!(verified, state);
+    assert_eq!(
+        filled.as_ref(),
+        Some(&ops),
+        "the filled ops come back with the state"
+    );
     let (opened, filled) = open_history_upgrading(
         &ir,
         &opening(&ir),
@@ -499,7 +506,7 @@ fn legacy_history_verifies_through_the_public_apis() {
     let mut tampered = value;
     tampered["snapshot"]["run"]["generation"] = 99.into();
     assert!(matches!(
-        verify_envelope(&ir, load_sample().initial, &envelope(&tampered)),
+        verify_envelope_upgrading(&ir, load_sample().initial, &envelope(&tampered)),
         Err(VerifyError::Mismatch {
             field: SnapshotField::Run
         })
@@ -549,7 +556,7 @@ fn typed_legacy_envelope_with_nonzero_started_is_refused() {
     let base = parse_history_envelope(parse_history_json(&legacy_bytes(value, 1)).expect("json"))
         .expect("envelope");
     assert!(
-        verify_envelope(&ir, load_sample().initial, &base).is_ok(),
+        verify_envelope_upgrading(&ir, load_sample().initial, &base).is_ok(),
         "前提: 書き足さなければ開く"
     );
     let tick_at = base
@@ -603,7 +610,7 @@ fn typed_legacy_envelope_with_nonzero_started_is_refused() {
         }
         let mut env = base.clone();
         place(&mut env);
-        let err = verify_envelope(&ir, load_sample().initial, &env).expect_err("refused");
+        let err = verify_envelope_upgrading(&ir, load_sample().initial, &env).expect_err("refused");
         assert!(
             matches!(err, VerifyError::LegacyStarted),
             "place {i}: {err}"

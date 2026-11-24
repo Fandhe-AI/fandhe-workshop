@@ -2,7 +2,7 @@
 //!
 //! 履歴の復元の主は、初期状態に入力の列 `ops` を適用し直すことである。包みの写し（`snapshot`）は照合と
 //! 表示だけの元で、写しだけを信じて開かない。右のログ（結果のイベント）だけでは、停止・移動・下書きを
-//! 一意に戻せないためである。[`verify_envelope`] が適用し直した結果を写しと照合し、一致したときだけ
+//! 一意に戻せないためである。[`verify_envelope_upgrading`] が適用し直した結果を写しと照合し、一致したときだけ
 //! 適用し直した状態（写しではない）を返す。食い違いは書き換え・壊れとして [`VerifyError::load_reason`] が
 //! `replay_mismatch` に対応づける。「表示だけ」で開く場合の元は [`view_only_source`] が写しを読み取り専用で渡す。
 //! 呼び出し元は、版の判定（TASK-174）、読み込み（TASK-310）、入力欄の結線（TASK-275・TASK-347。送信の分類に
@@ -268,29 +268,17 @@ impl std::error::Error for VerifyError {}
 /// 返すのは写しではなく適用し直した状態である（写しだけを信じて開かない）。`envelope` は読み込み口
 /// （`load_gate`・`history_size`）で件数・長さ・深さを検査済みとする。
 ///
-/// # Errors
-///
-/// [`VerifyError`]。適用し直せないとき、結果が写しと食い違うとき。どちらも開いてはならない。
-///
-/// 履歴の形式の版 1 の包みは、[`verify_envelope_upgrading`] と同じく進行の宛先の `started` を埋めて照合する（#2217）。
-pub fn verify_envelope(
-    ir: &Ir,
-    initial: SessionState,
-    envelope: &SessionEnvelope,
-) -> Result<SessionState, VerifyError> {
-    verify_envelope_upgrading(ir, initial, envelope).map(|(state, _)| state)
-}
-
-/// [`verify_envelope`] と同じ照合で、版 1 の包みなら `started` を埋めた `ops` も返す（#2217）。
-///
-/// 呼び出し元は [`verify_envelope`] と、読み込みの段 8（[`open_history_upgrading`](crate::history_open::open_history_upgrading)）。
-/// 照合の規則はここに 1 か所だけ置く。版 1 は [`replay_legacy`] で適用し直し、`started` を除いて写しと比べる
-/// （版 1 の写しは `started` を持たない。`docs/history-format.md` の 7 節）。版 2 以降は適用し直した状態をそのまま比べ、
-/// `ops` は `None`（包みの `ops` のまま続きを書ける）。
+/// 版 1 の包みなら `started` を埋めた `ops` も返す（#2217）。続きを記録するなら包みの `ops` ではなくこの列に続ける。
+/// 埋めた `ops` を捨てて元の `ops` に続けると次の読み込みで開かなくなるため、状態だけを返す入口は置かない（契約の版 9）。
+/// 呼び出し元は読み込みの段 8（[`open_history_upgrading`](crate::history_open::open_history_upgrading)）と、
+/// 型つきの包みを照合する利用者。照合の規則はここに 1 か所だけ置く。版 1 は [`replay_legacy`] で適用し直し、
+/// `started` を除いて写しと比べる（版 1 の写しは `started` を持たない。`docs/history-format.md` の 7 節）。
+/// 版 2 以降は適用し直した状態をそのまま比べ、`ops` は `None`（包みの `ops` のまま続きを書ける）。
 ///
 /// # Errors
 ///
-/// [`verify_envelope`] と同じ。
+/// [`VerifyError`]。適用し直せないとき、結果が写しと食い違うとき、版 1 の包みに 0 でない `started` があるとき。
+/// どれも開いてはならない。
 pub fn verify_envelope_upgrading(
     ir: &Ir,
     initial: SessionState,

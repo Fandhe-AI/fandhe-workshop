@@ -86,7 +86,7 @@
 結論: 版 1 の履歴は、`ops` を適用し直しながら進行の宛先の `started` を埋め、版 2 の履歴に変換して開く（#2217）。新しい理由コードは無く、開いた結果は今までどおり「変換なしで開く」か「変換して開く」である。
 
 - 版 2 で、進行の宛先（`ops` の `tick`）と処理中（写しの `run.busy`）に `started`（どの回の処理か。処理を始めた操作の前のログの長さ）を足した。版 1 の履歴は `started` を持たず、読むと 0 になる
-- 変換は core の `history_open::open_history` の段 8 が行う（照合は `history_replay::verify_envelope_upgrading` と共有し、公開の照合 `verify_envelope` も版 1 を同じ規則で照合する）。各 `tick` の `started` を、その時点の処理中の `started`（処理中でなければ 0）で埋めて適用する。版 1 の照合（世代・Step・番号の 3 要素）と同じ判定になる
+- 変換は core の `history_open::open_history_upgrading` の段 8 が行う（照合は `history_replay::verify_envelope_upgrading` と共有する）。各 `tick` の `started` を、その時点の処理中の `started`（処理中でなければ 0）で埋めて適用する。版 1 の照合（世代・Step・番号の 3 要素）と同じ判定になる
 - 適用し直した状態と写しを、`started` を 0 にそろえて比べる。一致すれば、埋めた `ops` と適用し直した状態で版 2 の包みにして開く（読み込みの経路 `history_load` が包みを差し替える）。段 5〜7 で断る包みは適用し直さない。開いた後の記録はその続きに書くので、書き出すと版 2 の履歴になる
 - 一致しないときは包みを変えず、今までどおり `replay_mismatch`（同じ版）か `replay_diverged`（版が違う）になる
 - 版 1 の包みの進行の宛先（`ops` の `tick`）・処理中（写しと各チェックポイントの `run.busy`・`entry.run.busy`）に `started` の欄があれば、値が 0 でも段 5 で `malformed` にする。版 1 の包みは版 1 の欄の型（`started` が無く、知らない欄を断る）で読む（`addr::reading_legacy`・`addr::by_format`）。JSON の値を辿って欄の名前の組で探すと、参照元名・属性名が同じ名前の組のときに誤って断るため、型の位置で判定する。版 1 の形に無い欄で、版 1 のエンジンも知らない欄として断っていたため
@@ -95,8 +95,8 @@
 - 変換した版 2 を、開いた後の保存と同じ包み（`RecordedSession::envelope_for_save` と同じ組み立て。版の欄は履歴のものでなく今の IR のもの）で測り、保存の上限（`check_save`）を超えるときは、版 1 のファイルが上限の内でも `too_large` で断る。上限を超える版 2 は保存も読み込み直しもできず、開いた後の記録が残らないため。読み込み（`history_load`）と起動（下）は同じ判定（`history_load::fits`）で測る
 - 版 1 のエンジンは版 2 の履歴を開かない。`started` を知らず（`TickAddr`・`Busy` は知らない欄を断る）、履歴の形式の版も新しいためで、理由は型の段の `malformed` か版の段の理由のどちらかになる
 - 起動の復元（`history_boot::boot_session`）は開いた後に再読み込み（`Reload`・`Reloaded`）を足す。変換した版 2 に足した保存用の包みが保存の上限（大きさ・件数）を超えるときは、開かずに `too_large`（件数なら `too_many_ops`）で断り、保存先の版 1 は上書きしない
-- core の `open_history`・`verify_envelope` は埋めた `ops` を返さない。版 1 の履歴を開いて続きを記録するなら、埋めた `ops` も返す `open_history_upgrading`・`verify_envelope_upgrading` か、`history_load::load_session` を使う
-- 型つきの包みを直接受ける公開の照合（`verify_envelope`・`verify_envelope_upgrading`・`open_history_upgrading`）は、JSON の入口の段 5 を通らない。版 1 の包みの `ops` の `tick`・写しの `run.busy`・チェックポイントの `run.busy` に 0 でない `started` があれば、0 へのそろえと埋め直しの前に `VerifyError::LegacyStarted`（`malformed`）で断る
+- 型つきの包みを開く core の入口は、埋めた `ops` も返す `open_history_upgrading`・`verify_envelope_upgrading` だけにした（`ops` を返さない入口は置かない）。開いた後の記録を元の包みの `ops` に続けると、書き出した版 2 の履歴の進行が `Stale` になり、次の読み込みで開かないため。バイト列からは `history_load::load_session` が同じ規則で開く
+- 型つきの包みを直接受ける公開の照合（`verify_envelope_upgrading`・`open_history_upgrading`）は、JSON の入口の段 5 を通らない。版 1 の包みの `ops` の `tick`・写しの `run.busy`・チェックポイントの `run.busy` に 0 でない `started` があれば、0 へのそろえと埋め直しの前に `VerifyError::LegacyStarted`（`malformed`）で断る
 - 契約のサンプル（`testdata/contract/history/`）は版 2 で置き、版 1 の `two-rounds.json` は変換の経路の試験の入力として `crates/core/tests/data/history-v1/` に置く。`testdata/save-restore-versions/` は仕様の写しのまま版 1 で置く
 
 ## 変更履歴
