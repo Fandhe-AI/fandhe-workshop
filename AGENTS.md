@@ -295,7 +295,10 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - 2026-11-24（#2243）: エンジンが未配信で版が `0.0.0` の間は、エンジンの導出・挙動の変更で、変更前の開発版の
   ビルドで保存した履歴が適用し直しの照合（`replay_mismatch`）で開けなくなることを P0・P1 にしない。変更後のビルドで
   保存した履歴が開けないこと・保存先の書き換えや消失・断った後に状態や画面が変わることは従来の重さ。配信後と、
-  #1058・#1059 の版上げの運用が base に入った後は対象外。根拠は `docs/decisions/2026-11-24-unreleased-engine-replay-mismatch.md`
+  #1058・#1059 の版上げの運用が base に入った後は対象外。当たる指摘は P2 にする。一次情報源との整合: base の
+  `docs/testing.md` 5.147・5.264 が、同じ場面で旧い挙動の適用し直しの経路を足さず版も上げず、版上げの運用を #1058・#1059
+  に委ねると既に定めており、本項はその扱いを本書に写すもの。根拠は
+  `docs/decisions/2026-11-24-unreleased-engine-replay-mismatch.md`
 
 ## Fandhe-AI/actions の参照方式（`@latest`）
 
