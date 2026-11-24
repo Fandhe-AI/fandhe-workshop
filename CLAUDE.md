@@ -18,7 +18,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ```text
 .
 ├── CLAUDE.md                 # 本ファイル
-├── AGENTS.md                 # レビュー観点集（ai-review が PR の base コミットから読む。P0 / P1 / P2）
+├── AGENTS.md                 # レビュー観点集（ai-review が PR の base コミットから読む。P0〜P3）
 ├── README.md                 # 人向けの説明（構成・セットアップ・コマンド・CI・MCP）
 ├── Cargo.toml / Cargo.lock   # Cargo ワークスペース（仮想 manifest）と固定した依存の版
 ├── crates/                   # contract / core / pack / web の 4 crate（pack は compile・compare・metrics・vocab・validate まで実装済み）
