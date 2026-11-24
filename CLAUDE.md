@@ -100,6 +100,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── docs/publish-checks.md    # 公開前の確認の記録（LIC-12。確かめた版・日付・確かめた人。TASK-139）
 ├── docs/manual-checks/       # 人の確認表と記録の様式（実 IME の試験文 30 文・貼り付け・Tab の出入り・VoiceOver。#992 の進め方。TASK-19）
 ├── docs/known-gaps.md        # 既知の不足（忠実さの限界）の記録（H-3・H-6〜H-8・AUTHOR-13 など）
+├── docs/decisions/           # 決定記録（日付つきの決定・根拠・当時の代替案。1 決定 1 ファイル。索引は README.md）
 ├── docs/schema-format-b.md   # 構造定義（形式 B）の欄・型・必須と YAML の注意書き・機械可読のスキーマを提供しない旨（版 2。TASK-411・TASK-418）
 ├── docs/operation-profile.md # 操作プロファイルと外観で選べるもの・外観 4 値の定義（版 1。TASK-411）
 ├── docs/views.md             # ビュー 7 種・左エリアの絞り込み・「指す」入力の宛先（版 1。TASK-411）
