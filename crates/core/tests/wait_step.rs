@@ -421,3 +421,29 @@ fn evt8_reentering_the_same_wait_step_in_the_same_generation_ignores_the_previou
     );
     assert_eq!(s.state().run.current, Some(uid("main/st-3")));
 }
+
+/// 確認を省く `wait` の Step の最後の進行で次の `wait` の Step に入ったとき、早送りは今の処理の完了を
+/// `Finished` で返し、次の Step の処理は適用しない（失速 `Stalled` にしない）。次の処理は続けて早送りできる。
+#[test]
+fn ep1_fast_forward_finishes_when_the_last_tick_enters_the_next_wait_step() {
+    use fandhe_workshop_core::fast_forward::{fast_forward, FastForwardEnd};
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-3" {
+            n.step.input = Some(json!({ "kind": "wait" }));
+            n.step.rules = vec![];
+            n.step.confirm = Some(json!({ "kind": "none", "reason": "待つだけの場面" }));
+            n.step.processing = vec![json!({ "name": "w3", "effects": [] })];
+        }
+    }
+    let mut s = at_wait(ir);
+    let ff = fast_forward(&mut s, 100);
+    assert_eq!(ff.end, FastForwardEnd::Finished, "{:?}", ff.events);
+    assert_eq!(ff.ticks.len(), 2, "st-2 の 2 段だけ");
+    assert_eq!(s.state().run.current, Some(uid("main/st-3")));
+    assert_eq!(progress(&s), Some((0, 1)), "st-3 の処理が始まっている");
+    let ff = fast_forward(&mut s, 100);
+    assert_eq!(ff.end, FastForwardEnd::Finished, "{:?}", ff.events);
+    assert_eq!(ff.ticks.len(), 1);
+    assert_eq!(progress(&s), None);
+}
