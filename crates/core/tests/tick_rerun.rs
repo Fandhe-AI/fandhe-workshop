@@ -1,7 +1,7 @@
 //! 同じ世代で同じ Step の処理を始め直したときの、前の回の進行の試験（#2217、EVT-8）。
 //!
 //! 入力の操作は世代を変えない（`GenerationRule::Keep`）ため、世代・Step・番号の 3 要素では前の回と新しい回の宛先が
-//! 同じになる。処理の回（`started`）を足した 4 要素の照合で、前の回の進行が `Stale` になり状態を変えないことを確かめる。
+//! 同じになる。処理の回（`started`）を足した 4 要素の照合で、前の回の進行が `Stale` になり、ログに `Ignored` を 1 件足す以外は状態全体を変えないことを確かめる。
 //! 3 Step の教材（`min-3step.json`）の st-2 の次を st-1 に戻し、st-1（進行 5 つ）に同じ世代で入り直す。変異 `EVT8-3` がこの試験で検出される。
 //! 呼び出し元は CI の `make test` のみである。
 
@@ -76,7 +76,7 @@ fn tick_of_previous_run_in_same_generation_is_stale() {
     assert_eq!(busy.done, old.index);
     assert_ne!(busy.started, old.started, "each run has its own started");
 
-    let before = s.state().clone();
+    let mut expected = s.state().clone();
     let events = s.apply(Op::Tick(old)).to_vec();
     assert!(
         matches!(
@@ -88,7 +88,9 @@ fn tick_of_previous_run_in_same_generation_is_stale() {
         ),
         "the old run's tick is stale: {events:?}"
     );
-    assert_eq!(s.state().run, before.run, "the new run is unchanged");
+    // EVT-8: 古い進行はログに `Ignored` を 1 件足すだけで、ほかの状態（実行・下書き・チェックポイントなど）を変えない。
+    expected.log.extend(events);
+    assert_eq!(s.state(), &expected, "only the Ignored is logged");
 
     // 新しい回の宛先は進む。
     let new = next_tick(s.state()).expect("still busy");

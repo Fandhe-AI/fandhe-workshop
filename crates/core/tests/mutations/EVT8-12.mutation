@@ -1,8 +1,8 @@
 id: EVT8-12
 package: fandhe-workshop-core
 test: history_legacy
-target: crates/core/src/history_load.rs
-find:                     if let Err(code) = fits(&saved) {
-replace:                     if let Err(code) = fits(&SessionEnvelope { versions: env.versions.clone(), ..saved.clone() }) {
+target: crates/core/src/history_open.rs
+find:         Ok((state, Some(ops))) => match save_envelope(ir, &history.start, ops, state) {
+replace:         Ok((state, Some(ops))) => match crate::history_envelope::build_envelope_with(ir, history.versions.clone(), &history.start, ops, state).map_err(build_reason).and_then(|s| { let b = export_bytes(&s).map_err(|_| LoadReason::Malformed)?; check_save(b.len(), s.ops.len()).map_err(LoadReason::from)?; Ok(s) }) {
 expect-fail: legacy_history_is_measured_with_the_versions_it_will_be_saved_with
 note: 変換した版 2 の大きさを、保存の包み（今の IR の版の欄）でなく履歴の版の欄のまま測る（参照元が増えた教材で、開いた後に保存できない。#2217）

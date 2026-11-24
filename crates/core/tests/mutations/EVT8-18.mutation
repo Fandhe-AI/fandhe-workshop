@@ -1,0 +1,8 @@
+id: EVT8-18
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_open.rs
+find:         BuildError::ContentHash(_) | BuildError::Versions(_) => LoadReason::BadVersion,
+replace:         BuildError::ContentHash(_) | BuildError::Versions(_) => LoadReason::TooLarge,
+expect-fail: legacy_history_whose_save_envelope_cannot_be_built_is_not_too_large
+note: 版 1 を変換して開くとき、保存の包みの版の欄を書けない原因を `too_large` として返す（大きさの超過と区別できない。#2217）

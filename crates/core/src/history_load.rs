@@ -39,10 +39,8 @@ use fandhe_workshop_contract::load_reason::LoadReason;
 use serde_json::Value;
 
 use crate::addr::reading_legacy;
-use crate::history_envelope::{build_envelope, SessionEnvelope};
-use crate::history_export::export_bytes;
-use crate::history_limit::check_save;
-use crate::history_open::{open_history_upgrading, Opened, OpeningCaps};
+use crate::history_envelope::SessionEnvelope;
+use crate::history_open::{open_history_upgrading, save_envelope, Opened, OpeningCaps};
 use crate::load_gate::check_limits;
 use crate::ops_record::SessionOp;
 use crate::recorded_session::RecordedSession;
@@ -162,28 +160,11 @@ pub(crate) fn load_history_with_envelope(
             let (opened, upgraded) = open_history_upgrading(ir, opening, caps, initial, &env);
             // 版 1 を変換して開いた包みは、`started` を埋めた `ops` と適用し直した状態で版 2 にする。
             // 開いた後の記録はこの `ops` の続きに書くので、書き出すと版 2 の履歴になる（#2217）。
+            // 変換後の保存の上限は [`open_history_upgrading`] が測り済みで、超えるものは開いていない。
             if let (Some(ops), Some(state)) = (upgraded, opened.state()) {
-                // 変換で `started` の分だけ長くなる。開いた後の保存と同じ包み（今の IR の版の欄。
-                // [`RecordedSession::envelope_for_save`] と同じ組み立て）が上限を超えるなら保存も読み込み直しもできないため、
-                // 版 1 のまま上限の内でも開かずに断つ（#2217）。起動（[`crate::history_boot`]）は [`savable`] で同じ判定をする。
-                // `ops` が 0 件なら保存しないので測らない。測った包みから `ops` と写しを取り戻し、複製を重ねない。
-                let Ok(saved) = build_envelope(ir, &env.start, ops, state.clone()) else {
-                    return (
-                        Opened::Refused {
-                            code: LoadReason::TooLarge,
-                        },
-                        None,
-                        false,
-                    );
-                };
-                if !saved.ops.is_empty() {
-                    if let Err(code) = fits(&saved) {
-                        return (Opened::Refused { code }, None, false);
-                    }
-                }
                 env.history_format = HISTORY_CONTRACT_VERSION;
-                env.ops = saved.ops;
-                env.snapshot = saved.snapshot;
+                env.ops = ops;
+                env.snapshot = state.clone();
                 return (opened, Some(env), true);
             }
             (opened, Some(env), false)
@@ -192,17 +173,19 @@ pub(crate) fn load_history_with_envelope(
     }
 }
 
-/// 実行環境の保存用の包み（[`RecordedSession::envelope_for_save`]。版の欄は今の IR のもの）が保存の上限（[`check_save`]）の内か。
+/// 実行環境の保存用の包み（[`RecordedSession::envelope_for_save`] と同じ組み立て。版の欄は今の IR のもの）が保存の上限の内か。
 ///
-/// 版 1 を変換して開く経路の読み込みと起動の両方が呼ぶ（#2217）。作れない・書き出せない包みも保存できないので `too_large`。
+/// 起動の再読み込みの後に確かめ直す（#2217）。判定は版 1 を変換して開く口と同じ `history_open::save_envelope` で、
+/// 組み立てられない原因は大きさの超過と分けて返す。
 pub(crate) fn savable(session: &RecordedSession) -> Result<(), LoadReason> {
-    fits(&session.envelope_for_save().ok_or(LoadReason::TooLarge)?)
-}
-
-/// 保存の包みが保存の上限（[`check_save`]）の内か。[`savable`] と、版 1 の読み込みの変換が使う。
-fn fits(envelope: &SessionEnvelope) -> Result<(), LoadReason> {
-    let bytes = export_bytes(envelope).map_err(|_| LoadReason::TooLarge)?;
-    check_save(bytes.len(), envelope.ops.len()).map_err(LoadReason::from)
+    let s = session.session();
+    save_envelope(
+        s.ir(),
+        session.start(),
+        session.ops().to_vec(),
+        s.state().clone(),
+    )
+    .map(|_| ())
 }
 
 /// 開いた履歴から作った実行環境と、変換の記録（TASK-330 2/2）。

@@ -424,6 +424,65 @@ fn legacy_history_growing_past_the_size_limit_is_too_large() {
             code: LoadReason::TooLarge
         })
     );
+    // 型つきの包みを開く口も、同じ変換後の上限で判定する（バイト列の口と判定を共有する）。
+    let typed = |bytes: &[u8]| {
+        let ir = ir();
+        let env = parse_history_envelope(parse_history_json(bytes).expect("json")).expect("env");
+        open_history_upgrading(
+            &ir,
+            &opening(&ir),
+            &OpeningCaps::current(),
+            load_sample().initial,
+            &env,
+        )
+    };
+    assert!(typed(&at_limit).1.is_some(), "版 2 がちょうど上限なら開く");
+    assert_eq!(
+        typed(&over),
+        (
+            Opened::Refused {
+                code: LoadReason::TooLarge
+            },
+            None
+        )
+    );
+}
+
+#[test]
+fn legacy_history_whose_save_envelope_cannot_be_built_is_not_too_large() {
+    // 開く側の IR から保存の包みの版の欄を書けない（参照元の名前の重複）なら、小さな履歴でも `too_large` にせず
+    // 段 6 で開く側の版を読めないときと同じ `bad_version` で断る。`too_large` は大きさの判定だけが返す。
+    let (small, _) = padded(0, 0);
+    let mut dup = ir();
+    for _ in 0..2 {
+        dup.refs
+            .push(serde_json::json!({ "name": "r", "commit": "c".repeat(40) }));
+    }
+    let op = opening(&ir());
+    let refused = Verdict::Refused {
+        code: LoadReason::BadVersion,
+    };
+    assert_eq!(
+        load_session(
+            &small,
+            dup.clone(),
+            &op,
+            &OpeningCaps::current(),
+            load_sample().initial,
+        )
+        .err(),
+        Some(refused.clone())
+    );
+    let env = parse_history_envelope(parse_history_json(&small).expect("json")).expect("env");
+    let (opened, filled) = open_history_upgrading(
+        &dup,
+        &op,
+        &OpeningCaps::current(),
+        load_sample().initial,
+        &env,
+    );
+    assert_eq!(opened.verdict(), refused);
+    assert_eq!(filled, None);
 }
 
 #[test]
