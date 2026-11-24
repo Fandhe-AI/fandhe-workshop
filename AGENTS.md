@@ -243,6 +243,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   （`.claude/rules/` 等）の変更と整合しているかを確認する
 - `update-external.yml` が作る日次の同期 PR（ブランチ名が `chore/skills-update-`・`chore/submodule-update-` で始まる）は、
   上流の取り込みそのものでありこの PR では直せないため、ai-review の対象から外している
+- エンジンに実装言語を追加する PR では、コーディング規約（`.claude/rules/coding-<lang>.md`）の追加と同時に、
+  本書の「エンジンの実装」の項目を、その言語・構成に合わせて具体化する（Rust は `coding-rust.md` と本書で実施済み）
 
 ## オーナー判断（日付・PR）
 
