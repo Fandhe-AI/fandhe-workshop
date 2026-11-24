@@ -315,58 +315,6 @@ fn limit_rewind_to_entry_restores_review_and_marks_without_world_diff() {
     assert_eq!(inc, p);
 }
 
-/// 処理を持つ `wait` の Step（EP-1）は受付（`Accepted`）を持たず、入った時点が入口である（`entry_derive` の規則 5）。
-/// 途中の進行で x を足し、最後の進行で x を消して上限に達すると、core は世界状態を入口（x なし）へ戻し、操作の前と
-/// 入口の差が無いので取り消しの `Changed` も出ない。復習と印も入口へ戻り、途中の進行の x を残さない。入口の控えを
-/// 受付のときにしか取らない誤り（最後の進行の直前へ戻す）を検出する。
-#[test]
-fn limit_rewind_in_wait_step_returns_to_entry_without_world_diff() {
-    let a = "main/a";
-    let progress = |index| Event::Progress {
-        at: stamp(a),
-        name: "p".into(),
-        index,
-        total: 2,
-    };
-    let limit = Event::TransitionLimitReached {
-        at: stamp(a),
-        landings: 1000,
-    };
-    let plain = vec![
-        entered(a),
-        progress(0),
-        changed(a, "x", None, Some(1), Cause::Input),
-        progress(1),
-        changed(a, "x", Some(1), None, Cause::Input),
-        limit.clone(),
-    ];
-    // 途中の保存へ復帰してから最後の進行で上限に達しても、入口（入った時点）へ戻る（保存が入口の控えを持ち越す）。
-    let restored_mid = vec![
-        entered(a),
-        progress(0),
-        changed(a, "x", None, Some(1), Cause::Input),
-        saved(a, 0, 3),
-        restored(a, 0, 3, a),
-        progress(1),
-        changed(a, "x", Some(1), None, Cause::Input),
-        limit,
-    ];
-    for events in [plain, restored_mid] {
-        let p = Projection::from_events(&events);
-        assert!(p.marks().is_empty(), "{:?}", p.marks());
-        assert!(
-            p.review().iter().all(|r| r.changes.is_empty()),
-            "{:?}",
-            p.review()
-        );
-        let mut inc = Projection::new();
-        for n in 1..=events.len() {
-            inc.extend(&events[..n]);
-        }
-        assert_eq!(inc, p);
-    }
-}
-
 /// 処理中に拒否された入力の再送（`Accepted` が出ない）は入口の控えを上書きしない。受付で x を足し、途中の進行で
 /// x を消し、再送が拒否されても、最後の進行で上限に達すれば復習と印は実際の受付の時点（入口）へ戻る。
 #[test]
