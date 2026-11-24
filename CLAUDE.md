@@ -281,6 +281,7 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 | `japanese-style.md` | 常時 | 日本語の文体・表記 |
 | `conventional-commits.md` | 常時 | コミット件名・PR タイトルの形式と検証の仕組み |
 | `out-of-scope-tracking.md` | 常時 | スコープ外の事項を Issue に記録する流れ |
+| `pr-scope.md` | 常時 | PR の大きさの目安（レビュアーが一度で判断できる大きさ）・分け方 |
 | `coding-shell.md` | `**/*.sh`・`.shellcheckrc` | bash 3.2 互換・クォート・エラー処理・shellcheck |
 | `coding-rust.md` | `**/*.rs`・`**/Cargo.toml` | workspace lint・unsafe と `#[allow]` の理由・エラー処理・依存の版固定と向き・検証コマンド |
 | `code-comment-style.md` | `**/*.sh`・`Makefile`・`lefthook.yml`・`.github/workflows/**`・`**/*.rs`・`**/*.toml` | コメントに残す内容とファイル種別ごとの形式 |
