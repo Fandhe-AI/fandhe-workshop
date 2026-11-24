@@ -138,10 +138,10 @@ fn shell5_marks_do_not_survive_a_history_swap() {
     )
     .unwrap();
     let initial: SessionState = serde_json::from_value(v["initial"].clone()).unwrap();
-    let state = fandhe_workshop_core::history_replay::replay(&ir, initial, &env.ops).unwrap();
-    let built =
-        fandhe_workshop_core::history_envelope::build_envelope(&ir, &env.start, env.ops, state)
-            .unwrap();
+    let (state, ops) =
+        fandhe_workshop_core::history_replay::replay_legacy(&ir, initial, &env.ops).unwrap();
+    let built = fandhe_workshop_core::history_envelope::build_envelope(&ir, &env.start, ops, state)
+        .unwrap();
     let bytes = fandhe_workshop_core::history_export::export_bytes(&built).unwrap();
     assert_eq!(
         h.open_history(&bytes),
@@ -162,7 +162,7 @@ fn shell5_a_progress_line_alone_marks_the_ops_tab() {
     act(
         &mut h,
         "tick",
-        &format!("{} {} {}", t.generation.0, t.index, t.step.0),
+        &format!("{} {} {} {}", t.generation.0, t.index, t.started, t.step.0),
     );
     assert_eq!(marked(&h), vec!["pane-tab-ops".to_owned()]);
 }
@@ -179,7 +179,7 @@ fn shell5_progress_lines_hidden_by_reduced_motion_do_not_mark_the_ops_tab() {
     act(
         &mut h,
         "tick",
-        &format!("{} {} {}", t.generation.0, t.index, t.step.0),
+        &format!("{} {} {} {}", t.generation.0, t.index, t.started, t.step.0),
     );
     assert!(marked(&h).is_empty(), "{:?}", marked(&h));
 }
@@ -190,7 +190,7 @@ fn run_ticks(h: &mut EngineHost) {
         act(
             h,
             "tick",
-            &format!("{} {} {}", t.generation.0, t.index, t.step.0),
+            &format!("{} {} {} {}", t.generation.0, t.index, t.started, t.step.0),
         );
     }
 }
@@ -288,7 +288,7 @@ fn shell5_entering_view_only_marks_the_ops_tab() {
     use fandhe_workshop_core::history_envelope::build_envelope;
     use fandhe_workshop_core::history_export::export_bytes;
     use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
-    use fandhe_workshop_core::history_replay::replay;
+    use fandhe_workshop_core::history_replay::replay_legacy;
     use fandhe_workshop_web::host::HostAction;
     let v: serde_json::Value = serde_json::from_slice(
         &std::fs::read(testdata().join("contract/event-sequence.json")).unwrap(),
@@ -304,8 +304,8 @@ fn shell5_entering_view_only_marks_the_ops_tab() {
     let other = ir_versioned("2.0.0");
     let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    let state = replay(&other, initial, &env.ops).unwrap();
-    let bytes = export_bytes(&build_envelope(&other, &env.start, env.ops, state).unwrap()).unwrap();
+    let (state, ops) = replay_legacy(&other, initial, &env.ops).unwrap();
+    let bytes = export_bytes(&build_envelope(&other, &env.start, ops, state).unwrap()).unwrap();
     act(&mut h, "select-pane", "artifacts");
     h.update(HostAction::ImportHistory(String::from_utf8(bytes).unwrap()));
     assert!(h.model().view_only_reason().is_some(), "表示だけになった");

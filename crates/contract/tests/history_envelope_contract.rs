@@ -63,7 +63,7 @@ fn minimal_envelope_has_exact_key_order() {
     let s = serde_json::to_string(&sample(vec![], vec![])).unwrap();
     let h = "0".repeat(64);
     let expected = format!(
-        r#"{{"format":"fandhe-workshop-history","history_format":1,"pack_id":"p","versions":{{"engine":"0.1.0","ir_format":1,"vocab":"1.0","content":"0.1.0","content_hash":"{h}","refs":{{}}}},"start":"main","ops":[],"snapshot":{{"log":[],"generation":1}}}}"#
+        r#"{{"format":"fandhe-workshop-history","history_format":2,"pack_id":"p","versions":{{"engine":"0.1.0","ir_format":1,"vocab":"1.0","content":"0.1.0","content_hash":"{h}","refs":{{}}}},"start":"main","ops":[],"snapshot":{{"log":[],"generation":1}}}}"#
     );
     assert_eq!(s, expected);
 }
@@ -136,10 +136,10 @@ fn format_and_version_values_are_not_checked_here() {
     // 値の照合は TASK-310・TASK-174 の責務。型は受けるだけ。
     let mut v = valid_value();
     v["format"] = json!("other");
-    v["history_format"] = json!(2);
+    v["history_format"] = json!(3);
     let e: Env = serde_json::from_value(v).unwrap();
     assert_eq!(e.format, "other");
-    assert_eq!(e.history_format, 2);
+    assert_eq!(e.history_format, 3);
 }
 
 #[test]

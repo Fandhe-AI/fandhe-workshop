@@ -51,6 +51,7 @@ fn busy(host: &mut EngineHost) {
         generation: Generation(1),
         step: StepUid::parse("main/st-1").unwrap(),
         index: 0,
+        started: 0,
     })));
     assert!(host.model().session().unwrap().state().run.busy.is_some());
 }

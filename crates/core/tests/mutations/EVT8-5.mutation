@@ -1,0 +1,8 @@
+id: EVT8-5
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_replay.rs
+find:         .chain(checkpoints.values_mut().flat_map(|c| {
+replace:         .chain(checkpoints.values_mut().take(0).flat_map(|c| {
+expect-fail: legacy_history_saved_while_busy_opens
+note: 版 1 の履歴の変換で、チェックポイントの処理中の回を比べる前に 0 にそろえない（処理中に保存した版 1 の履歴が開かない。#2217）

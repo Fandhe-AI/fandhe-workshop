@@ -154,6 +154,9 @@ pub use value_limits::check_value_limits;
 /// 次の行動 `RefuseNextAction::ContinueWithExistingCheckpoints`。章の終わりの自動保存の見送りも同じ `Event::Refused` で表す。
 /// `Event::Refused` の形は変えない。
 ///
+/// 版 9 で足したもの: 進行の宛先 `TickAddr::started` と処理中の `Busy::started`（どの回の処理か。EVT-8 の照合を 4 要素にする。#2217）。
+/// 同じ世代で同じ Step の処理を始め直したとき、前の回の進行を `Stale` で無視する。旧データは既定の 0 で読む。
+///
 /// 版を上げなかった追加: `Session::begun_at`・`session::BeginAtRefusal`（起動の入口。#2164）。新しい `Op`・`Event`・欄は足さず、
 /// 既存の型・署名・世代の表は変えない（`Session::current_draft` などの読み取りの口と同じ扱い。`docs/engine-api.md` の変更履歴）。
 ///
@@ -163,4 +166,4 @@ pub use value_limits::check_value_limits;
 ///
 /// 状態変化の提供元の境界の版は [`provider::PROVIDER_CONTRACT_VERSION`] で別に持つ。
 /// 受け口の有効化の関門の版は [`receptor_gate::RECEPTOR_GATE_CONTRACT_VERSION`] で別に持つ。
-pub const CONTRACT_VERSION: u32 = 8;
+pub const CONTRACT_VERSION: u32 = 9;

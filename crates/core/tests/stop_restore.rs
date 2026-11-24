@@ -16,7 +16,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::{Generation, Stamp, StepUid, TickAddr};
 use fandhe_workshop_core::event::{Cause, Event, IgnoreReason};
 use fandhe_workshop_core::input::{Control, Input, Op};
-use fandhe_workshop_core::session::{Busy, SessionState};
+use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::{apply, load_ir};
 use proptest::prelude::*;
@@ -66,7 +66,10 @@ fn only_warning(events: &[Event]) -> bool {
 fn stop_after_two_ticks_removes_draft() {
     let ir = ir();
     let state = busy_state(&ir, 2);
-    assert_eq!(state.run.busy, Some(Busy { done: 2, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((2, 5))
+    );
     assert!(state.run.world.contains_key("notes/draft"));
     let (next, events) = apply(&ir, state, stop());
     assert_eq!(next.run.generation, Generation(2));
@@ -116,7 +119,8 @@ fn stop_matches_sample_e06() {
     let s = load();
     let ir = ir();
     let mut state = s.initial.clone();
-    for id in ["e02", "e04", "e05", "e06", "e07", "e08"] {
+    // 処理の回（`started`）はログの長さで決まるため、拒否の項目（e01・e03）も飛ばさずに順に適用する（#2217）。
+    for id in ["e01", "e02", "e03", "e04", "e05", "e06", "e07", "e08"] {
         let e = s.entries.iter().find(|e| e.id == id).expect("entry");
         assert_eq!(state.run, e.before, "{id}: before");
         let (next, events) = apply(&ir, state, e.op.clone());
@@ -319,6 +323,7 @@ fn old_tick(step: &str, index: u32) -> Op {
         generation: Generation(1),
         step: uid(step),
         index,
+        started: 0,
     })
 }
 
@@ -359,11 +364,17 @@ fn stale_tick_after_reinput_is_ignored() {
     let ir = ir();
     let stopped = stopped_state(&ir, 2);
     let (state, _) = apply(&ir, stopped, first_note());
-    assert_eq!(state.run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     assert!(state.run.world.contains_key("notes/draft"));
     let (after, events) = apply(&ir, state.clone(), old_tick(ST1, 0));
     assert_eq!(after.run, state.run);
-    assert_eq!(after.run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        after.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     assert_eq!(progress_count(&events), 0);
     assert_eq!(
         events,
@@ -376,7 +387,10 @@ fn stale_tick_after_reinput_is_ignored() {
     assert_eq!(addr.generation, Generation(2));
     let (done, events) = apply(&ir, after, Op::Tick(addr));
     assert_eq!(progress_count(&events), 1);
-    assert_eq!(done.run.busy, Some(Busy { done: 1, total: 5 }));
+    assert_eq!(
+        done.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((1, 5))
+    );
 }
 
 #[test]
@@ -400,7 +414,10 @@ fn input_after_stop_is_accepted_and_completes() {
     let i_chg = pos(|e| matches!(e, Event::Changed { .. }));
     assert!(i_recv < i_judged && i_judged < i_acc && i_acc < i_chg);
     assert_eq!(state.run.generation, Generation(2));
-    assert_eq!(state.run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     for n in 0..5 {
         if n == 2 {
             let before = state.run.clone();

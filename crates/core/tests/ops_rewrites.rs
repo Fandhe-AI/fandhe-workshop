@@ -170,6 +170,7 @@ fn open_bytes(bytes: &[u8], ir: &Ir) -> Opened {
         &OpeningCaps::current(),
         load().initial,
     )
+    .0
 }
 
 fn base_bytes(ir: &Ir) -> Vec<u8> {

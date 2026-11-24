@@ -39,19 +39,25 @@ fn step_status_values_and_default() {
 }
 
 #[test]
-fn tick_addr_has_three_elements() {
+fn tick_addr_has_four_elements() {
     let t = TickAddr {
         generation: Generation(1),
         step: StepUid("main/s1".to_string()),
         index: 2,
+        started: 3,
     };
     let v = serde_json::to_value(&t).expect("serialize");
     let obj = v.as_object().expect("object");
-    assert_eq!(obj.len(), 3);
-    for k in ["generation", "step", "index"] {
+    assert_eq!(obj.len(), 4);
+    for k in ["generation", "step", "index", "started"] {
         assert!(obj.contains_key(k), "missing {k}");
     }
     roundtrip(&t);
+    // started が 0 の宛先は欄を書かず、版 1 の 3 要素の形と同じバイト列になる（#2217）。
+    let zero = TickAddr { started: 0, ..t };
+    let v = serde_json::to_value(&zero).expect("serialize");
+    assert_eq!(v.as_object().expect("object").len(), 3);
+    roundtrip(&zero);
 }
 
 #[test]
@@ -67,6 +73,7 @@ fn ops_roundtrip() {
             generation: Generation(0),
             step: StepUid("m@a/s".to_string()),
             index: 0,
+            started: 0,
         }),
         Op::Control(Control::Stop),
         Op::Control(Control::GoTo(StepUid("main/s2".to_string()))),

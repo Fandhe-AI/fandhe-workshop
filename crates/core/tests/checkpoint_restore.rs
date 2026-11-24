@@ -14,7 +14,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::{Generation, StepUid};
 use fandhe_workshop_core::event::{Cause, ControlKind, Event, RefuseReason};
 use fandhe_workshop_core::input::{CheckpointId, Control, Input, Op};
-use fandhe_workshop_core::session::{Busy, SessionState};
+use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::{apply, load_ir};
 use proptest::prelude::*;
 
@@ -71,17 +71,26 @@ fn saved_log_len(events: &[Event]) -> Option<u32> {
 fn restore_after_saving_at_three_ticks_returns_saved_run() {
     let ir = ir();
     let state = busy_state(&ir, 3);
-    assert_eq!(state.run.busy, Some(Busy { done: 3, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((3, 5))
+    );
     let (saved, save_events) = apply(&ir, state, save());
     let saved_run = saved.run.clone();
     let advanced = tick_n(&ir, saved, 1);
-    assert_eq!(advanced.run.busy, Some(Busy { done: 4, total: 5 }));
+    assert_eq!(
+        advanced.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((4, 5))
+    );
     let gen_before = advanced.run.generation;
     let (next, events) = apply(&ir, advanced, restore(1));
     let mut expected = saved_run;
     expected.generation = Generation(gen_before.0 + 1);
     assert_eq!(next.run, expected);
-    assert_eq!(next.run.busy, Some(Busy { done: 3, total: 5 }));
+    assert_eq!(
+        next.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((3, 5))
+    );
     let restored: Vec<_> = events
         .iter()
         .filter_map(|e| match e {

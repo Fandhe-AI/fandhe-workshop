@@ -17,7 +17,8 @@
 //! - 進行の宛先を DOM の `data-payload` に書いて click する経路と、隠し要素 `tick-trigger`・`esc-trigger`・
 //!   `complete-trigger` は置かない（FEND-4）。`tick`・`complete` は `dispatch_action` からだけ届く。
 //!
-//! 契約の版は `parts::PARTS_CONTRACT_VERSION`（版 3）。変える場合は先に spec を直して版を上げる。
+//! 契約の版は `parts::PARTS_CONTRACT_VERSION`（版 4）。`tick` の payload を 4 項目（`世代 番号 回 Step`）にしたため 4 に上げた
+//! （spec の FEND-4・FEND-20・D-117。#2217）。変える場合は先に spec を直して版を上げる。
 //!
 //! 意図して固定しないもの（持ち主が別にあるため）: 宛先の照合（TASK-210）、タイマーの間隔、glue の結線
 //! （TASK-349 で結線済み）、キー処理の受け持ち（FEND-7・FEND-8）。
@@ -105,8 +106,8 @@ impl RuntimeAction {
     /// 上流で `UnknownAction` になり状態も DOM も変えない。panic しない。
     ///
     /// payload の書式:
-    /// - `tick`: `<世代> <番号> <Step の実体 ID>`（半角スペース 1 つで区切る 3 項目）。世代は `u64`、番号は
-    ///   `u32` の 10 進で、ASCII 数字だけ・先頭の 0 なし（`0` 自体は可）・符号なし。実体 ID は空白を含まないため
+    /// - `tick`: `<世代> <番号> <処理の回> <Step の実体 ID>`（半角スペース 1 つで区切る 4 項目）。世代は `u64`、番号と
+    ///   処理の回は `u32` の 10 進で、ASCII 数字だけ・先頭の 0 なし（`0` 自体は可）・符号なし。実体 ID は空白を含まないため
     ///   区切りが曖昧にならず、[`StepUid::parse`] で検査する（長さの上限もそこで効く）。
     ///   JSON を使わないのは、配信用の WASM に serde_json を引き込まないため（FEND-16 の大きさの基準）。
     /// - `complete`: 空文字列だけ。
@@ -124,7 +125,7 @@ impl RuntimeAction {
         match self {
             RuntimeAction::Tick(a) => (
                 ACTION_TICK,
-                format!("{} {} {}", a.generation.0, a.index, a.step.0),
+                format!("{} {} {} {}", a.generation.0, a.index, a.started, a.step.0),
             ),
             RuntimeAction::Complete => (ACTION_COMPLETE, String::new()),
             RuntimeAction::Esc => (ACTION_ESC, ESC_KEY_TOKEN.to_owned()),
@@ -202,24 +203,28 @@ fn is_canonical_decimal(s: &str, max_digits: usize) -> bool {
 }
 
 fn decode_tick(payload: &str) -> Option<TickAddr> {
-    let mut parts = payload.splitn(3, ' ');
+    let mut parts = payload.splitn(4, ' ');
     let generation = parts.next()?;
     let index = parts.next()?;
+    let started = parts.next()?;
     let step = parts.next()?;
     if !is_canonical_decimal(generation, MAX_GENERATION_DIGITS)
         || !is_canonical_decimal(index, MAX_INDEX_DIGITS)
+        || !is_canonical_decimal(started, MAX_INDEX_DIGITS)
     {
         return None;
     }
     // 桁数を先に見たうえで checked な解析をする（あふれは `None`）。
     let generation = generation.parse::<u64>().ok()?;
     let index = index.parse::<u32>().ok()?;
-    // 実体 ID は空白を含められないため、余りの項目（4 項目以上）もここで拒否される。
+    let started = started.parse::<u32>().ok()?;
+    // 実体 ID は空白を含められないため、余りの項目（5 項目以上）もここで拒否される。
     let step = StepUid::parse(step).ok()?;
     Some(TickAddr {
         generation: Generation(generation),
         step,
         index,
+        started,
     })
 }
 
@@ -259,11 +264,33 @@ mod tests {
     }
 
     #[test]
-    fn 世代と番号のあふれは拒否される() {
+    fn 世代と番号と処理の回のあふれは拒否される() {
         assert_eq!(
-            RuntimeAction::decode("tick", "18446744073709551616 0 main/a"),
+            RuntimeAction::decode("tick", "18446744073709551616 0 0 main/a"),
             None
         );
-        assert_eq!(RuntimeAction::decode("tick", "1 4294967296 main/a"), None);
+        assert_eq!(RuntimeAction::decode("tick", "1 4294967296 0 main/a"), None);
+        assert_eq!(RuntimeAction::decode("tick", "1 0 4294967296 main/a"), None);
+        // 対照: 上限の内側は読める。
+        assert!(RuntimeAction::decode("tick", "1 0 4294967295 main/a").is_some());
+    }
+
+    #[test]
+    fn 処理の回を欠いた旧い3項目のpayloadは拒否される() {
+        assert_eq!(RuntimeAction::decode("tick", "1 0 main/a"), None);
+    }
+
+    #[test]
+    fn 進行の符号化と復号は往復する() {
+        let addr = TickAddr {
+            generation: Generation(3),
+            step: StepUid::parse("main/a").expect("valid uid"),
+            index: 2,
+            started: 41,
+        };
+        let action = RuntimeAction::Tick(addr);
+        let (name, payload) = action.encode();
+        assert_eq!(payload, "3 2 41 main/a");
+        assert_eq!(RuntimeAction::decode(name, &payload), Some(action));
     }
 }

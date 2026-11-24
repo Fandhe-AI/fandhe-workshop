@@ -6,10 +6,14 @@
 //! 宛先の照合の実装は TASK-210、世代の変わり方の表は [`crate::input::GenerationRule`] にある。
 //! 契約の版は [`crate::CONTRACT_VERSION`]。
 
+use std::cell::Cell;
 use std::fmt;
+use std::marker::PhantomData;
 
 use fandhe_workshop_contract::limits::MAX_STRING_CHARS;
-use serde::{Deserialize, Serialize};
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// 実行の世代。入力の判定が古い結果を捨てるための印である。
 ///
@@ -136,14 +140,15 @@ pub struct Stamp {
     pub step: StepUid,
 }
 
-/// 進行（`Tick`）の宛先。世代・Step の実体 ID・何番目の進行かの 3 要素で届き先を一意にする（EVT-8）。
+/// 進行（`Tick`）の宛先。世代・Step の実体 ID・処理の回・何番目の進行かの 4 要素で届き先を一意にする（EVT-8）。
 ///
 /// `index` は、同じ番号の進行が二重に届いても 1 回だけ効かせるために要る（F-5）。
+/// `started` は、同じ世代のうちに同じ Step で処理を始め直したとき、前の回の進行を新しい回に効かせないために要る
+/// （入力の操作は世代を変えないため、世代・Step・番号だけでは回を区別できない。#2217）。
 ///
-/// 照合の規則: 3 要素がすべて現在の状態と一致したときだけ進む。食い違いはコマンドの分類より先に判定し、
-/// 古い宛先は状態を変えない（EVT-8）。照合の実装は TASK-210 が持つ。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// 照合の規則: 4 要素がすべて現在の状態と一致したときだけ進む。食い違いはコマンドの分類より先に判定し、
+/// 古い宛先は状態を変えない（EVT-8）。照合の実装は `judge::judge_tick` が持つ。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct TickAddr {
     /// 世代。
     pub generation: Generation,
@@ -151,4 +156,125 @@ pub struct TickAddr {
     pub step: StepUid,
     /// その Step の何番目の進行か（0 始まり）。
     pub index: u32,
+    /// どの回の処理への進行か。処理中の [`Busy::started`](crate::session::Busy::started) と同じ値を持つ。
+    ///
+    /// 履歴の形式の版 1 の `ops` には無い欄で、読むときは 0 にする。版 1 の履歴は `history_open::open_history_upgrading` の段 8 が
+    /// 適用し直しながら正しい値で埋める（`docs/history-format.md` の 7 節）。0 のときは書かない（版 1 の写しのバイト列を保つ）。
+    #[serde(skip_serializing_if = "is_zero")]
+    pub started: u32,
+}
+
+/// [`TickAddr`] の欄（逆直列化の写し。知らない欄は断り、無い `started` は 0 で読む）。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TickAddrFields {
+    generation: Generation,
+    step: StepUid,
+    index: u32,
+    #[serde(default)]
+    started: u32,
+}
+
+/// 履歴の形式の版 1 の [`TickAddr`] の欄。`started` は無く（あれば知らない欄として断る）、serde の derive のとおり
+/// 欄の並びの配列（3 要素。多ければ断る）からも読む（版 1 のエンジンと同じ）。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TickAddrV1 {
+    generation: Generation,
+    step: StepUid,
+    index: u32,
+}
+
+impl From<TickAddrV1> for TickAddrFields {
+    fn from(v: TickAddrV1) -> Self {
+        Self {
+            generation: v.generation,
+            step: v.step,
+            index: v.index,
+            started: 0,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for TickAddr {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let TickAddrFields {
+            generation,
+            step,
+            index,
+            started,
+        } = by_format::<D, TickAddrV1, TickAddrFields>(d)?;
+        Ok(Self {
+            generation,
+            step,
+            index,
+            started,
+        })
+    }
+}
+
+/// `started` の直列化の省略の判定（`TickAddr`・`Busy` が使う）。0 は欄が無いのと同じに読む。
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde の skip_serializing_if は参照を渡す"
+)]
+pub(crate) fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
+thread_local! {
+    /// 履歴の形式の版 1 を読んでいる間だけ立つ印（[`reading_legacy`]）。
+    static READING_LEGACY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 履歴の形式の版 1 を読む間だけ印を立てて `f` を呼ぶ。`history_load::parse_history_envelope` が使う（#2217）。
+///
+/// `TickAddr`・`Busy` は、印が立っていれば版 1 の形（`started` が無い。欄の並びの配列も読む）で、立っていなければ
+/// 版 2 の形（表だけ）で読む（[`by_format`]）。JSON の値を辿って探すと属性名・参照元名との重なりで誤るため、
+/// 型の位置で判定する。戻るとき（panic を含む）に前の値へ戻す。
+pub(crate) fn reading_legacy<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            READING_LEGACY.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(READING_LEGACY.with(|c| c.replace(true)));
+    f()
+}
+
+/// 版 1 を読んでいれば `V1`（版 1 の欄。serde の derive のとおり表と配列の両方）、そうでなければ `V`（表だけ。
+/// [`map_only`]）として読む。`TickAddr`・`Busy` が使う。
+pub(crate) fn by_format<'de, D, V1, V>(d: D) -> Result<V, D::Error>
+where
+    D: Deserializer<'de>,
+    V1: Deserialize<'de> + Into<V>,
+    V: Deserialize<'de>,
+{
+    if READING_LEGACY.with(Cell::get) {
+        V1::deserialize(d).map(Into::into)
+    } else {
+        map_only(d)
+    }
+}
+
+/// 表（JSON の object）の形だけを `T` として読む。`TickAddr`・`Busy` が使う。
+///
+/// serde の derive は構造体を欄の並びの配列からも読む。配列の形では欄の名前が無く、版 1 の履歴に書き足した `started` を
+/// 名前で見分けられない。エンジンは配列の形で書かないので、版 2 では読まない（`malformed`。#2217）。版 1 の配列は
+/// [`by_format`] が版 1 の欄の型で読む。
+pub(crate) fn map_only<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<T, D::Error> {
+    struct MapOnly<T>(PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for MapOnly<T> {
+        type Value = T;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a map")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+    d.deserialize_map(MapOnly(PhantomData))
 }

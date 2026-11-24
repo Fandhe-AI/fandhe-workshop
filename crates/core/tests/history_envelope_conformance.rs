@@ -48,8 +48,8 @@ fn stamp(i: usize) -> Stamp {
 }
 
 #[test]
-fn contract_version_is_1() {
-    assert_eq!(HISTORY_CONTRACT_VERSION, 1);
+fn contract_version_is_2() {
+    assert_eq!(HISTORY_CONTRACT_VERSION, 2);
     assert_eq!(HISTORY_FORMAT_NAME, "fandhe-workshop-history");
 }
 

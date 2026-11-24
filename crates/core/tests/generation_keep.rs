@@ -65,6 +65,7 @@ fn tick(generation: u64, step: &str, index: u32) -> Op {
         generation: Generation(generation),
         step: uid(step),
         index,
+        started: 0,
     })
 }
 

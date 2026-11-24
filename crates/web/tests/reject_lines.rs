@@ -170,6 +170,7 @@ fn cases_of(src: &Source) -> (Ir, Vec<Case>) {
         let busy = v.get("busy").map(|b| Busy {
             done: u32::try_from(b["done"].as_u64().expect("done")).expect("done"),
             total: u32::try_from(b["total"].as_u64().expect("total")).expect("total"),
+            started: 0,
         });
         let pre = v
             .get("pre")

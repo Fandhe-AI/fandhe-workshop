@@ -22,7 +22,7 @@
 //!   （空白だけの送信は記録されず、`drafts` も変わらない）
 //!
 //! 境界（含まないもの）。
-//! - `ops` の適用し直しによる復元（[`crate::history_replay`]、TASK-316 1/3）、写しとの照合・`replay_mismatch`（[`crate::history_replay::verify_envelope`]、TASK-316 2/3）
+//! - `ops` の適用し直しによる復元（[`crate::history_replay`]、TASK-316 1/3）、写しとの照合・`replay_mismatch`（[`crate::history_replay::verify_envelope_upgrading`]、TASK-316 2/3）
 //! - 読み込み・拒否理由コード・判定の順序（TASK-310・TASK-174）
 //! - ファイルへの書き出しのバイト列（[`crate::history_export`]、TASK-330 1/2）、ダウンロード（web）、保存先（TASK-317）
 //! - 再読み込みの記録（SAVE-4）、件数・長さの上限の検査（読み込み口の責務。保存の前の判定は [`crate::history_limit`]）

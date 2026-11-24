@@ -1,9 +1,9 @@
 # contract
 
-公開 API の契約（`CONTRACT_VERSION` = 8）に対する、イベント列のサンプルです。表示・保存・入力判定・案内の担当が
+公開 API の契約（`CONTRACT_VERSION` = 9）に対する、イベント列のサンプルです。表示・保存・入力判定・案内の担当が
 `apply()` へ結線するときの合否の基準になります（TASK-205）。JSON はコメントを書けないため、説明は本ファイルに置きます。
 
-- サンプル: `event-sequence.json`（版 8）
+- サンプル: `event-sequence.json`（版 9）
 - 読む部品: `crates/core/tests/common/contract_sample.rs`
 - 形の試験: `crates/core/tests/contract_sample.rs`（TASK-205 1/2）
 - 適合試験: `crates/core/tests/contract_conformance.rs`（TASK-205 2/2）。EVT-22 の決定性と EVT-6 の世代を確かめます。サンプルを連鎖して流す厳密な照合は、`apply()` が骨格の間は失敗するため `#[ignore]` で、結線の確認は `cargo test --locked -p fandhe-workshop-core --test contract_conformance -- --include-ignored` で行います（`docs/engine-api.md` の 7 節）
@@ -71,3 +71,4 @@ spec は private のため、本文を写さず ID（EVT-6・EVT-10・EVT-22・T
 | 6 | 2026-10-19 | `CONTRACT_VERSION` 6 に追従（TASK-160 2/3）。`Event::TransitionLimitReached` を足したが、上限に達する操作はサンプルに入らないため、状態・操作・イベントは変えない |
 | 7 | 2026-10-31 | `CONTRACT_VERSION` 7 に追従（TASK-249）。`RefuseReason::ClosedRound` を足したが、閉じた周回への移動はサンプルに入らないため、状態・操作・イベントは変えない |
 | 8 | 2026-10-31 | `CONTRACT_VERSION` 8 に追従（TASK-339 2/2）。`RefuseReason::CheckpointLimit` を足したが、保存が 200 件に達する操作はサンプルに入らないため、状態・操作・イベントは変えない |
+| 9 | 2026-11-23 | `CONTRACT_VERSION` 9 に追従（#2217）。処理中（`busy`）と進行の宛先（`tick`）に `started`（処理を始めた操作の前のログの長さ）を足した。e02〜e07 は 2、e08〜e13 は 13。イベントは変えない |

@@ -32,6 +32,7 @@ fn stale_tick() -> Op {
         generation: Generation(99),
         step: StepUid("main/st-1".to_string()),
         index: 0,
+        started: 0,
     })
 }
 
@@ -256,6 +257,7 @@ fn engine_op(n: u8, tag: usize) -> Op {
             generation: Generation(1),
             step: StepUid(format!("s{tag}")),
             index: 0,
+            started: 0,
         }),
     }
 }

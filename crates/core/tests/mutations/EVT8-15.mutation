@@ -1,0 +1,8 @@
+id: EVT8-15
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/addr.rs
+find:         V1::deserialize(d).map(Into::into)
+replace:         V::deserialize(d)
+expect-fail: legacy_history_with_started_field_is_malformed
+note: 版 1 を版 2 の欄の型で表・配列の両方から読む（`started` を足した表・4 要素や 3 要素の配列が変換を通る。#2217）

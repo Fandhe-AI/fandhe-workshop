@@ -1121,6 +1121,7 @@ impl Harness {
             generation: st.run.generation,
             step,
             index: st.run.busy.as_ref().map_or(0, |b| b.done),
+            started: st.run.busy.as_ref().map_or(0, |b| b.started),
         }
     }
 
@@ -1451,7 +1452,7 @@ impl Harness {
                 .run
                 .busy
                 .as_ref()
-                .is_some_and(|b| b.done == addr.index);
+                .is_some_and(|b| b.done == addr.index && b.started == addr.started);
         let progressed = events.iter().any(|e| matches!(e, Event::Progress { .. }));
         if matches_next {
             if !progressed {

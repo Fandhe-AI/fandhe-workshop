@@ -42,6 +42,7 @@ fn ops() -> Vec<Op> {
             generation: Generation(1),
             step: uid.clone(),
             index: 0,
+            started: 0,
         }),
         Op::Control(Control::Stop),
         Op::Control(Control::GoTo(uid)),

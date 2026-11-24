@@ -105,5 +105,5 @@ fn decisions_are_fixed() {
     let (draft, fast_forward) = (EXPORT_INCLUDES_DRAFT, OPS_RECORDS_FAST_FORWARD);
     assert!(draft);
     assert!(!fast_forward);
-    assert_eq!(HISTORY_CONTRACT_VERSION, 1);
+    assert_eq!(HISTORY_CONTRACT_VERSION, 2);
 }

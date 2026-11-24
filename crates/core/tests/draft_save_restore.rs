@@ -120,7 +120,9 @@ fn load_drafts(bytes: &[u8]) -> BTreeMap<Root, String> {
         &versions(&ir),
         &OpeningCaps::current(),
         initial(),
-    ) else {
+    )
+    .0
+    else {
         panic!("history must open");
     };
     state.drafts

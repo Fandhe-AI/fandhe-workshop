@@ -1,7 +1,7 @@
 //! 履歴ファイルを読む経路の段 1〜8（大きさ・深さ・JSON・版の欄・型・版の判定・適用し直し・写しとの照合）の入口（TASK-331 1/3〜3/3、SAVE-19・SAVE-20）。
 //!
 //! 呼び出し元は、web の復元（TASK-176・TASK-178）・ファイル選択（TASK-531）・ホストの読み込み（[`load_session`]、TASK-330 2/2）である。
-//! 段 7・8（開始点・適用し直しと写しとの照合）は [`load_history`] が最後に呼ぶ [`open_history`] の中にあり、
+//! 段 7・8（開始点・適用し直しと写しとの照合）は [`load_history`] が最後に呼ぶ [`open_history_upgrading`] の中にあり、
 //! 条件は複製しない。試験は `tests/history_load.rs`、所要時間の記録は `docs/testing.md` の 5.65 にある。
 //! `reload` を含む履歴は、再読み込みの意味の実装（TASK-320）まで適用し直せず `replay_mismatch` になる。
 //! 順序の正は contract の `HISTORY_LOAD_ORDER`。段 1・2 は [`crate::load_gate::check_limits`] を呼び、比較を複製しない。
@@ -20,8 +20,8 @@
 //!   そう期待しているためである。`check_versions_present` は VER-1 の範囲（`versions` の表だけ）のまま変えない。
 //! - 段 5（型）: [`parse_history_envelope`]。値から包みへの変換の失敗は `malformed`（`history_format` の型違い・`versions` の中の欄の
 //!   欠落や未知の欄を含む）、`ops` が [`MAX_HISTORY_OPS`] を超えれば `too_many_ops`。`history_format_newer`・`other_pack` は
-//!   [`open_history`] の冒頭にあり、条件を複製しない。
-//! - 段 6（版の判定）: [`open_history`] にある 7 種（`bad_version` から `content_major`）をそのまま使う。
+//!   [`open_history_upgrading`] の冒頭にあり、条件を複製しない。
+//! - 段 6（版の判定）: [`open_history_upgrading`] にある 7 種（`bad_version` から `content_major`）をそのまま使う。
 //!
 //! 意図して固定しないもの: 受講者向けの文面、IR の経路の UTF-8 の扱い
 //! （`load_gate` では不正な UTF-8 は解釈の段の失敗のまま）。
@@ -31,17 +31,19 @@
 //! `truncated` とし、途中の不正なバイトは `not_json` とする」に直す。
 //! 加えて、SAVE-19・VER-1 の `missing_version` が `format` の違いと `history_format` の欠落も含むことを明記する。
 
-use fandhe_workshop_contract::history::HISTORY_FORMAT_NAME;
+use fandhe_workshop_contract::history::{HISTORY_CONTRACT_VERSION, HISTORY_FORMAT_NAME};
 use fandhe_workshop_contract::history_version::{ConversionNotes, HistoryVersions, Verdict};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::limits::{LoadEntry, MAX_HISTORY_OPS};
 use fandhe_workshop_contract::load_reason::LoadReason;
 use serde_json::Value;
 
+use crate::addr::reading_legacy;
 use crate::history_envelope::SessionEnvelope;
-use crate::history_open::{open_history, Opened, OpeningCaps};
+use crate::history_open::{open_history_upgrading, save_envelope, Opened, OpeningCaps};
 use crate::load_gate::check_limits;
 use crate::ops_record::SessionOp;
+use crate::recorded_session::RecordedSession;
 use crate::session::{Session, SessionState};
 use crate::version_record::check_versions_present;
 
@@ -103,49 +105,93 @@ pub fn check_history_head(value: &Value) -> Result<(), LoadReason> {
 /// # Errors
 ///
 /// 段 4 は `missing_version`、型の不一致は `malformed`、`ops` が [`MAX_HISTORY_OPS`] 件を超えれば `too_many_ops`。
+/// 版 1 の包みの進行の宛先・処理中に `started` の欄があれば、値が 0 でも `malformed`。版 1 では欄の並びの配列も
+/// 版 1 の欄の数どおりなら読み、要素が多ければ `malformed`（`docs/history-format.md` の 7 節）。
 pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReason> {
     check_history_head(&value)?;
-    let env =
-        serde_json::from_value::<SessionEnvelope>(value).map_err(|_| LoadReason::Malformed)?;
+    let legacy = value
+        .get("history_format")
+        .and_then(Value::as_u64)
+        .is_some_and(|v| v < u64::from(HISTORY_CONTRACT_VERSION));
+    // 版 1 の形には `started` が無く、版 1 のエンジンの型は進行の宛先・処理中を欄の並びの配列からも読んだ。
+    // 型の位置で版 1 の形として読む（`addr::reading_legacy`。欄の名前が属性名と重なっても誤らない。#2217）。
+    let parse = || serde_json::from_value::<SessionEnvelope>(value);
+    let parsed = if legacy {
+        reading_legacy(parse)
+    } else {
+        parse()
+    };
+    let env = parsed.map_err(|_| LoadReason::Malformed)?;
     if env.ops.len() > MAX_HISTORY_OPS {
         return Err(LoadReason::TooManyOps);
     }
     Ok(env)
 }
 
-/// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history`] へ渡す入口。
+/// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history_upgrading`] へ渡す入口。
 ///
 /// 段 1〜5 前半で断ったものは `Opened::Refused` にする（`version-expectations.md` の 1〜7 がすべて「開かない」のため）。
 /// 戻り値を `Opened` に揃えるのは、呼び出し元が 1 つの型で扱えるようにするためである。
 /// 純関数で、保存領域にも画面にも触れない。段 7・8 も同じ呼び出しで通る。
+///
+/// 2 つ目は [`open_history_upgrading`] と同じく、版 1 を変換して開いたときの `started` を埋めた `ops`（それ以外は `None`）。
+/// `Some` なら、開いた後の記録はファイルの `ops` ではなくこの列の続きに書く。埋めた `ops` を捨てて元の `ops` に続けると
+/// 次の読み込みで開かなくなるため、`ops` を返さない入口は置かない（契約の版 9。#2217）。
 pub fn load_history(
     bytes: &[u8],
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
-) -> Opened {
-    load_history_with_envelope(bytes, ir, opening, caps, initial).0
+) -> (Opened, Option<Vec<SessionOp>>) {
+    let (opened, envelope, upgraded) =
+        load_history_with_envelope(bytes, ir, opening, caps, initial);
+    (opened, envelope.filter(|_| upgraded).map(|e| e.ops))
 }
 
 /// [`load_history`] と同じ判定で、段 5 までに型を通った包みも一緒に返す。
 ///
 /// 呼び出し元は起動の分岐（[`crate::history_boot`]）で、開いた履歴の `ops` と開始点を引き継ぐために包みが要る。
 /// 判定の条件はここに 1 か所だけ置き、複製しない。段 1〜5 で断ったときの包みは `None`。
+/// 3 つ目は版 1 の包みを変換して開いたか（起動の経路が、再読み込みを足した後の大きさを確かめ直すため。#2217）。
 pub(crate) fn load_history_with_envelope(
     bytes: &[u8],
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
-) -> (Opened, Option<SessionEnvelope>) {
+) -> (Opened, Option<SessionEnvelope>, bool) {
     match parse_history_json(bytes).and_then(parse_history_envelope) {
-        Ok(env) => {
-            let opened = open_history(ir, opening, caps, initial, &env);
-            (opened, Some(env))
+        Ok(mut env) => {
+            let (opened, upgraded) = open_history_upgrading(ir, opening, caps, initial, &env);
+            // 版 1 を変換して開いた包みは、`started` を埋めた `ops` と適用し直した状態で版 2 にする。
+            // 開いた後の記録はこの `ops` の続きに書くので、書き出すと版 2 の履歴になる（#2217）。
+            // 変換後の保存の上限は [`open_history_upgrading`] が測り済みで、超えるものは開いていない。
+            if let (Some(ops), Some(state)) = (upgraded, opened.state()) {
+                env.history_format = HISTORY_CONTRACT_VERSION;
+                env.ops = ops;
+                env.snapshot = state.clone();
+                return (opened, Some(env), true);
+            }
+            (opened, Some(env), false)
         }
-        Err(code) => (Opened::Refused { code }, None),
+        Err(code) => (Opened::Refused { code }, None, false),
     }
+}
+
+/// 実行環境の保存用の包み（[`RecordedSession::envelope_for_save`] と同じ組み立て。版の欄は今の IR のもの）が保存の上限の内か。
+///
+/// 起動の再読み込みの後に確かめ直す（#2217）。判定は版 1 を変換して開く口と同じ `history_open::save_envelope` で、
+/// 組み立てられない原因は大きさの超過と分けて返す。
+pub(crate) fn savable(session: &RecordedSession) -> Result<(), LoadReason> {
+    let s = session.session();
+    save_envelope(
+        s.ir(),
+        session.start(),
+        session.ops().to_vec(),
+        s.state().clone(),
+    )
+    .map(|_| ())
 }
 
 /// 開いた履歴から作った実行環境と、変換の記録（TASK-330 2/2）。
@@ -178,7 +224,7 @@ pub fn load_session(
     caps: &OpeningCaps,
     initial: SessionState,
 ) -> Result<LoadedSession, Verdict<LoadReason>> {
-    let (opened, envelope) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
+    let (opened, envelope, _) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
         Opened::Converted { state, notes } => (state, Some(notes)),

@@ -1,0 +1,8 @@
+id: EVT8-19
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_load.rs
+find:     (opened, envelope.filter(|_| upgraded).map(|e| e.ops))
+replace:     (opened, envelope.filter(|_| false).map(|e| e.ops))
+expect-fail: legacy_history_verifies_through_the_public_apis
+note: バイト列を判定する公開の `load_history` が、版 1 を変換して開いたときに埋めた `ops` を捨てる（呼び出し側が元の `ops` に続けると次の読み込みで開かなくなる。#2217）

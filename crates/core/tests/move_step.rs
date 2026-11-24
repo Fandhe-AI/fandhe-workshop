@@ -14,7 +14,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::{Generation, Stamp, StepUid, TickAddr};
 use fandhe_workshop_core::event::{ControlKind, Event, IgnoreReason, RefuseReason};
 use fandhe_workshop_core::input::{Control, Input, Op};
-use fandhe_workshop_core::session::{Busy, SessionState};
+use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::{apply, load_ir};
 use proptest::prelude::*;
@@ -326,6 +326,7 @@ fn old_tick(step: &str, index: u32) -> Op {
         generation: Generation(1),
         step: uid(step),
         index,
+        started: 0,
     })
 }
 
@@ -346,6 +347,7 @@ fn reserved_ticks(state: &SessionState) -> Vec<TickAddr> {
             generation: state.run.generation,
             step: step.clone(),
             index,
+            started: busy.started,
         })
         .collect()
 }
@@ -401,7 +403,10 @@ fn stale_tick_after_reenter_and_reinput_is_ignored() {
     let moved = apply(&ir, busy, go_to(ST1)).0;
     let mut state = apply(&ir, moved, first_note()).0;
     assert_eq!(state.run.generation, Generation(2));
-    assert_eq!(state.run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     let before = state.run.clone();
     let (next, events) = apply(&ir, state.clone(), old_tick(ST1, 0));
     assert_eq!(next.run, before);
@@ -415,7 +420,10 @@ fn stale_tick_after_reenter_and_reinput_is_ignored() {
     );
     let addr = next_tick(&state).expect("next tick");
     state = apply(&ir, state, Op::Tick(addr)).0;
-    assert_eq!(state.run.busy, Some(Busy { done: 1, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((1, 5))
+    );
     for n in 1..5 {
         if n == 3 {
             let before = state.run.clone();
@@ -437,7 +445,10 @@ fn refused_move_keeps_reservation() {
     assert_eq!(refused.run.generation, Generation(1));
     let (done, events) = apply(&ir, refused, Op::Tick(addr));
     assert_eq!(progress_count(&events), 1);
-    assert_eq!(done.run.busy, Some(Busy { done: 3, total: 5 }));
+    assert_eq!(
+        done.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((3, 5))
+    );
 }
 
 #[derive(Debug, Clone)]

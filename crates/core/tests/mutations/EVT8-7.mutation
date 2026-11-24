@@ -1,0 +1,8 @@
+id: EVT8-7
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/addr.rs
+find:     if READING_LEGACY.with(Cell::get) {
+replace:     if false {
+expect-fail: legacy_history_with_started_field_is_malformed
+note: 版 1 を読む間も版 2 の型（`started` を 0 で補う・表だけ）で読む（版 1 に書き足した `started` が変換を通り、版 1 の配列の形が開かない。#2217）

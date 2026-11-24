@@ -47,7 +47,11 @@ fn run_at(step: &str, status: StepStatus, busy: bool) -> RunState {
     slices.insert(Root("main".to_string()), slice);
     RunState {
         current: Some(uid),
-        busy: busy.then_some(Busy { done: 0, total: 2 }),
+        busy: busy.then_some(Busy {
+            done: 0,
+            total: 2,
+            started: 0,
+        }),
         slices,
         ..RunState::default()
     }
@@ -313,6 +317,7 @@ fn tick_cases() {
         generation: Generation(generation),
         step: StepUid(step.to_string()),
         index,
+        started: 0,
     };
     let ok = judge_tick(&run, &addr(3, "main/st-1-4", 0));
     assert_eq!(ok.judgment, Judgment::Progressed);

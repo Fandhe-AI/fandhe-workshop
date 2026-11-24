@@ -1,0 +1,8 @@
+id: EVT8-4
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_replay.rs
+find:                 addr.started = state.run.busy.as_ref().map_or(0, |b| b.started);
+replace:                 addr.started = 0;
+expect-fail: legacy_history_opens_with_started_filled
+note: 版 1 の履歴の変換で進行の宛先の処理の回を埋めない（版 1 の進行が `Stale` になり、変換した履歴で処理が進まない。#2217）

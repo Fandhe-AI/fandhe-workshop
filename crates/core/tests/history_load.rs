@@ -296,6 +296,7 @@ fn run_with(bytes: &[u8], opening_edit: impl FnOnce(&mut HistoryVersions)) -> Op
         &OpeningCaps::current(),
         load_sample().initial,
     )
+    .0
 }
 
 fn run(bytes: &[u8]) -> Opened {
@@ -437,7 +438,7 @@ fn stage5_too_many_ops_through_load_history() {
 
 #[test]
 fn stage5_newer_history_format_and_other_pack() {
-    let b = bytes_of(|v| v["history_format"] = json!(2));
+    let b = bytes_of(|v| v["history_format"] = json!(3));
     assert_eq!(refused(&b), LoadReason::HistoryFormatNewer);
     let b = bytes_of(|v| v["pack_id"] = json!("other"));
     assert_eq!(refused(&b), LoadReason::OtherPack);
@@ -520,14 +521,14 @@ fn stages_4_to_6_follow_history_load_order() {
         (
             bytes_of(|v| {
                 v["ops"] = ops_of(MAX_OPS + 1);
-                v["history_format"] = json!(2);
+                v["history_format"] = json!(3);
             }),
             LoadReason::TooManyOps,
             LoadReason::HistoryFormatNewer,
         ),
         (
             bytes_of(|v| {
-                v["history_format"] = json!(2);
+                v["history_format"] = json!(3);
                 v["pack_id"] = json!("other");
             }),
             LoadReason::HistoryFormatNewer,
@@ -638,7 +639,7 @@ fn reasons_carry_no_input_text() {
 
 // ---- 段 7・8（開始点・適用し直しと写しとの照合。TASK-331 3/3）----
 //
-// 判定の実体は `open_history` にあり、ここは `load_history`（バイト列の入口）から通して確かめる。
+// 判定の実体は `open_history_upgrading` にあり、ここは `load_history`（バイト列の入口）から通して確かめる。
 // 開く履歴は、`history_open` の試験と同じく記録の経路（`RecordPath`）で作る。固定の履歴のうち `two-rounds` は
 // `reload` を含み、再読み込みの意味の実装（TASK-320）まで適用し直せない。
 
@@ -668,6 +669,7 @@ fn load_with(bytes: &[u8], edit: &OpeningEdit) -> Opened {
         &OpeningCaps::current(),
         load_sample().initial,
     )
+    .0
 }
 
 /// 開く履歴の包み。記録の経路で Step 1 の処理を終えるまで進める。
@@ -923,7 +925,7 @@ fn all_nineteen_reasons_reach_the_single_entry() {
             refuse,
         ),
         (
-            ver(|v| v["history_format"] = json!(2)),
+            ver(|v| v["history_format"] = json!(3)),
             no_edit(),
             R::HistoryFormatNewer,
             refuse,

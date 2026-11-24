@@ -68,7 +68,10 @@ fn first_note() -> Op {
 fn busy_session(ir: Ir) -> Session {
     let mut s = Session::from_state(ir, entered());
     s.apply(first_note());
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        s.state().run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     s
 }
 
@@ -76,8 +79,13 @@ fn busy_recorded(ir: Ir) -> RecordedSession {
     let mut r = RecordedSession::new(Session::from_state(ir, entered()), "s-1");
     r.apply(first_note());
     assert_eq!(
-        r.session().state().run.busy,
-        Some(Busy { done: 0, total: 5 })
+        r.session()
+            .state()
+            .run
+            .busy
+            .as_ref()
+            .map(|b| (b.done, b.total)),
+        Some((0, 5))
     );
     r
 }
@@ -182,8 +190,14 @@ fn fast_forward_limit_splits_without_difference() {
     assert_eq!(part.end, FastForwardEnd::LimitReached);
     assert_eq!(part.ticks.len(), 2);
     assert_eq!(
-        split.session().state().run.busy,
-        Some(Busy { done: 2, total: 5 })
+        split
+            .session()
+            .state()
+            .run
+            .busy
+            .as_ref()
+            .map(|b| (b.done, b.total)),
+        Some((2, 5))
     );
     let rest = split.fast_forward(u32::MAX);
     assert_eq!(rest.end, FastForwardEnd::Finished);
@@ -224,7 +238,11 @@ fn fast_forward_confirm_none_achieves_same_as_ticks() {
 #[test]
 fn fast_forward_stalls_on_unreadable_processing() {
     let mut state = busy_session(base_ir()).into_state();
-    state.run.busy = Some(Busy { done: 0, total: 4 });
+    state.run.busy = Some(Busy {
+        done: 0,
+        total: 4,
+        started: 0,
+    });
     let mut off = Session::from_state(base_ir(), state);
     let mut on = off.clone();
     let (off_ticks, off_events) = tick_by_tick(&mut off);
@@ -387,8 +405,13 @@ fn fast_forward_stale_ticks_after_stop_ignored() {
     }
     r.apply(first_note());
     assert_eq!(
-        r.session().state().run.busy,
-        Some(Busy { done: 0, total: 5 })
+        r.session()
+            .state()
+            .run
+            .busy
+            .as_ref()
+            .map(|b| (b.done, b.total)),
+        Some((0, 5))
     );
     for stale in [&applied, &pending] {
         let run = r.session().state().run.clone();
@@ -413,8 +436,13 @@ fn fast_forward_resume_after_stop_matches() {
     on.apply(first_note());
     off.apply(first_note());
     assert_eq!(
-        on.session().state().run.busy,
-        Some(Busy { done: 0, total: 5 })
+        on.session()
+            .state()
+            .run
+            .busy
+            .as_ref()
+            .map(|b| (b.done, b.total)),
+        Some((0, 5))
     );
     tick_by_tick_recorded(&mut off);
     let ff = on.fast_forward(u32::MAX);
@@ -575,7 +603,7 @@ fn fast_forward_keeps_restore_scene() {
     off.apply(restore(1));
     let run = &on.session().state().run;
     assert_eq!(run.generation, Generation(2));
-    assert_eq!(run.busy, Some(Busy { done: 2, total: 5 }));
+    assert_eq!(run.busy.as_ref().map(|b| (b.done, b.total)), Some((2, 5)));
     let ff = on.fast_forward(u32::MAX);
     assert_eq!(ff.end, FastForwardEnd::Finished);
     assert_eq!(ff.ticks.len(), 3);
@@ -644,7 +672,10 @@ fn stop_midway_property(specs: &[OpSpec], splits: &[(u32, bool)]) -> Result<(), 
                 off.apply(op.clone());
                 on.apply(op);
             }
+            // 古い宛先は `Ignored` をログに足すので、`started`（ログの長さ）がずれないよう harness にも同じ操作を送る（#2217）。
             if let Some(addr) = last {
+                let a = harness.step(&OpSpec::Tick(Which::Dup));
+                prop_assert_eq!(&a.op, &Some(Op::Tick(addr.clone())));
                 off.apply(Op::Tick(addr.clone()));
                 on.apply(Op::Tick(addr));
             }

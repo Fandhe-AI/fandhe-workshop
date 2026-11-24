@@ -64,7 +64,10 @@ fn first_note() -> Input {
 fn busy_session(ir: Ir) -> Session {
     let mut s = Session::from_state(ir, entered());
     s.apply(Op::Input(first_note()));
-    assert_eq!(s.state().run.busy, Some(Busy { done: 0, total: 5 }));
+    assert_eq!(
+        s.state().run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 5))
+    );
     s
 }
 
@@ -158,7 +161,10 @@ fn matching_tick_advances_once() {
     let mut s = busy_session(base_ir());
     let events = tick(&mut s);
     assert_eq!(progress_count(&events), 1);
-    assert_eq!(s.state().run.busy, Some(Busy { done: 1, total: 5 }));
+    assert_eq!(
+        s.state().run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((1, 5))
+    );
 }
 
 #[test]
@@ -174,7 +180,10 @@ fn duplicate_index_advances_once() {
     assert_eq!(events.len(), 1);
     assert_eq!(s.state().run, before);
     assert_eq!(s.state().log.len(), log_len + 1);
-    assert_eq!(s.state().run.busy, Some(Busy { done: 1, total: 5 }));
+    assert_eq!(
+        s.state().run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((1, 5))
+    );
 }
 
 #[test]
@@ -251,7 +260,11 @@ fn mismatched_tick_records_one_ignored() {
     assert_eq!(s.state().run, before);
     // 現在の Step が無い（`Stamp` を作れないので記録しない）。
     let mut none = SessionState::default();
-    none.run.busy = Some(Busy { done: 0, total: 5 });
+    none.run.busy = Some(Busy {
+        done: 0,
+        total: 5,
+        started: 0,
+    });
     let mut s = Session::from_state(base_ir(), none);
     let before = s.state().run.clone();
     let events = s.apply(Op::Tick(good)).to_vec();
@@ -297,7 +310,11 @@ fn invalid_processing_is_fail_closed() {
     }
     // 総数の食い違い。
     let mut state = busy_session(base_ir()).into_state();
-    state.run.busy = Some(Busy { done: 0, total: 4 });
+    state.run.busy = Some(Busy {
+        done: 0,
+        total: 4,
+        started: 0,
+    });
     let mut s = Session::from_state(base_ir(), state);
     let before = s.state().run.clone();
     let events = tick(&mut s);
@@ -305,7 +322,11 @@ fn invalid_processing_is_fail_closed() {
     assert_eq!(s.state().run, before);
     // 範囲外の done。
     let mut state = busy_session(base_ir()).into_state();
-    state.run.busy = Some(Busy { done: 5, total: 5 });
+    state.run.busy = Some(Busy {
+        done: 5,
+        total: 5,
+        started: 0,
+    });
     let mut s = Session::from_state(base_ir(), state);
     let before = s.state().run.clone();
     let events = tick(&mut s);
@@ -341,6 +362,7 @@ fn to_op(state: &SessionState, op: &TestOp) -> Option<Op> {
             generation: Generation(*g),
             step: uid(if *other { "main/st-2" } else { ST1 }),
             index: *i,
+            started: 0,
         })),
     }
 }

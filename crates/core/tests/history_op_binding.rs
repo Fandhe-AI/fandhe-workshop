@@ -17,6 +17,7 @@ fn sample_ops() -> Vec<Op> {
             generation: Generation(2),
             step: StepUid("s1".to_string()),
             index: 0,
+            started: 0,
         }),
         Op::Control(Control::Save),
         Op::Control(Control::GoTo(StepUid("s2".to_string()))),

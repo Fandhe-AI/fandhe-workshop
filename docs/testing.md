@@ -14637,3 +14637,53 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 結果（2026-11-23。base は `231b98bf`。手元の macOS・Chromium（Playwright。channel 未指定）・`SKIP_WASM_OPT=1`）: 上の試験と、既存の `reduced-motion`・`reduced-motion-st15`・`reduced-motion-lo3`・`live-response` の試験が合格。
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.526 と同じ理由）。
 - 限界: Chromium だけ。試験用の教材。`wait` の Step に入った操作で処理中になる場合（#2207 の入場での開始。この PR の時点の core では入っただけでは処理中にならない）、その操作の変化（前の Step の達成の効果を含む）も処理が終わるまで左に出ない想定（この PR では試していない）。処理の途中の時点へ復帰すると、その時点の途中の値が 1 回だけ見える（復帰を区切りにした代わり）。読み上げ（VoiceOver）の確認は扱わない（A11Y-14）。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.546 同じ世代で始め直した処理に前の回の進行を当てない（#2217。EVT-8。PR #2207 のレビューから）
+
+実行日: 2026-11-23。
+
+- 目的: 入力・通常の遷移は世代を変えないため、同じ Step の処理を同じ世代のうちに始め直すと、前の回のタイマーが届けた進行（世代・Step・番号が一致）が新しい回の進行として受け付けられていた。
+  進行の宛先 `TickAddr` と処理中 `Busy` に `started`（どの回の処理か。処理を始めた操作の前のログの長さ）を足し、EVT-8 の照合を世代・Step・回・番号の 4 要素にする。
+- 版: `CONTRACT_VERSION` 8 → 9（`docs/engine-api.md`）、`HISTORY_CONTRACT_VERSION` 1 → 2（`docs/history-format.md` の 7 節）。`started` は 0 のとき書き出さず、無ければ 0 で読む。
+  web の `tick` の payload は 4 項目（`世代 番号 回 Step`）にし、旧い 3 項目の形は断る。
+- 版 1 の履歴: 段 8 で `ops` を適用し直しながら各 `tick` の `started` をその時点の処理中の回で埋め（`history_replay::replay_legacy`）、写しと `started` を除いて一致すれば版 2 に変換して開く。一致しなければ今までどおり `replay_mismatch`・`replay_diverged`。
+- 試験:
+  - `crates/core/tests/tick_rerun.rs`（1 件）: st-2 から st-1 へ戻る IR で、st-1 の処理を最後まで進めた後に同じ世代で始め直し、前の回の宛先（世代・Step・番号が新しい回と一致）を送ると `Ignored { reason: Stale }` が 1 件で、操作の前の `SessionState` のログにその 1 件を足したものと状態全体（実行・下書き・チェックポイントなど）が一致し、新しい回の宛先は進む。
+  - `crates/core/tests/history_legacy.rs`（15 件）: 版 1 の写し（`crates/core/tests/data/history-v1/two-rounds.json`。契約の試料を版 2 にする前の `two-rounds`）を `replay_legacy` で適用し直した基準に対し、`started` を消した版 1 の包みが開いて状態・`ops` が基準と一致する、開いた後に書き出すと版 2 になり開ける、
+    版の欄だけを 2 にした `started` の無い包みは `replay_mismatch`（変換の経路の負の対照）、写しを書き換えた版 1 の包みは `replay_mismatch`。
+    基準を `replay_legacy` 自身で作るため、それに依らない期待として、試料の進行 12 件のうち 7 件が進み、再読み込みの後に前の世代へ宛てた 5 件だけが `Stale` になること（版 1 の照合と同じ）を数で固定する。
+    同じく変換に依らない期待として、固定の版 1 の `ops` の各 `tick` に固定の回（`[0, 0, 8, 8, 8, 8, 8, 35, 35, 35, 35, 35]`）を書き入れた列と、それを版 2 の規則（`replay`）で適用し直した状態を期待にし、開いた `ops`・状態がそれと一致する（`fixed_legacy_ops_change_only_started`。変換が `started` 以外を書き換えれば食い違う）。
+    変換前のエンジン（7e8bf680）が同じ `ops` を適用し直して書き出した包み（`crates/core/tests/data/history-v1/min-3step-two-rounds.json`。写し・`ops` を今のエンジンで作り直さない）を元のバイト列のまま開き、`ops`・状態が同じ期待と一致する（`base_engine_written_legacy_history_opens_as_is`。今の適用し直しのログが変換前の書き出しと食い違えば、写しとの照合で開かない）。
+    処理の途中で保存した版 1 の履歴（写しの `run.busy` と、処理中に取ったチェックポイントの `busy` が非 0 の `started` になる）も開く。
+    版 1 の包みの `tick`・写しの `run.busy`・チェックポイントの `run.busy` のどれかに `started: 0` を書き足すと `malformed`。同じ場所を欄の並びの配列の形にした包みは、版 1 の欄の数どおり（`started` の要素が無い）なら版 1 の包みでは読み（`addr::reading_legacy` の `thread_local` の印。版 1 のエンジンの型が配列も読んだため）、表の形と同じ状態で開く。`started` の要素を足した配列と、履歴の形式の版 2 の包みの配列は `malformed`。
+    長い下書きで大きさを寄せた版 1 の履歴で、変換した版 2 がちょうど上限なら開き、1 バイト超えると版 1 のファイルが上限の内でも `too_large`。型つきの包みを開く口（`open_history_upgrading`）も同じ判定を通り、同じ 2 つの履歴でちょうど上限なら開き、1 バイト超えると `Refused(TooLarge)`。
+    開く側の IR の参照元の名前が重なり保存の包みの版の欄を書けないときは、小さな版 1 の履歴でも `too_large` にせず、バイト列・型つきの両方の口で `bad_version`（`legacy_history_whose_save_envelope_cannot_be_built_is_not_too_large`）。
+    参照元（`refs`）を 1 件足した IR で開くと、履歴の版の欄のままの版 2 がちょうど上限でも、保存の包み（今の IR の版の欄）が上限を超えるので `too_large`（同じ IR なら開き、小さい履歴は変換して開く）。
+    起動の復元（`boot_session`）では、再読み込みを足した保存用の包みがちょうど上限なら復元し、1 バイト超えると、読み込みの経路では開く履歴でも `too_large` で開かない。
+    型つきの包みを受ける公開の照合 `verify_envelope_upgrading`・`open_history_upgrading` も版 1 を開き、どちらも埋めた `ops` を返す（版 2 の包みでは `None`）。バイト列を判定する公開の `history_load::load_history` も同じく `(Opened, Option<Vec<SessionOp>>)` を返す（版 1 で埋めた `ops`・版 2 で `None`）。写しを書き換えた版 1 は `Mismatch { field: Run }`。
+    型つきの版 1 の包みの `tick`・写しの `run.busy`・チェックポイントの `run.busy` のどれか 1 か所に 0 でない `started` を書き足すと、`verify_envelope_upgrading` は `LegacyStarted`（理由は `malformed`）で、`open_history_upgrading` も開かない（JSON の入口の欄の検査を通らない経路。0 へのそろえと埋め直しで消える前に断る）。
+  - `crates/core/tests/tick_rerun.rs` の進め方は、st-1 の進行の数（5）を上限にし、各回で進行が受け付けられることと、最後に処理中が解けることを確かめる（正しい宛先まで `Stale` になる回帰で止まらずに送り続けない）。
+  - 契約の試料 `testdata/contract/event-sequence.json` を版 9（`started` つき）にした。仕様の試料の更新は spec repo 側で別に行う。
+  - 履歴の契約のサンプル（`testdata/contract/history/` の 3 本）を版 2 で書き直した（サンプルの版 2。`two-rounds.json` の `tick` の `started` は写しのログで処理を始めた送信の添字 0・7・31）。適合試験・組み立て直しの試験・contract の補助の試験は、版の欄をそろえずに今の版とのバイト一致・定数との一致に戻した。
+  - 試料から開ける履歴を別の教材で作る試験・試験用の固定データ（`test_fixture.rs` の `loadable_envelope` など）は `replay` の代わりに `replay_legacy` を使う（試料の回は手で組んだログの添字で、適用し直したログとは合わず、`replay` のままだと進行が `Stale` で無視され、進まない履歴になる）。
+  - ブラウザ試験: 次の進行の宛先を比べる 5 本（confirm-burst・reload-ignore・restore-cancel・stop-move-ignore・tick-dispatch）は、宛先の `started` が処理中の `busy.started` と一致することを確かめてから 3 要素で比べる。
+    控えた宛先をそのまま送り直す 3 場面（reload-ignore の R-2・restore-cancel の B-6・stop-move-ignore の B-5）は、宛先と同じ同期区間で控えた click の前の書き出しの `busy.started` と宛先の `started` の一致も確かめる（一致の比較を 1 ずらすと 3 件とも失敗する。2026-11-24。`FANDHE_BROWSER_CHANNEL=chrome`・`SKIP_WASM_OPT=1` で 3 本 14 件合格）。
+    stop-move-ignore の二重の届きは今の回の `started` を付けて送る。`l1-l2-fixed` の `ops` の許可リストに `started` を足した。
+- 変異: 新しい `EVT8-3`（照合から回を外す）・`EVT8-4`（版 1 の変換で回を埋めない）・`EVT8-5`（写しとの比較でチェックポイントの回を 0 にそろえない）・`EVT8-6`（処理中の回を 0 にそろえない）・`EVT8-7`（版 1 を読む間も版 2 の型で読む）・`EVT8-8`（変換で上限を超えた版 2 を断らない）・`EVT8-9`（照合で版 1 を版 2 として適用し直す）・`EVT8-10`（起動で再読み込みの後の大きさを見ない）・`EVT8-11`（埋めた `ops` を捨てる）が DETECTED。照合の行が変わった `M7`・`SAVE1-2`・`SAVE19-13`・`SAVE20-3`・`FEND4-2` は `find` を直し、照合を `verify_envelope_upgrading` に 1 か所にまとめたため `SAVE1-1`・`SAVE1-4` の `find` と、`SAVE19-14`・`SAVE20-5`・`VER4-1` の `target`（`history_open.rs` → `history_replay.rs`）・`find` を直した。どれも DETECTED のまま。
+  `EVT8-12`（変換した版 2 を保存の包みでなく履歴の版の欄のまま測る）・`EVT8-13`（進行の宛先・処理中を配列の形からも読む）・`EVT8-14`（型つきの版 1 の 0 でない `started` を、写しと `ops` の両方にあるときだけ断る）・`EVT8-15`（版 1 を版 2 の欄の型で表・配列の両方から読む）・`EVT8-16`（型つきの包みを開く口で、版 1 の 0 でない `started` を版・開始点の判定より前に断らない）も DETECTED。`EVT8-17`（版 1 の変換で、古い世代へ宛てた進行の世代を別の古い値に書き換える。判定は `Stale` のままで状態は変わらない）も DETECTED。`EVT8-7`・`EVT8-8`・`EVT8-12`・`EVT8-14` は `find` を直し、版 1 の照合で写しを複製せず適用し直した状態の回をその場で 0 にして比べるようにしたため `EVT8-5`・`EVT8-6` の `find` を直した（DETECTED のまま）。
+  照合の比べ方を `match` にしたため、`SAVE1-1`・`SAVE19-14`・`SAVE20-5` の `find` を直した（DETECTED のまま）。
+  非決定性の源の静的検査（`determinism_sources.rs`）の例外に `core/src/addr.rs` の `thread_local` 1 件を足した（読む間だけ立てて戻す印で、結果は入力だけで決まる）。
+  版 1 の包みは、読む間だけ立てる印（`addr::reading_legacy`）で `TickAddr`・`Busy` を版 1 の欄の型（`started` が無い。欄の並びの配列も読む）で読む（`addr::by_format`）。JSON の値を名前の組で辿る検査は、参照元名・属性名の重なりで誤って断るため外した。`legacy_names_matching_the_started_fields_are_not_malformed` は、参照元名と写しの属性名を 2 つの名前の組にした版 1 の履歴が `malformed` にならないことを確かめる。`legacy_history_with_started_field_is_malformed` は、3 か所それぞれで版 1 の欄の数どおりの配列が開いて表の形と同じ状態になり、`started` を足した配列と版 2 の配列が `malformed` になることを確かめる。
+  型つきの包みを開く口（`open_history_upgrading`）は、版 1 の 0 でない `started` を版・開始点の判定より前に `Refused(Malformed)` にする（`history_replay::legacy_started`）。`typed_legacy_envelope_with_nonzero_started_is_refused` は 3 か所 × そのまま・開始点が無い・参照元の版が違うの 3 通りで、表示だけや `replay_mismatch` にならず `malformed` になることを確かめる。
+  版 1 の変換後の大きさは、`open_history_upgrading` の中で組み立てた保存の包み（`history_open::save_envelope`）で測り、その `ops` と写しを返す（実行環境を作り直して複製を重ねない）。バイト列の口・型つきの口・起動の確かめ直し（`history_load::savable`）が同じ関数を通る。組み立てられない原因は `bad_version`（版の欄を書けない）・`start_missing`、直列化できない包みは `malformed` で、`too_large` は大きさの判定だけが返す。
+  判定を `open_history_upgrading` に移したため、`EVT8-8`・`EVT8-11`・`EVT8-12` の `target`（`history_load.rs` → `history_open.rs`）・`find` を直した（DETECTED のまま）。`EVT8-18`（保存の包みを組み立てられない原因を `too_large` で返す）も DETECTED。`EVT8-19`（`load_history` が埋めた `ops` を捨てる）も DETECTED。`EVT8-20`（再読み込みのログを変換前のエンジンの書き出しと食い違わせる）は `base_engine_written_legacy_history_opens_as_is` だけが検出した（DETECTED。写しを今のエンジンで作り直す他の試験は見逃す）。
+  埋めた `ops` を返さない入口 `history_open::open_history`・`history_replay::verify_envelope` は消した（利用者の決定。埋めた `ops` を捨てて元の `ops` に続けると、書き出した版 2 の進行が `Stale` になり次の読み込みで開かない）。試験は `open_history_upgrading`・`verify_envelope_upgrading` を呼ぶ手元の小さな関数に置き換え、版 2 の包みで埋めた `ops` が `None` であることも確かめる（`history_open.rs`・`history_verify.rs`・`reload_busy.rs`）。
+  web の `os_independent_ops` の停止の場面は、進行を今の処理の宛先（`host.next_tick()`）で送り、1 段進んだことを確かめてから止める（`started` 0 の固定の宛先では `Stale` になり、進んだ後の比較が素通りだった）。
+  履歴のサンプルを版 2 にした後、サンプルを読むブラウザ試験 8 本（history-export・history-import・history-versions・e4-history・history-xss・history-continue・history-ops・history-regular）を流し、45 件すべて合格（2026-11-23。`SKIP_WASM_OPT=1`）。`SAVE2-1`（サンプルの往復）も DETECTED。
+- 結果（2026-11-23。base は `f4b06d41`（main の #2218 を取り込んだ後）。手元の macOS）: native 4,402 件合格（`cargo test --workspace --no-fail-fast`）。`make lint`・`make check`・`make check-deps` が通過。
+  `make test-browser`（`SKIP_WASM_OPT=1`）は 2,387 件のうち 2,384 件が合格。不合格の 3 件（modifier-key-right-pane の (C) の CSP なし 1 件、reject-draft-select の 2 件）は進行の宛先に関わらない試験で、その 2 ファイルだけを流し直すと 2 回とも 16 件すべて合格した（全体を流したときの負荷による揺れと見ている。原因は確かめていない）。
+  `l1-l2-fixed` の固定の列は凍結し直した（`expected_ops` の `tick` 4 件に `started` が付いただけ。`crates/web/tests/data/fixed_sequence_ch0_1/README.md` の再凍結の記録）。凍結し直した列で `l1-l2-fixed` 19 件・`l1-l2-match` 15 件・`l1-l2-origins` 8 件が合格。
+  `make test-l2-run` の前段の `l2-run` は、手元の macOS で非 loopback のアドレスへの接続が通らず（対照 A が `EADDRNOTAVAIL`）9 件中 5 件が不合格のため、上の 3 本は同じ配布物で直接流した。`l2-run`・`l2-update` は CI の `browser-test` に任せる。
+- 部品の契約: `tick` の payload の書式を変えたため `PARTS_CONTRACT_VERSION` を 3 → 4 にした（`crates/web/tests/glue_contract.rs` の `契約の版は_4`）。spec は FEND-4・FEND-20・D-117（版 3 の中身も同じ決定で記録）。
+- 仕様との対応: EVT-8 の 4 要素と SAVE-2 の履歴の形式の版 2 は spec repo の D-116 で、`tick` の payload（FEND-4・FEND-20）は D-117 で記録済み（`docs/engine-api.md` の EVT-8 の 4 要素の行と同じ）。本 repo が同じ変更で更新した試料は、契約のイベント列 `testdata/contract/event-sequence.json`（版 9）と履歴の包み `testdata/contract/history/*.json` 3 本（版 2）。版 1 の試料は `crates/core/tests/data/history-v1/two-rounds.json` に凍結した。
+- 限界: 回はログの長さで決まるため、同じログの長さで同じ Step の処理を 2 度始めることは無い前提（処理を始める操作は必ずログに 1 件以上を足す）。試験の作成者は AI で、人の確認は得ていない。

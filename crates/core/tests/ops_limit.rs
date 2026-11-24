@@ -46,6 +46,7 @@ fn open(bytes: &[u8]) -> Opened {
         &OpeningCaps::current(),
         load_sample().initial,
     )
+    .0
 }
 
 fn reason(o: &Opened) -> Option<LoadReason> {

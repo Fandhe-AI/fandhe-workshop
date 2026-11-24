@@ -180,7 +180,11 @@ fn no_achievement_before_confirmation_phase() {
     assert_ne!(status(&next, "main/st-1"), StepStatus::Achieved);
     // 処理中の受付済みの Step も達成にならない。
     let mut busy = at("main/st-1", StepStatus::Accepted);
-    busy.run.busy = Some(Busy { done: 1, total: 5 });
+    busy.run.busy = Some(Busy {
+        done: 1,
+        total: 5,
+        started: 0,
+    });
     assert_missed(&ir, &busy, ui("v-files", "notes/draft"));
     // 達成済みは再び達成しない。
     let done = at("main/st-1", StepStatus::Achieved);

@@ -44,6 +44,7 @@ fn tick(index: u32) -> HostAction {
         generation: Generation(1),
         step: StepUid::parse("main/st-1").unwrap(),
         index,
+        started: 0,
     }))
 }
 

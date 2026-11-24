@@ -361,6 +361,8 @@ pub fn filled_texts_of_log_at(
                     total.map(|total| Busy {
                         done: progress.map_or(0, |(d, _)| d),
                         total,
+                        // 文面の埋め込みは処理の回を読まない（進行の照合に使わない一時の状態）。
+                        started: 0,
                     })
                 } else {
                     None

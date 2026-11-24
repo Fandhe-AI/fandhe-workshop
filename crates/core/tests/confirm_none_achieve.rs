@@ -258,6 +258,7 @@ fn skip_with_processing_achieves_when_ticks_finish() {
             generation: s.generation(),
             step: uid("main/st-2"),
             index: i,
+            started: s.state().run.busy.as_ref().map_or(0, |b| b.started),
         };
         let events = s.apply(Op::Tick(addr)).to_vec();
         if i == 0 {

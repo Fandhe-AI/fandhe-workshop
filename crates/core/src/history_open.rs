@@ -44,6 +44,8 @@
 //!
 //! 境界（含まないもの）。
 //! - 段 1〜5 前半の大きさ・深さ・JSON・版の欄・型の検査と `too_many_ops`（`history_load::load_history`、TASK-331）。
+//!   ただし版 1 を変換して開くときの変換後の保存の上限は、段 8 の後にここで測る（`too_large`・`too_many_ops`・
+//!   組み立てられないときの `bad_version`。#2217）
 //!   呼び出し側が検査済みの包みを渡す前提で、適用し直しの時間は `ops` の件数に比例する
 //! - 写しとの照合の性質テストと `replay_mismatch` の作り込み（TASK-316 2/3）。本件は同一版で一致しない履歴を
 //!   `replay_diverged` と誤って分類しない振り分け 1 か所だけを持つ
@@ -60,8 +62,11 @@ use fandhe_workshop_contract::history_version::{
 use fandhe_workshop_contract::ir::{Ir, SUPPORTED_IR_FORMATS};
 use fandhe_workshop_contract::load_reason::LoadReason;
 
-use crate::history_envelope::SessionEnvelope;
-use crate::history_replay::replay;
+use crate::history_envelope::{build_envelope, BuildError, SessionEnvelope};
+use crate::history_export::export_bytes;
+use crate::history_limit::check_save;
+use crate::history_replay::{legacy_started, verify_envelope_upgrading};
+use crate::ops_record::SessionOp;
 use crate::session::SessionState;
 
 /// エンジンが読める語彙の版の上限（正）。
@@ -150,15 +155,97 @@ impl Opened {
 ///
 /// `opening` は開く側の 4 軸の版（[`record_versions`](crate::version_record::record_versions) 系で作る。
 /// エンジンの版を模せるよう引数で受ける）。`initial` は初期状態、`history` は段 1〜5 の型の検査を済ませた包み。
-pub fn open_history(
+///
+/// 版 1 の包みを変換して開いたときは `started` を埋めた `ops` も返す（#2217）。
+///
+/// 戻りの `ops` が `Some` なら、開いた後の記録は包みの `ops` ではなくこの列の続きに書く（書き出すと版 2 の履歴になる）。
+/// 埋めた `ops` を捨てて元の `ops` に続けると次の読み込みで開かなくなるため、`ops` を返さない入口は置かない（契約の版 9）。
+/// 呼び出し元は読み込みの経路（`history_load`）と、型つきの包みを開く利用者。
+/// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。照合は [`verify_envelope_upgrading`] と共有する。
+///
+/// 変換して開くときは、変換した版 2 を開いた後の保存と同じ包み（`save_envelope`）で測り、保存の上限を超えれば
+/// 版 1 の包みが上限の内でも開かずに断る（`too_large`・`too_many_ops`。上限を超える版 2 は保存も読み込み直しもできず、
+/// 開いた後の記録が残らないため。#2217）。バイト列の口（`history_load`）も型つきの包みもこの 1 か所を通る。
+pub fn open_history_upgrading(
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
     history: &SessionEnvelope,
-) -> Opened {
-    let refuse = |code| Opened::Refused { code };
-    let view_only = |code| Opened::ViewOnly { code };
+) -> (Opened, Option<Vec<SessionOp>>) {
+    let opened = |state| match ConversionNotes::new(history.versions.diff(opening)) {
+        None => Opened::Open { state },
+        Some(notes) => Opened::Converted { state, notes },
+    };
+    // 段 5 相当。型つきの包みの版 1 に 0 でない `started` があれば、版・開始点の判定より前に断る（JSON の入口なら段 5 の
+    // `malformed` になる包みが、表示だけや `replay_mismatch` に変わらないようにする。#2217）。
+    if legacy_started(history) {
+        return (
+            Opened::Refused {
+                code: LoadReason::Malformed,
+            },
+            None,
+        );
+    }
+    if let Some(early) = open_before_replay(ir, opening, caps, history) {
+        return (early, None);
+    }
+    // 段 8。適用し直した結果が写しと一致したときだけ開く。版 1 は `started` を埋めながら適用し直す。
+    match verify_envelope_upgrading(ir, initial, history) {
+        Ok((state, None)) => (opened(state), None),
+        Ok((state, Some(ops))) => match save_envelope(ir, &history.start, ops, state) {
+            Ok(saved) => (opened(saved.snapshot), Some(saved.ops)),
+            Err(code) => (Opened::Refused { code }, None),
+        },
+        Err(_) => (mismatch(opening, history), None),
+    }
+}
+
+/// 開いた後の保存と同じ包み（今の IR の版の欄。`RecordedSession::envelope_for_save` と同じ組み立て）を作り、
+/// 保存の上限（[`check_save`]）の内か確かめる。`ops` が 0 件なら保存しないので測らない。
+///
+/// 呼び出し元は版 1 を変換して開く [`open_history_upgrading`] と、起動の再読み込みの後の確かめ直し（`history_load::savable`）。
+///
+/// # Errors
+///
+/// 組み立てられなければ原因の理由（[`build_reason`]）、上限を超えれば `too_large`・`too_many_ops`。
+pub(crate) fn save_envelope(
+    ir: &Ir,
+    start: &str,
+    ops: Vec<SessionOp>,
+    state: SessionState,
+) -> Result<SessionEnvelope, LoadReason> {
+    let saved = build_envelope(ir, start, ops, state).map_err(build_reason)?;
+    if saved.ops.is_empty() {
+        return Ok(saved);
+    }
+    // 直列化できない包みは形が書けないもので、大きさの超過ではない（`export_bytes` は `serde_json` の失敗だけを返し、
+    // 今の型では起きないため試験は無い）。
+    let bytes = export_bytes(&saved).map_err(|_| LoadReason::Malformed)?;
+    check_save(bytes.len(), saved.ops.len()).map_err(LoadReason::from)?;
+    Ok(saved)
+}
+
+/// 保存の包みを組み立てられない原因の理由。`too_large` は大きさの判定だけが返す。
+///
+/// 版の欄（`content_hash` を含む 6 欄）を開く側の IR から書けないのは、段 6 で開く側の版を読めないときと同じ `bad_version`。
+/// 開始点が IR に無いのは段 7 と同じ `start_missing`（段 7 を通った包みでは起きないため試験は無い）。
+fn build_reason(e: BuildError) -> LoadReason {
+    match e {
+        BuildError::ContentHash(_) | BuildError::Versions(_) => LoadReason::BadVersion,
+        BuildError::UnknownStart => LoadReason::StartMissing,
+    }
+}
+
+/// 段 5 の残り〜段 7。開く可否が適用し直す前に決まれば、その結果を返す。
+fn open_before_replay(
+    ir: &Ir,
+    opening: &HistoryVersions,
+    caps: &OpeningCaps,
+    history: &SessionEnvelope,
+) -> Option<Opened> {
+    let refuse = |code| Some(Opened::Refused { code });
+    let view_only = |code| Some(Opened::ViewOnly { code });
     // 段 5 の残り（包みから判定できるもの）。
     if history.history_format > HISTORY_CONTRACT_VERSION {
         return refuse(LoadReason::HistoryFormatNewer);
@@ -195,15 +282,12 @@ pub fn open_history(
     if !ir.starts.iter().any(|s| s.id == history.start) {
         return view_only(LoadReason::StartMissing);
     }
-    // 段 8。適用し直した結果が写しと一致したときだけ開く。
-    if let Ok(state) = replay(ir, initial, &history.ops) {
-        if state == history.snapshot {
-            return match ConversionNotes::new(hv.diff(opening)) {
-                None => Opened::Open { state },
-                Some(notes) => Opened::Converted { state, notes },
-            };
-        }
-    }
+    None
+}
+
+/// 段 8 で適用し直した結果が写しと一致しなかったときの判定。
+fn mismatch(opening: &HistoryVersions, history: &SessionEnvelope) -> Opened {
+    let hv = &history.versions;
     // 版の違いで説明できない不一致は、書き換え・壊れとみなして開かない。比べるのは 6 欄すべてで、
     // 参照元の commit（`refs`）だけの違いも版の違いに数える（冒頭の VER-4 と同じ線引き）。
     let same_version = hv.content_hash == opening.content_hash
@@ -213,8 +297,12 @@ pub fn open_history(
         && hv.vocab == opening.vocab
         && hv.refs == opening.refs;
     if same_version {
-        refuse(LoadReason::ReplayMismatch)
+        Opened::Refused {
+            code: LoadReason::ReplayMismatch,
+        }
     } else {
-        view_only(LoadReason::ReplayDiverged)
+        Opened::ViewOnly {
+            code: LoadReason::ReplayDiverged,
+        }
     }
 }

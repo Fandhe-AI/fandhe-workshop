@@ -167,7 +167,7 @@ pub fn judged_event(at: Stamp, judgment: Judgment) -> Event {
 
 /// 進行の宛先を現在の状態と照らし、進行か無視かを決める。
 ///
-/// 3 要素（世代・Step・番号）が現在の状態と一致したときだけ進行になる。食い違いは `Stale`、現在の Step が無ければ
+/// 4 要素（世代・Step・処理の回・番号）が現在の状態と一致したときだけ進行になる。食い違いは `Stale`、現在の Step が無ければ
 /// `NoCurrent`、処理中でなければ `NoProcessing`（宛先の食い違いが先。EVT-8）。呼び出し元の `tick` は `Judged` を出さず `Ignored` 1 件だけを記録する（TASK-210 3/3）。
 pub fn judge_tick(run: &RunState, addr: &TickAddr) -> JudgeOutcome {
     let Some(current) = &run.current else {
@@ -179,7 +179,7 @@ pub fn judge_tick(run: &RunState, addr: &TickAddr) -> JudgeOutcome {
     let Some(busy) = &run.busy else {
         return JudgeOutcome::ignored(IgnoreReason::NoProcessing);
     };
-    if addr.index != busy.done {
+    if addr.started != busy.started || addr.index != busy.done {
         return JudgeOutcome::ignored(IgnoreReason::Stale);
     }
     JudgeOutcome::new(Judgment::Progressed, JudgeDetail::None)

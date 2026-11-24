@@ -1,8 +1,8 @@
 # 公開 API の契約の文書
 
 ```text
-公開 API の契約の文書の版: 8
-対象の契約の版（CONTRACT_VERSION）: 8
+公開 API の契約の文書の版: 9
+対象の契約の版（CONTRACT_VERSION）: 9
 決定日: 2026-10-15
 状態: 固定（契約）
 ```
@@ -87,12 +87,12 @@
 - `StepUid`: `main/<Step>`（章）、`<モジュール ID>@<実体名>/<Step>`、ネストした `<根>/<モジュール ID>@<実体名>/<Step>`。根と Step は最後の `/` で分ける。`Root` は `StepUid::root()` で取り出す
 - `StepUid::parse` は外から来た値の検査口であり、拒否を `Result` で返して panic しない。拒否の種類は `Empty`・`TooLong`・`InvalidChar`・`SlashCount`・`EmptyPart`・`BadRoot` の 6 種である。`StepUidError` の文面は固定で、入力値を埋め込まない
 - `Stamp { generation, step }`: すべてのイベントが `at` に持つ、その時点の世代と Step
-- `TickAddr { generation, step, index }`: 進行（`Op::Tick`）の宛先。EVT-8 の 3 要素（世代・Step の実体 ID・何番目の進行か）に当たる。`index` は 0 始まりである
-- 照合の規則: 3 要素がすべて現在の状態（`RunState.generation`・`RunState.current`・`RunState.busy` の `done`）と一致したときだけ進む。食い違いはコマンドの分類より先に判定し、状態を変えずに `Event::Ignored` を 1 件返す。`at` は操作前の世代と現在の Step（宛先の値ではない）で、現在の Step が無いときは記録しない（実装済み、TASK-210 3/3）
+- `TickAddr { generation, step, index, started }`: 進行（`Op::Tick`）の宛先。EVT-8 の 3 要素（世代・Step の実体 ID・何番目の進行か）に、どの回の処理か（`started`。処理を始めた操作の前のログの長さ）を足した 4 要素である。`index` は 0 始まりである。ログは追記だけなので、`started` は同じ世代・同じ Step の処理の回ごとに異なる（#2217）
+- 照合の規則: 4 要素がすべて現在の状態（`RunState.generation`・`RunState.current`・`RunState.busy` の `done`・`started`）と一致したときだけ進む。前の回の処理への進行は `Stale` で無視する。食い違いはコマンドの分類より先に判定し、状態を変えずに `Event::Ignored` を 1 件返す。`at` は操作前の世代と現在の Step（宛先の値ではない）で、現在の Step が無いときは記録しない（実装済み、TASK-210 3/3）
 
-## 5. 版 8 で固定しないもの
+## 5. 版 9 で固定しないもの
 
-次は意図して版 8 に含めない。足すときは版上げの契約タスクとする。
+次は意図して版 9 に含めない。足すときは版上げの契約タスクとする。
 
 - 早送りの入・切（EVT-27）。連続適用そのものは版の対象外の `fast_forward` が持ち、入・切は D-54 で `ops` に入れない
 - 実体ごとの案内レベル（`use.guidance`）とヒントの上限 3 段の定数。D-55 で語彙・エンジンに入れないと決めた。3 段は教材側の約束である
@@ -112,7 +112,7 @@
 照合した spec（submodule の記録）: 159702f
 ```
 
-型・rustdoc・規則の表を読んで、受け入れ条件（EVT-6 の (1)〜(6) と EVT-8 の 3 要素が型から読み取れること）を照合した。spec の本文は private のため、本記録は ID と要旨のみで書いている。実行して確かめたものではなく、読んだ結果である。
+型・rustdoc・規則の表を読んで、受け入れ条件（EVT-6 の (1)〜(6) と EVT-8 の照合の要素（版 8 までは 3 要素、版 9 で回を足して 4 要素。#2217）が型から読み取れること）を照合した。spec の本文は private のため、本記録は ID と要旨のみで書いている。実行して確かめたものではなく、読んだ結果である。
 
 「結果」は次の 3 値に限る。
 
@@ -131,7 +131,7 @@
 | EVT-6 (6) 復帰は成功時だけ世代を上げ、復帰先は写しで世代だけ新しい | `Control::Restore` が `IncrementOnSuccess`。`Checkpoint.run`（保存時の写し）と `Event::Restored.new_generation` | 実装済み（`checkpoint` モジュール、TASK-214 1/3）。`checkpoint_restore` の `restore_after_saving_at_three_ticks_returns_saved_run`・`p4_restore_returns_saved_run`・`p4_failed_restore_keeps_generation` ほか | 実体ごとの戻り方は TASK-241 1/2・2/2 で実装済み（`restore_owner_slice`・`restore_call_step_owner`・`round_slice_init` の `mod9_*`。5.261・5.262） |
 | EVT-12 チェックポイントの保存と復帰 | `Control::Save`・`Control::Restore(CheckpointId)`・`Event::CheckpointSaved`・`Event::Restored`・`SessionState.checkpoints` | 実装済み（`checkpoint` モジュール、TASK-214 1/3）。保存は実行状態と状態の入口の写しの欄を控え（処理中でも可。欄は通常の操作では空で、処理中の保存へ復帰した後の受付の時点は、`Restored` から保存の時点へ起点を移してログから導く）、`log_len` は保存操作の直前のログの長さ。復帰は持ち主の根の切り身と位置（`current`・`busy`・`completed`）を写しへ戻して他の根の切り身は残し、世代は現在の +1 にし（世界状態は保存の後に持ち主が書いた経路だけを写しへ戻し、`global_flags` は戻さず、案内レベルは写しの値。持ち主は呼び出しの Step なら呼ばれた実体の根。写しのログ位置がログの長さを超えるときは `Warning` だけ）、`busy` と入口の写しも保存時点へ戻す。`Restored.log_len` は写しの値（EVT-14）。無い ID は `Refused(UnknownCheckpoint)`、世代・ID のあふれと現在の Step の無い写しは `Warning` だけで状態を変えない | 実体ごとの戻り方は TASK-241 1/2・2/2 で実装済み（`restore_owner_slice`・`restore_call_step_owner`・`round_slice_init` の `mod9_*`。5.261・5.262）。復帰前の進行の無視と処理中の再開は `restore_resume` が確かめる（2026-10-16、TASK-214 3/3。`pre_restore_tick_with_saved_index_is_ignored`・`restore_resumes_progress_in_new_generation`）。`Restored` による復習・変化の印の作り直し（EVT-14）は `apply()` を通して `restore_review` が確かめる（2026-10-16、TASK-214 2/3。`Event::Restored.log_len` までのイベントから作った `Projection::review` との一致） 同じ周回の別の実体を戻さないこと（周回単位の復帰・チェックポイントを持たない）は TASK-250 で固定（`round_instance_restore` の `mod16_*`。5.421。MOD-16） |
 | EVT-6 の外: 周回の開始 | `Control::Begin` が `IncrementOnSuccess`。`Event::Begun.new_generation` | 読み取れる | 6 項目に数えない（試作の設計）。3 節の脚注の表で分けた |
-| EVT-8 の 3 要素 | `TickAddr { generation, step, index }`（`addr.rs`）。現在の側は `RunState.generation`・`RunState.current`・`Busy.done` | 読み取れる | |
+| EVT-8 の 4 要素 | `TickAddr { generation, step, index, started }`（`addr.rs`）。現在の側は `RunState.generation`・`RunState.current`・`Busy.done`・`Busy.started` | 読み取れる | 版 9 で処理の回（`started`）を足して 4 要素にした（#2217。仕様は spec repo の D-116 で EVT-8 を 4 要素に、SAVE-2 に履歴の形式の版 2 を足した） |
 | EVT-8 (a) 一致したら進行が 1 つ進む | `Event::Progress { index, total }`・`Busy.done` | 実装済み（`tick` モジュール、TASK-210 2/3）。同じ操作の列から同じ状態とイベント列が再現される（EVT-16、`tick_progress` の `p16_replay_is_deterministic`） | |
 | EVT-8 (b) 食い違いは状態を変えず「無視」を 1 件 | `Event::Ignored { at, reason }`・`IgnoreReason` | 実装済み（`tick` モジュール、TASK-210 3/3）。`tick_progress` の `mismatched_tick_records_one_ignored` ほか | |
 | EVT-8 (b) の場合ごとの理由の割り当て | 古い世代・移動前の Step は `IgnoreReason::Stale` | 決定済み | 同じ番号の二重の届きは `Stale`（世代・Step・番号のいずれかが古い）、処理中でなければ `NoProcessing` とした（TASK-210 3/3）。専用の理由の追加は版上げの契約タスク |
@@ -157,7 +157,7 @@
 
 | 物 | 置き場 | 役割 |
 |---|---|---|
-| サンプル | `testdata/contract/event-sequence.json`（サンプルの版 8、対象は `CONTRACT_VERSION` 8） | 21 件の操作の前後の状態と期待のイベント列 |
+| サンプル | `testdata/contract/event-sequence.json`（サンプルの版 9、対象は `CONTRACT_VERSION` 9） | 21 件の操作の前後の状態と期待のイベント列 |
 | サンプルの説明 | `testdata/contract/README.md` | 欄の意味・版の規則 |
 | 形の試験 | `crates/core/tests/contract_sample.rs` | サンプルが core の型で読めること、連なり、網羅 |
 | 適合試験 | `crates/core/tests/contract_conformance.rs` | 下表の 3 層 |
@@ -192,6 +192,7 @@
 | 6 | 2026-10-19 | `Event::TransitionLimitReached`（遷移の上限で止めたことの専用のイベント、SAFE-34・D-45）を追加。作成者向けの `Warning`（SAFE-23）は残し、その直後に 1 件置く。2 節・6 節を更新。`CONTRACT_VERSION` を 5 から 6 へ | TASK-160 2/3 |
 | 7 | 2026-10-31 | `RefuseReason::ClosedRound`（閉じた周回の Step への `GoTo` の拒否、MOD-15・D-24）と、理由から引く `RefuseNextAction`・`RefuseReason::next_action` を追加。`Event::Refused` の形は変えない。`CONTRACT_VERSION` を 6 から 7 へ | TASK-249 |
 | 8 | 2026-10-31 | `RefuseReason::CheckpointLimit`（チェックポイントの保存の数が上限 200 件に達した拒否。手動の保存の拒否と章の終わりの自動保存の見送りの両方を `Event::Refused { op: Save }` で表す。SAVE-31）と、次の行動 `RefuseNextAction::ContinueWithExistingCheckpoints` を追加。上限は contract の `MAX_CHECKPOINTS`（`LIMITS_CONTRACT_VERSION` 3）。専用の `Event` は足さない（理由・次の行動・右のログの 1 行を 1 つの経路にし、`projection`・web の `match` を増やさないため）。`Event::Refused` の形は変えない。`CONTRACT_VERSION` を 7 から 8 へ | TASK-339 2/2 |
+| 9 | 2026-11-23 | `TickAddr::started`・`Busy::started`（どの回の処理か）を追加し、EVT-8 の照合を 4 要素にした。同じ世代で同じ Step の処理を始め直したとき、前の回の進行を `Stale` で無視する。旧データは serde の既定（0）で読み、履歴の形式の版 1 は `history_open::open_history_upgrading` の段 8 が変換する（`docs/history-format.md` の 7 節）。開く入口 `history_open::open_history` と照合の `history_replay::verify_envelope` を消し、埋めた `ops` も返す `open_history_upgrading`・`verify_envelope_upgrading` の 1 つずつにした（埋めた `ops` を捨てて元の `ops` に続けると、次の読み込みで開かなくなるため）。バイト列の入口 `history_load::load_history` も埋めた `ops` を返す（`(Opened, Option<Vec<SessionOp>>)`）。`CONTRACT_VERSION` を 8 から 9 へ | #2217 |
 
 - 2026-11-13: 案内レベルの契約を維持する決定（D-55・GUIDE-13）の下で、実体ごとの水準を持たないことの適合試験を足した（TASK-303 2/2。`instance_rejects_guidance_field`・`guide13_state_shape_has_only_run_level_after_round1_move`・`guide13_instance_args_named_guidance_do_not_change_level`）。型・表・署名は変えないため、文書の版・`CONTRACT_VERSION`・`GUIDANCE_CONTRACT_VERSION` は据え置いた
 - 2026-10-19: 入口の写しを状態（`SessionState.entry`）に書かず、処理中の停止と上限で止めた後の戻り（SAFE-35、TASK-160 3/3）でだけログから受付の時点を導くようにした（`entry_derive`）。通常の操作では `SessionState.entry` は従来どおり空のままで、履歴の写しの形は変わらない。型・表・署名は変えないため、文書の版・`CONTRACT_VERSION` は据え置いた

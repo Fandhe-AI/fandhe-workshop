@@ -15,7 +15,7 @@ use fandhe_workshop_contract::storage::StorageError;
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
-use fandhe_workshop_core::history_replay::replay;
+use fandhe_workshop_core::history_replay::replay_legacy;
 use fandhe_workshop_core::{load_ir, Session, SessionState};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
@@ -55,8 +55,8 @@ fn history(version: &str) -> Vec<u8> {
     let ir = load_ir(&ir_json("1.0.0")).unwrap();
     let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
-    let state = replay(&ir, initial(), &env.ops).unwrap();
-    let built = build_envelope(&ir, &env.start, env.ops, state).unwrap();
+    let (state, ops) = replay_legacy(&ir, initial(), &env.ops).unwrap();
+    let built = build_envelope(&ir, &env.start, ops, state).unwrap();
     let mut v: serde_json::Value = serde_json::from_slice(&export_bytes(&built).unwrap()).unwrap();
     if version != "1.0.0" {
         // 内容の主版を上げた履歴（表示だけで開く）。

@@ -304,6 +304,7 @@ impl<'a> Harness<'a> {
             generation,
             step: step.clone(),
             index: 0,
+            started: 0,
         });
         match which {
             Which::Current => current,

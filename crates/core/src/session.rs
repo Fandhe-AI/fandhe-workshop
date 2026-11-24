@@ -55,13 +55,62 @@ use crate::tick;
 use crate::world::World;
 
 /// 処理中（進行を順に受けている間）の状態。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Busy {
     /// 次に来るべき進行の番号（0 始まり）。
     pub done: u32,
     /// 進行の総数。
     pub total: u32,
+    /// 処理の回。処理を始めた操作の前のログの長さで、進行の宛先の [`TickAddr::started`](crate::addr::TickAddr::started) と照らす（EVT-8・#2217）。
+    ///
+    /// ログは追記だけで停止・復帰でも縮まず、処理を始める操作はログに 1 件以上を足すため、回ごとに値が違う。
+    /// 履歴の形式の版 1 の写しには無い欄で、読むときは 0 にする（`history_open::open_history_upgrading` の段 8 が埋め直す）。
+    /// 0 のときは書かない（版 1 の写しのバイト列を保つ）。
+    #[serde(skip_serializing_if = "crate::addr::is_zero")]
+    pub started: u32,
+}
+
+/// [`Busy`] の欄（逆直列化の写し。知らない欄は断り、無い `started` は 0 で読む）。版 2 は表の形だけを読む（`addr::by_format`）。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BusyFields {
+    done: u32,
+    total: u32,
+    #[serde(default)]
+    started: u32,
+}
+
+/// 履歴の形式の版 1 の [`Busy`] の欄。`started` は無く（あれば知らない欄として断る）、欄の並びの配列（2 要素）からも読む。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BusyV1 {
+    done: u32,
+    total: u32,
+}
+
+impl From<BusyV1> for BusyFields {
+    fn from(v: BusyV1) -> Self {
+        Self {
+            done: v.done,
+            total: v.total,
+            started: 0,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Busy {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let BusyFields {
+            done,
+            total,
+            started,
+        } = crate::addr::by_format::<D, BusyV1, BusyFields>(d)?;
+        Ok(Self {
+            done,
+            total,
+            started,
+        })
+    }
 }
 
 /// 実体の根ごとの切り身。停止・復帰で持ち主の根の分だけを戻す（MOD-3・MOD-9）。

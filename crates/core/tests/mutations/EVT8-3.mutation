@@ -1,0 +1,8 @@
+id: EVT8-3
+package: fandhe-workshop-core
+test: tick_rerun
+target: crates/core/src/judge.rs
+find:     if addr.started != busy.started || addr.index != busy.done {
+replace:     if addr.index != busy.done {
+expect-fail: tick_of_previous_run_in_same_generation_is_stale
+note: 進行の宛先の照合から処理の回を外し、同じ世代で始め直した処理に前の回の進行を当てる（#2217）

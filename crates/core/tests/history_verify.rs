@@ -1,4 +1,4 @@
-//! 適用し直した結果と包みの写しの照合（`history_replay::verify_envelope`、TASK-316 2/3、SAVE-1）の試験。
+//! 適用し直した結果と包みの写しの照合（`history_replay::verify_envelope_upgrading`、TASK-316 2/3、SAVE-1）の試験。
 //!
 //! 読み込みは実在の口（`load_gate::load_json`）を通し、書き出しは `serde_json` で行う。固定の試験で
 //! 一致・食い違い・型つきのエラーと「表示だけ」の元を確かめ、性質テスト（固定・誘導つきの生成を各 1,000 通り）で
@@ -32,7 +32,7 @@ use fandhe_workshop_core::apply;
 use fandhe_workshop_core::event::{Event, IgnoreReason};
 use fandhe_workshop_core::history_envelope::{build_envelope, SessionEnvelope};
 use fandhe_workshop_core::history_replay::{
-    replay, verify_envelope, view_only_source, ReplayError, SnapshotField, VerifyError,
+    replay, verify_envelope_upgrading, view_only_source, ReplayError, SnapshotField, VerifyError,
 };
 use fandhe_workshop_core::input::{CheckpointId, Control, Op};
 use fandhe_workshop_core::load_gate::load_json;
@@ -41,6 +41,18 @@ use fandhe_workshop_core::ops_record::{reload_recorded, OpsRecorder, SessionOp};
 use fandhe_workshop_core::session::{Session, SessionState};
 use proptest::collection::vec;
 use proptest::prelude::*;
+
+/// 照合した状態だけを見る（本ファイルの包みは版 2 で、埋めた `ops` は `None`）。
+fn verify_envelope(
+    ir: &Ir,
+    initial: SessionState,
+    envelope: &SessionEnvelope,
+) -> Result<SessionState, VerifyError> {
+    verify_envelope_upgrading(ir, initial, envelope).map(|(state, filled)| {
+        assert!(filled.is_none(), "版 2 の包みは変換しない");
+        state
+    })
+}
 
 /// 教材（IR）と最初の状態を読む。ケースごとではなく、試験の先頭で 1 回だけ呼ぶ。
 fn load_min_ir() -> (Ir, SessionState) {

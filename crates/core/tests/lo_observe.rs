@@ -270,7 +270,11 @@ fn busy_step_input_is_not_an_answer() {
         .insert(u, StepStatus::Accepted);
     let ir = answer_ir();
     assert!(answer_phase(&ir, &st, &choice("opt-memo")).is_some());
-    st.run.busy = Some(Busy { done: 0, total: 2 });
+    st.run.busy = Some(Busy {
+        done: 0,
+        total: 2,
+        started: 0,
+    });
     assert!(answer_phase(&ir, &st, &choice("opt-memo")).is_none());
 }
 

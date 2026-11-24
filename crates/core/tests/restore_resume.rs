@@ -17,7 +17,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::addr::{Generation, Stamp, StepUid, TickAddr};
 use fandhe_workshop_core::event::{ControlKind, Event, IgnoreReason, RefuseReason};
 use fandhe_workshop_core::input::{CheckpointId, Control, Input, Op};
-use fandhe_workshop_core::session::{Busy, SessionState};
+use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::{apply, load_ir};
 use proptest::prelude::*;
 use std::collections::BTreeSet;
@@ -74,6 +74,7 @@ fn tick_at(generation: u64, step: &str, index: u32) -> Op {
         generation: Generation(generation),
         step: uid(step),
         index,
+        started: 0,
     })
 }
 
@@ -87,6 +88,7 @@ fn reserved_ticks(state: &SessionState) -> Vec<TickAddr> {
             generation: state.run.generation,
             step: step.clone(),
             index,
+            started: busy.started,
         })
         .collect()
 }
@@ -128,13 +130,22 @@ fn pre_restore_tick_with_saved_index_is_ignored() {
     let old = next_tick(&saved).expect("next tick");
     assert_eq!(old.index, 3);
     let advanced = apply(&ir, saved, Op::Tick(old.clone())).0;
-    assert_eq!(advanced.run.busy, Some(Busy { done: 4, total: 5 }));
+    assert_eq!(
+        advanced.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((4, 5))
+    );
     let restored = apply(&ir, advanced, restore(1)).0;
     assert_eq!(restored.run.generation, Generation(2));
-    assert_eq!(restored.run.busy, Some(Busy { done: 3, total: 5 }));
+    assert_eq!(
+        restored.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((3, 5))
+    );
     // 届け済みの宛先がもう一度届く（二重の届き）。Step と番号は一致し、世代だけが古い。
     let ignored = assert_ignored(&ir, &restored, Op::Tick(old));
-    assert_eq!(ignored.run.busy, Some(Busy { done: 3, total: 5 }));
+    assert_eq!(
+        ignored.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((3, 5))
+    );
 }
 
 #[test]
@@ -163,7 +174,8 @@ fn restore_resumes_progress_in_new_generation() {
         Some(TickAddr {
             generation: Generation(2),
             step: uid(ST1),
-            index: 3
+            index: 3,
+            started: state.run.busy.as_ref().map_or(0, |b| b.started),
         })
     );
     // 古い世代の宛先を挟んでも、再開した進行は止まらず、二重にも効かない。
@@ -195,7 +207,10 @@ fn pre_restore_tick_after_go_to_and_restore_is_ignored() {
     let restored = apply(&ir, moved, restore(1)).0;
     assert_eq!(restored.run.generation, Generation(3));
     assert_eq!(restored.run.current, Some(uid(ST1)));
-    assert_eq!(restored.run.busy, Some(Busy { done: 2, total: 5 }));
+    assert_eq!(
+        restored.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((2, 5))
+    );
     let mut state = restored;
     // 世代 1 の予約と、世代 2 の宛先（st-1・st-2 とも）はすべて無視される。
     for addr in gen1 {
@@ -206,7 +221,10 @@ fn pre_restore_tick_after_go_to_and_restore_is_ignored() {
             state = assert_ignored(&ir, &state, tick_at(2, step, index));
         }
     }
-    assert_eq!(state.run.busy, Some(Busy { done: 2, total: 5 }));
+    assert_eq!(
+        state.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((2, 5))
+    );
 }
 
 #[test]
@@ -222,7 +240,10 @@ fn pre_restore_tick_after_stop_reinput_and_restore_is_ignored() {
     assert_eq!(reserved.first().map(|a| a.index), Some(2));
     let restored = apply(&ir, advanced, restore(1)).0;
     assert_eq!(restored.run.generation.0, gen_before.0 + 1);
-    assert_eq!(restored.run.busy, Some(Busy { done: 2, total: 5 }));
+    assert_eq!(
+        restored.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((2, 5))
+    );
     let mut state = restored;
     for addr in reserved {
         state = assert_ignored(&ir, &state, Op::Tick(addr));
@@ -265,7 +286,10 @@ fn failed_restore_keeps_reservation() {
     assert_eq!(refused.run.generation, Generation(1));
     let (done, events) = apply(&ir, refused, Op::Tick(addr));
     assert_eq!(progress_indices(&events), vec![2]);
-    assert_eq!(done.run.busy, Some(Busy { done: 3, total: 5 }));
+    assert_eq!(
+        done.run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((3, 5))
+    );
 }
 
 #[test]
@@ -447,7 +471,8 @@ fn p4_restore_resumes_from_saved_done() {
                 Some(TickAddr {
                     generation: restored.run.generation,
                     step: current,
-                    index: cp_busy.done
+                    index: cp_busy.done,
+                    started: cp_busy.started,
                 })
             );
             let mut state = restored;

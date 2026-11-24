@@ -2,7 +2,7 @@
 //!
 //! 履歴の復元の主は、初期状態に入力の列 `ops` を適用し直すことである。包みの写し（`snapshot`）は照合と
 //! 表示だけの元で、写しだけを信じて開かない。右のログ（結果のイベント）だけでは、停止・移動・下書きを
-//! 一意に戻せないためである。[`verify_envelope`] が適用し直した結果を写しと照合し、一致したときだけ
+//! 一意に戻せないためである。[`verify_envelope_upgrading`] が適用し直した結果を写しと照合し、一致したときだけ
 //! 適用し直した状態（写しではない）を返す。食い違いは書き換え・壊れとして [`VerifyError::load_reason`] が
 //! `replay_mismatch` に対応づける。「表示だけ」で開く場合の元は [`view_only_source`] が写しを読み取り専用で渡す。
 //! 呼び出し元は、版の判定（TASK-174）、読み込み（TASK-310）、入力欄の結線（TASK-275・TASK-347。送信の分類に
@@ -39,7 +39,7 @@
 
 use std::fmt;
 
-use fandhe_workshop_contract::history::HistoryOp;
+use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_contract::profile::{
@@ -117,6 +117,19 @@ pub fn replay_with<P>(
     ir: &Ir,
     initial: SessionState,
     ops: &[SessionOp],
+    before_apply: impl FnMut(&SessionState, &Op) -> P,
+    after_apply: impl FnMut(P, &[Event]),
+) -> Result<SessionState, ReplayError> {
+    replay_core(ir, initial, ops, |_, op| op, before_apply, after_apply)
+}
+
+/// 適用し直しの規則の本体。`rewrite` は `Engine` の操作を `apply` の前に操作の前の状態で書き換える口で、
+/// [`replay_with`] は書き換えず、[`replay_legacy`] だけが版 1 の進行の宛先を埋めるのに使う。
+fn replay_core<P>(
+    ir: &Ir,
+    initial: SessionState,
+    ops: &[SessionOp],
+    mut rewrite: impl FnMut(&SessionState, Op) -> Op,
     mut before_apply: impl FnMut(&SessionState, &Op) -> P,
     mut after_apply: impl FnMut(P, &[Event]),
 ) -> Result<SessionState, ReplayError> {
@@ -127,8 +140,9 @@ pub fn replay_with<P>(
     for (index, op) in ops.iter().enumerate() {
         match op {
             HistoryOp::Engine(op) => {
-                let p = before_apply(&state, op);
-                let (next, events) = apply(ir, state, op.clone());
+                let op = rewrite(&state, op.clone());
+                let p = before_apply(&state, &op);
+                let (next, events) = apply(ir, state, op);
                 state = next;
                 after_apply(p, &events);
             }
@@ -213,6 +227,8 @@ pub enum VerifyError {
         /// 最初に食い違った欄。
         field: SnapshotField,
     },
+    /// 履歴の形式の版 1 の包みに、0 でない `started`（進行の宛先・処理中）がある。版 1 の形に `started` は無い（#2217）。
+    LegacyStarted,
 }
 
 impl VerifyError {
@@ -226,6 +242,8 @@ impl VerifyError {
             VerifyError::Mismatch { .. } | VerifyError::Replay(ReplayError::BlankSubmit { .. }) => {
                 Some(LoadReason::ReplayMismatch)
             }
+            // JSON の入口（段 5）で欄があれば `malformed` にするのと同じ理由にする。
+            VerifyError::LegacyStarted => Some(LoadReason::Malformed),
             VerifyError::Replay(_) => None,
         }
     }
@@ -238,6 +256,7 @@ impl fmt::Display for VerifyError {
             VerifyError::Mismatch { field } => {
                 write!(f, "replayed state differs from the snapshot in {field:?}")
             }
+            VerifyError::LegacyStarted => f.write_str("history format 1 has a nonzero started"),
         }
     }
 }
@@ -249,19 +268,139 @@ impl std::error::Error for VerifyError {}
 /// 返すのは写しではなく適用し直した状態である（写しだけを信じて開かない）。`envelope` は読み込み口
 /// （`load_gate`・`history_size`）で件数・長さ・深さを検査済みとする。
 ///
+/// 版 1 の包みなら `started` を埋めた `ops` も返す（#2217）。続きを記録するなら包みの `ops` ではなくこの列に続ける。
+/// 埋めた `ops` を捨てて元の `ops` に続けると次の読み込みで開かなくなるため、状態だけを返す入口は置かない（契約の版 9）。
+/// 呼び出し元は読み込みの段 8（[`open_history_upgrading`](crate::history_open::open_history_upgrading)）と、
+/// 型つきの包みを照合する利用者。照合の規則はここに 1 か所だけ置く。版 1 は [`replay_legacy`] で適用し直し、
+/// `started` を除いて写しと比べる（版 1 の写しは `started` を持たない。`docs/history-format.md` の 7 節）。
+/// 版 2 以降は適用し直した状態をそのまま比べ、`ops` は `None`（包みの `ops` のまま続きを書ける）。
+///
 /// # Errors
 ///
-/// [`VerifyError`]。適用し直せないとき、結果が写しと食い違うとき。どちらも開いてはならない。
-pub fn verify_envelope(
+/// [`VerifyError`]。適用し直せないとき、結果が写しと食い違うとき、版 1 の包みに 0 でない `started` があるとき。
+/// どれも開いてはならない。
+pub fn verify_envelope_upgrading(
     ir: &Ir,
     initial: SessionState,
     envelope: &SessionEnvelope,
-) -> Result<SessionState, VerifyError> {
-    let replayed = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
-    match first_difference(&replayed, &envelope.snapshot) {
-        None => Ok(replayed),
+) -> Result<(SessionState, Option<Vec<SessionOp>>), VerifyError> {
+    if legacy_started(envelope) {
+        return Err(VerifyError::LegacyStarted);
+    }
+    let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+    let (mut replayed, filled) = if legacy {
+        let (state, ops) =
+            replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
+        (state, Some(ops))
+    } else {
+        let state = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
+        (state, None)
+    };
+    // 版 1 の写しの `started` はすべて 0（`legacy_started` を通った）。適用し直した状態の回をその場で 0 にして比べ、
+    // 比べた後に戻す（写しも状態も複製しない）。
+    let saved = legacy.then(|| {
+        busy_started(&mut replayed)
+            .map(std::mem::take)
+            .collect::<Vec<_>>()
+    });
+    let difference = match saved {
+        Some(saved) => {
+            let difference = first_difference(&envelope.snapshot, &replayed);
+            busy_started(&mut replayed)
+                .zip(saved)
+                .for_each(|(started, v)| *started = v);
+            difference
+        }
+        None => first_difference(&replayed, &envelope.snapshot),
+    };
+    match difference {
+        None => Ok((replayed, filled)),
         Some(field) => Err(VerifyError::Mismatch { field }),
     }
+}
+
+/// 履歴の形式の版 1 の `ops` を適用し直し、進行の宛先の `started` を埋めた `ops` と状態を返す（#2217）。
+///
+/// 版 1 の進行の宛先は `started` を持たず、読むと 0 になる。版 1 の照合は世代・Step・番号の 3 要素だったので、
+/// 各 `Tick` の `started` をその時点の処理中の `started`（処理中でなければ 0）で埋めて適用すれば、版 1 と同じ判定になる。
+/// 戻りの `ops` は埋めた後の列で、版 2 の履歴として書き出し直すとそのまま照合が通る。
+///
+/// # Errors
+///
+/// [`replay`] と同じ。
+pub fn replay_legacy(
+    ir: &Ir,
+    initial: SessionState,
+    ops: &[SessionOp],
+) -> Result<(SessionState, Vec<SessionOp>), ReplayError> {
+    let mut filled = Vec::new();
+    let fill = |state: &SessionState, op: Op| {
+        let op = match op {
+            Op::Tick(mut addr) => {
+                addr.started = state.run.busy.as_ref().map_or(0, |b| b.started);
+                Op::Tick(addr)
+            }
+            other => other,
+        };
+        filled.push(op.clone());
+        op
+    };
+    let state = replay_core(ir, initial, ops, fill, |_, _| (), |(), _| ())?;
+    // `rewrite` は `Engine` の要素ごとに 1 回ずつ呼ばれるので、同じ順に差し戻す。
+    let mut filled = filled.into_iter();
+    let upgraded = ops
+        .iter()
+        .map(|op| match op {
+            HistoryOp::Engine(_) => filled.next().map_or_else(|| op.clone(), HistoryOp::Engine),
+            _ => op.clone(),
+        })
+        .collect();
+    Ok((state, upgraded))
+}
+
+/// 版 1 の包みに 0 でない `started`（`ops` の進行の宛先、写しと各チェックポイントの `run.busy`・`entry.run.busy`）があるか。
+///
+/// 版 1 の照合は写しの `started` を 0 にそろえ、`ops` の `started` を埋め直す。型つきの包みを直接受ける公開の口では、
+/// 書き足した 0 でない値がそろえ・埋め直しで消えて通るため、その前に断る（欄の有無は JSON の入口の段 5 が見る）。
+/// [`verify_envelope_upgrading`] と、版・開始点の判定より前の `history_open::open_history_upgrading`（段 5 相当）が使う。
+pub(crate) fn legacy_started(envelope: &SessionEnvelope) -> bool {
+    fn busy(run: &crate::session::RunState) -> bool {
+        run.busy.as_ref().is_some_and(|b| b.started != 0)
+    }
+    let s = &envelope.snapshot;
+    let mut runs = std::iter::once(&s.run)
+        .chain(s.entry.iter().map(|e| &e.run))
+        .chain(
+            s.checkpoints
+                .values()
+                .flat_map(|c| std::iter::once(&c.run).chain(c.entry.iter().map(|e| &e.run))),
+        );
+    envelope.history_format < HISTORY_CONTRACT_VERSION
+        && (has_tick_started(&envelope.ops) || runs.any(busy))
+}
+
+/// `ops` の進行の宛先に 0 でない `started` があるか。
+fn has_tick_started(ops: &[SessionOp]) -> bool {
+    ops.iter()
+        .any(|op| matches!(op, HistoryOp::Engine(Op::Tick(a)) if a.started != 0))
+}
+
+/// 状態の処理中（`run`・`entry.run`・各チェックポイントの `run`・`entry.run`）の `started` を固定の順で返す。
+/// 版 1 の照合が、適用し直した状態の回を 0 にそろえて比べ、比べた後に戻すために使う。
+fn busy_started(state: &mut SessionState) -> impl Iterator<Item = &mut u32> {
+    let SessionState {
+        run,
+        entry,
+        checkpoints,
+        ..
+    } = state;
+    std::iter::once(run)
+        .chain(entry.iter_mut().map(|e| &mut e.run))
+        .chain(checkpoints.values_mut().flat_map(|c| {
+            let crate::session::Checkpoint { run, entry, .. } = c;
+            std::iter::once(run).chain(entry.iter_mut().map(|e| &mut e.run))
+        }))
+        .filter_map(|r| r.busy.as_mut().map(|b| &mut b.started))
 }
 
 /// 「表示だけ」で開く場合の元。写しへの読み取り専用の参照だけを持ち、実行の状態へ変換する関数は持たない。

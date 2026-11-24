@@ -128,6 +128,7 @@ fn checks_of(dir: &Path, with_error_inputs: bool) -> Vec<Check> {
             let busy = v.get("busy").map(|b| Busy {
                 done: u32::try_from(b["done"].as_u64().expect("done")).expect("done"),
                 total: u32::try_from(b["total"].as_u64().expect("total")).expect("total"),
+                started: 0,
             });
             let pre = v
                 .get("pre")

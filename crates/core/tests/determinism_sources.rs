@@ -1,7 +1,7 @@
 //! core・contract のソースに、時刻・乱数・大域状態・反復順が不定の集合の源が無いことの静的な検査（TASK-218 1/3。EVT-22・EVT-16）。
 //!
 //! 「同じ入力列から同じ結果」を `determinism.rs` の実行で確かめても、たまたま一致しただけの非決定性は見逃す。
-//! 源になりうる語をソースから 0 件に固定し、例外は 1 件だけ（件数つき）にする。新しい源が入ると失敗する（fail-closed）。
+//! 源になりうる語をソースから 0 件に固定し、例外は理由と件数つきで列挙する（`EXCEPTIONS`）。新しい源が入ると失敗する（fail-closed）。
 //! 依存の推移的な閉包は `make check-deps` の領分で、ここでは `[dependencies]` の直接の依存だけを見る。
 //! 照合はコメントを除き（文字列中の `//` はコメントと見なさない）、識別子の境界で行う。マクロ・文字列の中身は見分けない（限界は `docs/testing.md` 5.277）。
 
@@ -36,8 +36,15 @@ const FORBIDDEN: &[&str] = &[
     "HashSet",
 ];
 
-/// 例外（ファイルの末尾の相対パス, 語, 件数）。`revise_targets` の重複除去の所属判定だけで使い、出力順は `Vec` の順。1 行の型注釈と生成で 2 出現。
-const EXCEPTIONS: &[(&str, &str, usize)] = &[("core/src/select_judge.rs", "HashSet", 2)];
+/// 例外（ファイルの末尾の相対パス, 語, 件数）。
+///
+/// - `select_judge.rs` の `HashSet`: `revise_targets` の重複除去の所属判定だけで使い、出力順は `Vec` の順。1 行の型注釈と生成で 2 出現
+/// - `addr.rs` の `thread_local`: 履歴の形式の版 1 を読む間だけ立てる印（`reading_legacy`）。逆直列化の中で版 1 の欄の型を選ぶだけで、
+///   戻るときに前の値へ戻すので、結果は入力のバイト列だけで決まる（#2217）
+const EXCEPTIONS: &[(&str, &str, usize)] = &[
+    ("core/src/select_judge.rs", "HashSet", 2),
+    ("core/src/addr.rs", "thread_local", 1),
+];
 
 /// 依存に置いてはならない時刻・乱数の代表的な crate。
 const FORBIDDEN_CRATES: &[&str] = &[

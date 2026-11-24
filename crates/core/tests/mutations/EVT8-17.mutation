@@ -1,0 +1,8 @@
+id: EVT8-17
+package: fandhe-workshop-core
+test: history_legacy
+target: crates/core/src/history_replay.rs
+find:                 addr.started = state.run.busy.as_ref().map_or(0, |b| b.started);
+replace:                 addr.started = state.run.busy.as_ref().map_or(0, |b| b.started); if addr.generation != state.run.generation { addr.generation.0 += 100; }
+expect-fail: fixed_legacy_ops_change_only_started
+note: 版 1 の変換で、古い世代へ宛てた進行の世代を別の古い値に書き換える（判定は `Stale` のままで状態は変わらず、変換が `started` 以外を変えたことを見落とす。#2217）

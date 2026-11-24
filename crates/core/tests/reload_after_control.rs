@@ -69,7 +69,8 @@ fn save_and_reload(ir: &Ir, path: RecordPath<'_>) -> SessionState {
         &opening,
         &OpeningCaps::current(),
         load().initial,
-    );
+    )
+    .0;
     let Opened::Open { state: restored } = opened else {
         panic!("history must open: {:?}", opened.verdict());
     };
@@ -174,6 +175,7 @@ fn reload_right_after_move_restores_the_moved_state() {
             generation: path.state.run.generation,
             step: path.state.run.current.clone().expect("current"),
             index: path.state.run.busy.as_ref().map_or(99, |b| b.done),
+            started: path.state.run.busy.as_ref().map_or(0, |b| b.started),
         };
         let g0 = path.state.run.generation.0;
         path.op(Op::Control(Control::GoTo(StepUid(ST2.to_string()))));
@@ -382,6 +384,7 @@ fn reload_right_after_confirm_burst_keeps_one_achievement() {
         generation: before.run.generation,
         step: StepUid(ST1.to_string()),
         index: 99,
+        started: before.run.busy.as_ref().map_or(0, |b| b.started),
     };
     assert_stale_ignored(&ir, reloaded, old);
 }
