@@ -675,3 +675,106 @@ fn evt19_a_fast_forward_ending_at_the_limit_counts_only_from_the_boundary() {
     assert_ne!(before, "", "{before}");
     assert_eq!(single, before, "対照: 単発の進行で上限に達しても保つ");
 }
+
+/// st-1-5 と st-1-6 を、確認を省く処理つきの `wait` の Step にした写し（#2207。EP-1）。st-1-5 は最後の進行で達成して
+/// 続けて st-1-6 に入る。st-1-6 は 1 段目で `cards/second` を
+/// `building` で置き、2 段目で `saved` にする。
+fn ir_waits() -> Ir {
+    let mut ir = ir();
+    for n in &mut ir.nodes {
+        let wait = |n: &mut fandhe_workshop_contract::ir::Node| {
+            n.step.input = Some(serde_json::json!({ "kind": "wait" }));
+            n.step.rules = vec![];
+            n.step.confirm =
+                Some(serde_json::json!({ "kind": "none", "reason": "待つだけの場面" }));
+        };
+        if n.uid == "main/st-1-5" {
+            wait(n);
+        } else if n.uid == "main/st-1-6" {
+            wait(n);
+            n.step.processing = vec![
+                serde_json::json!({ "name": "q1", "effects": [{ "put": { "path": "cards/second", "attrs": { "state": "building" } } }] }),
+                serde_json::json!({ "name": "q2", "effects": [{ "set_attr": { "path": "cards/second", "attr": "state", "value": "saved" } }] }),
+            ];
+        }
+    }
+    ir
+}
+
+fn shown(h: &EngineHost, path: &str) -> Option<String> {
+    h.model()
+        .left_world()
+        .get(path)
+        .map(|e| e.attrs["state"].clone())
+}
+
+/// 開き直したホストの左が、操作を続けてきたホストの左と同じか。
+fn assert_same_left_after_reopen(h: &EngineHost, ir: &Ir) {
+    let saved = h.history_to_save().expect("保存の値");
+    let mut r = host_with(ir.clone(), true);
+    r.boot(Some(saved.as_bytes()));
+    assert!(busy(&r), "処理中のまま開き直す");
+    assert_eq!(
+        r.model().left_world(),
+        h.model().left_world(),
+        "操作の中と再読み込みで左が同じ"
+    );
+}
+
+#[test]
+fn evt19_row_x1_landing_on_a_wait_step_by_a_move_draws_the_landing_once_and_holds_from_there() {
+    // X1（#2221 の決定）: 移動・開始で処理を持つ `wait` の Step に着くと区間の区切りで、着いた操作の後を 1 回だけ描いて
+    // 基準に置く。再読み込みでも同じ時点から控える。
+    let ir = ir_waits();
+    let mut h = host_with(ir.clone(), true);
+    h.update(HostAction::Engine(Op::Control(Control::GoTo(StepUid(
+        "main/st-1-5".to_owned(),
+    )))));
+    assert!(busy(&h), "着地で処理中");
+    assert_eq!(
+        h.model().left_world(),
+        h.model().world(),
+        "着いた時点を描く"
+    );
+    assert_same_left_after_reopen(&h, &ir);
+    tick(&mut h);
+    tick(&mut h);
+    assert_eq!(real_card(&h).as_deref(), Some("building"));
+    assert_eq!(shown_card(&h), None, "処理中は着いた時点のまま");
+    assert_same_left_after_reopen(&h, &ir);
+}
+
+#[test]
+fn evt19_row_x2_entering_the_next_wait_step_after_the_last_tick_ends_the_interval_and_holds_again()
+{
+    // X2（#2221 の決定）: 最後の進行の達成から続けて次の `wait` の Step に入ると、前の区間はそこで終わって 1 回だけ描き、
+    // 入った操作の後を次の区間の基準に置く。再読み込みでも同じ時点から控える。
+    let ir = ir_waits();
+    let mut h = host_with(ir.clone(), true);
+    h.update(HostAction::Engine(Op::Control(Control::GoTo(StepUid(
+        "main/st-1-5".to_owned(),
+    )))));
+    for _ in 0..4 {
+        tick(&mut h);
+    }
+    let current = h.model().session().unwrap().state().run.current.clone();
+    assert_eq!(current, Some(StepUid("main/st-1-6".to_owned())));
+    assert!(busy(&h), "st-1-6 の処理中");
+    assert_eq!(
+        shown_card(&h).as_deref(),
+        Some("saved"),
+        "前の区間の結果を描く"
+    );
+    assert_ne!(live_left(&h), "", "前の区間の終わりを 1 回読み上げる");
+    assert_same_left_after_reopen(&h, &ir);
+    tick(&mut h);
+    assert_eq!(
+        shown(&h, "cards/second"),
+        None,
+        "次の区間は入った時点のまま"
+    );
+    assert_same_left_after_reopen(&h, &ir);
+    tick(&mut h);
+    assert!(!busy(&h));
+    assert_eq!(shown(&h, "cards/second").as_deref(), Some("saved"));
+}
