@@ -505,3 +505,46 @@ fn ep1_a_wait_step_with_an_unreadable_processing_item_does_not_start_processing(
     assert_eq!(warnings, 1, "{landed:?}");
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
 }
+
+/// EP-1: 確認の宣言を読めない `wait` の Step（未知の `kind`・必須欄の無い `answer`）は、入っても処理中にならず、
+/// 進行の効果で世界状態を変えない。宣言の誤りは入った操作の `Warning` 1 件だけで知らせる。
+#[test]
+fn ep1_a_wait_step_with_an_unreadable_confirm_does_not_start_processing() {
+    for confirm in [json!({ "kind": "nope" }), json!({ "kind": "answer" })] {
+        let mut ir = wait_ir();
+        for n in &mut ir.nodes {
+            if n.uid == "main/st-2" {
+                n.step.confirm = Some(confirm.clone());
+            }
+        }
+        let mut s = Session::new(ir);
+        s.apply(Op::Control(Control::Begin("s-1".into())));
+        s.apply(Op::Input(Input::Command("/make-note first-note".into())));
+        while let Some(addr) = next_tick(s.state()) {
+            s.apply(Op::Tick(addr));
+        }
+        let landed = s
+            .apply(Op::Input(Input::Ui {
+                view: "v-files".into(),
+                path: "notes/draft".into(),
+            }))
+            .to_vec();
+        assert_eq!(s.state().run.current, Some(uid("main/st-2")), "{confirm}");
+        assert_eq!(s.state().run.busy, None, "{confirm}: 処理中にしない");
+        assert_eq!(
+            next_tick(s.state()),
+            None,
+            "{confirm}: 予約できる進行が無い"
+        );
+        assert!(
+            !s.state().run.world.contains_key("checks/w"),
+            "{confirm}: 進行の効果を適用しない"
+        );
+        let warnings = landed
+            .iter()
+            .filter(|e| matches!(e, Event::Warning { .. }))
+            .count();
+        assert_eq!(warnings, 1, "{confirm}: {landed:?}");
+        assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+    }
+}

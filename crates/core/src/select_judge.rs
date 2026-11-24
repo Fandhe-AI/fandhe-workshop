@@ -567,6 +567,32 @@ pub fn judge_confirm(step: &Step, input: &Input) -> Result<ConfirmVerdict, Selec
     }
 }
 
+/// 確認の宣言が [`judge_confirm`] で宣言の誤りにならずに読めるか。`confirm` が無い Step は読める（`approve` と同じ）。
+///
+/// 検証は [`judge_confirm`] の各 `kind` の読み方と同じにする（片方だけ直すと食い違う）。呼び出し元は
+/// `crate::transit` の `wait_runnable` で、確認の宣言を読めない `wait` の Step を処理中にしない（EP-1）。
+pub(crate) fn confirm_readable(step: &Step) -> bool {
+    let Some(confirm) = &step.confirm else {
+        return true;
+    };
+    let Some(decl) = confirm.as_object() else {
+        return false;
+    };
+    match decl
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(ConfirmKind::from_str_opt)
+    {
+        None => false,
+        Some(ConfirmKind::Answer) => answer_spec_of(confirm).is_some_and(|s| s.check().is_ok()),
+        Some(ConfirmKind::PointAt) => {
+            read_spec::<PointAtSpec>(decl).is_some_and(|s| s.check().is_ok())
+        }
+        Some(ConfirmKind::Approve) => read_spec::<ApproveSpec>(decl).is_some(),
+        Some(ConfirmKind::None) => read_spec::<NoneSpec>(decl).is_some(),
+    }
+}
+
 /// 対象なしの「承認」だけが確認の操作になる。
 fn approve_verdict(input: &Input) -> ConfirmVerdict {
     match input {

@@ -55,8 +55,9 @@ use crate::step_status::StepStatus;
 /// 遷移先が IR に無いときの固定文。
 const UNKNOWN_TARGET: &str = "transition target is not in the course; transition skipped";
 
-/// 処理の宣言を読めない `wait` の Step に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
-const WAIT_NOT_RUNNABLE: &str = "the wait step's processing cannot be read; processing not started";
+/// 処理の宣言（進行の項目・確認の宣言）を読めない `wait` の Step に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
+const WAIT_NOT_RUNNABLE: &str =
+    "the wait step's processing or confirm cannot be read; processing not started";
 
 /// 上限に達して止めたときの固定文。
 const LIMIT_REACHED: &str = "internal transitions reached the per-input limit; run stopped";
@@ -134,6 +135,7 @@ fn wait_runnable(step: &fandhe_workshop_contract::ir::Step) -> bool {
     step.processing
         .iter()
         .all(|v| fandhe_workshop_contract::effect::ProcessingTick::from_value(v).is_ok())
+        && crate::select_judge::confirm_readable(step)
         && !matches!(
             crate::confirm::on_accept_mode(step),
             crate::confirm::OnAccept::Invalid
