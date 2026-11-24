@@ -82,6 +82,14 @@ fn tick(s: &mut Session) -> Vec<Event> {
 #[test]
 fn ep1_wait_step_starts_processing_on_entry_and_accepts_after_the_last_tick() {
     let mut s = at_wait(wait_ir());
+    // st-2 宛ての受付の数（着地した操作を含むログの全体）。
+    let accepted = |s: &Session| {
+        s.log()
+            .iter()
+            .filter(|e| matches!(e, Event::Accepted { at } if at.step == uid("main/st-2")))
+            .count()
+    };
+    assert_eq!(accepted(&s), 0, "着地では受付にならない");
     assert_eq!(progress(&s), Some((0, 2)), "入った時点で処理中");
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
     let first = tick(&mut s);
@@ -90,7 +98,9 @@ fn ep1_wait_step_starts_processing_on_entry_and_accepts_after_the_last_tick() {
         "途中の進行では受付にならない"
     );
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+    assert_eq!(accepted(&s), 0, "途中の進行でも受付にならない");
     let last = tick(&mut s);
+    assert_eq!(accepted(&s), 1, "最後の進行で初めて、1 回だけ受付になる");
     // 最後の進行の後に、受付と達成がちょうど 1 件ずつこの順に出る（受付は世代と Step の組につき 1 回。EVT-7）。
     let progress = last
         .iter()
@@ -216,12 +226,23 @@ fn evt20_stop_works_after_restoring_a_save_made_during_the_wait() {
     s.apply(Op::Control(Control::Restore(id)));
     assert_eq!(progress(&s), Some((1, 2)));
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+    assert_eq!(
+        s.state().run.world["checks/w"].attrs["state"],
+        "running",
+        "復帰で保存の時点の値に戻る"
+    );
     let ev = s.apply(Op::Control(Control::Stop)).to_vec();
     assert!(
         ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
         "{ev:?}"
     );
     assert_eq!(progress(&s), Some((0, 2)));
+    // 停止は保存の位置でなく入った時点（`checks/w` なし）へ戻す。
+    assert!(
+        !s.state().run.world.contains_key("checks/w"),
+        "{:?}",
+        s.state().run.world
+    );
 }
 
 #[test]
