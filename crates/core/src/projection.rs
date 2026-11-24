@@ -136,7 +136,8 @@ pub struct Projection {
     /// 直近の操作の先頭（`InputReceived`・`Progress`・`Moved`）の時点の復習と印の元。
     /// 上限で止めた操作を操作の前へ戻す（SAFE-35）ので、`TransitionLimitReached` で復習と印の元をここへ戻す。
     op_start: Option<Start>,
-    /// 入口の写しに対応する、直近の入力の受付（`Accepted`）の時点の復習と印の元。core は入口の写しを状態に書かず、
+    /// 入口の写しに対応する、直近の入力の受付（`Accepted`）の時点の復習と印の元。受付を持たない `wait` の Step では、
+    /// 最初の進行（`Progress` の 0 番）の直前の時点（入口。`entry_derive` の規則 5）。core は入口の写しを状態に書かず、
     /// 処理中の区間の最新の `Accepted` をログから探して受付の時点を導く（`entry_derive`）ので、受付のたびに取り直す。
     /// 処理中の操作（進行・移動）の途中で止めたときは操作の前ではなくここへ戻す（入口へ戻す `return_after_limit` と
     /// 揃える）。処理中に拒否された入力（`Accepted` が出ない）では更新しない。
@@ -387,6 +388,11 @@ impl Projection {
                 }
                 // 処理中の操作を途中で止めると入口の写しへ戻るので、控えは入口の時点のものにする。
                 Event::Progress { index, total, .. } => {
+                    // 処理を持つ `wait` の Step（EP-1）は受付を持たず、入った操作（か前の停止）の末尾の変化の後ろが入口になる
+                    // （`entry_derive` の規則 5）。そこは最初の進行の直前なので、受付の控えが無い区間の最初の進行で取る。
+                    if *index == 0 && self.entry_start.is_none() {
+                        self.entry_start = Some(now.clone());
+                    }
                     self.op_start = Some(self.entry_start.clone().unwrap_or(now));
                     // 最後の進行（確認待ちの Step では `Achieved` が出ない）で処理は終わる。以後の移動は移動直前の控えを使う。
                     self.progressing = index.saturating_add(1) < *total;
