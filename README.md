@@ -97,6 +97,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `docs/pack-authoring.md` | 教材の作成者向けの文書。版と保存済みの履歴（本文だけの修正は `content_hash` を変えず、主版の上げ忘れは履歴の版の判定に現れない）。主版を上げる条件と `pack.vocab` の書き方の規約（検査は採らず作成者の規約。D-52）。根拠の試験は `crates/core/tests/version_record.rs`・`crates/contract/tests/fixed_histories.rs` |
 | `docs/manual-checks/` | 人の確認表と記録の様式（条件 7）。日本語入力の試験文 30 文・他のアプリからの貼り付け・Tab の出入りとキーボードだけの完走・VoiceOver の確認の項目と、確かめた版・日付・確かめた人・結果の欄。TASK-93（#992）の進め方は `task-93-runbook.md`。利用者自身の確認は人の評価に数えない（D-34）。TASK-19 |
 | `docs/known-gaps.md` | 既知の不足（忠実さの限界）。受講者が選んだ値を差し込めないこと（H-3）と属性を書き換える回避に加え、PoC の記録の H-6・H-7・H-8・AUTHOR-13 の今の状態を記録する。確かめていない ID は明記する。根拠の試験は `crates/pack/tests/chosen_value_gap.rs` ほか |
+| `docs/decisions/` | 決定記録。日付つきの決定・根拠・当時の代替案を 1 決定 1 ファイルで置く（索引は `docs/decisions/README.md`）。現行の基準の正本は `AGENTS.md` などの本文 |
 | `docs/schema-format-b.md` | 構造定義（形式 B）の文書（版 2）。`workshop.yaml`・`chapter.yaml`・`module.yaml`・`tests/playthrough.yaml` の欄・型・必須・既定と、`{{...}}` を引用符で囲む注意書き（AUTHOR-13。試験は `crates/pack/tests/format_b.rs` の `author13_`）。末尾に机上の照合の記録 |
 | `docs/vocabulary/README.md` | 語彙の資料の索引（版 1）。EP-1〜EP-13 の書き方の資料と作成者への注意の道案内。語と版の正は `docs/vocabulary/vocabulary.md` |
 | `docs/operation-profile.md` | 操作プロファイル（接頭辞・入力欄）と外観で選べるもの・選べないもの、外観 4 値の定義（版 1）。外観ごとの見た目が画面に未反映であることも記録する |
