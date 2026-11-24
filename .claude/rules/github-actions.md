@@ -136,7 +136,8 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 - [ ] `actions/checkout` は `persist-credentials: false`、深さは必要最小限（既定の 1。差分が要る場合のみ 2）
 - [ ] ツール導入はバージョン固定 + SHA256 検証（`ci.yml` の `check` ジョブの方式）
 - [ ] キャッシュを使う場合は「キャッシュ方針」に従う（効果を実測し、保存は main への push のみ。`setup-*` 系 action の
-      一体型キャッシュは PR でも保存するため使わない。確認結果を PR 本文に書く）
+      一体型キャッシュは PR でも保存するため使わない。確認結果はキャッシュの step の直前のコメントに書く。
+      レビューの判定の正本は `AGENTS.md` の観点 2 の「CI」）
 - [ ] サードパーティ action は既存と同じピン止め方式（コミット SHA + バージョンコメント）。自組織の reusable workflow は `@latest`
 - [ ] macOS など高コスト runner は必要な変更時のみ実行する（`changes` ジョブの出力と、`test-hooks-macos` のジョブ単位の
       `if:` を参照。チェック自体は skipped として常に報告させる）
@@ -241,7 +242,8 @@ gh cache list -R Fandhe-AI/fandhe-workshop -L 100 --json id,key,ref,sizeInBytes 
 
 ### PR のチェックリスト
 
-ワークフローにキャッシュを追加・変更する PR では、次を確認したことを PR 本文に書く。
+ワークフローにキャッシュを追加・変更する PR では、次を確認したことをキャッシュの step の直前のコメントに書く（PR 本文は
+ai-review から読めない。レビューの判定の正本は `AGENTS.md` の観点 2 の「CI」）。
 
 - [ ] 効果を実測した（復元秒数・依存のダウンロード件数・再ビルド数。効果が無ければ入れない・残さない）
 - [ ] 保存は main への push に限っている

@@ -7,8 +7,19 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 共通で用いる**レビュー観点集**である。ai-review の既定 prompt は、PR の base コミットにある本書をレビュー基準として
 読み込む。本書の変更は、マージ後の次の PR から有効になる。
 
-各観点の一次情報源は `CLAUDE.md`・`.claude/rules/`・`README.md`・各ファイル冒頭のコメントであり、本書は重複記載を
-避けて要点と参照だけをまとめる。本書と一次情報源が食い違う場合は、一次情報源を正とする。
+### ai-review が読めるもの・読めないもの
+
+ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の head の作業ツリー・base の本書と `CLAUDE.md`・
+人が付けた未解決のレビュースレッドである。次は読めない。
+
+- `.claude/`・`.agents/`（レビューの作業ツリーから削除される）
+- `docs/spec/`（private の submodule で、取得されない）
+- PR 本文・issue・ai-review の指摘スレッドへの返信（返信は次の巡に渡らない）
+
+そのため、レビューの判定の正本は本書とする。判定に要る要点は、本書か repo の中の読める場所（`README.md`・`docs/`・
+試験ファイルとスクリプトの冒頭のコメント）に置き、読めない場所だけにある事柄を判定の根拠にしない。
+`.claude/rules/` は作業の手順の正本で、判定に要る要点を本書に写した項目では本書を指す。本書と `.claude/rules/` が
+食い違う場合、レビューでは本書に従い、食い違いは同じ PR で直す。`.claude/`・`.agents/` の変更は差分だけで判定する。
 
 本リポジトリは public で、現時点の中身は開発基盤（Make・シェルスクリプト・lefthook・GitHub Actions）と Claude Code の
 設定に加え、Cargo ワークスペースの骨格（Rust）である。エンジンの実装コードは骨格のみのため、実装コードに関する観点は
@@ -26,7 +37,7 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   したがって P1 は「見送ってよい推奨」ではなく、**マージ前に解消が必要な指摘**として付ける
 - P0 と P1 の違いは影響の性質であり、マージ可否ではない。P0 は公開リポジトリでの実害（漏えい・未検査のマージ）に
   直結するもの、P1 は規約違反で、放置すると基盤の一貫性が崩れるものに付ける
-- 指摘が誤りだと判断した場合は、根拠が読み取れるようにコード・コメント・一次情報源を直して再レビューを受ける。
+- 指摘が誤りだと判断した場合は、根拠が読み取れるようにコード・コメント・本書・`docs/` を直して再レビューを受ける。
   ゲートの設定を弱めて通さない
 - 好みの問題や、規約に根拠の無い改善案には P2 を付ける。ここに列挙の無い一般的な品質問題は、既定の重要度判断に従う
 
@@ -39,20 +50,26 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   （検査やゲートの無効化、`scripts/hooks/test-hooks.sh` の検出ケースの削除・期待値の弱体化、セキュリティの観点など）に
   当たる指摘は、その項目が先に当たり、この節で下げない。既存の試験を変える PR で、変更の前の判定が検出していた回帰を
   変更の後に拾えなくする指摘も、この節で下げない（従来の重要度のまま）
-- 試験の判定の範囲は、仕様の固定定義（例: `docs/spec/03-poc/screen-reader-narrow/test-data/measurement-definitions.md`）、
-  PR が対応する issue の完了条件、試験が対象とする動作に適用される既存の契約（公開 API・既存の呼び出し元が保証する入力。
-  試験側に個々の条件が明記されているかを問わない）までとする。その範囲の中で判定が誤る・素通りする指摘は、従来どおり P1 にする
+- 試験の判定の範囲は、次のうち repo の中で読めるものまでとする。その範囲の中で判定が誤る・素通りする指摘は、従来どおり P1 にする
+  - 試験ファイルの冒頭の、確かめること・限界・範囲外の記述（例: `tools/browser/shell-narrow-ch1.test.mjs` の冒頭）
+  - `docs/testing.md` の該当する節の記録（目的・数え方・限界・範囲外）
+  - 試験が対象とする動作に適用される既存の契約（`docs/` の契約の文書・公開 API・既存の呼び出し元が保証する入力。
+    試験側に個々の条件が明記されているかを問わない）
+- 仕様の固定定義や issue の完了条件を範囲の根拠にするときは、その要点を出典の番号（仕様の項目の ID・`TASK-NNN`・`#NNNN`）
+  つきで、試験ファイルの冒頭か `docs/testing.md` に写す。写していない仕様・issue は範囲の根拠にならず、範囲の記述が
+  無い試験は、この節で下げない。写すのは公開してよい要点だけで、社内の事情・未公開の計画・private の URL は写さない
 - その範囲を越える「仮に壊れたら見逃す」（上のどれにも無い場面や形での検出漏れ。検証の対象外の条件を足す提案）は P2 にする
-- 期待の結果が仕様で決まっていない論点（検討中の項目の意味論）についての指摘は、1 件にまとめて P2 の「仕様への問い」にする。
-  Should の項目でも、固定定義や issue の完了条件が期待の結果を明示して採っている箇所は、上の範囲に入り P1 にする。
+- 上の範囲の記述と既存の契約のどちらにも期待の結果が無い論点（仕様で検討中の項目の意味論）についての指摘は、1 件に
+  まとめて P2 の「仕様への問い」にする。Should の項目でも、上の範囲の記述が期待の結果を明示して採っている箇所は P1 にする。
   既存の契約が期待の結果を定めている場合は、仕様が検討中でも P1 が優先する
 - プロダクトの動作の不具合（実際に起きる誤動作・データの損失・セキュリティ）は、この節の対象外で、従来どおり P0・P1 にする
-- P2 に下げる返信には、根拠の箇所（仕様のファイルと行・issue の完了条件）を書く。根拠を示せない指摘は下げない
+- ai-review には指摘への返信が届かず、次の巡では同じ指摘が新しいスレッドで出る。P2 に下げる根拠は、返信ではなく
+  上の範囲の記述（試験ファイルの冒頭・`docs/testing.md`）に書き、差分から読めるようにする。根拠を示せない指摘は下げない
 - P2 に下げた指摘は捨てず、issue に残す（まとめて 1 件でよい）
 
 ## 観点 1: セキュリティ
 
-一次情報源は `.claude/rules/security.md`・`.claude/rules/git-hooks.md`・`.claude/rules/github-actions.md`。
+手順の正本は `.claude/rules/security.md`・`.claude/rules/git-hooks.md`・`.claude/rules/github-actions.md`。
 
 ### 秘密情報
 
@@ -92,7 +109,7 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 
 ### エンジンの実装（Rust）
 
-一次情報源は `.claude/rules/coding-rust.md`。教材データは、エンジンから見て信頼できない入力として扱う。
+手順の正本は `.claude/rules/coding-rust.md`。教材データは、エンジンから見て信頼できない入力として扱う。
 
 - `unsafe` を理由（`// SAFETY:`）なしで書く、`#![forbid(unsafe_code)]` を外す: **P1**
 - `#[allow(...)]` を `reason` なしで書く、crate 単位の広い抑止を足す、`[lints] workspace = true` を外す・
@@ -110,13 +127,15 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 
 ## 観点 2: アーキテクチャ・設計整合
 
-一次情報源は `CLAUDE.md`・`.claude/rules/makefile.md`・`git-hooks.md`・`github-actions.md`・`coding-shell.md`・
+手順の正本は `CLAUDE.md`・`.claude/rules/makefile.md`・`git-hooks.md`・`github-actions.md`・`coding-shell.md`・
 `rust-build-profile.md`。
 
 ### エンジンと教材の分離
 
 - エンジンは特定の教材の知識を持たない。特定の教材の章・Step・文言・判定条件を、エンジン側にハードコードする: **P1**
-- 仕様（`docs/spec/`。private の submodule）と食い違う実装を、理由の説明なしに入れる: **P1**
+- `docs/` の契約の文書（`docs/architecture.md`・`docs/engine-api.md`・`docs/cli.md`・`docs/diagnostics.md` 等）や、
+  試験ファイルの冒頭・`docs/testing.md` に写した仕様の要点と食い違う実装を、理由の説明なしに入れる: **P1**。
+  仕様（`docs/spec/`。private の submodule）そのものとの照合は ai-review では行えず、人のレビューで確かめる
 
 ### 入口は複数でも、処理の定義は一つ
 
@@ -142,8 +161,11 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - 既存ワークフローへのジョブ追加で済む内容に、新しいワークフローを追加する: **P1**
 - 必須チェックを含むワークフローに、ワークフロー単位の `paths` / `paths-ignore` を付ける
   （未実行のチェックが pending のまま残り、マージできなくなる）: **P1**
-- ジョブの `name:` の変更・ジョブの追加と削除を、ruleset の必須チェックとの整合に触れずに行う: **P1**
-- キャッシュ方針への違反（PR からの保存・再帰 glob のキー・効果の実測なし）: **P1**
+- ジョブの `name:` の変更・ジョブの追加と削除を、ruleset の必須チェックとの整合に触れずに行う: **P1**。ruleset は
+  repo の外にあり ai-review から見えないため、整合は差分（ワークフローのコメント・`README.md` の「CI」節）から判定する。
+  必須チェックの登録の方針は `README.md` の「CI」節
+- キャッシュ方針への違反（PR からの保存・再帰 glob のキー・効果の実測なし）: **P1**。実測の結果は、キャッシュの step の
+  直前のコメントに書かれているかで判定する（PR 本文は ai-review から読めない）
 - `timeout-minutes` の無いジョブ、PR との二重実行になる発火条件（全ブランチへの `push`）: **P1**
 
 ### シェルスクリプト
@@ -198,8 +220,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 
 - `.editorconfig` への準拠・shellcheck の警告・コミット件名と PR タイトルの形式・フックスクリプトの回帰テストは、
   既存の CI（`ci.yml`）が機械判定する。本レビューで重ねて指摘しなくてよい
-- 本書の基準を弱める変更（P0・P1 の項目の削除・降格）は、それ自体を P1 として指摘し、一次情報源
-  （`.claude/rules/` 等）の変更と整合しているかを確認する
+- 本書の基準を弱める変更（P0・P1 の項目の削除・降格）は、それ自体を P1 として指摘する。`.claude/rules/` との整合は、
+  同じ PR の差分に含まれる `.claude/rules/` の変更から確かめる（base の `.claude/` は読めない）
 - `update-external.yml` が作る日次の同期 PR（ブランチ名が `chore/skills-update-`・`chore/submodule-update-` で始まる）は、
   上流の取り込みそのものでありこの PR では直せないため、ai-review の対象から外している
 - エンジンの実装言語を導入する PR では、コーディング規約（`.claude/rules/coding-<lang>.md`）の追加と同時に、
