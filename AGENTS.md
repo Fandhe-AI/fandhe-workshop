@@ -7,19 +7,18 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 共通で用いる**レビュー観点集**である。ai-review の既定 prompt は、PR の base コミットにある本書をレビュー基準として
 読み込む。本書の変更は、マージ後の次の PR から有効になる。
 
+各観点の一次情報源は `CLAUDE.md`・`.claude/rules/`・`README.md`・各ファイル冒頭のコメントであり、本書は重複記載を
+避けて要点と参照だけをまとめる。本書と一次情報源が食い違う場合は、本書を正とする。
+
 ### ai-review が読めるもの・読めないもの
 
-ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の head の作業ツリー・base の本書と `CLAUDE.md`・
-人が付けた未解決のレビュースレッドである。次は読めない。
-
-- `.claude/`・`.agents/`（レビューの作業ツリーから削除される）
-- `docs/spec/`（private の submodule で、取得されない）
-- PR 本文・issue・ai-review の指摘スレッドへの返信（返信は次の巡に渡らない）
-
-そのため、レビューの判定の正本は本書とする。判定に要る要点は、本書か repo の中の読める場所（`README.md`・`docs/`・
-試験ファイルとスクリプトの冒頭のコメント）に置き、読めない場所だけにある事柄を判定の根拠にしない。
-`.claude/rules/` は作業の手順の正本で、判定に要る要点を本書に写した項目では本書を指す。本書と `.claude/rules/` が
-食い違う場合、レビューでは本書に従い、食い違いは同じ PR で直す。`.claude/`・`.agents/` の変更は差分だけで判定する。
+- 読める: PR の差分・変更ファイルの一覧・PR の head の作業ツリー・base の本書と `CLAUDE.md`・人が付けた未解決の
+  レビュースレッド。`.claude/`・`.agents/` は作業ツリーから削除されるが、base の版は `git show <base>:<path>` で読める
+- 読めない: PR 本文・issue・ai-review の指摘スレッドへの返信（返信は次の巡に渡らない）・`docs/spec/`（private の
+  submodule で、取得されない）
+- 本書に無い規約は、base の `.claude/rules/`・`CLAUDE.md` を `git show` で読んで根拠にしてよい。PR の側の版は根拠にしない
+- 読めないものだけにある事柄は、判定の根拠にしない。判定に要る要点は、本書か repo の中の読める場所（`README.md`・
+  `docs/`・試験ファイルとスクリプトの冒頭のコメント）に置く
 
 本リポジトリは public で、現時点の中身は開発基盤（Make・シェルスクリプト・lefthook・GitHub Actions）と Claude Code の
 設定に加え、Cargo ワークスペースの骨格（Rust）である。エンジンの実装コードは骨格のみのため、実装コードに関する観点は
@@ -37,7 +36,7 @@ ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の 
   したがって P1 は「見送ってよい推奨」ではなく、**マージ前に解消が必要な指摘**として付ける
 - P0 と P1 の違いは影響の性質であり、マージ可否ではない。P0 は公開リポジトリでの実害（漏えい・未検査のマージ）に
   直結するもの、P1 は規約違反で、放置すると基盤の一貫性が崩れるものに付ける
-- 指摘が誤りだと判断した場合は、根拠が読み取れるようにコード・コメント・本書・`docs/` を直して再レビューを受ける。
+- 指摘が誤りだと判断した場合は、根拠が読み取れるようにコード・コメント・一次情報源を直して再レビューを受ける。
   ゲートの設定を弱めて通さない
 - 好みの問題や、規約に根拠の無い改善案には P2 を付ける。ここに列挙の無い一般的な品質問題は、既定の重要度判断に従う
 
@@ -69,7 +68,7 @@ ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の 
 
 ## 観点 1: セキュリティ
 
-手順の正本は `.claude/rules/security.md`・`.claude/rules/git-hooks.md`・`.claude/rules/github-actions.md`。
+一次情報源は `.claude/rules/security.md`・`.claude/rules/git-hooks.md`・`.claude/rules/github-actions.md`。
 
 ### 秘密情報
 
@@ -109,7 +108,7 @@ ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の 
 
 ### エンジンの実装（Rust）
 
-手順の正本は `.claude/rules/coding-rust.md`。教材データは、エンジンから見て信頼できない入力として扱う。
+一次情報源は `.claude/rules/coding-rust.md`。教材データは、エンジンから見て信頼できない入力として扱う。
 
 - `unsafe` を理由（`// SAFETY:`）なしで書く、`#![forbid(unsafe_code)]` を外す: **P1**
 - `#[allow(...)]` を `reason` なしで書く、crate 単位の広い抑止を足す、`[lints] workspace = true` を外す・
@@ -127,7 +126,7 @@ ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の 
 
 ## 観点 2: アーキテクチャ・設計整合
 
-手順の正本は `CLAUDE.md`・`.claude/rules/makefile.md`・`git-hooks.md`・`github-actions.md`・`coding-shell.md`・
+一次情報源は `CLAUDE.md`・`.claude/rules/makefile.md`・`git-hooks.md`・`github-actions.md`・`coding-shell.md`・
 `rust-build-profile.md`。
 
 ### エンジンと教材の分離
@@ -220,8 +219,8 @@ ai-review が読むのは、PR の差分・変更ファイルの一覧・PR の 
 
 - `.editorconfig` への準拠・shellcheck の警告・コミット件名と PR タイトルの形式・フックスクリプトの回帰テストは、
   既存の CI（`ci.yml`）が機械判定する。本レビューで重ねて指摘しなくてよい
-- 本書の基準を弱める変更（P0・P1 の項目の削除・降格）は、それ自体を P1 として指摘する。`.claude/rules/` との整合は、
-  同じ PR の差分に含まれる `.claude/rules/` の変更から確かめる（base の `.claude/` は読めない）
+- 本書の基準を弱める変更（P0・P1 の項目の削除・降格）は、それ自体を P1 として指摘し、一次情報源
+  （`.claude/rules/` 等）の変更と整合しているかを確認する
 - `update-external.yml` が作る日次の同期 PR（ブランチ名が `chore/skills-update-`・`chore/submodule-update-` で始まる）は、
   上流の取り込みそのものでありこの PR では直せないため、ai-review の対象から外している
 - エンジンの実装言語を導入する PR では、コーディング規約（`.claude/rules/coding-<lang>.md`）の追加と同時に、
