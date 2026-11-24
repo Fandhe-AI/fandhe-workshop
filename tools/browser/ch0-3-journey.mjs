@@ -4,7 +4,8 @@
 // `.test.mjs` を import すると試験が二重に登録されるため、試験でない本モジュールに置く。
 // 操作は 2 種のドライバ（mouseDriver: page.click・fill・press、keyboardDriver: page.keyboard だけ）と journey が行い、
 // 合否は台帳 ledger に積む。journey の opts.onStep は、各 Step に入った（または確認待ちになった）直後に呼ぶ口で、
-// csp-runs が Step ごとに画面を走査するのに使う（ch0-3-run は渡さず、従来どおり）。入力した値は台帳に載せない。
+// csp-runs が Step ごとに画面を走査するのに使う（ch0-3-run は渡さず、従来どおり）。opts.beforeNext は、章の最後の Step の
+// 達成の待ちと「次の章へ進む」の出現の待ちの代わりに呼ぶ口で、shell-narrow-ch1 が達成の観測から 3 秒の期限で判定して欠けに数え、出た画面を測るのに使う。入力した値は台帳に載せない。
 // paneAware は、960px 未満で tablist が見えているときだけ、操作の前に要るタブを選ぶドライバの包みで、shell-widths と
 // shell-journey（TASK-548 1/2）が共有する。keyPaneAware はそのキーボード版で shell-boundary（TASK-369）が使う。「次の章へ進む」は操作の領域の末尾にあるので、操作のタブを選んでから押す。
 import assert from 'node:assert/strict';
@@ -234,7 +235,11 @@ export function keyPaneAware(page, d, counter) {
 // `stopAt` で止まれるのは main/st-1-3・main/st-1-4・main/st-2-1・main/st-2-6（承認と「直す」の対象が出る入力待ち。data-payload-tamper の配信する設定の場面 PS3）。
 // `chaptered` が真のとき（教材は `?fixture=ch0-3-chapters`）、章の境目は「次の章へ進む」のボタン 1 個を押して越える（TASK-526 2/2）。
 // 偽（既定）のときは、章の境目を無条件の `next` が越えるのを待つだけで、従来の経路から変わらない。
-export async function journey(page, d, scene, L, stopAt = null, { onStep = null, chaptered = false, observe = hookObserver } = {}) {
+// `from` が 'main/st-1-1' のとき（開始点 `s-1-1` の直接リンクで開いた画面。shell-narrow-ch1。TASK-518 2/2）は、CH-0 を飛ばして CH-1 の先頭から進める。
+export async function journey(page, d, scene, L, stopAt = null, {
+  onStep = null, chaptered = false, observe = hookObserver, from = null, beforeNext = null,
+} = {}) {
+  assert.ok(from === null || from === 'main/st-1-1', `journey: unsupported from ${from}`);
   const at = (pg, uid, status) => observe.at(pg, uid, status);
   let rejected = 0;
   let clarified = 0;
@@ -265,8 +270,15 @@ export async function journey(page, d, scene, L, stopAt = null, { onStep = null,
       await at(page, next, 'entered');
       return;
     }
-    await at(page, last, 'achieved');
-    await waitCount(page, NEXT, 1);
+    // ボタンの出現は Playwright の locator に待たせる（自前の件数の待ちは置かない）。beforeNext があれば、達成の待ちから
+    // ボタンの判定までとその期限は呼び出し側が持つ（期限の起点を達成の観測にするため、ここでは at を呼ばない）。
+    // 押すのはドライバの nextChapter の 1 回の操作で、押す側も出るのを待つ。
+    // 出現は「NEXT があり 2 件目が無い」ルートの locator 1 つで待つ（1 回の観測でちょうど 1 件。描画の途中の一時的な複数一致では止めない）。
+    if (beforeNext) await beforeNext(last);
+    else {
+      await at(page, last, 'achieved');
+      await page.locator(':root').filter({ has: page.locator(NEXT), hasNot: page.locator(NEXT).nth(1) }).waitFor({ state: 'attached', timeout: T });
+    }
     const info = await page.evaluate((sel) => ({
       texts: [...document.querySelectorAll(sel)].map((b) => b.textContent ?? ''),
       moves: [...document.querySelectorAll('button')].filter((b) => (b.textContent ?? '').startsWith('移動')).length,
@@ -283,33 +295,37 @@ export async function journey(page, d, scene, L, stopAt = null, { onStep = null,
       const after = (await engine(page)).stateWithoutLog.run.generation;
       L.check(scene, `${next} へ移って世代が進む`, after > before);
     }
-    await waitCount(page, NEXT, 0);
+    // first が無くなる＝0 件（複数一致の途中でも strict の違反で止めない）。
+    await page.locator(NEXT).first().waitFor({ state: 'detached', timeout: T });
   };
 
   // CH-0: 選択肢（3 件）と、答える確認 3 つ。
-  await enter('main/st-0-1', [3, 0, 1, 1]);
-  await d.choose('opt-left');
-  await reject('main/st-0-1');
-  await d.choose('opt-top');
-  await reject('main/st-0-1');
-  await d.choose('opt-right');
-  await wait('main/st-0-1', plain);
-  await d.point('cards/notice');
-  for (const [uid, next, read, wrong, right] of [
-    ['main/st-0-2a', 'main/st-0-2b', 'opt-read-a', 'ans-a-ng', 'ans-a-ok'],
-    ['main/st-0-2b', 'main/st-0-2c', 'opt-read-b', null, 'ans-b-ok'],
-    ['main/st-0-2c', 'main/st-1-1', 'opt-read-c', null, 'ans-c-ok'],
-  ]) {
-    await enter(uid, [1, 0, 1, 1]);
-    await d.choose(read);
-    await wait(uid, [2, 0, 1, 1]);
-    if (wrong !== null) {
-      await d.choose(wrong);
-      await reject(uid);
+  if (from === null) await ch0();
+  async function ch0() {
+    await enter('main/st-0-1', [3, 0, 1, 1]);
+    await d.choose('opt-left');
+    await reject('main/st-0-1');
+    await d.choose('opt-top');
+    await reject('main/st-0-1');
+    await d.choose('opt-right');
+    await wait('main/st-0-1', plain);
+    await d.point('cards/notice');
+    for (const [uid, next, read, wrong, right] of [
+      ['main/st-0-2a', 'main/st-0-2b', 'opt-read-a', 'ans-a-ng', 'ans-a-ok'],
+      ['main/st-0-2b', 'main/st-0-2c', 'opt-read-b', null, 'ans-b-ok'],
+      ['main/st-0-2c', 'main/st-1-1', 'opt-read-c', null, 'ans-c-ok'],
+    ]) {
+      await enter(uid, [1, 0, 1, 1]);
+      await d.choose(read);
+      await wait(uid, [2, 0, 1, 1]);
+      if (wrong !== null) {
+        await d.choose(wrong);
+        await reject(uid);
+      }
+      await d.choose(right, uid === 'main/st-0-2b' ? 'Space' : 'Enter');
+      if (uid === 'main/st-0-2c') await cross(uid, next);
+      else await at(page, next, 'entered');
     }
-    await d.choose(right, uid === 'main/st-0-2b' ? 'Space' : 'Enter');
-    if (uid === 'main/st-0-2c') await cross(uid, next);
-    else await at(page, next, 'entered');
   }
 
   // CH-1: コマンド・補完・複数行・問い返しと取り消し・処理中・選択肢。

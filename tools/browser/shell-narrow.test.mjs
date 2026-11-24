@@ -19,7 +19,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, paneAware, NEXT,
@@ -35,8 +35,6 @@ const DELETE = '[data-testid="shell-delete"]';
 const FILE_LABEL = '.sh-import-label';
 const FILE_INPUT = '.sh-import-label input[type="file"]';
 const FRAME = [SAVE, EXPORT_BTN, DELETE, FILE_LABEL, FILE_INPUT, '[data-testid="pane-tab"]'];
-// a11y::TARGET_SIZE_SELECTOR の写し（Rust の定数は import できない。正は crates/web/src/a11y.rs）。
-const TARGETS = 'button, select, input:not([type="hidden"]), [data-action]';
 const UA_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
 let browser;
 
@@ -55,17 +53,8 @@ after(async () => {
 
 const label = (el) => `${el.tag}[${el.id}] ${el.w}x${el.h}`;
 
-// (a)(b) ページ全体の観察。値は件数と testid だけ。
-const observe = (page) => page.evaluate((targets) => {
-  const small = [...document.querySelectorAll(targets)].flatMap((el) => {
-    const r = el.getBoundingClientRect();
-    if (!(r.width > 0 && r.height > 0)) return [];
-    if (r.width >= 24 && r.height >= 24) return [];
-    return [{ tag: el.tagName.toLowerCase(), id: el.getAttribute('data-testid') ?? '-', w: Math.round(r.width), h: Math.round(r.height) }];
-  });
-  const de = document.documentElement;
-  return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, small };
-}, TARGETS);
+// (a)(b) ページ全体の観察（harness.mjs の observeNarrow。shell-narrow-ch1 と共有する）。
+const observe = observeNarrow;
 
 // (c)(d) 部品ごとの観察。見えている要素すべてについて、収まりと「中心を引くと自身か子孫」を数える。
 async function partState(page, sel) {
