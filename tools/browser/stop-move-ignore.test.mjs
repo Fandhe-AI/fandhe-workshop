@@ -67,8 +67,14 @@ const nextTick = async (page) => {
   assert.equal(started, state.engine.stateWithoutLog.run.busy?.started ?? 0);
   return rest;
 };
-// 宛先から処理の回を外す（比べる値はログの長さによらない 3 要素だけにする）。
-const withoutStarted = ({ started: _started, ...rest }) => rest;
+// 宛先から処理の回を外す（比べる値はログの長さによらない 3 要素だけにする）。外す前に、宛先と同じ同期区間で控えた
+// click の前の書き出し（before）の処理中の `busy.started` と一致することを確かめる（#2217。0 は書き出しに出ない）。
+const withoutStarted = ({ started, ...rest }, before) => {
+  const busy = before.stateWithoutLog.run.busy;
+  assert.ok(busy, `処理中でない: ${JSON.stringify(before.stateWithoutLog.run)}`);
+  assert.equal(started ?? 0, busy.started ?? 0);
+  return rest;
+};
 const interval = (page) => page.evaluate(() => window.__fandheTest.tickIntervalMs());
 
 // 進行がちょうど n 段になった瞬間に、同じ同期区間で ops を順に click し、click ごとの後の書き出し（afters）を返す。
@@ -228,8 +234,8 @@ test('B-5 停止の直後に届いた停止前の世代の進行は無視され�
     const { page, context, rec } = await openTestPage(srv);
     const wait = (await interval(page)) * 2 + 100;
     await sendRaw(page, COMMAND);
-    const { addr, afters: [a, b] } = await actWhenTicks(page, 2, [{ op: STOP }, { useNextTick: true }]);
-    assert.deepEqual(withoutStarted(addr), { generation: 1, step: ST1, index: 2 });
+    const { before, addr, afters: [a, b] } = await actWhenTicks(page, 2, [{ op: STOP }, { useNextTick: true }]);
+    assert.deepEqual(withoutStarted(addr, before), { generation: 1, step: ST1, index: 2 });
     assert.equal(a.generation, 2);
     assert.deepEqual(stateOf(b), stateOf(a));
     assert.equal(b.logLen - a.logLen, 1);

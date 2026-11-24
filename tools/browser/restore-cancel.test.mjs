@@ -67,8 +67,14 @@ const nextTick = async (page) => {
   assert.equal(started, state.engine.stateWithoutLog.run.busy?.started ?? 0);
   return rest;
 };
-// 宛先から処理の回を外す（比べる値はログの長さによらない 3 要素だけにする）。
-const withoutStarted = ({ started: _started, ...rest }) => rest;
+// 宛先から処理の回を外す（比べる値はログの長さによらない 3 要素だけにする）。外す前に、宛先と同じ同期区間で控えた
+// click の前の書き出し（before）の処理中の `busy.started` と一致することを確かめる（#2217。0 は書き出しに出ない）。
+const withoutStarted = ({ started, ...rest }, before) => {
+  const busy = before.stateWithoutLog.run.busy;
+  assert.ok(busy, `処理中でない: ${JSON.stringify(before.stateWithoutLog.run)}`);
+  assert.equal(started ?? 0, busy.started ?? 0);
+  return rest;
+};
 const interval = (page) => page.evaluate(() => window.__fandheTest.tickIntervalMs());
 
 // 進行がちょうど n 段になった瞬間に、同じ同期区間で ops を順に click し、click ごとの後の書き出し（afters）を返す。
@@ -162,11 +168,11 @@ test('B-6 復帰で世代が 2 になり、保存時の状態へ戻り、復帰�
     const { page, context, rec } = await openTestPage(srv);
     const wait = (await interval(page)) * 2 + 100;
     await sendRaw(page, COMMAND);
-    const { saved, addr, afters: [restored, injected] } = await saveThenRestore(page, ['restore', { useNextTick: true }]);
+    const { saved, before, addr, afters: [restored, injected] } = await saveThenRestore(page, ['restore', { useNextTick: true }]);
     assert.equal(kindCount(saved, 'checkpoint_saved'), 1);
     assert.equal(saved.generation, 1);
     assert.equal(stateOf(saved).run.busy.done, 3);
-    assert.deepEqual(withoutStarted(addr), { generation: 1, step: ST1, index: 4 });
+    assert.deepEqual(withoutStarted(addr, before), { generation: 1, step: ST1, index: 4 });
 
     assert.equal(restored.generation, 2);
     assert.equal(restored.current, ST1);
