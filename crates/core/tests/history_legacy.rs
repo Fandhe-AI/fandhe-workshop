@@ -5,6 +5,8 @@
 //! 書き出し直した版 2 の包みが変換なしで開くこと、版 1 のまま版の欄だけを 2 にした包み（変換を通らない）は開かないこと、
 //! 写しを書き換えた版 1 は今までどおり `replay_mismatch` になることを確かめる。基準を変換自身で作らない期待として、
 //! 固定の回を書き入れた `ops` を版 2 の規則で適用し直したものとの一致も確かめる（`fixed_legacy_ops_change_only_started`）。
+//! 写しも今のエンジンで作り直さない期待として、変換前のエンジンが書き出した包み（`tests/data/history-v1/min-3step-two-rounds.json`）を
+//! 元のバイト列のまま開き、同じ期待と一致することも確かめる（`base_engine_written_legacy_history_opens_as_is`）。
 //! 呼び出し元は CI の `make test` のみである。
 
 mod common;
@@ -190,15 +192,15 @@ fn legacy_history_opens_with_started_filled() {
     );
 }
 
-#[test]
-fn fixed_legacy_ops_change_only_started() {
-    // 期待を変換（`replay_legacy`）から作らない。固定の版 1 の `ops`（試料のファイル）の各 `tick` に、固定の回を書き入れた列を
-    // 期待の `ops` とし、期待の状態はそれを版 2 の規則（`replay`）で適用し直して作る。変換が `started` 以外（世代・番号・
-    // Step など）を書き換えれば、開いた `ops` が期待と食い違う（#2217。`docs/history-format.md` の 7 節）。
-    // 回は、処理を始めた操作の前のログの長さ（1 周目の処理は始め直しの前の 2 件が 0、ログ 8 件の後に始めた回が 5 件、
-    // 2 周目の 35 件の後に始めた回が 5 件）。
+/// 変換から作らない期待（固定の回を書き入れた `ops`・それを版 2 の規則で適用し直した状態）と開始点。
+///
+/// 固定の版 1 の `ops`（試料のファイル）の各 `tick` に、固定の回を書き入れた列を期待の `ops` とし、期待の状態はそれを
+/// 版 2 の規則（`replay`）で適用し直して作る。変換が `started` 以外（世代・番号・Step など）を書き換えれば、開いた
+/// `ops` が期待と食い違う（#2217。`docs/history-format.md` の 7 節）。
+/// 回は、処理を始めた操作の前のログの長さ（1 周目の処理は始め直しの前の 2 件が 0、ログ 8 件の後に始めた回が 5 件、
+/// 2 周目の 35 件の後に始めた回が 5 件）。
+fn fixed_expected() -> (Vec<SessionOp>, SessionState, String) {
     const STARTED: [u32; 12] = [0, 0, 8, 8, 8, 8, 8, 35, 35, 35, 35, 35];
-    let ir = ir();
     let (original, start) = sample_ops();
     let mut fixed = STARTED.iter();
     let expected_ops: Vec<SessionOp> = original
@@ -214,11 +216,33 @@ fn fixed_legacy_ops_change_only_started() {
         })
         .collect();
     assert!(fixed.next().is_none(), "tick の数が固定の回と同じ");
-    let expected_state = replay(&ir, load_sample().initial, &expected_ops).expect("replay");
+    let expected_state = replay(&ir(), load_sample().initial, &expected_ops).expect("replay");
+    (expected_ops, expected_state, start)
+}
+
+#[test]
+fn fixed_legacy_ops_change_only_started() {
+    let ir = ir();
+    let (expected_ops, expected_state, start) = fixed_expected();
     let built =
         build_envelope(&ir, &start, expected_ops.clone(), expected_state.clone()).expect("build");
     let value = serde_json::from_slice(&export_bytes(&built).expect("export")).expect("value");
     let loaded = load(&legacy_bytes(value, 1)).expect("legacy history opens");
+    assert_eq!(loaded.ops, expected_ops, "only started is filled");
+    assert_eq!(loaded.session.state(), &expected_state);
+}
+
+#[test]
+fn base_engine_written_legacy_history_opens_as_is() {
+    // 変換前のエンジン（7e8bf680。`HISTORY_CONTRACT_VERSION` 1）が試料の `ops` を適用し直して書き出した包み
+    // （`tests/data/history-v1/min-3step-two-rounds.json`）を、写しも `ops` も今のエンジンで作り直さず、元のバイト列のまま開く。
+    // 今の適用し直しのログが変換前のエンジンの書き出しと食い違えば、写しとの照合で開かない（#2217。`docs/history-format.md` の 7 節）。
+    let bytes = read_legacy_bytes("min-3step-two-rounds");
+    let raw: Value = serde_json::from_slice(&bytes).expect("json");
+    assert_eq!(raw["history_format"], 1, "前提: 版 1 の書き出し");
+    let (expected_ops, expected_state, start) = fixed_expected();
+    let loaded = load(&bytes).expect("the history written by the base engine opens");
+    assert_eq!(loaded.start, start);
     assert_eq!(loaded.ops, expected_ops, "only started is filled");
     assert_eq!(loaded.session.state(), &expected_state);
 }

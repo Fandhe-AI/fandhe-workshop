@@ -36,6 +36,7 @@ pub fn sample_path(name: &str) -> PathBuf {
 /// 版 1 の履歴の写し（`crates/core/tests/data/history-v1/`）のバイト列。版 1 を変換して開く試験が使う（#2217）。
 ///
 /// 契約のサンプルを版 2 にしたときに、版 1 の `two-rounds` をここへ移した（`testdata/contract/history/README.md` の変更履歴）。
+/// `min-3step-two-rounds` は、変換前のエンジン（7e8bf680）が `two-rounds` の `ops` を `min-3step` の IR で適用し直して書き出した包み（末尾の改行だけを足した）。
 pub fn read_legacy_bytes(name: &str) -> Vec<u8> {
     assert!(
         Path::new(name)
