@@ -9,8 +9,9 @@
 
 - 1 PR は実装 1 時間・仕組み 1 つを目安にする。試験込みの追加が 300 行前後を超えそうなら、計画の段階で分ける
 - 起票する issue の粒度も 1 時間にする（`create-issue-tree`・`update-issue-tree` は外部取得物なので変えず、引数で渡す）
-  - 両スキルとも、新しいルートでも既存のルート（`--root <番号>`）でも `--granularity 1h` を常に明示する。省くと既存の
-    マーカーか既定の `2h` が使われる
+  - `--granularity 1h` を常に明示する。省くと既存のマーカーか既定の `2h` が使われる
+  - `create-issue-tree` は新しいルートでも既存のルート（`--root <番号>`）でも付ける。`update-issue-tree` はルートの
+    番号を位置引数で渡す（`update-issue-tree <番号> --granularity 1h`）
 - 1 時間を超える issue は、着手の前に sub-issue に割る
 
 ## 分け方
