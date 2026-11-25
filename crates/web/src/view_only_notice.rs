@@ -6,8 +6,9 @@
 //! 枠の通知（`shell` の `NoticeKind`、契約は版 1）は spec が先に変わらないと足せないため、`stale-notice` と同じ任意の欄にする。
 //!
 //! `format_older`（履歴の `ir_format` が開く教材より古い）は、変換しないことを伝える理由の文を持つ（VER-16・TASK-184 2/2）。
-//! `replay_diverged`（版の違う履歴を適用し直すと写しと一致しない。VER-4）は、版が違うため続きから進められないことを伝える
-//! 理由の文を持つ。導出を変えたエンジンの副版を上げると、前の版で保存した履歴はこの理由になる（`docs/history-format.md` 8 節）。
+//! `replay_diverged`（エンジン・教材・参照元のどれかが違う履歴を適用し直すと写しと一致しない。VER-4）は、たどり直すと記録と
+//! 一致しないため続きから進められないことを伝える理由の文を持つ。どの軸が違うかは文に入れない（参照元だけの違いもこの理由になる）。
+//! 導出を変えたエンジンの副版を上げると、前の版で保存した履歴は、適用し直して写しと一致しなければこの理由になる（`docs/history-format.md` 8 節）。
 //! 他の理由は文を持たず、最終の文面は TASK-549、配置は TASK-534 が決める。
 //!
 //! 呼び出し元は `engine_parts` の `LogPart`（描画の文を引く）で、理由は `host` の `HostModel::view_only_reason` が持つ。
@@ -29,7 +30,7 @@ pub fn view_only_reason_text(code: LoadReason) -> Option<&'static str> {
             "この履歴は、今の教材より古い教材の形式で記録されています。古い形式の履歴は変換しないため、続きからは進められません。",
         ),
         LoadReason::ReplayDiverged => Some(
-            "この履歴は、今と版の違うエンジンか教材で記録されています。今の版で入力をたどり直すと記録された状態と一致しないため、続きからは進められません。",
+            "この履歴は、今のエンジン・教材で入力をたどり直すと、記録された状態と一致しません。記録したときと今とで、エンジン・教材・参照元のどれかが違うため、続きからは進められません。",
         ),
         LoadReason::ReplayMismatch
         | LoadReason::Truncated
@@ -89,12 +90,13 @@ mod tests {
     }
 
     #[test]
-    fn replay_diverged_says_the_version_differs_after_the_code() {
+    fn replay_diverged_says_the_replay_differs_after_the_code() {
         let t = view_only_notice_text(Some(LoadReason::ReplayDiverged));
         let reason = view_only_reason_text(LoadReason::ReplayDiverged).unwrap();
         assert!(t.find("replay_diverged").unwrap() < t.find(reason).unwrap());
         assert!(t.ends_with(reason));
-        assert!(reason.contains("版の違う"));
+        assert!(reason.contains("記録された状態と一致しません"));
+        assert!(reason.contains("参照元"));
         assert!(!reason.contains(['{', '"', '<']));
     }
 

@@ -14701,7 +14701,7 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
     `0.0.0` で開くと `Refused(ReplayMismatch)`、`0.1.0` で開くと `ViewOnly(ReplayDiverged)`。
   - `crates/web/tests/view_only_fallback.rs`: `format_older`・`replay_diverged` の 2 件で、読み込みと起動の復元のどちらも、
     表示だけの通知の末尾に理由の文（`view_only_notice::view_only_reason_text`）が出る。
-  - `crates/web/src/view_only_notice.rs` の単体の試験: `replay_diverged` の通知が理由のコードの後に、版が違うため続きから進めないことの文で終わる。
+  - `crates/web/src/view_only_notice.rs` の単体の試験: `replay_diverged` の通知が理由のコードの後に、たどり直すと記録と一致しないため続きから進めないことの文で終わる。
 - 変異: `VER4-3`（エンジンの版だけの違いを同じ版として扱う）・`VER4-4`（`replay_diverged` の理由の文を消す）は、手で当てて対象の試験が失敗することを確かめた（2026-11-25）。
 - 範囲外: 版を上げる変更そのもの（#2207 のマージの時に `0.0.0` → `0.1.0`）、主版の違い（`engine_major`）の運用と実在する別の版での確かめ（#1058・#1059）。
 - 限界: 版を上げ忘れた変更と、main に入る前の途中のビルド同士は区別できない（機械の検査は無い）。通知の文は仮置き（最終の文面は TASK-549）。試験の作成者は AI で、人の確認は得ていない。

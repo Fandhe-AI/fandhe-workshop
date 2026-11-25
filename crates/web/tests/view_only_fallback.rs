@@ -2,7 +2,7 @@
 //!
 //! `view_only.rs` は `content_major` だけを見る。ここでは `format_older`（履歴の `ir_format` が古い）と `replay_diverged`
 //! （副版で Step を足した教材で開く）について、読み込み（`open_history`）と起動時の復元（`boot`）の両方で、
-//! (1) 理由のコードと理由の文（`view_only_notice::view_only_reason_text`。版が違うため続きから進めないこと）が通知に出る、(2) 操作が状態・ログ・下書き・保存の値を変えない、(3) 書き出しが読み込んだバイト列と一致する、ことを固定する。
+//! (1) 理由のコードと理由の文（`view_only_notice::view_only_reason_text`。たどり直すと記録と一致しないため続きから進めないこと）が通知に出る、(2) 操作が状態・ログ・下書き・保存の値を変えない、(3) 書き出しが読み込んだバイト列と一致する、ことを固定する。
 //! `engine_major` は開く側のエンジンの版の上書き（test-hooks）が要り、`make test` では流れないため扱わない。
 //! core の `version_histories.rs` とブラウザの `view-only-fallback.test.mjs` が覆う。
 //! 失敗の文には理由コード・真偽・件数だけを出す。試験では `unwrap` を使ってよい。
