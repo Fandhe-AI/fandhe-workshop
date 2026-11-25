@@ -441,6 +441,19 @@ fn evt8_reentering_the_same_wait_step_in_the_same_generation_ignores_the_previou
         "{last:?}"
     );
     assert_eq!(s.state().run.current, Some(uid("main/st-3")));
+    // 受付は Step に入ってから出るまで（入り直しの間）に 1 回。ログ全体では st-2 の `Entered` と `Accepted` が
+    // 2 回ずつ交互に並ぶ。入り直すと前の受付が失効するのは通常の Step と同じ（`op_sequence_properties.rs` の P-3）。
+    let st2 = uid("main/st-2");
+    let seq: Vec<&str> = s
+        .log()
+        .iter()
+        .filter_map(|e| match e {
+            Event::Entered { at } if at.step == st2 => Some("entered"),
+            Event::Accepted { at } if at.step == st2 => Some("accepted"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seq, ["entered", "accepted", "entered", "accepted"]);
 }
 
 /// 確認を省く `wait` の Step の最後の進行で次の `wait` の Step に入ったとき、早送りは今の処理の完了を
