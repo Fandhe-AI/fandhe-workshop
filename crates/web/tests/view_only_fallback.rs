@@ -2,7 +2,7 @@
 //!
 //! `view_only.rs` は `content_major` だけを見る。ここでは `format_older`（履歴の `ir_format` が古い）と `replay_diverged`
 //! （副版で Step を足した教材で開く）について、読み込み（`open_history`）と起動時の復元（`boot`）の両方で、
-//! (1) 理由のコードが通知に出る、(2) 操作が状態・ログ・下書き・保存の値を変えない、(3) 書き出しが読み込んだバイト列と一致する、ことを固定する。
+//! (1) 理由のコードと理由の文（`view_only_notice::view_only_reason_text`。たどり直すと記録と一致しないため続きから進めないこと）が通知に出る、(2) 操作が状態・ログ・下書き・保存の値を変えない、(3) 書き出しが読み込んだバイト列と一致する、ことを固定する。
 //! `engine_major` は開く側のエンジンの版の上書き（test-hooks）が要り、`make test` では流れないため扱わない。
 //! core の `version_histories.rs` とブラウザの `view-only-fallback.test.mjs` が覆う。
 //! 失敗の文には理由コード・真偽・件数だけを出す。試験では `unwrap` を使ってよい。
@@ -21,6 +21,7 @@ use fandhe_workshop_core::{load_ir, Session, SessionState};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
+use fandhe_workshop_web::view_only_notice::view_only_reason_text;
 
 fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -163,6 +164,10 @@ fn 読み込みで表示だけになると_理由ごとに操作は何も変え�
         assert_eq!(h.model().view_only_reason(), Some(code), "{name}");
         assert!(h.dirty_fields().contains(&"view_only_notice"), "{name}");
         assert!(notice(&h).contains(code.as_str()), "{name}");
+        // 理由の文を持つ理由（`format_older`・`replay_diverged`）は、通知の末尾にその文が出る。
+        let reason = view_only_reason_text(code).expect("理由の文");
+        assert!(!reason.is_empty(), "{name}");
+        assert!(notice(&h).ends_with(reason), "{name}");
         assert_eq!(
             h.model().session().unwrap().log().len(),
             log_before,
@@ -179,6 +184,10 @@ fn 起動時の復元で表示だけになると_理由ごとに保存の値は�
         assert_eq!(h.boot(Some(&bytes)), BootKind::NotOpened, "{name}");
         assert_eq!(h.model().view_only_reason(), Some(code), "{name}");
         assert!(notice(&h).contains(code.as_str()), "{name}");
+        // 理由の文を持つ理由（`format_older`・`replay_diverged`）は、通知の末尾にその文が出る。
+        let reason = view_only_reason_text(code).expect("理由の文");
+        assert!(!reason.is_empty(), "{name}");
+        assert!(notice(&h).ends_with(reason), "{name}");
         assert!(h.history_to_save().is_none(), "{name}");
         assert_frozen(&mut h);
         assert_eq!(h.export_live(), ExportGate::Ready(bytes), "{name}");

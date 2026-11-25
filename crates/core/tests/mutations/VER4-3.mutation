@@ -1,0 +1,8 @@
+id: VER4-3
+package: fandhe-workshop-core
+test: history_open
+target: crates/core/src/history_open.rs
+find:         && hv.engine == opening.engine
+replace:         && true
+expect-fail: replay_mismatch_is_separated_from_diverged
+note: エンジンの版だけが違う不一致を同じ版の書き換えとして断る（版の違う履歴が replay_mismatch になる）

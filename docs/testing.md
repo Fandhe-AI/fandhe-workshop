@@ -14687,3 +14687,23 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 部品の契約: `tick` の payload の書式を変えたため `PARTS_CONTRACT_VERSION` を 3 → 4 にした（`crates/web/tests/glue_contract.rs` の `契約の版は_4`）。spec は FEND-4・FEND-20・D-117（版 3 の中身も同じ決定で記録）。
 - 仕様との対応: EVT-8 の 4 要素と SAVE-2 の履歴の形式の版 2 は spec repo の D-116 で、`tick` の payload（FEND-4・FEND-20）は D-117 で記録済み（`docs/engine-api.md` の EVT-8 の 4 要素の行と同じ）。本 repo が同じ変更で更新した試料は、契約のイベント列 `testdata/contract/event-sequence.json`（版 9）と履歴の包み `testdata/contract/history/*.json` 3 本（版 2）。版 1 の試料は `crates/core/tests/data/history-v1/two-rounds.json` に凍結した。
 - 限界: 回はログの長さで決まるため、同じログの長さで同じ Step の処理を 2 度始めることは無い前提（処理を始める操作は必ずログに 1 件以上を足す）。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.547 版の違う履歴の表示だけの通知に理由の文を足し、版に依存する試験を開く側の版から相対で作る（VER-4・VER-2。2026-11-25）
+
+実行日: 2026-11-25。
+
+- 目的: `replay_diverged`（VER-4）の表示だけの通知に、続きから進められない理由の文を足す。あわせて、エンジンの版を上げても試験の前提が崩れないよう、版に依存する試験を開く側の版（`ENGINE_VERSION`）から相対で作る。
+- 判定の範囲: 既存の判定（`history_open`）は変えない。VER-4 の振り分けと、VER-2 の 15 件の表の V-v-1（`0.0.0` の履歴を `0.1.0` で開くと変換して開く）を確かめる。
+- 試験:
+  - `crates/core/tests/history_open.rs` の `replay_mismatch_is_separated_from_diverged`: 写しを書き換えた `0.0.0` の履歴が、`0.0.0` で開くと `Refused(ReplayMismatch)`、`0.1.0` で開くと `ViewOnly(ReplayDiverged)`。
+  - `crates/web/tests/view_only_fallback.rs`: `format_older`・`replay_diverged` の 2 件で、読み込みと起動の復元のどちらも、表示だけの通知の末尾に理由の文が出る。
+  - `crates/web/src/view_only_notice.rs` の単体の試験: `replay_diverged` の通知が、理由のコードの後に続きから進めないことの文で終わる。
+  - 版に依存する試験: `history_open.rs` の `ver4_engine_minor_is_converted`・`fail_closed_for_versions_that_must_not_open` は開く側の版から相対で作る。
+  - 凍結した履歴を開く試験（`crates/pack/tests/old_pack_history_open.rs`）は、履歴の版と開く側の版の関係 4 行（同じ＝V-0・同じ主版で開く側が新しい＝V-v-1・開く側の主版が新しい＝V-v-3・履歴が新しい＝V-v-2）と試料の種類 3 つ（操作あり・操作 0 件・古い写し）の表を 1 つ持ち、補助関数 `assert_open_and_boot` が読み込みと起動の期待を表から引く。開く側は 5 通り（記録と同じ版・修正版 +1・副版 +1・主版 +1・実際の現行版）を回す。作り物の 4 通りは作るときに期待する関係を明示し、現行版は主・副・修の成分の組で分類する（本番の `Version3` の順序・`same_major` を期待の側で使わない）。現行版も同じ表で分類するため、エンジンの版を上げても期待の手直しは要らない。履歴が新しい行は、版の欄を現行より新しく書き換えた履歴で確かめる。
+  - 起動の確認: 復元（`assert_resumed_with_one_reload`）は、記録の `ops` が順序ごと残り末尾の操作が `Reload` であること、状態が写しに再読み込みを 1 回かけたものと等しく、世代が 1 上がり、現在の Step・Step の状態を保ち、写しのログの末尾に `Reloaded` が 1 件足されたことを見る。変換の注記は軸を表の期待と照合する。`Fresh`・`NotOpened` は、状態が初期状態のままで記録が空であることを見る（`history_boot` の規則 2〜4）。
+  - `history_load.rs` の `reload_history_is_replay_mismatch_until_task320` は、記録の版で `replay_mismatch` に加え、現行の版でも版の関係（成分の組で求める）どおりの判定になることを見る。
+  - 「同じ主版で開く側が修正版だけ新しい」の期待（変換して開く・古い写しは `replay_diverged`）は実装の読みからの推定で、実行して一致を確かめた（2026-11-25）。
+  - ルートの版を仮に `0.0.1`・`0.1.0`・`1.0.0` にして、上の 2 ファイルが全件通ることを確かめた（2026-11-25。`0.1.0` では `cargo test --workspace` も全件通ることを前の巡で確かめた）。
+- 変異: `VER4-3`（エンジンの版だけの違いを同じ版として扱う）・`VER4-4`（`replay_diverged` の理由の文を消す）は、手で当てて対象の試験が失敗することを確かめた（2026-11-25）。表の書き直しの後、`EXT9-1` を手で当てると `old_pack_history_open.rs` の 6 件が、表の 1 マス（同じ主版で開く側が新しい・古い写し）を `replay_mismatch` に誤らせると 1 件が失敗すること、`same_major` を常に真にすると 3 件が、起動の再読み込みを外すと 1 件が失敗することも確かめた（2026-11-25）。
+- 範囲外: エンジンの版を上げる変更そのものと、公開前の版の運用（#1058・#1059）。
+- 限界: 通知の文は仮置き（最終の文面は TASK-549）。試験の作成者は AI で、人の確認は得ていない。
