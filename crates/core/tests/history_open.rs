@@ -29,7 +29,7 @@ use fandhe_workshop_core::history_envelope::{build_envelope, SessionEnvelope};
 use fandhe_workshop_core::history_open::{open_history_upgrading, Opened, OpeningCaps, VOCAB_MAX};
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::session::SessionState;
-use fandhe_workshop_core::version_record::{record_versions, record_versions_with};
+use fandhe_workshop_core::version_record::{record_versions, record_versions_with, ENGINE_VERSION};
 use serde_json::{json, Value};
 
 const START: &str = "s-1";
@@ -45,6 +45,12 @@ fn ir_of(v: &Value) -> Ir {
 
 fn initial() -> SessionState {
     load().initial
+}
+
+/// 開く側のエンジンの版（`ENGINE_VERSION`）。版に依存する試験は、この版から相対で作る
+/// （副版を上げても前提が崩れないように。`docs/history-format.md` 8 節）。
+fn current_engine() -> Version3 {
+    Version3::parse(ENGINE_VERSION).expect("engine version")
 }
 
 fn caps() -> OpeningCaps {
@@ -187,7 +193,15 @@ fn ver4_engine_minor_is_converted() {
     let ir = ir_of(&base_json());
     let h = envelope(&ir, beyond_st1(&ir));
     let hash = content_hash(&ir).expect("hash");
-    let opening = record_versions_with(&ir, Version3::parse("0.1.0").unwrap(), &hash).unwrap();
+    // 履歴は今の版で記録し、開く側は副版を 1 上げた版にする。
+    let cur = current_engine();
+    let newer_minor = Version3 {
+        minor: cur.minor + 1,
+        patch: 0,
+        ..cur
+    };
+    assert_eq!(h.versions.engine, ENGINE_VERSION);
+    let opening = record_versions_with(&ir, newer_minor, &hash).unwrap();
     let o = open_history(&ir, &opening, &caps(), initial(), &h);
     assert_eq!(axes(&o), set(&["Engine"]));
     assert_eq!(o.state(), Some(&h.snapshot));
@@ -295,8 +309,21 @@ fn fail_closed_for_versions_that_must_not_open() {
         assert!(o.state().is_none());
     };
     check(&|h| h.versions.content = "1.0.0".to_owned(), &ir);
-    check(&|h| h.versions.engine = "1.0.0".to_owned(), &ir);
-    check(&|h| h.versions.engine = "0.0.1".to_owned(), &ir);
+    // 履歴のエンジンの版は、開く側（今の版）より主版が 1 新しい版と、修正版が 1 新しい版。
+    let cur = current_engine();
+    let newer_major = Version3 {
+        major: cur.major + 1,
+        minor: 0,
+        patch: 0,
+    }
+    .to_string();
+    let newer_patch = Version3 {
+        patch: cur.patch + 1,
+        ..cur
+    }
+    .to_string();
+    check(&|h| h.versions.engine.clone_from(&newer_major), &ir);
+    check(&|h| h.versions.engine.clone_from(&newer_patch), &ir);
     check(&|h| h.versions.ir_format = 3, &ir);
     check(&|h| h.versions.vocab = "1.10".to_owned(), &ir);
     check(&|h| h.versions.vocab = "x".to_owned(), &ir);

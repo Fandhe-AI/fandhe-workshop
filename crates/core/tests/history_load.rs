@@ -751,7 +751,14 @@ fn stage8_diverged_needs_a_version_difference() {
 fn reload_history_is_replay_mismatch_until_task320() {
     let b = read_bytes("two-rounds");
     assert!(std::str::from_utf8(&b).unwrap().contains("reload"));
-    assert_eq!(refused(&b), LoadReason::ReplayMismatch);
+    // 開く側のエンジンの版は、写しが記録した版にそろえる（副版を上げても同じ版の上の判定を見る。
+    // `docs/history-format.md` 8 節）。
+    let recorded = two_rounds()["versions"]["engine"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (d, c) = code(&run_with(&b, |op| op.engine = recorded));
+    assert_eq!((d, c), (Disposition::Refused, LoadReason::ReplayMismatch));
 }
 
 #[test]

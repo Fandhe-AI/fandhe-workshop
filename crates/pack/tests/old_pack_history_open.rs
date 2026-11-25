@@ -90,6 +90,19 @@ fn opening(ir: &Ir) -> HistoryVersions {
     record_versions(ir, &content_hash(ir).unwrap()).unwrap()
 }
 
+/// 開く側の版のうち、エンジンの版だけを `bytes` の履歴が記録した版にそろえる。凍結した履歴はエンジンの版を
+/// 固定して記録したため、エンジンの副版を上げても（`docs/history-format.md` 8 節）、本ファイルが見る教材・語彙・
+/// 写しの判定の前提を変えない。エンジンの副版の違いの扱いは core の `history_open` の試験が見る。
+fn opening_as_recorded(ir: &Ir, bytes: &[u8]) -> HistoryVersions {
+    let mut op = opening(ir);
+    let v: Value = serde_json::from_slice(bytes).unwrap();
+    v["versions"]["engine"]
+        .as_str()
+        .unwrap()
+        .clone_into(&mut op.engine);
+    op
+}
+
 /// 現行のエンジンの上限で `bytes` を開き、状態か判定を返す。
 fn open_with(
     bytes: &[u8],
@@ -170,7 +183,7 @@ fn ext9_frozen_history_opens_with_its_v1_ir() {
     let (state, axes) = open_with(
         &bytes,
         &ir,
-        &opening(&ir),
+        &opening_as_recorded(&ir, &bytes),
         &OpeningCaps::current(),
         initial_at_start(&ir),
     )
@@ -181,7 +194,7 @@ fn ext9_frozen_history_opens_with_its_v1_ir() {
     let outcome = boot_session(
         Some(&bytes),
         ir.clone(),
-        &opening(&ir),
+        &opening_as_recorded(&ir, &bytes),
         &OpeningCaps::current(),
         initial_at_start(&ir),
         "s-1",
@@ -235,7 +248,7 @@ fn ext9_frozen_history_opens_when_pack_redeclares_newer_vocab() {
     let (state, axes) = open_with(
         &bytes,
         &ir,
-        &opening(&ir),
+        &opening_as_recorded(&ir, &bytes),
         &OpeningCaps::current(),
         initial_at_start(&ir),
     )
@@ -301,13 +314,13 @@ fn contract_history(name: &str) -> Vec<u8> {
 }
 
 #[test]
-fn ext9_contract_empty_history_sample_opens_in_current_engine() {
+fn ext9_contract_empty_history_sample_opens_in_the_recording_engine() {
     let (ir, initial) = contract_ir_and_initial();
     let bytes = contract_history("empty");
     let (state, axes) = open_with(
         &bytes,
         &ir,
-        &opening(&ir),
+        &opening_as_recorded(&ir, &bytes),
         &OpeningCaps::current(),
         initial.clone(),
     )
@@ -317,7 +330,7 @@ fn ext9_contract_empty_history_sample_opens_in_current_engine() {
     let outcome = boot_session(
         Some(&bytes),
         ir.clone(),
-        &opening(&ir),
+        &opening_as_recorded(&ir, &bytes),
         &OpeningCaps::current(),
         initial,
         "s-1",
@@ -344,10 +357,11 @@ fn ext9_stale_contract_samples_are_closed_for_a_non_version_reason() {
         LoadReason::BadVersion,
     ];
     for name in ["two-rounds", "draft-rejected"] {
+        let bytes = contract_history(name);
         let r = open_with(
-            &contract_history(name),
+            &bytes,
             &ir,
-            &opening(&ir),
+            &opening_as_recorded(&ir, &bytes),
             &OpeningCaps::current(),
             initial.clone(),
         );
