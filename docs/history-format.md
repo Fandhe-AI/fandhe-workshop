@@ -107,13 +107,15 @@
 - 版の正: ルートの `Cargo.toml` の `[workspace.package]` の `version` の 1 か所。core の `ENGINE_VERSION` が継ぎ、
   書く側（`version_record`）が履歴の `versions.engine` に写す
 - 対象: 適用し直して得る状態が変わる変更すべて（履歴の形式の版（`history_format`。7 節）を上げる変更も含む）。
-  例は停止の導出の変更と、`wait` の Step に入ると処理中を始める変更（#2207）
+  例は停止の導出の変更と、`wait` の Step に入ると処理中を始める変更（#2207）。
+  互換変換で旧履歴を開け、再適用の結果が写しと一致する形式変更は、副版を上げる対象に含めない
 - 上げる版: 副版を 1 上げ、修正版を 0 にする（主版が 0 の間は `0.0.0` → `0.1.0` → `0.2.0`）。主版は上げない
 - 上げる時期: 導出を変える PR の中で上げる
 - マージの前の確認: 最新の main を取り込み、その時点の main の副版から 1 上がっていることを確かめる
 - #2207 は、マージの時に `0.0.0` を `0.1.0` に上げる
-- 判定の条件: `crates/core/src/history_open.rs` の `mismatch`。段 5〜7 を通った履歴について、再適用の失敗と写しの不一致の両方を版の 6 欄で振り分ける。`versions` の
-  6 欄すべてが開く側と一致すれば `replay_mismatch`、どれかが違えば `replay_diverged`（表示だけ）になる（VER-4）
+- 判定の条件: `crates/core/src/history_open.rs` の `mismatch`。段 5〜7 を通り、再適用が失敗するか写しが一致せず、
+  かつ版の 6 欄（`versions`）に差がある履歴は `replay_diverged`（表示だけ）になる。同じ履歴で 6 欄すべてが開く側と
+  一致すれば `replay_mismatch` になる（VER-4）。他の文書・コードは、この条件を書き直さずに本節を参照する
 - 本節で決めないもの: 主版の違い（段 6 の `engine_major`）を使う配信の後の運用と、実在する別の版での確かめ（#1058・#1059）
 - 根拠: `crates/core/tests/history_open.rs` の `replay_mismatch_is_separated_from_diverged`、
   `crates/web/tests/view_only_fallback.rs`、変異 `VER4-3`・`VER4-4`。記録は `docs/testing.md` の 5.547 節
