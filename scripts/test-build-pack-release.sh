@@ -399,5 +399,33 @@ n=0
 [ ! -d "${OUT}" ] || n="$(find "${OUT}" -type f | wc -l | tr -d ' ')"
 expect "missing notice source leaves no artifact" 0 "${n}"
 
+# 名前の版が crate の版に引きずられないこと。いまの crate の版も 0.0.0 なので、上の合格だけでは crate の版から取る実装と見分けられない。
+# crate の版を 0.1.0 にした写し（Cargo.toml・Cargo.lock・crates の manifest と src）で流し、名前が 0.0.0 のままであることを確かめる。
+# --metadata-dir はライセンス文の生成にだけ効くため、版の取得先は写しの Cargo.toml・Cargo.lock になる
+VT="${TMP_DIR}/vt"
+mkdir -p "${VT}/scripts" "${VT}/docs" "${VT}/tools"
+cp "${DIR}/build-pack-release.sh" "${DIR}/gen-third-party-licenses.sh" "${DIR}/lib.sh" "${VT}/scripts/"
+cp -R "${DIR}/../tools/pack-release" "${VT}/tools/pack-release"
+cp -R "${DIR}/../docs/examples" "${VT}/docs/examples"
+cp "${DIR}/../LICENSE-MIT" "${DIR}/../LICENSE-APACHE" "${VT}/"
+for c in "${DIR}"/../crates/*/; do
+  c="$(basename "${c}")"
+  mkdir -p "${VT}/crates/${c}"
+  cp "${DIR}/../crates/${c}/Cargo.toml" "${VT}/crates/${c}/"
+  cp -R "${DIR}/../crates/${c}/src" "${VT}/crates/${c}/src"
+done
+sed 's/^version = "0\.0\.0"$/version = "0.1.0"/' "${DIR}/../Cargo.toml" >"${VT}/Cargo.toml"
+# Cargo.lock の workspace の package の版も合わせる（--locked の読み取りが通る写しにする）
+awk '/^name = "fandhe-workshop-/ { ws = 1; print; next } ws && /^version = "0\.0\.0"$/ { print "version = \"0.1.0\""; ws = 0; next } { ws = 0; print }' \
+  "${DIR}/../Cargo.lock" >"${VT}/Cargo.lock"
+crate_ver="$(cd "${VT}" && cargo metadata --no-deps --format-version 1 --locked 2>/dev/null | jq -r '.packages[] | select(.name == "fandhe-workshop-pack") | .version')" || crate_ver="error"
+expect "copy has the pack crate at a version other than 0.0.0" "0.1.0" "${crate_ver}"
+VOUT="${TMP_DIR}/vout"
+RC=0
+PATH="${SHIM}:${PATH}" FAKE_FILE_DESC="${MACHO}" "${VT}/scripts/build-pack-release.sh" --metadata-dir "${META_OK}" --out "${VOUT}" --bin "${FAKE_BIN}" >/dev/null 2>"${TMP_DIR}/vt.err" || RC=$?
+expect "passes with the crate at 0.1.0" 0 "${RC}"
+names="$( [ ! -d "${VOUT}" ] || find "${VOUT}" -type f -exec basename {} \; | sort | tr '\n' ' ')"
+expect "archive name stays at 0.0.0 when the crate is 0.1.0" "fandhe-pack-0.0.0-aarch64-apple-darwin.tar.gz fandhe-pack-0.0.0-aarch64-apple-darwin.tar.gz.sha256 " "${names}"
+
 echo "# ${passed} passed, ${failed} failed"
 [ "${failed}" -eq 0 ]
