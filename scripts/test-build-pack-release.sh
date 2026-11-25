@@ -193,6 +193,7 @@ for needle in "dylibs ok" "extracted archive ok: validate minimal-pack" "extract
   expect "passing build logs: ${needle}" 0 "${rc}"
 done
 ARCHIVE="$(find "${OUT}" -name 'fandhe-pack-*-aarch64-apple-darwin.tar.gz' | head -n 1)"
+expect "archive name uses the fixed artifact version, not the crate version" "fandhe-pack-0.0.0-aarch64-apple-darwin.tar.gz" "$(basename "${ARCHIVE:-none}")"
 if [ -n "${ARCHIVE}" ]; then
   members="$(tar -tzf "${ARCHIVE}" | sed 's|^[^/]*/||' | grep -v '^$' | sort | tr '\n' ' ')"
   expect "archive holds the executable, both licenses, the notice and the third-party licenses" "LICENSE-APACHE LICENSE-MIT README.txt THIRD-PARTY-LICENSES fandhe-pack " "${members}"

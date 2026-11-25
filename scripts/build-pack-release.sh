@@ -106,7 +106,7 @@ if [ -n "${OUT_DIR}" ]; then
   esac
 fi
 
-# cargo はビルドの有無によらず版の取得（cargo metadata）に使う
+# cargo・jq はライセンス文の生成（scripts/gen-third-party-licenses.sh）とビルドに使う
 for c in tar file mktemp jq cargo curl; do
   require_cmd "${c}" || exit 2
 done
@@ -136,8 +136,6 @@ GEN_SRC="${DIR}/gen-third-party-licenses.sh"
 
 TMP_DIR="$(mktemp -d)"
 trap 'cleanup_preview 2>/dev/null || true; rm -rf "${TMP_DIR}"' EXIT
-
-META="$(cd "${ROOT_DIR}" && cargo metadata --no-deps --format-version 1 --locked)"
 
 # 0. 依存のライセンス文。ビルドの前に作り、方針の違反（終了コード 1）や道具の欠如（2）はそのまま返す
 if [ -z "${PREBUILT}" ] && [ -z "${META_DIR}" ]; then
@@ -294,12 +292,10 @@ cleanup_preview
 log "smoke ok: preview"
 
 # 4. 梱包
-VERSION="$(printf '%s' "${META}" | jq -r '.packages[] | select(.name == "fandhe-workshop-pack") | .version')"
-if [ -z "${VERSION}" ] || [ "${VERSION}" = "null" ]; then
-  echo "error: cannot read the pack crate version" >&2
-  exit 1
-fi
-NAME="fandhe-pack-${VERSION}-${TARGET}"
+# 成果物の名前の版は crate の版から切り離す。crate の版は履歴の互換の判定に使うため公開とは別に上がる。
+# 公開する版は TASK-791 で決める（未決）。決まったらこの 1 か所を差し替える（docs/publish-checks.md）
+ARTIFACT_VERSION="0.0.0"
+NAME="fandhe-pack-${ARTIFACT_VERSION}-${TARGET}"
 STAGE="${TMP_DIR}/stage/${NAME}"
 mkdir -p "${STAGE}" "${TMP_DIR}/pack"
 cp "${BIN}" "${STAGE}/fandhe-pack"
