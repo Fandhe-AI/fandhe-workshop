@@ -46,6 +46,7 @@ use fandhe_workshop_core::event::{Event, RefuseReason};
 use fandhe_workshop_core::history_replay::submit_input;
 use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::judge::{judge_input, JudgeError};
+use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::{BeginAtRefusal, Session};
 
 use crate::cli_contract::PackSummary;
@@ -713,7 +714,9 @@ fn expect_word(r: &ResultExpect) -> String {
 
 /// 終わりの条件を満たすか。`complete` は `run.completed` を見る。ただし core は章の完了（`completed` の更新）を
 /// まだ結線していない（後続のタスク）ため、それまでの間は、全入力が期待どおりに通ったうえで最後の入力が
-/// 確認の操作による達成（`achieved`）であることでも満たすとする。完了の結線後は後半を外す。
+/// 確認の操作による達成（`achieved`）であること、または最後の入力の後に現在の Step が達成になっていること
+/// （`confirm: none` の受付・`wait` の最後の進行で章末を達成した場合。期待の語は `accepted`）でも満たすとする。
+/// 完了の結線後は後半を外す。
 fn end_reached(session: &Session, p: &Playthrough) -> bool {
     let run = &session.state().run;
     match &p.end {
@@ -723,6 +726,10 @@ fn end_reached(session: &Session, p: &Playthrough) -> bool {
                     .last()
                     .and_then(|s| s.steps.last())
                     .is_some_and(|s| s.expect == Expect::Achieved)
+                || run.current.as_ref().is_some_and(|c| {
+                    fandhe_workshop_core::instance::status_of(session.ir(), run, c)
+                        == StepStatus::Achieved
+                })
         }
         End::AtStep(id) => run.current.as_ref().is_some_and(|c| &c.0 == id),
     }
