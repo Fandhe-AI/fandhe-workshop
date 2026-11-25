@@ -256,7 +256,7 @@ fn rejection_is_deterministic() {
 
 use common::contract_sample::{load as load_sample, testdata_dir};
 use fandhe_workshop_contract::content_hash::content_hash;
-use fandhe_workshop_contract::history_version::{Disposition, HistoryVersions};
+use fandhe_workshop_contract::history_version::{Disposition, HistoryVersions, Version3};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::history_load::{load_history, parse_history_envelope};
 use fandhe_workshop_core::history_open::{Opened, OpeningCaps};
@@ -756,8 +756,23 @@ fn reload_history_is_replay_mismatch_until_task320() {
         .as_str()
         .unwrap()
         .to_owned();
-    let (d, c) = code(&run_with(&b, |op| op.engine = recorded));
+    let (d, c) = code(&run_with(&b, |op| op.engine.clone_from(&recorded)));
     assert_eq!((d, c), (Disposition::Refused, LoadReason::ReplayMismatch));
+
+    // 現行の版（`opening`）でも開く。判定は版の関係で決まる（VER-2 の V-0・V-v-1・V-v-3・V-v-2）。同じ主版で現行が
+    // 新しければ版の違いで説明できる不一致（`replay_diverged`）、主版が違えば段 6 で止まる。
+    let h = Version3::parse(&recorded).unwrap();
+    let cur = Version3::parse(&opening(&ir()).engine).unwrap();
+    let want = if h > cur {
+        (Disposition::Refused, LoadReason::EngineNewer)
+    } else if !h.same_major(&cur) {
+        (Disposition::ViewOnly, LoadReason::EngineMajor)
+    } else if h == cur {
+        (Disposition::Refused, LoadReason::ReplayMismatch)
+    } else {
+        (Disposition::ViewOnly, LoadReason::ReplayDiverged)
+    };
+    assert_eq!(code(&run(&b)), want, "現行の版 {cur}");
 }
 
 #[test]
