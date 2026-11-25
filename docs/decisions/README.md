@@ -26,4 +26,4 @@
 | 日付 | 題名 | 影響先 |
 | --- | --- | --- |
 | 2026-11-24 | [自動レビューの重さは P1 を既定とし、P2 は列挙した例外に限る](2026-11-24-review-weight-p1-default.md) | `AGENTS.md` |
-| 2026-11-24 | [未配信のエンジン（版 0.0.0）の間は、導出の変更で古い開発版の履歴が開けなくなることを受け入れる](2026-11-24-unreleased-engine-replay-mismatch.md) | `AGENTS.md`・`docs/history-format.md` |
+| 2026-11-25 | [未配信のエンジン（版 0.0.0）の間は、開発版で保存した履歴の互換を重い指摘から外す](2026-11-25-unreleased-engine-replay-mismatch.md) | `AGENTS.md`・`docs/history-format.md` |
