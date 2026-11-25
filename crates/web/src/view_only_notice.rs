@@ -5,7 +5,9 @@
 //! 文面は**仮置き**で、最終の文面は TASK-549、配置は TASK-534 が決める。変えるときはこのモジュールだけを直す。
 //! 枠の通知（`shell` の `NoticeKind`、契約は版 1）は spec が先に変わらないと足せないため、`stale-notice` と同じ任意の欄にする。
 //!
-//! `format_older`（履歴の `ir_format` が開く教材より古い）だけは、変換しないことを伝える理由の文を持つ（VER-16・TASK-184 2/2）。
+//! `format_older`（履歴の `ir_format` が開く教材より古い）は、変換しないことを伝える理由の文を持つ（VER-16・TASK-184 2/2）。
+//! `replay_diverged`（版の違う履歴を適用し直すと写しと一致しない。VER-4）は、版が違うため続きから進められないことを伝える
+//! 理由の文を持つ。導出を変えたエンジンの副版を上げると、前の版で保存した履歴はこの理由になる（`docs/history-format.md` 8 節）。
 //! 他の理由は文を持たず、最終の文面は TASK-549、配置は TASK-534 が決める。
 //!
 //! 呼び出し元は `engine_parts` の `LogPart`（描画の文を引く）で、理由は `host` の `HostModel::view_only_reason` が持つ。
@@ -17,7 +19,7 @@ use fandhe_workshop_contract::load_reason::LoadReason;
 /// 表示だけの通知欄の束縛点の名前。
 pub const VIEW_ONLY_NOTICE_FIELD: &str = "view_only_notice";
 
-/// 表示だけの理由ごとの文（仮置き）。文を持つのは `format_older` だけで、残りは `None`。
+/// 表示だけの理由ごとの文（仮置き）。文を持つのは `format_older`・`replay_diverged` だけで、残りは `None`。
 ///
 /// 理由が足されたときにコンパイルで止めるため、既定の腕を置かない（`shell_notice::corrupt_reason_text` と同じ形）。
 /// 固定の文言だけで、履歴・教材・受講者の値を含めない（SAFE-40）。
@@ -25,6 +27,9 @@ pub fn view_only_reason_text(code: LoadReason) -> Option<&'static str> {
     match code {
         LoadReason::FormatOlder => Some(
             "この履歴は、今の教材より古い教材の形式で記録されています。古い形式の履歴は変換しないため、続きからは進められません。",
+        ),
+        LoadReason::ReplayDiverged => Some(
+            "この履歴は、今と版の違うエンジンか教材で記録されています。今の版で入力をたどり直すと記録された状態と一致しないため、続きからは進められません。",
         ),
         LoadReason::ReplayMismatch
         | LoadReason::Truncated
@@ -42,8 +47,7 @@ pub fn view_only_reason_text(code: LoadReason) -> Option<&'static str> {
         | LoadReason::EngineNewer
         | LoadReason::EngineMajor
         | LoadReason::ContentMajor
-        | LoadReason::StartMissing
-        | LoadReason::ReplayDiverged => None,
+        | LoadReason::StartMissing => None,
     }
 }
 
@@ -85,12 +89,18 @@ mod tests {
     }
 
     #[test]
+    fn replay_diverged_says_the_version_differs_after_the_code() {
+        let t = view_only_notice_text(Some(LoadReason::ReplayDiverged));
+        let reason = view_only_reason_text(LoadReason::ReplayDiverged).unwrap();
+        assert!(t.find("replay_diverged").unwrap() < t.find(reason).unwrap());
+        assert!(t.ends_with(reason));
+        assert!(reason.contains("版の違う"));
+        assert!(!reason.contains(['{', '"', '<']));
+    }
+
+    #[test]
     fn other_reasons_keep_the_plain_form() {
-        for r in [
-            LoadReason::ContentMajor,
-            LoadReason::EngineMajor,
-            LoadReason::ReplayDiverged,
-        ] {
+        for r in [LoadReason::ContentMajor, LoadReason::EngineMajor] {
             assert_eq!(view_only_reason_text(r), None);
             let t = view_only_notice_text(Some(r));
             assert!(t.contains(r.as_str()));

@@ -264,6 +264,21 @@ fn replay_mismatch_is_separated_from_diverged() {
     opening.refs.insert("x".to_owned(), "bbb".to_owned());
     let o = open_history(&ir, &opening, &caps(), initial(), &h);
     assert_closed(&o, Disposition::ViewOnly, LoadReason::ReplayDiverged);
+
+    // エンジンの副版だけが違い、写しも一致しないときも、版の違いで説明できるので表示だけ（VER-4）。導出を変えたエンジンの
+    // 副版を上げる規則（`docs/history-format.md` 8 節）は、前の版で保存した履歴をこの経路に通す。版を上げなければ、
+    // 同じ版の上の `replay_mismatch`（書き換えられた履歴の扱い）になる。
+    let older = edited(&h, |h| h.versions.engine = "0.0.0".to_owned());
+    assert_closed(
+        &open_as_engine(&ir, "0.0.0", &older),
+        Disposition::Refused,
+        LoadReason::ReplayMismatch,
+    );
+    assert_closed(
+        &open_as_engine(&ir, "0.1.0", &older),
+        Disposition::ViewOnly,
+        LoadReason::ReplayDiverged,
+    );
 }
 
 #[test]

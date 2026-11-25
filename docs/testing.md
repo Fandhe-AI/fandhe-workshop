@@ -14687,3 +14687,21 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 部品の契約: `tick` の payload の書式を変えたため `PARTS_CONTRACT_VERSION` を 3 → 4 にした（`crates/web/tests/glue_contract.rs` の `契約の版は_4`）。spec は FEND-4・FEND-20・D-117（版 3 の中身も同じ決定で記録）。
 - 仕様との対応: EVT-8 の 4 要素と SAVE-2 の履歴の形式の版 2 は spec repo の D-116 で、`tick` の payload（FEND-4・FEND-20）は D-117 で記録済み（`docs/engine-api.md` の EVT-8 の 4 要素の行と同じ）。本 repo が同じ変更で更新した試料は、契約のイベント列 `testdata/contract/event-sequence.json`（版 9）と履歴の包み `testdata/contract/history/*.json` 3 本（版 2）。版 1 の試料は `crates/core/tests/data/history-v1/two-rounds.json` に凍結した。
 - 限界: 回はログの長さで決まるため、同じログの長さで同じ Step の処理を 2 度始めることは無い前提（処理を始める操作は必ずログに 1 件以上を足す）。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.547 導出を変えたエンジンの副版を上げ、前の版の履歴を版の違いとして表示だけにする（VER-4・VER-2。PR #2207 のレビューから。2026-11-25 の決定）
+
+実行日: 2026-11-25。
+
+- 目的: 開発中のビルドがみな `0.0.0` を名乗り、導出を変えたビルドで前のビルドの履歴を開くと、同じ版の書き換えとして `replay_mismatch` になっていた。
+  導出を変えたら副版を上げる規則（`docs/history-format.md` 8 節）で、前の版の履歴が段 8 の `replay_diverged`（表示だけ）に振り分けられ、通知で版の違いと分かることを固定する。
+- 判定の範囲: VER-4（エンジンの副版の違いは、適用し直して写しと一致すれば変換して開き、一致しなければ表示だけ）と、VER-2 の 15 件の表の V-v-1（`0.0.0` の履歴を `0.1.0` で開くと変換して開く）。
+  どちらも既存の判定（`history_open`）で、本節は判定を変えず、エンジンの版だけが違う不一致の振り分けと、表示だけの通知の理由の文を足して固定する（出典と照合済み）。
+- 試験:
+  - `crates/core/tests/history_open.rs` の `replay_mismatch_is_separated_from_diverged`: 写しを書き換えた（導出の違いを模す）`0.0.0` の履歴が、
+    `0.0.0` で開くと `Refused(ReplayMismatch)`、`0.1.0` で開くと `ViewOnly(ReplayDiverged)`。
+  - `crates/web/tests/view_only_fallback.rs`: `format_older`・`replay_diverged` の 2 件で、読み込みと起動の復元のどちらも、
+    表示だけの通知の末尾に理由の文（`view_only_notice::view_only_reason_text`）が出る。
+  - `crates/web/src/view_only_notice.rs` の単体の試験: `replay_diverged` の通知が理由のコードの後に、版が違うため続きから進めないことの文で終わる。
+- 変異: `VER4-3`（エンジンの版だけの違いを同じ版として扱う）・`VER4-4`（`replay_diverged` の理由の文を消す）は、手で当てて対象の試験が失敗することを確かめた（2026-11-25）。
+- 範囲外: 版を上げる変更そのもの（#2207 のマージの時に `0.0.0` → `0.1.0`）、主版の違い（`engine_major`）の運用と実在する別の版での確かめ（#1058・#1059）。
+- 限界: 版を上げ忘れた変更と、main に入る前の途中のビルド同士は区別できない（機械の検査は無い）。通知の文は仮置き（最終の文面は TASK-549）。試験の作成者は AI で、人の確認は得ていない。

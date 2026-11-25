@@ -30,6 +30,11 @@ use fandhe_workshop_contract::load_reason::LoadReason;
 use serde_json::Value;
 
 /// エンジンの版。core の crate の版（workspace の版）を継ぐ。
+///
+/// 正はルートの `Cargo.toml` の `[workspace.package]` の `version` の 1 か所である。主版が 0 の間（未配信）でも、
+/// 導出・挙動を変えて前のビルドで保存した履歴の適用し直しが写しと一致しなくなる変更では、副版を上げる
+/// （`docs/history-format.md` 8 節。2026-11-25 の決定）。上げれば前の版の履歴は版の違いとして `replay_diverged`（表示だけ）になり、
+/// 上げなければ同じ版の不一致として `replay_mismatch`（書き換えられた履歴の扱い）になる。
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 版を書けなかった理由。欄の名前と添字だけを持ち、IR の値は持たない。

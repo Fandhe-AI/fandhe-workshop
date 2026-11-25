@@ -26,3 +26,4 @@
 | 日付 | 題名 | 影響先 |
 | --- | --- | --- |
 | 2026-11-24 | [自動レビューの重さは P1 を既定とし、P2 は列挙した例外に限る](2026-11-24-review-weight-p1-default.md) | `AGENTS.md` |
+| 2026-11-25 | [導出を変えたらエンジンの副版を上げ、前の版の履歴は版の違いとして表示だけにする](2026-11-25-engine-minor-bump-on-derivation-change.md) | `docs/history-format.md` |
