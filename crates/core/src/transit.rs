@@ -158,11 +158,13 @@ pub(crate) fn wait_of(step: &fandhe_workshop_contract::ir::Step) -> Wait {
 /// 動かせる `wait` の Step（[`Wait::Runnable`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。それ以外は `None`
 /// （入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
 /// `started` は処理の回（[`crate::session::Busy::started`]。EVT-8・#2217）で、呼び出し元が入った操作の前のログの長さを渡す。
+/// `wait` は呼び出し元が求めた [`wait_of`] の値（着地で警告にも使うため 1 回だけ求める）。
 pub(crate) fn wait_busy(
+    wait: Wait,
     step: &fandhe_workshop_contract::ir::Step,
     started: u32,
 ) -> Option<crate::session::Busy> {
-    (wait_of(step) == Wait::Runnable).then(|| crate::session::Busy {
+    (wait == Wait::Runnable).then(|| crate::session::Busy {
         done: 0,
         total: u32::try_from(step.processing.len()).unwrap_or(u32::MAX),
         started,
@@ -397,7 +399,8 @@ fn land(
             // 処理の回は `accept` と同じく操作の前のログの長さ（ログへは `apply` の最後に足す）。同じ世代のうちに同じ
             // `wait` へ入り直しても、入った操作ごとに値が違うので、前の回の進行は当たらない（EVT-8・#2217）。
             let started = u32::try_from(state.log.len()).unwrap_or(u32::MAX);
-            state.run.busy = wait_busy(&node.step, started);
+            let wait = wait_of(&node.step);
+            state.run.busy = wait_busy(wait, &node.step, started);
             events.push(Event::Entered {
                 at: Stamp {
                     generation,
@@ -405,7 +408,7 @@ fn land(
                 },
             });
             // 宣言の壊れた `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_of`）。
-            if wait_of(&node.step) == Wait::Broken {
+            if wait == Wait::Broken {
                 events.push(warning(stamp(generation, &node.uid), WAIT_NOT_RUNNABLE));
             }
             return;

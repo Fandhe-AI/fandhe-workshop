@@ -496,11 +496,10 @@ impl Session {
         let uid = StepUid(node.to_owned());
         let mut slice = Slice::default();
         slice.status.insert(uid.clone(), StepStatus::Entered);
-        let busy = ir
-            .nodes
-            .iter()
-            .find(|n| n.uid == uid.0)
-            .and_then(|n| crate::transit::wait_busy(&n.step, 0));
+        let busy =
+            ir.nodes.iter().find(|n| n.uid == uid.0).and_then(|n| {
+                crate::transit::wait_busy(crate::transit::wait_of(&n.step), &n.step, 0)
+            });
         let mut run = RunState {
             current: Some(uid.clone()),
             busy,
