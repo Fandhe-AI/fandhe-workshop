@@ -43,6 +43,7 @@ use fandhe_workshop_core::history_boot::{boot_session, BootOutcome};
 use fandhe_workshop_core::history_load::load_session;
 use fandhe_workshop_core::history_open::{OpeningCaps, VOCAB_MAX};
 use fandhe_workshop_core::load_ir;
+use fandhe_workshop_core::recorded_session::RecordedSession;
 use fandhe_workshop_core::session::{RunState, Session, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::version_record::{record_versions, record_versions_with};
@@ -134,6 +135,26 @@ fn with_recorded_engine(bytes: &[u8], engine: &str) -> Vec<u8> {
     let mut v: Value = serde_json::from_slice(bytes).unwrap();
     v["versions"]["engine"] = Value::String(engine.to_owned());
     serde_json::to_vec(&v).unwrap()
+}
+
+/// 復元したセッションが、`bytes` の記録の `ops` の末尾に再読み込みを 1 件足したもので、ログの再読み込みが 1 件であること
+/// （`boot_session` の契約）。
+fn assert_resumed_with_one_reload(session: &RecordedSession, bytes: &[u8]) {
+    let recorded: Value = serde_json::from_slice(bytes).unwrap();
+    let n_ops = recorded["ops"].as_array().unwrap().len();
+    assert_eq!(
+        session.ops().len(),
+        n_ops + 1,
+        "記録の末尾に再読み込みが 1 件足される"
+    );
+    let reloads = session
+        .session()
+        .state()
+        .log
+        .iter()
+        .filter(|e| matches!(e, Event::Reloaded { .. }))
+        .count();
+    assert_eq!(reloads, 1, "再読み込みの事実が 1 件");
 }
 
 /// 現行のエンジンの上限で `bytes` を開き、状態か判定を返す。
@@ -236,21 +257,7 @@ fn ext9_frozen_history_opens_with_its_v1_ir() {
         panic!("復元される");
     };
     assert!(notes.is_none());
-    let recorded: Value = serde_json::from_slice(&bytes).unwrap();
-    let n_ops = recorded["ops"].as_array().unwrap().len();
-    assert_eq!(
-        session.ops().len(),
-        n_ops + 1,
-        "記録の末尾に再読み込みが 1 件足される"
-    );
-    let reloads = session
-        .session()
-        .state()
-        .log
-        .iter()
-        .filter(|e| matches!(e, Event::Reloaded { .. }))
-        .count();
-    assert_eq!(reloads, 1, "再読み込みの事実が 1 件");
+    assert_resumed_with_one_reload(&session, &bytes);
 }
 
 #[test]
@@ -364,7 +371,7 @@ fn ext9_frozen_history_opens_in_the_current_engine() {
         initial_at_start(&ir),
         "s-1",
     );
-    let BootOutcome::Restored { notes, .. } = outcome else {
+    let BootOutcome::Restored { session, notes } = outcome else {
         panic!("現行の版で復元される");
     };
     assert_eq!(
@@ -372,6 +379,7 @@ fn ext9_frozen_history_opens_in_the_current_engine() {
         relation == EngineRelation::CurrentNewer,
         "変換の注記は版が違うときだけ"
     );
+    assert_resumed_with_one_reload(&session, &bytes);
 }
 
 #[test]
@@ -436,10 +444,14 @@ fn ext9_frozen_history_with_engine_relative_to_the_current_engine() {
         initial_at_start(&ir),
         "s-1",
     );
-    assert!(
-        matches!(outcome, BootOutcome::Restored { notes: Some(_), .. }),
-        "{older}: 変換して復元される"
-    );
+    let BootOutcome::Restored {
+        session,
+        notes: Some(_),
+    } = outcome
+    else {
+        panic!("{older}: 変換して復元される");
+    };
+    assert_resumed_with_one_reload(&session, &bytes);
 }
 
 /// 契約の試料の教材（min-3step の JSON）と、試料が使う初期状態。
