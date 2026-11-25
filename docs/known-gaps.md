@@ -381,7 +381,7 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 根拠の試験: `crates/core/tests/history_open.rs` の `ver7_format_older_is_view_only`・`ver16_v1_history_is_not_converted_even_when_replay_would_match`・`ver16_v1_history_is_closed_before_replay`。記録は `docs/testing.md` の表（履歴の変換）です。
 
-理由つきの表示（TASK-184 2/2。2026-11-02）: 表示だけの通知は、コード `format_older` の後ろに「古い形式の履歴は変換しないため、続きからは進められません」という趣旨の理由の文を出します（文面は仮置きで、最終は TASK-549・TASK-534）。版 1 の履歴を `ir_format` 2 の教材で開く動作を、web のホストの読み込みと起動時の復元で確かめました（試験は `crates/web/tests/ver16_unconvertible_history.rs`。記録は `docs/testing.md` の 5.435）。`replay_diverged`（条件は `docs/history-format.md` 8 節）も、続きからは進められないことの理由の文を出します（2026-11-25）。`content_major` など、この 2 つ以外の表示だけの理由には、まだ理由の文がありません。
+理由つきの表示（TASK-184 2/2。2026-11-02）: 表示だけの通知は、コード `format_older` の後ろに「古い形式の履歴は変換しないため、続きからは進められません」という趣旨の理由の文を出します（文面は仮置きで、最終は TASK-549・TASK-534）。版 1 の履歴を `ir_format` 2 の教材で開く動作を、web のホストの読み込みと起動時の復元で確かめました（試験は `crates/web/tests/ver16_unconvertible_history.rs`。記録は `docs/testing.md` の 5.435）。`replay_diverged`（VER-4）も、続きからは進められないことの理由の文を出します（2026-11-25）。`content_major` など、この 2 つ以外の表示だけの理由には、まだ理由の文がありません。
 
 ## SHELL-8: 上部の章の ID は教材の ID の綴りのまま出し、分岐のある章では M が飛ぶ
 

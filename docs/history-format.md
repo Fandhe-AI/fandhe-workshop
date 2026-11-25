@@ -1,7 +1,7 @@
 # 履歴の形式の文書
 
 ```text
-履歴の形式の文書の版: 3
+履歴の形式の文書の版: 2
 対象の契約の版（HISTORY_CONTRACT_VERSION）: 2
 対象の契約の版（HISTORY_VERSION_CONTRACT_VERSION）: 1
 決定日: 2026-10-19
@@ -99,36 +99,9 @@
 - 型つきの包みを直接受ける公開の照合（`verify_envelope_upgrading`・`open_history_upgrading`）は、JSON の入口の段 5 を通らない。版 1 の包みの `ops` の `tick`・写しの `run.busy`・チェックポイントの `run.busy` に 0 でない `started` があれば、0 へのそろえと埋め直しの前に `VerifyError::LegacyStarted`（`malformed`）で断る
 - 契約のサンプル（`testdata/contract/history/`）は版 2 で置き、版 1 の `two-rounds.json` は変換の経路の試験の入力として `crates/core/tests/data/history-v1/` に置く。`testdata/save-restore-versions/` は仕様の写しのまま版 1 で置く
 
-## 8. エンジンの版と導出の変更
-
-規則: `ops` を適用し直して得る状態（写しの欄の値）が変わる変更では、エンジンの副版を上げる
-（2026-11-25 の決定。`docs/decisions/2026-11-25-engine-minor-bump-on-derivation-change.md`）。
-
-- 版の正: ルートの `Cargo.toml` の `[workspace.package]` の `version` の 1 か所。core の `ENGINE_VERSION` が継ぎ、
-  書く側（`version_record`）が履歴の `versions.engine` に写す
-- 対象: 適用し直して得る状態が変わる変更すべて（履歴の形式の版（`history_format`。7 節）を上げる変更も含む）。
-  以前に保存できた履歴が段 8 の再適用で新たに失敗する変更（記録できた操作を再適用時の検証で新たに拒否する変更など）も
-  含む。例は停止の導出の変更と、`wait` の Step に入ると処理中を始める変更（#2207）。
-  互換変換で旧履歴を開け、再適用の結果が写しと一致する形式変更は、副版を上げる対象に含めない
-- 上げる版: 副版を 1 上げ、修正版を 0 にする（主版が 0 の間は `0.0.0` → `0.1.0` → `0.2.0`）。主版は上げない
-- 上げる時期: 導出を変える PR の中で上げる
-- マージの前の確認: 最新の main を取り込み、その時点の main の副版から 1 上がっていることを確かめる
-- #2207 は、マージの時に `0.0.0` を `0.1.0` に上げる
-- 試験: エンジンの版に依存する試験は版を固定値にせず、開く側の版（`ENGINE_VERSION`）から相対で作る（副版 +1・
-  修正版 +1 など）。凍結した履歴を開く試験は、同じ版での判定を見るときは開く側のエンジンの版を履歴が記録した版にそろえる。版を上げても
-  試験の前提を崩さないため。あわせて現行の版（`ENGINE_VERSION`）で開くケースも残し、現行の版との関係（より新しい版は
-  `engine_newer`、同じ主版の古い版は変換して読み込み・復元）に応じた結果を確かめる
-- 判定の条件: `crates/core/src/history_open.rs` の `mismatch`。段 5〜7 を通り、再適用が失敗するか写しが一致せず、
-  かつ版の 6 欄（`versions`）に差がある履歴は `replay_diverged`（表示だけ）になる。同じ履歴で 6 欄すべてが開く側と
-  一致すれば `replay_mismatch` になる（VER-4）。他の文書・コードは、この条件を書き直さずに本節を参照する
-- 本節で決めないもの: 主版の違い（段 6 の `engine_major`）を使う配信の後の運用と、実在する別の版での確かめ（#1058・#1059）
-- 根拠: `crates/core/tests/history_open.rs` の `replay_mismatch_is_separated_from_diverged`、
-  `crates/web/tests/view_only_fallback.rs`、変異 `VER4-3`・`VER4-4`。記録は `docs/testing.md` の 5.547 節
-
 ## 変更履歴
 
 | 文書の版 | 日付 | 内容 |
 |---|---|---|
 | 1 | 2026-10-19 | 新設（TASK-188 2/2） |
 | 2 | 2026-11-23 | 契約の版 2（進行の宛先と処理中に `started` を足す）と、版 1 の履歴の変換（7 節）を追加（#2217） |
-| 3 | 2026-11-25 | エンジンの版と導出の変更（8 節）を追加。導出を変えたら副版を上げる |

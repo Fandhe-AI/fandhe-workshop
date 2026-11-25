@@ -48,7 +48,7 @@ fn initial() -> SessionState {
 }
 
 /// 開く側のエンジンの版（`ENGINE_VERSION`）。版に依存する試験は、この版から相対で作る
-/// （副版を上げても前提が崩れないように。`docs/history-format.md` 8 節）。
+/// （版を上げても前提が崩れないように）。
 fn current_engine() -> Version3 {
     Version3::parse(ENGINE_VERSION).expect("engine version")
 }
@@ -279,7 +279,7 @@ fn replay_mismatch_is_separated_from_diverged() {
     let o = open_history(&ir, &opening, &caps(), initial(), &h);
     assert_closed(&o, Disposition::ViewOnly, LoadReason::ReplayDiverged);
 
-    // エンジンの副版だけが違うときも表示だけ（条件は `docs/history-format.md` 8 節。VER-4）。版を上げなければ、
+    // エンジンの副版だけが違うときも表示だけ（VER-4）。版を上げなければ、
     // 同じ版の上の `replay_mismatch`（書き換えられた履歴の扱い）になる。
     let older = edited(&h, |h| h.versions.engine = "0.0.0".to_owned());
     assert_closed(

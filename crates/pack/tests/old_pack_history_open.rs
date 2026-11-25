@@ -91,7 +91,7 @@ fn opening(ir: &Ir) -> HistoryVersions {
 }
 
 /// 開く側の版のうち、エンジンの版だけを `bytes` の履歴が記録した版にそろえる。凍結した履歴はエンジンの版を
-/// 固定して記録したため、エンジンの副版を上げても（`docs/history-format.md` 8 節）、本ファイルが見る教材・語彙・
+/// 固定して記録したため、エンジンの版を上げても、本ファイルが見る教材・語彙・
 /// 写しの判定の前提を変えない。エンジンの副版の違いの扱いは core の `history_open` の試験が見る。
 fn opening_as_recorded(ir: &Ir, bytes: &[u8]) -> HistoryVersions {
     let mut op = opening(ir);
@@ -330,7 +330,7 @@ fn ext9_frozen_history_opens_in_a_next_engine_with_one_more_extension_point() {
 #[test]
 fn ext9_frozen_history_opens_in_the_current_engine() {
     // 開く側の版を履歴にそろえず、現行のエンジンの版（`ENGINE_VERSION`）で開く。同じ版なら変換なしで開き、副版が
-    // 上がった後なら engine の軸だけの違いとして変換して開き、復元もできる（`docs/history-format.md` 8 節）。
+    // 上がった後なら engine の軸だけの違いとして変換して開き、復元もできる。
     let ir = load_ir(&v1_golden_bytes("min-3step-pack")).unwrap();
     let bytes = frozen_history();
     let relation = engine_relation(&ir, &bytes);
@@ -490,8 +490,14 @@ fn ext9_contract_empty_history_sample_opens_in_the_recording_engine() {
 
     // 現行の版でも開く。違いの軸は現行の版との関係で決まる。
     let relation = engine_relation(&ir, &bytes);
-    let (state, axes) = open_with(&bytes, &ir, &opening(&ir), &OpeningCaps::current(), initial)
-        .unwrap_or_else(|v| panic!("現行の版で開く: {:?}", v.code()));
+    let (state, axes) = open_with(
+        &bytes,
+        &ir,
+        &opening(&ir),
+        &OpeningCaps::current(),
+        initial.clone(),
+    )
+    .unwrap_or_else(|v| panic!("現行の版で開く: {:?}", v.code()));
     assert_eq!(state, snapshot_of(&bytes), "状態が写しと等しい");
     match relation {
         EngineRelation::Same => assert!(axes.is_none(), "同じ版は変換なし"),
@@ -504,6 +510,19 @@ fn ext9_contract_empty_history_sample_opens_in_the_recording_engine() {
         }
         other => panic!("試料は現行と同じか古い同じ主版のエンジンで記録した: {other:?}"),
     }
+    // 現行の版で起動しても、ops が 0 件なら復元せず新しく始める。
+    let outcome = boot_session(
+        Some(&bytes),
+        ir.clone(),
+        &opening(&ir),
+        &OpeningCaps::current(),
+        initial,
+        "s-1",
+    );
+    assert!(
+        matches!(outcome, BootOutcome::Fresh(_)),
+        "現行の版でも ops が 0 件なら新しく始める"
+    );
 }
 
 #[test]
