@@ -409,6 +409,8 @@ cp "${DIR}/build-pack-release.sh" "${DIR}/gen-third-party-licenses.sh" "${DIR}/l
 cp -R "${DIR}/../tools/pack-release" "${VT}/tools/pack-release"
 cp -R "${DIR}/../docs/examples" "${VT}/docs/examples"
 cp "${DIR}/../LICENSE-MIT" "${DIR}/../LICENSE-APACHE" "${VT}/"
+# cargo metadata の rustc の版を本体と同じに固める（固定版だけの環境で rustup が別の版を選ばないように）
+cp "${DIR}/../rust-toolchain.toml" "${VT}/"
 for c in "${DIR}"/../crates/*/; do
   c="$(basename "${c}")"
   mkdir -p "${VT}/crates/${c}"
