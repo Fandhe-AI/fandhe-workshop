@@ -55,9 +55,9 @@ use crate::step_status::StepStatus;
 /// 遷移先が IR に無いときの固定文。
 const UNKNOWN_TARGET: &str = "transition target is not in the course; transition skipped";
 
-/// 進行が空か、処理の宣言（進行の項目・確認の宣言）を読めない `wait` の Step に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
+/// 宣言の壊れた `wait` の Step（[`Wait::Broken`]）に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
 const WAIT_NOT_RUNNABLE: &str =
-    "the wait step's processing is empty or its processing or confirm cannot be read; processing not started";
+    "the wait step's declaration cannot be read or its processing is empty; processing not started";
 
 /// 上限に達して止めたときの固定文。
 const LIMIT_REACHED: &str = "internal transitions reached the per-input limit; run stopped";
@@ -102,48 +102,71 @@ fn set_status(ir: &Ir, state: &mut SessionState, uid: &str, status: StepStatus) 
         .insert(uid, status);
 }
 
-/// `wait` の Step（`input.kind == "wait"`）か。種別だけを見て、進行を実行できるかは見ない（[`wait_busy`]）。
-/// 進行が空・読めない `wait` も含む。入力では受け付けず（`accept` の `BusyEntered`）、着地で `Warning` を出す（`land`）。
-pub(crate) fn is_wait(step: &fandhe_workshop_contract::ir::Step) -> bool {
-    step.input
-        .as_ref()
-        .and_then(|v| v.get("kind"))
+/// `wait` の宣言の判定（EP-1・EVT-20）。[`wait_of`] が返す。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wait {
+    /// `wait` の Step でない（`input.kind` が `wait` でない）。
+    No,
+    /// `wait` の Step だが、処理を動かすのに要る宣言が壊れている。入力では受け付けず（`accept` の `BusyEntered`）、
+    /// 入っても処理中にせず着地で `Warning` を 1 件だけ出し（`land`）、読み込みの輪にも数えない（`ir_load`）。
+    Broken,
+    /// 処理を動かせる `wait` の Step。入ると処理中になり（[`wait_busy`]）、最後の進行で受付になる（`tick`）。
+    Runnable,
+}
+
+/// Step の `wait` の宣言を判定する。生の宣言から「この `wait` を動かしてよいか」を読むのはここだけで、着地（`land`）・
+/// 入力（`accept`）・進行（`tick`）・読み込みの輪（`ir_load`）はこの結果だけを使う（同じ宣言への判断を食い違わせない）。
+///
+/// `wait` かは `input.kind` だけで決める。動かせるのは、入力の宣言が `WaitSpec` で読め（余分な欄を持たない。pack の
+/// `compile` と同じ）、`processing` が空でなく全項目が読め、確認の宣言が読め（`select_judge::confirm_decl`）、確認を省く
+/// 宣言が不正でない（`confirm::on_accept_mode` が `Invalid` でない）ときだけ。壊れた `wait` を処理中にすると、読めない
+/// 宣言で `tick` が `Warning` を返して宛先が残り、表示層が同じ進行を予約し直し続ける。`load_ir` はこの IR を断らない
+/// （#2247）ので、ここで止める（fail-closed）。
+pub(crate) fn wait_of(step: &fandhe_workshop_contract::ir::Step) -> Wait {
+    use fandhe_workshop_contract::input_spec::{InputKind, WaitSpec};
+    let Some(decl) = step.input.as_ref().and_then(Value::as_object) else {
+        return Wait::No;
+    };
+    if decl
+        .get("kind")
         .and_then(Value::as_str)
-        .and_then(fandhe_workshop_contract::input_spec::InputKind::from_str_opt)
-        == Some(fandhe_workshop_contract::input_spec::InputKind::Wait)
+        .and_then(InputKind::from_str_opt)
+        != Some(InputKind::Wait)
+    {
+        return Wait::No;
+    }
+    let mut rest = decl.clone();
+    rest.remove("kind");
+    let runnable = serde_json::from_value::<WaitSpec>(Value::Object(rest)).is_ok()
+        && !step.processing.is_empty()
+        && step
+            .processing
+            .iter()
+            .all(|v| fandhe_workshop_contract::effect::ProcessingTick::from_value(v).is_ok())
+        && crate::select_judge::confirm_decl(step).is_ok()
+        && !matches!(
+            crate::confirm::on_accept_mode(step),
+            crate::confirm::OnAccept::Invalid
+        );
+    if runnable {
+        Wait::Runnable
+    } else {
+        Wait::Broken
+    }
 }
 
-/// 処理を持つ `wait` の Step（`input.kind == "wait"` で `processing` を持つ。入ると処理中になる。EP-1・EVT-20）か。
-pub(crate) fn is_processing_wait(step: &fandhe_workshop_contract::ir::Step) -> bool {
-    is_wait(step) && !step.processing.is_empty()
-}
-
-/// 処理を持つ `wait` の Step（[`is_processing_wait`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。
-/// それ以外の Step と、進行が空か処理の宣言を読めない `wait` の Step（`wait_runnable`）は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
+/// 動かせる `wait` の Step（[`Wait::Runnable`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。それ以外は `None`
+/// （入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
 /// `started` は処理の回（[`crate::session::Busy::started`]。EVT-8・#2217）で、呼び出し元が入った操作の前のログの長さを渡す。
 pub(crate) fn wait_busy(
     step: &fandhe_workshop_contract::ir::Step,
     started: u32,
 ) -> Option<crate::session::Busy> {
-    (is_processing_wait(step) && wait_runnable(step)).then(|| crate::session::Busy {
+    (wait_of(step) == Wait::Runnable).then(|| crate::session::Busy {
         done: 0,
         total: u32::try_from(step.processing.len()).unwrap_or(u32::MAX),
         started,
     })
-}
-
-/// 処理を持つ `wait` の Step の、処理に要る宣言（進行の項目と確認の宣言）がどれも読めるか。読めない Step は入っても
-/// 処理中にしない。処理中にすると、読めない進行で `tick` が `Warning` を返して宛先が残り、表示層が同じ進行を予約し直し
-/// 続ける（受講者が何もしなくても警告が増える）。`load_ir` はこの IR を断らないので、ここで止める（fail-closed）。
-fn wait_runnable(step: &fandhe_workshop_contract::ir::Step) -> bool {
-    step.processing
-        .iter()
-        .all(|v| fandhe_workshop_contract::effect::ProcessingTick::from_value(v).is_ok())
-        && crate::select_judge::confirm_readable(step)
-        && !matches!(
-            crate::confirm::on_accept_mode(step),
-            crate::confirm::OnAccept::Invalid
-        )
 }
 
 /// Step に入るたびに、状態の入口の写しを無効にする（MOD-10、TASK-242 1/2。不変条件 I-1）。
@@ -381,8 +404,8 @@ fn land(
                     step: uid,
                 },
             });
-            // 進行が空か処理の宣言を読めない `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_runnable`）。
-            if is_wait(&node.step) && state.run.busy.is_none() {
+            // 宣言の壊れた `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_of`）。
+            if wait_of(&node.step) == Wait::Broken {
                 events.push(warning(stamp(generation, &node.uid), WAIT_NOT_RUNNABLE));
             }
             return;

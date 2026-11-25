@@ -216,19 +216,19 @@ enum Phase {
     /// 処理中（`busy`）。`InputReceived` と `Judged`（拒否 `busy`）だけを出し、状態を変えない（EVT-7）。
     Busy,
     /// 処理中の Step（`Entered` のまま処理中の `wait`）への取り消しの入力（`busy_class` が処理中に数えない入力はこれだけ）か、
-    /// 処理中でない `wait` の Step（進行が空・読めないものを含む）への入力。状態を変えない（受付は最後の進行だけが起こす。EP-1）。
+    /// 処理中でない `wait` の Step（宣言の壊れたものを含む。`transit::Wait::Broken`）への入力。状態を変えない（受付は最後の進行だけが起こす。EP-1）。
     BusyEntered,
     /// 上のいずれでもない（達成済みなど）。`InputReceived` と `Judged` だけを出す。
     Idle,
 }
 
-/// `wait` の Step か（`uid` で Step を引き、`transit::is_wait` で判定する）。進行が空・読めない `wait` も含める。
-/// `wait` の受付は最後の進行だけが起こす（EP-1）ので、進行を実行できない `wait` も入力では受け付けない。
+/// `wait` の Step か（`uid` で Step を引き、`transit::wait_of` で判定する）。宣言の壊れた `wait`（`Wait::Broken`）も含める。
+/// `wait` の受付は最後の進行だけが起こす（EP-1）ので、処理を動かせない `wait` も入力では受け付けない。
 fn is_wait(ir: &Ir, uid: &StepUid) -> bool {
     ir.nodes
         .iter()
         .find(|n| n.uid == uid.0)
-        .is_some_and(|n| crate::transit::is_wait(&n.step))
+        .is_some_and(|n| crate::transit::wait_of(&n.step) != crate::transit::Wait::No)
 }
 
 fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
@@ -239,7 +239,7 @@ fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
     let status = crate::instance::status_of(ir, run, uid);
     match status {
         // `wait` の Step は、処理中でなくても（遷移の上限で止まって `Entered` に戻ったとき・進行が空か読めないときなど）
-        // 入力では受け付けない。
+        // 入力では受け付けない（宣言の壊れた `wait` も含む）。
         StepStatus::Entered if run.busy.is_some() || is_wait(ir, uid) => Phase::BusyEntered,
         StepStatus::Entered => Phase::AwaitInput,
         StepStatus::Accepted => Phase::AwaitConfirm,
