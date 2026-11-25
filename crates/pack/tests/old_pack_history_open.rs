@@ -46,7 +46,7 @@ use fandhe_workshop_core::history_open::{OpeningCaps, VOCAB_MAX};
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::ops_record::SessionOp;
 use fandhe_workshop_core::recorded_session::RecordedSession;
-use fandhe_workshop_core::session::{RunState, Session, SessionState, Slice};
+use fandhe_workshop_core::session::{reload, RunState, Session, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::version_record::{record_versions, record_versions_with};
 use serde_json::Value;
@@ -111,32 +111,43 @@ fn with_recorded_engine(bytes: &[u8], engine: &str) -> Vec<u8> {
     serde_json::to_vec(&v).unwrap()
 }
 
-/// 開く側の 5 通り: 記録と同じ版・修正版 +1・副版 +1・主版 +1・実際の現行版（`opening`）。現行版も
-/// [`expected`] の表で分類するため、エンジンの版を上げても期待の手直しは要らない。
-fn openings(ir: &Ir, bytes: &[u8]) -> Vec<(String, HistoryVersions)> {
+/// 開く側の 5 通り: 記録と同じ版・修正版 +1・副版 +1・主版 +1・実際の現行版（`opening`）。作り物の 4 通りは作るときに
+/// 期待する関係を明示し、現行版は [`relation_by_components`] で分類する。現行版も [`expected`] の表で引くため、
+/// エンジンの版を上げても期待の手直しは要らない。
+fn openings(ir: &Ir, bytes: &[u8]) -> Vec<(String, HistoryVersions, EngineRelation)> {
     let r = recorded_engine(bytes);
-    let mut out: Vec<(String, HistoryVersions)> = [
-        r,
-        Version3 {
-            patch: r.patch + 1,
-            ..r
-        },
-        Version3 {
-            minor: r.minor + 1,
-            patch: 0,
-            ..r
-        },
-        Version3 {
-            major: r.major + 1,
-            minor: 0,
-            patch: 0,
-        },
+    let mut out: Vec<(String, HistoryVersions, EngineRelation)> = [
+        (r, EngineRelation::Same),
+        (
+            Version3 {
+                patch: r.patch + 1,
+                ..r
+            },
+            EngineRelation::OpeningNewerSameMajor,
+        ),
+        (
+            Version3 {
+                minor: r.minor + 1,
+                patch: 0,
+                ..r
+            },
+            EngineRelation::OpeningNewerSameMajor,
+        ),
+        (
+            Version3 {
+                major: r.major + 1,
+                minor: 0,
+                patch: 0,
+            },
+            EngineRelation::OpeningNewerMajor,
+        ),
     ]
     .into_iter()
-    .map(|v| (v.to_string(), opening_with_engine(ir, v)))
+    .map(|(v, rel)| (v.to_string(), opening_with_engine(ir, v), rel))
     .collect();
     let current = opening(ir);
-    out.push((format!("current {}", current.engine), current));
+    let rel = relation_by_components(&r, &Version3::parse(&current.engine).unwrap());
+    out.push((format!("current {}", current.engine), current, rel));
     out
 }
 
@@ -153,12 +164,16 @@ enum EngineRelation {
     RecordedNewer,
 }
 
-fn engine_relation(recorded: &Version3, opening: &Version3) -> EngineRelation {
-    if recorded > opening {
+/// 主・副・修の成分の組から関係を求める。本番の判定（`Version3` の順序・`same_major`）の回帰が期待に写らないよう、
+/// それらを使わない。
+fn relation_by_components(recorded: &Version3, opening: &Version3) -> EngineRelation {
+    let h = (recorded.major, recorded.minor, recorded.patch);
+    let o = (opening.major, opening.minor, opening.patch);
+    if h > o {
         EngineRelation::RecordedNewer
-    } else if !recorded.same_major(opening) {
+    } else if h.0 != o.0 {
         EngineRelation::OpeningNewerMajor
-    } else if recorded == opening {
+    } else if h == o {
         EngineRelation::Same
     } else {
         EngineRelation::OpeningNewerSameMajor
@@ -215,13 +230,9 @@ fn assert_open_and_boot(
     bytes: &[u8],
     ir: &Ir,
     initial: &SessionState,
-    (label, opening): (&str, &HistoryVersions),
+    (label, opening, relation): (&str, &HistoryVersions, EngineRelation),
     sample: Sample,
 ) {
-    let relation = engine_relation(
-        &recorded_engine(bytes),
-        &Version3::parse(&opening.engine).unwrap(),
-    );
     let ctx = format!("{label} ({relation:?}, {sample:?})");
     let caps = OpeningCaps::current();
     let got = open_with(bytes, ir, opening, &caps, initial.clone());
@@ -236,17 +247,17 @@ fn assert_open_and_boot(
     match expected(relation, sample) {
         Ok(axes) => {
             let (state, got_axes) = got.unwrap_or_else(|v| panic!("{ctx}: 開く: {:?}", v.code()));
-            assert_eq!(state, snapshot_of(bytes), "{ctx}: 状態が写しと等しい");
+            assert!(state == snapshot_of(bytes), "{ctx}: 状態が写しと等しい");
             assert_eq!(got_axes, axes, "{ctx}: 違いの軸");
             match (sample, boot) {
-                (Sample::NoOps, BootOutcome::Fresh(_)) => {}
+                (Sample::NoOps, BootOutcome::Fresh(session)) => {
+                    assert_fresh(&session, initial, &ctx);
+                }
                 (Sample::WithOps, BootOutcome::Restored { session, notes }) => {
-                    assert_eq!(
-                        notes.is_some(),
-                        axes.is_some(),
-                        "{ctx}: 変換の注記は変換して開いたときだけ"
-                    );
-                    assert_resumed_with_one_reload(&session, bytes);
+                    let boot_axes: Option<Vec<VersionAxis>> =
+                        notes.map(|n| n.diffs().iter().map(|d| d.axis).collect());
+                    assert_eq!(boot_axes, axes, "{ctx}: 起動の変換の注記の軸");
+                    assert_resumed_with_one_reload(&session, bytes, &ctx);
                 }
                 (_, other) => panic!("{ctx}: 起動の結果が表と違う: {}", boot_kind(&other)),
             }
@@ -257,13 +268,23 @@ fn assert_open_and_boot(
                 Ok(_) => panic!("{ctx}: 開かないことを期待した"),
             }
             match boot {
-                BootOutcome::NotOpened { verdict, .. } => {
+                BootOutcome::NotOpened { session, verdict } => {
                     assert_eq!(verdict, want, "{ctx}: 起動の判定");
+                    assert_fresh(&session, initial, &ctx);
                 }
                 other => panic!("{ctx}: 起動では開かない: {}", boot_kind(&other)),
             }
         }
     }
+}
+
+/// 新しく始めた実行環境が初期状態のままで、記録が空であること（`boot_session` の規則 2・4）。
+fn assert_fresh(session: &RecordedSession, initial: &SessionState, ctx: &str) {
+    assert!(
+        session.session().state() == initial,
+        "{ctx}: 初期状態のまま（再読み込みしない・開けなかった履歴の状態を使わない）"
+    );
+    assert!(session.ops().is_empty(), "{ctx}: 記録が空");
 }
 
 /// 起動の結果の種類の名前（失敗の文言に状態や履歴の中身を出さないため。SAFE-40）。
@@ -275,34 +296,54 @@ fn boot_kind(o: &BootOutcome) -> &'static str {
     }
 }
 
-/// 復元したセッションが、`bytes` の記録の `ops` を順序ごと保ったまま末尾に `Reload` を 1 件足したもので、ログの
-/// 再読み込みが 1 件・ログの末尾であること（`boot_session` の規則 3）。
-fn assert_resumed_with_one_reload(session: &RecordedSession, bytes: &[u8]) {
+/// 復元したセッションが `boot_session` の規則 3（SAVE-4）どおりであること。記録の `ops` を順序ごと保ったまま末尾に
+/// `Reload` を 1 件足し、状態は写しに再読み込みを 1 回かけたもの（進行を保ち、世代が 1 上がり、ログの末尾に
+/// `Reloaded` が 1 件足される）。
+fn assert_resumed_with_one_reload(session: &RecordedSession, bytes: &[u8], ctx: &str) {
     let recorded: Value = serde_json::from_slice(bytes).unwrap();
     let recorded_ops: Vec<SessionOp> = serde_json::from_value(recorded["ops"].clone()).unwrap();
     let ops = session.ops();
     assert_eq!(
         ops.len(),
         recorded_ops.len() + 1,
-        "記録の末尾に再読み込みが 1 件足される"
+        "{ctx}: 記録の末尾に再読み込みが 1 件足される"
     );
     assert!(
         ops[..recorded_ops.len()] == recorded_ops[..],
-        "記録の ops が順序ごと残る"
+        "{ctx}: 記録の ops が順序ごと残る"
     );
     assert!(
         matches!(ops.last(), Some(HistoryOp::Reload)),
-        "末尾の操作が Reload"
+        "{ctx}: 末尾の操作が Reload"
     );
-    let log = &session.session().state().log;
-    let reloads = log
-        .iter()
-        .filter(|e| matches!(e, Event::Reloaded { .. }))
-        .count();
-    assert_eq!(reloads, 1, "再読み込みの事実が 1 件");
+
+    let snap = snapshot_of(bytes);
+    let state = session.session().state();
     assert!(
-        matches!(log.last(), Some(Event::Reloaded { .. })),
-        "ログの末尾が Reloaded"
+        *state == reload(snap.clone()).0,
+        "{ctx}: 状態は写しに再読み込みを 1 回かけたもの"
+    );
+    assert_eq!(
+        state.run.generation.0,
+        snap.run.generation.0 + 1,
+        "{ctx}: 世代が 1 上がる"
+    );
+    assert!(
+        state.run.current == snap.run.current && state.run.slices == snap.run.slices,
+        "{ctx}: 記録した進行（現在の Step・Step の状態）を保つ"
+    );
+    assert_eq!(
+        state.log.len(),
+        snap.log.len() + 1,
+        "{ctx}: ログは写しに 1 件足したもの"
+    );
+    assert!(
+        state.log[..snap.log.len()] == snap.log[..],
+        "{ctx}: 写しのログが順序ごと残る"
+    );
+    assert!(
+        matches!(state.log.last(), Some(Event::Reloaded { .. })),
+        "{ctx}: ログの末尾が Reloaded"
     );
 }
 
@@ -386,8 +427,8 @@ fn ext9_frozen_history_opens_with_its_v1_ir() {
     let ir = load_ir(&v1_golden_bytes("min-3step-pack")).unwrap();
     let bytes = frozen_history();
     let initial = initial_at_start(&ir);
-    for (label, op) in &openings(&ir, &bytes) {
-        assert_open_and_boot(&bytes, &ir, &initial, (label, op), Sample::WithOps);
+    for (label, op, rel) in &openings(&ir, &bytes) {
+        assert_open_and_boot(&bytes, &ir, &initial, (label, op, *rel), Sample::WithOps);
     }
 
     // 現行より新しいエンジンで記録した履歴（版の欄だけを書き換える）は、現行の版では断る（V-v-2）。
@@ -414,7 +455,7 @@ fn ext9_frozen_history_opens_with_its_v1_ir() {
             &with_recorded_engine(&bytes, &newer.to_string()),
             &ir,
             &initial,
-            (&label, &op),
+            (&label, &op, EngineRelation::RecordedNewer),
             Sample::WithOps,
         );
     }
@@ -524,8 +565,8 @@ fn ext9_contract_empty_history_sample_opens_in_current_engine() {
     // `ops` が 0 件の試料。開く側を 5 通り回し、開けるときも起動では新しく始める（`Fresh`）。
     let (ir, initial) = contract_ir_and_initial();
     let bytes = contract_history("empty");
-    for (label, op) in &openings(&ir, &bytes) {
-        assert_open_and_boot(&bytes, &ir, &initial, (label, op), Sample::NoOps);
+    for (label, op, rel) in &openings(&ir, &bytes) {
+        assert_open_and_boot(&bytes, &ir, &initial, (label, op, *rel), Sample::NoOps);
     }
 }
 
@@ -539,9 +580,9 @@ fn ext9_stale_contract_samples_are_closed_for_a_non_version_reason() {
     let (ir, initial) = contract_ir_and_initial();
     for name in ["two-rounds", "draft-rejected"] {
         let bytes = contract_history(name);
-        for (label, op) in &openings(&ir, &bytes) {
+        for (label, op, rel) in &openings(&ir, &bytes) {
             let label = format!("{name} {label}");
-            assert_open_and_boot(&bytes, &ir, &initial, (&label, op), Sample::Stale);
+            assert_open_and_boot(&bytes, &ir, &initial, (&label, op, *rel), Sample::Stale);
         }
     }
 }

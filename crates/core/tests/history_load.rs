@@ -760,14 +760,19 @@ fn reload_history_is_replay_mismatch_until_task320() {
     assert_eq!((d, c), (Disposition::Refused, LoadReason::ReplayMismatch));
 
     // 現行の版（`opening`）でも開く。判定は版の関係で決まる（VER-2 の V-0・V-v-1・V-v-3・V-v-2）。同じ主版で現行が
-    // 新しければ版の違いで説明できる不一致（`replay_diverged`）、主版が違えば段 6 で止まる。
-    let h = Version3::parse(&recorded).unwrap();
-    let cur = Version3::parse(&opening(&ir()).engine).unwrap();
-    let want = if h > cur {
+    // 新しければ版の違いで説明できる不一致（`replay_diverged`）、主版が違えば段 6 で止まる。関係は主・副・修の成分の
+    // 組で求め、本番の判定（`Version3` の順序・`same_major`）の回帰が期待に写らないようにする。
+    let parts = |v: &str| {
+        let v = Version3::parse(v).unwrap();
+        (v.major, v.minor, v.patch)
+    };
+    let cur = opening(&ir()).engine;
+    let (h, o) = (parts(&recorded), parts(&cur));
+    let want = if h > o {
         (Disposition::Refused, LoadReason::EngineNewer)
-    } else if !h.same_major(&cur) {
+    } else if h.0 != o.0 {
         (Disposition::ViewOnly, LoadReason::EngineMajor)
-    } else if h == cur {
+    } else if h == o {
         (Disposition::Refused, LoadReason::ReplayMismatch)
     } else {
         (Disposition::ViewOnly, LoadReason::ReplayDiverged)
