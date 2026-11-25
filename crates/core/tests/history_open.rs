@@ -265,7 +265,7 @@ fn replay_mismatch_is_separated_from_diverged() {
     let o = open_history(&ir, &opening, &caps(), initial(), &h);
     assert_closed(&o, Disposition::ViewOnly, LoadReason::ReplayDiverged);
 
-    // エンジンの副版だけが違い、写しも一致しないときも、版の違いで説明できるので表示だけ（VER-4）。導出を変えたエンジンの
+    // 段 5〜7 を通った履歴について、再適用の失敗と写しの不一致の両方を版の 6 欄で振り分ける（VER-4）。エンジンの副版だけが違うときも表示だけ。導出を変えたエンジンの
     // 副版を上げる規則（`docs/history-format.md` 8 節）は、前の版で保存した履歴をこの経路に通す。版を上げなければ、
     // 同じ版の上の `replay_mismatch`（書き換えられた履歴の扱い）になる。
     let older = edited(&h, |h| h.versions.engine = "0.0.0".to_owned());

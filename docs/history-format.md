@@ -112,7 +112,7 @@
 - 上げる時期: 導出を変える PR の中で上げる
 - マージの前の確認: 最新の main を取り込み、その時点の main の副版から 1 上がっていることを確かめる
 - #2207 は、マージの時に `0.0.0` を `0.1.0` に上げる
-- 判定の条件: `crates/core/src/history_open.rs` の `mismatch`。適用し直しが写しと一致しない履歴は、`versions` の
+- 判定の条件: `crates/core/src/history_open.rs` の `mismatch`。段 5〜7 を通った履歴について、再適用の失敗と写しの不一致の両方を版の 6 欄で振り分ける。`versions` の
   6 欄すべてが開く側と一致すれば `replay_mismatch`、どれかが違えば `replay_diverged`（表示だけ）になる（VER-4）
 - 本節で決めないもの: 主版の違い（段 6 の `engine_major`）を使う配信の後の運用と、実在する別の版での確かめ（#1058・#1059）
 - 根拠: `crates/core/tests/history_open.rs` の `replay_mismatch_is_separated_from_diverged`、

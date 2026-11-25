@@ -32,7 +32,7 @@ use serde_json::Value;
 /// エンジンの版。core の crate の版（workspace の版）を継ぐ。
 ///
 /// 正はルートの `Cargo.toml` の `[workspace.package]` の `version` の 1 か所である。適用し直して得る状態が変わる
-/// 変更では副版を上げる（`docs/history-format.md` 8 節。2026-11-25 の決定）。適用し直しが写しと一致しない履歴は、
+/// 変更では副版を上げる（`docs/history-format.md` 8 節。2026-11-25 の決定）。段 5〜7 を通った履歴について、再適用の失敗と写しの不一致の両方を版の 6 欄で振り分ける。
 /// `versions` の 6 欄すべてが開く側と一致すれば `replay_mismatch`、どれかが違えば `replay_diverged` になる
 /// （`history_open::mismatch`）。
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
