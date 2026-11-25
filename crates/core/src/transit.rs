@@ -55,9 +55,9 @@ use crate::step_status::StepStatus;
 /// 遷移先が IR に無いときの固定文。
 const UNKNOWN_TARGET: &str = "transition target is not in the course; transition skipped";
 
-/// 処理の宣言（進行の項目・確認の宣言）を読めない `wait` の Step に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
+/// 進行が空か、処理の宣言（進行の項目・確認の宣言）を読めない `wait` の Step に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
 const WAIT_NOT_RUNNABLE: &str =
-    "the wait step's processing or confirm cannot be read; processing not started";
+    "the wait step's processing is empty or its processing or confirm cannot be read; processing not started";
 
 /// 上限に達して止めたときの固定文。
 const LIMIT_REACHED: &str = "internal transitions reached the per-input limit; run stopped";
@@ -102,20 +102,24 @@ fn set_status(ir: &Ir, state: &mut SessionState, uid: &str, status: StepStatus) 
         .insert(uid, status);
 }
 
-/// 処理を持つ `wait` の Step（`input.kind == "wait"` で `processing` を持つ。入ると処理中になる。EP-1・EVT-20）か。
-pub(crate) fn is_processing_wait(step: &fandhe_workshop_contract::ir::Step) -> bool {
-    let is_wait = step
-        .input
+/// `wait` の Step（`input.kind == "wait"`）か。種別だけを見て、進行を実行できるかは見ない（[`wait_busy`]）。
+/// 進行が空・読めない `wait` も含む。入力では受け付けず（`accept` の `BusyEntered`）、着地で `Warning` を出す（`land`）。
+pub(crate) fn is_wait(step: &fandhe_workshop_contract::ir::Step) -> bool {
+    step.input
         .as_ref()
         .and_then(|v| v.get("kind"))
         .and_then(Value::as_str)
         .and_then(fandhe_workshop_contract::input_spec::InputKind::from_str_opt)
-        == Some(fandhe_workshop_contract::input_spec::InputKind::Wait);
-    is_wait && !step.processing.is_empty()
+        == Some(fandhe_workshop_contract::input_spec::InputKind::Wait)
+}
+
+/// 処理を持つ `wait` の Step（`input.kind == "wait"` で `processing` を持つ。入ると処理中になる。EP-1・EVT-20）か。
+pub(crate) fn is_processing_wait(step: &fandhe_workshop_contract::ir::Step) -> bool {
+    is_wait(step) && !step.processing.is_empty()
 }
 
 /// 処理を持つ `wait` の Step（[`is_processing_wait`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。
-/// それ以外の Step と、処理の宣言を読めない `wait` の Step（`wait_runnable`）は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
+/// それ以外の Step と、進行が空か処理の宣言を読めない `wait` の Step（`wait_runnable`）は `None`（入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
 /// `started` は処理の回（[`crate::session::Busy::started`]。EVT-8・#2217）で、呼び出し元が入った操作の前のログの長さを渡す。
 pub(crate) fn wait_busy(
     step: &fandhe_workshop_contract::ir::Step,
@@ -377,8 +381,8 @@ fn land(
                     step: uid,
                 },
             });
-            // 処理の宣言を読めない `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_runnable`）。
-            if is_processing_wait(&node.step) && state.run.busy.is_none() {
+            // 進行が空か処理の宣言を読めない `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_runnable`）。
+            if is_wait(&node.step) && state.run.busy.is_none() {
                 events.push(warning(stamp(generation, &node.uid), WAIT_NOT_RUNNABLE));
             }
             return;

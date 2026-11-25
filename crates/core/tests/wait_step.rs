@@ -561,3 +561,47 @@ fn ep1_a_wait_step_with_an_unreadable_confirm_does_not_start_processing() {
         assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
     }
 }
+
+/// EP-1: 進行が空の `wait` の Step は、入っても処理中にならず、入った操作の `Warning` 1 件だけで知らせる。受付を返す
+/// `on.cancel` の規則と `confirm: none` があっても、取り消しの入力で受付・達成・遷移に進まない（受付は最後の進行だけ）。
+#[test]
+fn ep1_a_wait_step_with_empty_processing_warns_on_entry_and_does_not_accept_input() {
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.processing = vec![];
+            n.step.rules = vec![
+                json!({ "id": "r-cancel", "on": { "cancel": true }, "outcome": { "kind": "accept" } }),
+            ];
+        }
+    }
+    let mut s = Session::new(ir);
+    s.apply(Op::Control(Control::Begin("s-1".into())));
+    s.apply(Op::Input(Input::Command("/make-note first-note".into())));
+    while let Some(addr) = next_tick(s.state()) {
+        s.apply(Op::Tick(addr));
+    }
+    let landed = s
+        .apply(Op::Input(Input::Ui {
+            view: "v-files".into(),
+            path: "notes/draft".into(),
+        }))
+        .to_vec();
+    assert_eq!(s.state().run.current, Some(uid("main/st-2")));
+    assert_eq!(s.state().run.busy, None, "空の進行では処理中にしない");
+    let warnings = landed
+        .iter()
+        .filter(|e| matches!(e, Event::Warning { .. }))
+        .count();
+    assert_eq!(warnings, 1, "着地で 1 回だけ知らせる: {landed:?}");
+    let run = s.state().run.clone();
+    let events = s.apply(Op::Input(Input::Cancel)).to_vec();
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::Accepted { .. } | Event::Achieved { .. })),
+        "{events:?}"
+    );
+    assert_eq!(s.state().run, run, "状態を変えない");
+    assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+}
