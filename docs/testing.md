@@ -14704,8 +14704,11 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   - `crates/web/src/view_only_notice.rs` の単体の試験: `replay_diverged` の通知が理由のコードの後に、たどり直すと記録と一致しないため続きから進めないことの文で終わる。
 - 版を上げた後の確かめ: 版に依存する試験を開く側の版から相対で作り（`history_open.rs` の `ver4_engine_minor_is_converted`・
   `fail_closed_for_versions_that_must_not_open`）、凍結した履歴を開く試験は開く側のエンジンの版を履歴が記録した版にそろえた
-  （`history_load.rs`・`crates/pack/tests/old_pack_history_open.rs`）。ルートの版を仮に `0.1.0` にして `cargo test --workspace` が
-  全件通ることを確かめた（2026-11-25）。
+  （`history_load.rs`・`crates/pack/tests/old_pack_history_open.rs`）。`old_pack_history_open.rs` は現行の版（`opening`）で開くケースも
+  残し（`ext9_frozen_history_opens_in_the_current_engine`・`ext9_frozen_history_with_engine_relative_to_the_current_engine`、契約の試料の 2 件）、
+  現行の版との関係に応じて、より新しい版は `engine_newer`、同じ主版の古い版は変換して読み込み・復元、写しと一致しない試料は
+  同じ版で `replay_mismatch`・副版が上がった後は `replay_diverged` になることを確かめる。ルートの版を仮に `0.1.0` にして
+  `cargo test --workspace` が全件通ることを確かめた（2026-11-25）。
 - 変異: `VER4-3`（エンジンの版だけの違いを同じ版として扱う）・`VER4-4`（`replay_diverged` の理由の文を消す）は、手で当てて対象の試験が失敗することを確かめた（2026-11-25）。
 - 範囲外: 版を上げる変更そのもの（#2207 のマージの時に `0.0.0` → `0.1.0`）、主版の違い（`engine_major`）の運用と実在する別の版での確かめ（#1058・#1059）。
 - 限界: 版を上げ忘れた変更と、main に入る前の途中のビルド同士は区別できない（機械の検査は無い）。通知の文は仮置き（最終の文面は TASK-549）。試験の作成者は AI で、人の確認は得ていない。

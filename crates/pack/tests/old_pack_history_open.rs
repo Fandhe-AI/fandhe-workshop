@@ -103,6 +103,39 @@ fn opening_as_recorded(ir: &Ir, bytes: &[u8]) -> HistoryVersions {
     op
 }
 
+/// 履歴が記録したエンジンの版と、現行のエンジン（`opening`）の版の関係。現行の版で開く試験が期待を選ぶのに使う。
+#[derive(Debug, PartialEq, Eq)]
+enum EngineRelation {
+    Same,
+    /// 同じ主版で、現行のほうが新しい（副版・修正版が上がった後）。
+    CurrentNewer,
+    /// 履歴のほうが新しい。
+    RecordedNewer,
+    OtherMajor,
+}
+
+fn engine_relation(ir: &Ir, bytes: &[u8]) -> EngineRelation {
+    let current = Version3::parse(&opening(ir).engine).unwrap();
+    let v: Value = serde_json::from_slice(bytes).unwrap();
+    let recorded = Version3::parse(v["versions"]["engine"].as_str().unwrap()).unwrap();
+    if recorded > current {
+        EngineRelation::RecordedNewer
+    } else if !recorded.same_major(&current) {
+        EngineRelation::OtherMajor
+    } else if recorded == current {
+        EngineRelation::Same
+    } else {
+        EngineRelation::CurrentNewer
+    }
+}
+
+/// `bytes` の履歴のエンジンの版を `engine` に書き換える。
+fn with_recorded_engine(bytes: &[u8], engine: &str) -> Vec<u8> {
+    let mut v: Value = serde_json::from_slice(bytes).unwrap();
+    v["versions"]["engine"] = Value::String(engine.to_owned());
+    serde_json::to_vec(&v).unwrap()
+}
+
 /// 現行のエンジンの上限で `bytes` を開き、状態か判定を返す。
 fn open_with(
     bytes: &[u8],
@@ -294,6 +327,121 @@ fn ext9_frozen_history_opens_in_a_next_engine_with_one_more_extension_point() {
     );
 }
 
+#[test]
+fn ext9_frozen_history_opens_in_the_current_engine() {
+    // 開く側の版を履歴にそろえず、現行のエンジンの版（`ENGINE_VERSION`）で開く。同じ版なら変換なしで開き、副版が
+    // 上がった後なら engine の軸だけの違いとして変換して開き、復元もできる（`docs/history-format.md` 8 節）。
+    let ir = load_ir(&v1_golden_bytes("min-3step-pack")).unwrap();
+    let bytes = frozen_history();
+    let relation = engine_relation(&ir, &bytes);
+    assert!(
+        matches!(
+            relation,
+            EngineRelation::Same | EngineRelation::CurrentNewer
+        ),
+        "凍結した履歴は現行と同じか古い同じ主版のエンジンで記録した: {relation:?}"
+    );
+    let (state, axes) = open_with(
+        &bytes,
+        &ir,
+        &opening(&ir),
+        &OpeningCaps::current(),
+        initial_at_start(&ir),
+    )
+    .unwrap_or_else(|v| panic!("現行の版で開く: {:?}", v.code()));
+    assert_eq!(state, snapshot_of(&bytes), "状態が写しと等しい");
+    let expected_axes = match relation {
+        EngineRelation::Same => None,
+        _ => Some(vec![VersionAxis::Engine]),
+    };
+    assert_eq!(axes, expected_axes, "違いの軸は現行の版との関係で決まる");
+
+    let outcome = boot_session(
+        Some(&bytes),
+        ir.clone(),
+        &opening(&ir),
+        &OpeningCaps::current(),
+        initial_at_start(&ir),
+        "s-1",
+    );
+    let BootOutcome::Restored { notes, .. } = outcome else {
+        panic!("現行の版で復元される");
+    };
+    assert_eq!(
+        notes.is_some(),
+        relation == EngineRelation::CurrentNewer,
+        "変換の注記は版が違うときだけ"
+    );
+}
+
+#[test]
+fn ext9_frozen_history_with_engine_relative_to_the_current_engine() {
+    // 履歴の版を現行から相対で書き換え、現行の版で開く。より新しい版は断り（`engine_newer`）、副版が古い履歴は
+    // 変換して開く。書き換えるのは版の欄だけで、段 6 で決まる。
+    let ir = load_ir(&v1_golden_bytes("min-3step-pack")).unwrap();
+    let current = Version3::parse(&opening(&ir).engine).unwrap();
+    let base = frozen_history();
+    for newer in [
+        format!("{}.{}.{}", current.major, current.minor, current.patch + 1),
+        format!("{}.{}.0", current.major, current.minor + 1),
+        format!("{}.0.0", current.major + 1),
+    ] {
+        let r = open_with(
+            &with_recorded_engine(&base, &newer),
+            &ir,
+            &opening(&ir),
+            &OpeningCaps::current(),
+            initial_at_start(&ir),
+        );
+        let Err(Verdict::Refused { code }) = r else {
+            panic!("{newer}: より新しいエンジンの履歴は断る");
+        };
+        assert_eq!(code, LoadReason::EngineNewer, "{newer}");
+    }
+
+    // 現行の 1 つ下の副版で記録した履歴（現行が 0.0.x なら下が無いので、副版を 1 上げた次の版で開いて模す）。
+    let (older, next) = if current.minor > 0 {
+        (
+            format!("{}.{}.0", current.major, current.minor - 1),
+            opening(&ir),
+        )
+    } else {
+        let next_engine =
+            Version3::parse(&format!("{}.{}.0", current.major, current.minor + 1)).unwrap();
+        (
+            opening(&ir).engine,
+            record_versions_with(&ir, next_engine, &content_hash(&ir).unwrap()).unwrap(),
+        )
+    };
+    let bytes = with_recorded_engine(&base, &older);
+    let (state, axes) = open_with(
+        &bytes,
+        &ir,
+        &next,
+        &OpeningCaps::current(),
+        initial_at_start(&ir),
+    )
+    .unwrap_or_else(|v| panic!("{older}: 変換して開く: {:?}", v.code()));
+    assert_eq!(state, snapshot_of(&bytes), "状態が写しと等しい");
+    assert_eq!(
+        axes,
+        Some(vec![VersionAxis::Engine]),
+        "違いは engine の軸だけ"
+    );
+    let outcome = boot_session(
+        Some(&bytes),
+        ir.clone(),
+        &next,
+        &OpeningCaps::current(),
+        initial_at_start(&ir),
+        "s-1",
+    );
+    assert!(
+        matches!(outcome, BootOutcome::Restored { notes: Some(_), .. }),
+        "{older}: 変換して復元される"
+    );
+}
+
 /// 契約の試料の教材（min-3step の JSON）と、試料が使う初期状態。
 fn contract_ir_and_initial() -> (Ir, SessionState) {
     let ir = load_ir(
@@ -332,13 +480,30 @@ fn ext9_contract_empty_history_sample_opens_in_the_recording_engine() {
         ir.clone(),
         &opening_as_recorded(&ir, &bytes),
         &OpeningCaps::current(),
-        initial,
+        initial.clone(),
         "s-1",
     );
     assert!(
         matches!(outcome, BootOutcome::Fresh(_)),
         "ops が 0 件なら新しく始める"
     );
+
+    // 現行の版でも開く。違いの軸は現行の版との関係で決まる。
+    let relation = engine_relation(&ir, &bytes);
+    let (state, axes) = open_with(&bytes, &ir, &opening(&ir), &OpeningCaps::current(), initial)
+        .unwrap_or_else(|v| panic!("現行の版で開く: {:?}", v.code()));
+    assert_eq!(state, snapshot_of(&bytes), "状態が写しと等しい");
+    match relation {
+        EngineRelation::Same => assert!(axes.is_none(), "同じ版は変換なし"),
+        EngineRelation::CurrentNewer => {
+            assert_eq!(
+                axes,
+                Some(vec![VersionAxis::Engine]),
+                "違いは engine の軸だけ"
+            );
+        }
+        other => panic!("試料は現行と同じか古い同じ主版のエンジンで記録した: {other:?}"),
+    }
 }
 
 #[test]
@@ -370,6 +535,38 @@ fn ext9_stale_contract_samples_are_closed_for_a_non_version_reason() {
         };
         assert_eq!(code, LoadReason::ReplayMismatch, "{name}");
         assert!(!version_reasons.contains(&code), "{name}: 版の理由ではない");
+
+        // 現行の版で開くと、版が同じなら同じく断り、副版が上がった後は版の違いで説明できる不一致（表示だけ）になる。
+        let current = open_with(
+            &bytes,
+            &ir,
+            &opening(&ir),
+            &OpeningCaps::current(),
+            initial.clone(),
+        );
+        match engine_relation(&ir, &bytes) {
+            EngineRelation::Same => assert!(
+                matches!(
+                    current,
+                    Err(Verdict::Refused {
+                        code: LoadReason::ReplayMismatch
+                    })
+                ),
+                "{name}: 同じ版では replay_mismatch"
+            ),
+            EngineRelation::CurrentNewer => assert!(
+                matches!(
+                    current,
+                    Err(Verdict::ViewOnly {
+                        code: LoadReason::ReplayDiverged
+                    })
+                ),
+                "{name}: 副版が上がった後は replay_diverged"
+            ),
+            other => {
+                panic!("{name}: 試料は現行と同じか古い同じ主版のエンジンで記録した: {other:?}")
+            }
+        }
     }
 }
 
