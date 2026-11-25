@@ -97,6 +97,8 @@ mod tests {
         assert!(t.ends_with(reason));
         assert!(reason.contains("記録された状態と一致しません"));
         assert!(reason.contains("参照元"));
+        // 再開できない旨は、戻り値とは独立した期待値で確かめる（通知の文の中心。docs/history-format.md 8 節）。
+        assert!(reason.ends_with("続きからは進められません。"));
         assert!(!reason.contains(['{', '"', '<']));
     }
 
