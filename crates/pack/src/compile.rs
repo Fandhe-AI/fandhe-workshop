@@ -204,6 +204,8 @@ pub fn compile(pack: &LoadedPack) -> Result<Ir, Vec<Diagnostic>> {
     diags.extend(crate::slot_check::check_expanded(pack, &ex.nodes, &starts));
     // 引数の置換の後に `do_levels` の値や `do` が空になる組も止める（PACK-50）。
     diags.extend(crate::guidance::check_do_levels_expanded(pack, &ex.nodes));
+    // 確認を省く `wait` の Step だけの輪（#2209）は、受講者の入力なしに進行が続くので IR に載せない（`validate` と同じ検査）。
+    diags.extend(crate::reach::check_auto_cycles(&ex.nodes, &ex.node_files));
     diags.extend(crate::profile::check_profile_steps(&profile, &pack.scopes));
     // 実体ごとに同じ定義から同じ診断が重なるため、同じ内容のものは 1 件にする。
     let mut seen = BTreeSet::new();
