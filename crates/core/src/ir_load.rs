@@ -10,8 +10,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use fandhe_workshop_contract::effect::ProcessingTick;
-use fandhe_workshop_contract::input_spec::InputKind;
 use fandhe_workshop_contract::ir::{is_supported_ir_format, Ir, Node, SUPPORTED_IR_FORMATS};
 use fandhe_workshop_contract::limits::{
     IrValueLimitReason, LimitReason, LoadEntry, MAX_TRANSITIONS_PER_INPUT,
@@ -238,27 +236,13 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
 
 /// 入ると処理中になり、最後の進行で受講者の入力なしに達成する Step か（語彙 v1 の EP-1。#2205）。
 ///
-/// `wait` の入力で `processing` を持ち、その全項目が読め（`ProcessingTick::from_value`）、確認の省略が読める
-/// （`confirm::on_accept_mode` が `Achieve`）もの。読めない進行の項目や省略の宣言を持つ Step は、進行の途中か完了で
-/// `tick` が `Warning` を出して止まり、達成にならないので含めない。
-/// `use` の Step は入ると呼び出し先へ移るので含めない。`wait` の宣言は `kind` だけを読む。実行時に処理中を始める
-/// 判定（#2207 の `transit::wait_busy`）も `kind` だけを読むので、`WaitSpec` が拒む余分な欄を持つ宣言も自動で進む。
+/// 動かせる `wait` の Step（`transit::wait_of` が `Runnable`。実行時に処理中を始める判定と同じ 1 か所）で、確認の省略が
+/// 読める（`confirm::on_accept_mode` が `Achieve`）もの。宣言の壊れた `wait`（`WaitSpec` が拒む余分な欄・空や読めない
+/// 進行・読めない確認）は実行時に処理中にならず進まないので含めない。
+/// `use` の Step は入ると呼び出し先へ移るので含めない。
 fn is_auto_wait(node: &Node) -> bool {
     node.enter.is_none()
-        && !node.step.processing.is_empty()
-        && node
-            .step
-            .processing
-            .iter()
-            .all(|v| ProcessingTick::from_value(v).is_ok())
-        && node
-            .step
-            .input
-            .as_ref()
-            .and_then(|v| v.get("kind"))
-            .and_then(serde_json::Value::as_str)
-            .and_then(InputKind::from_str_opt)
-            == Some(InputKind::Wait)
+        && crate::transit::wait_of(&node.step) == crate::transit::Wait::Runnable
         && matches!(
             crate::confirm::on_accept_mode(&node.step),
             crate::confirm::OnAccept::Achieve(_)

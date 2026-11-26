@@ -262,3 +262,83 @@ fn a_cycle_only_through_a_conditional_or_a_later_unconditional_next_is_not_refus
     ));
     assert!(cycle_items(&t).is_empty());
 }
+
+#[test]
+fn a_cycle_through_a_module_call_and_return_is_refused() {
+    // 章の w1 → use の u（モジュール m の mw に入る）→ mw は final なので達成で u へ戻り、u の next で w1 へ戻る。
+    // core の着地の規則（`use` は呼び出し先へ、`final` は呼び出し元へ）と同じに出入りをたどり、両方の wait を輪として出す。
+    let t = Tmp::new("wait-cycle-module");
+    t.put("workshop.yaml", WORKSHOP.as_bytes());
+    t.put(
+        "chapters/c1/chapter.yaml",
+        format!(
+            "id: c1\ntitle: C\nstarts: [{{id: s1, node: w1}}]\nsteps:\n{}  - {{id: u, title: U, use: {{module: m, instance: i1}}, next: [{{to: w1}}]}}\n",
+            wait_step("w1", "u", NONE)
+        )
+        .as_bytes(),
+    );
+    t.put(
+        "modules/m/module.yaml",
+        format!("id: m\ntitle: M\nsteps:\n  - {{id: mw, title: MW, final: true, input: {{kind: wait}}, processing: [{{name: p-mw, effects: []}}], confirm: {NONE}}}\n").as_bytes(),
+    );
+    let all = validate_dir(&t.0);
+    let cyc: Vec<String> = all
+        .iter()
+        .filter(|d| d.to_string().contains(CYCLE))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(cyc.len(), 2, "{all:?}");
+    assert!(
+        cyc.iter()
+            .any(|d| d.contains("chapters/c1/chapter.yaml") && d.contains("step:w1")),
+        "{cyc:?}"
+    );
+    assert!(
+        cyc.iter()
+            .any(|d| d.contains("modules/m/module.yaml") && d.contains("step:mw")),
+        "{cyc:?}"
+    );
+}
+
+#[test]
+fn a_module_call_that_ends_in_a_step_waiting_for_input_is_not_refused() {
+    // 対照: モジュールの最後の Step が承認を待つなら、出入りをたどっても輪にならない（同じ形で輪を出す上の試験と対）。
+    let t = Tmp::new("wait-cycle-module-ok");
+    t.put("workshop.yaml", WORKSHOP.as_bytes());
+    t.put(
+        "chapters/c1/chapter.yaml",
+        format!(
+            "id: c1\ntitle: C\nstarts: [{{id: s1, node: w1}}]\nsteps:\n{}  - {{id: u, title: U, use: {{module: m, instance: i1}}, next: [{{to: w1}}]}}\n",
+            wait_step("w1", "u", NONE)
+        )
+        .as_bytes(),
+    );
+    t.put(
+        "modules/m/module.yaml",
+        b"id: m\ntitle: M\nsteps:\n  - {id: mw, title: MW, final: true, input: {kind: wait}, processing: [{name: p-mw, effects: []}], confirm: {kind: approve}}\n",
+    );
+    let all = validate_dir(&t.0);
+    assert!(
+        !all.iter().any(|d| d.to_string().contains(CYCLE)),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn compile_refuses_the_same_cycle_and_emits_no_ir() {
+    // `compile` も同じ検査で断り、IR を出さない（受講者の入力なしに進行が続く教材を配らない）。対照: 輪の一部が承認を待てば通る。
+    let t = pack(&format!(
+        "{}{}",
+        wait_step("w1", "w2", NONE),
+        wait_step("w2", "w1", NONE)
+    ));
+    let err = fandhe_workshop_pack::compile::compile_dir(&t.0).expect_err("輪は IR にしない");
+    assert!(err.iter().any(|d| d.to_string().contains(CYCLE)), "{err:?}");
+    let ok = pack(&format!(
+        "{}{}",
+        wait_step("w1", "w2", NONE),
+        wait_step("w2", "w1", "{kind: approve}")
+    ));
+    fandhe_workshop_pack::compile::compile_dir(&ok.0)
+        .unwrap_or_else(|d| panic!("承認を待つ輪は IR にする: {d:?}"));
+}

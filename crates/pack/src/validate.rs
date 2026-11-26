@@ -168,7 +168,7 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
     // 引数に依存する `remove`・`set_attr` の経路も、展開の後の Step で検査する（`validate` だけの検査）。
     let missing = crate::element_check::check_missing_elements_expanded(pack, &ex.nodes, &starts);
     ex.diags.extend(missing);
-    // 確認を省く `wait` の Step だけの輪（#2209）。引数の置換の後で決まる値があるため、展開の後で見る（`validate` だけ）。
+    // 確認を省く `wait` の Step だけの輪（#2209）。引数の置換の後で決まる値があるため、展開の後で見る（`compile` も同じ検査で断る）。
     let auto_cycles = crate::reach::check_auto_cycles(&ex.nodes, &ex.node_files);
     let mut seen = BTreeSet::new();
     ex.diags

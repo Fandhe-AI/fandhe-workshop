@@ -20,8 +20,9 @@
 //! `confirm: none` を付けると、語彙 v1 の EP-1 の意味（#2205 で core に実装する）では、入ると処理中になり、最後の進行で受付・達成になって最初の無条件の `next` へ移る（エンジンの
 //! `transit::after_achieved` と同じ辺）。そのような Step だけをたどって同じ Step に戻る輪は、受講者の入力なしに進行が続き
 //! 止まらない（エンジンの遷移の上限は 1 操作の中だけを数える）。輪に入る Step ごとに 1 件出す。モジュールの引数の置換の後で
-//! 決まる値もあるため、展開の後の Step（[`check_auto_cycles`]。`validate` だけ）で判定する。章をまたぐ辺（`E-REF-STEP`）
-//! のように、定義の単位（章・モジュールの実体）をまたぐ辺はたどらない。上の「Step の巡回は検査に足さない」の例外である。
+//! 決まる値もあるため、展開の後の Step（[`check_auto_cycles`]。`validate` と `compile`）で判定する。`next` は定義の単位
+//! （章・モジュールの実体）の中だけをたどり（章をまたぐ辺は `E-REF-STEP`）、モジュールの呼び出し（`use` の `enter`）と
+//! 戻り（`final` の `exit_to`）は単位をまたいでたどる（エンジンの着地と同じ）。上の「Step の巡回は検査に足さない」の例外である。
 //!
 //! 探索は明示的なスタックによる反復で、教材データが深い鎖でもスタックあふれを起こさない。診断に写す ID は
 //! `safe_ident` を通ったものだけである。
@@ -110,25 +111,51 @@ fn is_auto(step: &Step) -> bool {
         && kind(&step.confirm).as_deref() == Some("none")
 }
 
-/// 確認を省く `wait` の Step なら、達成の後に移る先（最初の無条件の `next`）。それ以外は `None`。
-fn auto_next(n: &Node) -> Option<&str> {
+/// 節点と、その定義元のファイル。
+type Indexed<'a> = BTreeMap<&'a str, (&'a Node, &'a str)>;
+
+/// 確認を省く `wait` の Step なら、達成の後に着く Step（core の `transit::after_achieved` と同じ規則）。それ以外は `None`。
+///
+/// 最初の無条件の `next` の先に着き、それが `use` の Step なら呼び出し先の最初の Step（`enter`）まで進む。無条件の
+/// `next` が無く `final` なら、呼び出し元（`exit_to`）へ戻ってその先で同じことを繰り返す。`next` の辺は同じ定義の単位
+/// （同じ実体の同じファイル）の中だけをたどる（章をまたぐ `next` は `E-REF-STEP` で別に断る）。`enter`・`exit_to` は
+/// 展開が作る出入りなので単位をまたいでよい。壊れた出入りで回り続けないよう、たどる回数は Step の数で打ち切る。
+fn auto_landing<'a>(index: &Indexed<'a>, n: &'a Node) -> Option<&'a str> {
     if !is_auto(&n.step) {
         return None;
     }
-    n.step
-        .next
-        .iter()
-        .find(|t| !is_conditional(&t.when))
-        .map(|t| t.to.as_str())
+    let mut node = n;
+    for _ in 0..=index.len() {
+        if let Some(edge) = node.step.next.iter().find(|t| !is_conditional(&t.when)) {
+            let (from, file) = index.get(node.uid.as_str())?;
+            let (mut target, tfile) = *index.get(edge.to.as_str())?;
+            if !(target.scope == from.scope && tfile == *file) {
+                return None;
+            }
+            for _ in 0..=index.len() {
+                let Some(enter) = target.enter.as_deref() else {
+                    return Some(target.uid.as_str());
+                };
+                target = index.get(enter)?.0;
+            }
+            return None;
+        }
+        if !node.step.is_final {
+            return None;
+        }
+        node = index.get(node.exit_to.as_deref()?)?.0;
+    }
+    None
 }
 
-/// 展開の後の Step（`nodes`）で、確認を省く `wait` の Step だけを最初の無条件の `next` でたどって戻る輪を探し、輪に入る
-/// Step ごとに `E-STRUCTURE` を 1 件出す（#2209）。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて
-/// 各 Step を 1 回ずつ見る（索引は `BTreeMap`。自動の次を探すのに `next` を先頭から読むため、全体は Step の数 n と
-/// 読む `next` の要素の合計 m に対して O(n log n + m)）。同じ定義の実体ごとに重なる診断は呼び出し側が 1 件にする。
+/// 展開の後の Step（`nodes`）で、確認を省く `wait` の Step だけを達成の後に着く Step（[`auto_landing`]。モジュールの
+/// 出入りを含む）でたどって戻る輪を探し、輪に入る Step ごとに `E-STRUCTURE` を 1 件出す（#2209）。各 Step の自動の次は
+/// 高々 1 本なので、たどり済みの印を付けて各 Step を 1 回ずつ見る。1 回の自動の次は、`next` を先頭から読み、モジュールの
+/// 入れ子の深さ d の分だけ出入りをたどるので、全体は Step の数 n と読む `next` の要素の合計 m に対して
+/// O((n + m) · d · log n) 程度（d は通常 1〜2）。同じ定義の実体ごとに重なる診断は呼び出し側が 1 件にする。
 pub(crate) fn check_auto_cycles(nodes: &[Node], files: &[String]) -> Vec<Diagnostic> {
     // 節点と、その定義元のファイル（`files` は `nodes` と同じ並び）。
-    let index: BTreeMap<&str, (&Node, &str)> = nodes
+    let index: Indexed<'_> = nodes
         .iter()
         .zip(files)
         .map(|(n, f)| (n.uid.as_str(), (n, f.as_str())))
@@ -154,18 +181,14 @@ pub(crate) fn check_auto_cycles(nodes: &[Node], files: &[String]) -> Vec<Diagnos
             }
             mark.insert(at, 1);
             path.push(at);
-            // 定義の単位（同じファイルの同じ実体）をまたぐ辺はたどらない（章をまたぐ `next` は `E-REF-STEP` で別に断る）。
-            // 章は ID でなく定義元のファイルで見分ける（別々の章のファイルが同じ ID を宣言しても混ざらない）。
-            let here = index.get(at);
-            match here.and_then(|(node, _)| auto_next(node)) {
-                Some(next)
-                    if index.get(next).is_some_and(|(n, f)| {
-                        here.is_some_and(|(h, hf)| h.scope == n.scope && hf == f)
-                    }) =>
-                {
-                    at = next;
-                }
-                _ => break,
+            // 定義の単位（同じファイルの同じ実体）をまたぐ `next` はたどらない（章は ID でなく定義元のファイルで見分ける。
+            // 別々の章のファイルが同じ ID を宣言しても混ざらない）。モジュールの出入りは [`auto_landing`] がたどる。
+            match index
+                .get(at)
+                .and_then(|(node, _)| auto_landing(&index, node))
+            {
+                Some(next) => at = next,
+                None => break,
             }
         }
         for u in path {
