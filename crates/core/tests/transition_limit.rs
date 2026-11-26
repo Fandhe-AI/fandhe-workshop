@@ -965,6 +965,28 @@ fn fast_forward_stalls_when_limit_rewinds_wait_step() {
     assert_eq!(s.step_status(&uid("main/e")), StepStatus::Entered);
 }
 
+/// 世代が `u64::MAX` の処理中で最後の進行が上限に達すると、巻き戻しは世代を進められず据え置く（#2259）。
+/// 世代の変化だけで巻き戻しを見分ける写し（#2254 の `05b11051`）では `Finished` になって落ちる。
+/// 上限の通知（`TransitionLimitReached`）を見て `Stalled` を返すことを固定する。
+#[test]
+fn fast_forward_stalls_when_limit_rewinds_wait_step_at_max_generation() {
+    use fandhe_workshop_core::addr::Generation;
+    use fandhe_workshop_core::fast_forward::{fast_forward, FastForwardEnd};
+    let ir = wait_rewind_ir();
+    let mut state = fandhe_workshop_core::Session::entered_at(ir.clone(), "main/e").into_state();
+    state.run.generation = Generation(u64::MAX);
+    let mut s = fandhe_workshop_core::Session::from_state(ir, state);
+    let ff = fast_forward(&mut s, 10);
+    assert_eq!(
+        limit_landings(&ff.events).len(),
+        1,
+        "上限に達する: {:?}",
+        ff.events
+    );
+    assert_eq!(s.generation(), Generation(u64::MAX), "世代は据え置き");
+    assert_eq!(ff.end, FastForwardEnd::Stalled);
+}
+
 /// 処理中の `wait` の Step から開始（`Begin`）して上限に達すると、core は入口へ戻す（`return_after_limit`）。
 /// 復習と印も入口へ戻る。開始の直前に保存した場合（保存が操作の先頭の控えを取り直す）も同じで、`Begun` を
 /// 操作の先頭に数えない誤り（保存の時点へ戻す）を検出する。1 段目で x を足し 2 段目で消すので、入口と操作の前の

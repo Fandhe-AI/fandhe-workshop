@@ -11,7 +11,7 @@
 //! 3. 宛先を状態から組み立て、`Op::Tick` を 1 件適用する
 //! 4. 適用の後に処理中が解けていれば [`FastForwardEnd::Finished`]。同じ世代のまま Step か処理の回（`started`）が
 //!    変わっていれば、最後の進行で達成して次の `wait` の Step の処理が続けて始まった（EP-1）ので、これも
-//!    [`FastForwardEnd::Finished`] で返り、次の処理は適用しない。世代が変わった、または番号が進んでいなければ
+//!    [`FastForwardEnd::Finished`] で返り、次の処理は適用しない。遷移の上限で止めた、世代が変わった、または番号が進んでいなければ
 //!    [`FastForwardEnd::Stalled`] で打ち切る（fail-closed）
 //!
 //! 同一性の根拠。連続適用は新しい操作を作らず、通常の速さで届く進行と同じ `Op::Tick` の列を同じ順に `apply` へ
@@ -28,8 +28,9 @@
 //!
 //! 不変条件。終わることは、番号が狭義単調増加であることと `limit` で保証する。教材由来の値と履歴由来の
 //! `busy` は信頼しない。I/O・時刻・乱数は持たない。遷移の上限で止めて世代が +1 された場合も `Stalled` で
-//! 止める（通常の速さでも古い宛先として無視される経路で、同一性は崩れない）。巻き戻しで処理中が解け次の宛先が
-//! 無くても、世代の変化を先に見るので `Finished` にしない。
+//! 止める（通常の速さでも古い宛先として無視される経路で、同一性は崩れない）。上限で止めたかは世代の変化でなく
+//! その進行のイベントの `TransitionLimitReached` で見て、次の宛先より先に判定する。巻き戻しで処理中が解け次の
+//! 宛先が無くても、世代が `u64::MAX` で据え置かれても、`Finished` にしない。
 
 use crate::addr::TickAddr;
 use crate::event::Event;
@@ -109,14 +110,18 @@ pub(crate) fn drive<T: TickTarget>(target: &mut T, limit: u32) -> FastForward {
         }
         let events = target.apply_tick(Op::Tick(addr.clone()));
         applied = applied.saturating_add(1);
+        // 遷移の上限で入口へ巻き戻した（処理中が解けて次の宛先が無い場合と、世代が `u64::MAX` で進められず
+        // 据え置いた場合を含む）。世代の変化でなく上限の通知で見て、完了と区別する。
+        let limited = events
+            .iter()
+            .any(|e| matches!(e, Event::TransitionLimitReached { .. }));
         out.events.extend(events);
         out.ticks.push(addr.clone());
-        next = next_tick(target.state());
-        if target.state().run.generation != addr.generation {
-            // 遷移の上限で入口へ巻き戻した（処理中が解けて次の宛先が無い場合を含む）。完了と区別する。
+        if limited {
             out.end = FastForwardEnd::Stalled;
             return out;
         }
+        next = next_tick(target.state());
         if let Some(n) = &next {
             if n.generation == addr.generation && (n.step != addr.step || n.started != addr.started)
             {
