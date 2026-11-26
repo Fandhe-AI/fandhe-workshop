@@ -12,7 +12,7 @@ use fandhe_workshop_core::addr::{Root, StepUid};
 use fandhe_workshop_core::input::{Control, Op};
 use fandhe_workshop_core::instance::{owner_of, root_of, steps_of};
 use fandhe_workshop_core::step_status::StepStatus;
-use fandhe_workshop_core::{load_ir, Session};
+use fandhe_workshop_core::{load_ir, IrLoadError, Session};
 use serde_json::{json, Value};
 
 fn node(base: &Value, scope: &str, sid: &str, enter: Option<&str>) -> Value {
@@ -27,7 +27,7 @@ fn node(base: &Value, scope: &str, sid: &str, enter: Option<&str>) -> Value {
     n
 }
 
-fn ir_with(instances: Value) -> Ir {
+fn ir_bytes(instances: Value) -> Vec<u8> {
     let path = testdata_dir().join("engine-event-consistency/test-data/min-3step.json");
     let bytes = std::fs::read(path).expect("read min-3step");
     let mut v: Value = serde_json::from_slice(&bytes).expect("json");
@@ -43,8 +43,11 @@ fn ir_with(instances: Value) -> Ir {
     ]);
     v["instances"] = instances;
     v["starts"] = json!([]);
-    let bytes = serde_json::to_vec(&v).expect("serialize");
-    load_ir(&bytes).expect("load_ir")
+    serde_json::to_vec(&v).expect("serialize")
+}
+
+fn ir_with(instances: Value) -> Ir {
+    load_ir(&ir_bytes(instances)).expect("load_ir")
 }
 
 fn ir() -> Ir {
@@ -165,4 +168,34 @@ fn command_and_text_acceptance_write_the_called_instance_slice() {
             .is_none_or(|s| !s.status.contains_key(&uid("main/c1"))));
         assert_eq!(status_of(&ir, &run, &uid("main/c1")), StepStatus::Accepted);
     }
+}
+
+/// `caller` が `enter` を持たない節点（通常の Step `main/x`）を指す IR は読み込みで断る（#2244）。
+/// 断らないと、`owner_of` は `main/x` の状態を `m@r1` へ寄せ、入口の導出は `root_of`（`main`）を引いて食い違う。
+#[test]
+fn caller_without_enter_is_rejected_on_load() {
+    let bytes = ir_bytes(json!([
+        {"id": "main", "module": null, "args": {}, "caller": null},
+        {"id": "m@r1", "module": "m", "args": {}, "caller": "main/x"},
+    ]));
+    let e = load_ir(&bytes).expect_err("must be rejected");
+    assert_eq!(
+        e,
+        IrLoadError::CallerNotUse {
+            instance: "m@r1".to_owned(),
+            caller: "main/x".to_owned(),
+        }
+    );
+    assert_eq!(e.reason_code(), "malformed");
+}
+
+/// 節点に解決しない `caller` は、持ち主が寄る Step が無いので読み込みでは断らない（`instance_graph` の範囲）。
+#[test]
+fn caller_without_node_still_loads() {
+    let ir = ir_with(json!([
+        {"id": "main", "module": null, "args": {}, "caller": null},
+        {"id": "m@r1", "module": "m", "args": {}, "caller": "main/c1"},
+        {"id": "m@r2", "module": "m", "args": {}, "caller": "main/absent"},
+    ]));
+    assert_eq!(owner_of(&ir, &uid("main/c2")), root("main"));
 }
