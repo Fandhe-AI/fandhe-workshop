@@ -75,7 +75,7 @@ const OBSERVER = ({ regions, excluded }) => {
     const el = els[0];
     return el.getAttribute('aria-live') === 'polite' && el.getAttribute('aria-atomic') === 'true'
       && !el.hasAttribute('role') && el.childNodes.length <= 1 && [...el.childNodes].every((c) => c.nodeType === 3)
-      && el.parentElement === root && !el.closest('[role="tabpanel"]');
+      && el.parentElement === root && !el.closest('#pane-ops, #pane-artifacts');
   });
   const within = (id, node) => {
     const el = document.querySelector(`[data-testid="${id}"]`);
@@ -187,7 +187,7 @@ const snapAttrs = (page) => page.evaluate((regions) => {
       role: el?.getAttribute('role') ?? null,
       textChild: !!el && el.childNodes.length <= 1 && [...el.childNodes].every((c) => c.nodeType === 3),
       rootChild: !!el && el.parentElement === root,
-      inTabpanel: !!el?.closest('[role="tabpanel"]'),
+      inTabpanel: !!el?.closest('#pane-ops, #pane-artifacts'),
     };
   });
 }, REGIONS);

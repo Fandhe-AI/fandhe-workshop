@@ -252,6 +252,7 @@ fn run_os() -> Run {
 }
 
 /// 960px 未満のタブの切り替えの列（TASK-517 2/2）。`pane_tabs` を dirty にできる唯一の操作で、33 回の列とは別に流す。
+/// 幅の配送（`set-wide`）は tabpanel の `role`・`aria-labelledby` の 3 つの field を dirty にできる唯一の操作で、同じ列に足す（#1039）。
 /// 各回で束縛点への対応・目印の集合の不変・値を答えない束縛点なしを確かめる。
 fn run_pane() -> Run {
     let mut r = Run::new(multi_view_host());
@@ -261,6 +262,8 @@ fn run_pane() -> Run {
     // 同じ値への切り替えは dirty を積まない。
     r.step(HostAction::SelectPane(PaneTab::Artifacts), "select-pane");
     assert!(r.host.dirty_fields().is_empty());
+    r.step(HostAction::SetWide(true), "set-wide");
+    r.step(HostAction::SetWide(false), "set-wide");
     r
 }
 
@@ -337,6 +340,7 @@ fn 描画される_field_はすべて一度は_dirty_になる_他の教材が�
     assert!(os.seen.contains("op_guide"), "{:?}", os.seen);
     let pane = run_pane();
     assert!(pane.seen.contains("pane_tabs"), "{:?}", pane.seen);
+    assert!(pane.seen.contains("pane_role"), "{:?}", pane.seen);
     let ff = run_fast_forward();
     assert!(ff.seen.contains("fast_forward"), "{:?}", ff.seen);
     let missing: Vec<String> = r

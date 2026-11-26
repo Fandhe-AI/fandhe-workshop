@@ -131,7 +131,8 @@ fn unique<T: std::hash::Hash + Eq>(it: impl Iterator<Item = T>) -> usize {
 
 #[test]
 fn constants_match_spec() {
-    assert_eq!(A11Y_CONTRACT_VERSION, 2);
+    assert_eq!(A11Y_CONTRACT_VERSION, 3);
+    assert_eq!(PANEL_BOUND_ATTRS, ["role", "aria-labelledby"]);
     assert_eq!(TESTID_ATTR, "data-testid");
     assert_eq!(Region::ALL.len(), 3);
     assert_eq!(unique(Region::ALL.iter().map(|r| r.aria_label())), 3);
@@ -739,6 +740,88 @@ fn 枠の通知欄は役割つきで通り_個数は_0_か_1() {
     });
     assert_eq!(check_no_undefined(&dup), Ok(()));
     assert!(rules(check_complete(&dup)).contains(&"count"));
+}
+
+/// 2 つの tabpanel を `attrs(tab)` の要素に差し替えた見本（版 3。D-118）。
+fn with_panels(attrs: impl Fn(PaneTab) -> Vec<(&'static str, String)>) -> Node {
+    with_children(|c| {
+        c.truncate(c.len() - 2);
+        for t in PaneTab::ALL {
+            let a = attrs(t);
+            c.push(elem(
+                a.iter().map(|(k, v)| (*k, v.as_str())).collect(),
+                vec![],
+            ));
+        }
+    })
+}
+
+/// `role`・`aria-labelledby` を束縛した tabpanel。値は `role`・`by` で、`extra` の束縛を足す。
+fn bound_panel(t: PaneTab, role: &str, by: &str, extra: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("role", role.to_owned()),
+        ("id", t.panel_id().to_owned()),
+        ("aria-labelledby", by.to_owned()),
+        (
+            "data-bind-attr",
+            format!(
+                "role:pane_role aria-labelledby:pane_{}_labelledby{extra}",
+                t.id()
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn tabpanel_binding_allows_only_the_two_pairs() {
+    // 幅の 2 通りの組は、束縛したままで完成した画面の検査を通る。
+    for wide in [false, true] {
+        let v = with_panels(|t| {
+            let (role, by) = t.panel_attrs(wide);
+            bound_panel(t, role, by, "")
+        });
+        assert_eq!(check_complete(&v), Ok(()), "wide={wide}");
+    }
+    let cases: [(&str, Node, &str); 7] = [
+        (
+            "role だけ空",
+            with_panels(|t| bound_panel(t, "", t.tab_id(), "")),
+            "tabpanel-labelledby",
+        ),
+        (
+            "aria-labelledby だけ空",
+            with_panels(|t| bound_panel(t, "tabpanel", "", "")),
+            "tabpanel-labelledby",
+        ),
+        (
+            "role を消した",
+            with_panels(|t| vec![("id", t.panel_id().to_owned())]),
+            "reserved-id-role",
+        ),
+        (
+            "tabpanel の他の aria の束縛",
+            with_panels(|t| bound_panel(t, "tabpanel", t.tab_id(), " aria-label:x")),
+            "bound-a11y-attribute",
+        ),
+        (
+            "tabpanel の tabindex の束縛",
+            with_panels(|t| bound_panel(t, "tabpanel", t.tab_id(), " tabindex:x")),
+            "bound-a11y-attribute",
+        ),
+        (
+            "tabpanel 以外の role の束縛",
+            with_children(|c| c.push(elem(vec![("data-bind-attr", "role:pane_role")], vec![]))),
+            "bound-a11y-attribute",
+        ),
+        (
+            "tabpanel 以外の空の role",
+            with_children(|c| c.push(elem(vec![("role", "")], vec![]))),
+            "undefined-role",
+        ),
+    ];
+    for (name, v, rule) in cases {
+        assert!(rules(check_no_undefined(&v)).contains(&rule), "{name}");
+    }
 }
 
 #[test]

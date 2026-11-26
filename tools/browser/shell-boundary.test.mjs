@@ -2,7 +2,9 @@
 //
 // PoC-12 の再試験の手順 2 の R-23 (a)〜(d) を自動ブラウザで確かめる。shell-columns・shell-tabs が確かめる範囲に、次を足す。
 //   - tablist（aria-label「表示する領域」）と tab（「操作」「成果物」）のアクセシブルな名前・aria-controls／aria-labelledby の対応と、
-//     アクセシビリティツリーの形（959px は tablist 1・tabpanel 1、960px は tablist 0・tabpanel 2）
+//     アクセシビリティツリーの形（959px は tablist 1・tabpanel 1、960px は tablist 0・tabpanel 0）
+//   - 2 つの tabpanel の role・aria-labelledby の組（959px は tabpanel と対応する tab の id、960px は両方とも空で AX の役割は
+//     generic）。幅をまたいだ後の更新でも組が残ること（a11y 版 3。spec の D-118。#1039）
 //   - 境目の両方向（960px で開いて 959px へ縮める。959px で開いて広げる方向は shell-tabs が持つ）
 //   - Tab だけで選択中の tab に着くこと（roving tabindex）と、960px では Tab が tab に着かないこと
 //   - 中身のある画面（`?fixture=ch0-3`）でのキー切り替えがエンジンの状態・下書きを変えないことと、キーボードだけの CH-1 の通し
@@ -77,9 +79,39 @@ const geom = (page) => page.evaluate(() => {
   };
 });
 
+// 2 つの tabpanel の [role, aria-labelledby]。幅の組は a11y の `PaneTab::panel_attrs` と同じ。
+const PANELS = ['pane-ops', 'pane-artifacts'];
+const panelAttrs = (page) => page.evaluate((ids) => ids.map((id) => {
+  const e = document.getElementById(id);
+  return [e?.getAttribute('role') ?? null, e?.getAttribute('aria-labelledby') ?? null];
+}), PANELS);
+const wantPanels = (narrow) => (narrow
+  ? [['tabpanel', 'pane-tab-ops'], ['tabpanel', 'pane-tab-artifacts']]
+  : [['', ''], ['', '']]);
+// 幅の変化は matchMedia の change で後から届くので、組がそろうまで待つ（そろわなければ下の判定が違反にする）。
+const waitPanels = (page, narrow) => page.waitForFunction(([ids, want]) => JSON.stringify(ids.map((id) => {
+  const e = document.getElementById(id);
+  return [e?.getAttribute('role') ?? null, e?.getAttribute('aria-labelledby') ?? null];
+})) === JSON.stringify(want), [PANELS, wantPanels(narrow)], { timeout: 3000 }).catch(() => {});
+
+// id の要素の AX の役割（CDP）。役割を外した tabpanel が generic になることを見る。
+async function axRole(page, id) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Accessibility.enable');
+    const { result } = await cdp.send('Runtime.evaluate', { expression: `document.getElementById(${JSON.stringify(id)})` });
+    const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+    const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { backendNodeId: node.backendNodeId, fetchRelatives: false });
+    return String(nodes[0]?.role?.value ?? '');
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
 // 境目の判定。違反の名前の配列を返す（空が合格）。
 async function boundaryViolations(page, width) {
   const v = [];
+  await waitPanels(page, width < 960);
   const g = await geom(page);
   const roleVisible = await page.getByRole('tablist', { name: '表示する領域' }).isVisible();
   const ax = await axCounts(page);
@@ -90,7 +122,8 @@ async function boundaryViolations(page, width) {
   const shown = [g.left, g.right].filter((p) => p?.shown).length;
   if (narrow && shown !== 1) v.push('panes-not-one-below-960');
   if (!narrow && !(shown === 2 && g.left.r <= g.right.l + 0.5 && Math.abs(g.left.t - g.right.t) <= 1)) v.push('panes-not-side-by-side-at-960');
-  if (ax.tablist !== (narrow ? 1 : 0) || ax.tabpanel !== (narrow ? 1 : 2)) v.push('ax-tabpanel-count');
+  if (ax.tablist !== (narrow ? 1 : 0) || ax.tabpanel !== (narrow ? 1 : 0)) v.push('ax-tabpanel-count');
+  if (JSON.stringify(await panelAttrs(page)) !== JSON.stringify(wantPanels(narrow))) v.push('panel-attrs');
   if (g.overflowX > 0) v.push('horizontal-scroll');
   return v;
 }
@@ -134,6 +167,7 @@ test('B1 959px の冷えた起動: tablist と tab の名前・対応・AX ツ�
     assert.ok(tabs.every((t) => t.panelRole === 'tabpanel' && t.back), JSON.stringify(tabs));
     assert.deepEqual(await panesShown(page), ['right']);
     assert.deepEqual(await boundaryViolations(page, 959), []);
+    assert.equal(await axRole(page, 'pane-ops'), 'tabpanel');
     noErrors(rec);
     await context.close();
   });
@@ -145,6 +179,8 @@ test('B2 960px の冷えた起動: tablist なし・2 領域が横に並ぶ', as
     assert.equal(await page.getByRole('tablist', { name: '表示する領域' }).isVisible(), false);
     assert.deepEqual(await panesShown(page), ['left', 'right']);
     assert.deepEqual(await boundaryViolations(page, 960), []);
+    // 空の role は役割の指定なしになり、div の既定の generic になる（D-118 の推論の確認）。
+    for (const id of PANELS) assert.equal(await axRole(page, id), 'generic', id);
     noErrors(rec);
     await context.close();
   });
@@ -240,6 +276,28 @@ test('B6 中身のある画面: キー切り替えは下書きとエンジンの
   });
 });
 
+test('B9 幅をまたいだ後の更新でも tabpanel の組が残る', async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context, rec } = await open(srv, 960, '?fixture=ch0-3');
+    await page.locator(DRAFT).waitFor();
+    assert.deepEqual(await boundaryViolations(page, 960), []);
+    // 幅ごとに下書きを打って更新を起こし、その後も組が幅のとおりであることを見る（F-2 の経路に当たらない）。
+    for (const width of [959, 960, 959]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.deepEqual(await boundaryViolations(page, width), [], `${width} 直後`);
+      await page.locator(DRAFT).focus();
+      await page.keyboard.type('a');
+      await page.waitForFunction((s) => document.querySelector(s)?.value.endsWith('a'), DRAFT);
+      const before = (await engine(page)).log.length;
+      await page.keyboard.press('Enter');
+      await page.waitForFunction((n) => JSON.parse(window.__fandheTest.stateJson()).engine.log.length > n, before);
+      assert.deepEqual(await boundaryViolations(page, width), [], `${width} 更新の後`);
+    }
+    noErrors(rec);
+    await context.close();
+  });
+});
+
 test('B7 959px: キーボードだけで CH-1 の 6 Step を通せる', async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const { page, context, rec } = await open(srv, 959, '?fixture=ch0-3');
@@ -268,6 +326,9 @@ test('B8 検出器の対照: 加工した画面では違反が出て、加工し
     assert.deepEqual(await boundaryViolations(narrow.page, 959), []);
     await narrow.page.evaluate(() => document.querySelector('[data-testid="pane-tabs"]').setAttribute('data-pane', 'both'));
     assert.ok((await boundaryViolations(narrow.page, 959)).includes('panes-not-one-below-960'));
+    // 959px で役割を空にすると組の違反が出る（待ちが空振りで通らないことの対照）。
+    await narrow.page.evaluate(() => document.getElementById('pane-ops').setAttribute('role', ''));
+    assert.ok((await boundaryViolations(narrow.page, 959)).includes('panel-attrs'));
     await narrow.context.close();
   });
 });

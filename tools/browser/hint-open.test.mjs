@@ -97,7 +97,7 @@ for (const csp of [true, false]) {
         const e = document.querySelector(b);
         return {
           inTop: !!e.closest('[data-testid="shell-top"]') && !!e.closest(s),
-          inPanel: !!e.closest('[role="tabpanel"]'),
+          inPanel: !!e.closest('#pane-ops, #pane-artifacts'),
         };
       }, [OPEN, SECTION]);
       L.check('A', 'ボタンが shell-top の shell-hint の中・tabpanel の外', place.inTop && !place.inPanel);

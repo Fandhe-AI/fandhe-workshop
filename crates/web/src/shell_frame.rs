@@ -8,10 +8,13 @@
 //!
 //! 選択の持ち方:
 //! - 選択は `host::EngineHost` が表示の状態として持つ（`ops`・履歴・保存先には書かない）。本モジュールは引数で受ける。
-//! - a11y 版 2 は束縛による aria・role・`tabindex` を禁じるので、`tablist` は keyed list（[`PANE_TABS_FIELD`]）にする。
+//! - a11y は tab の aria・`tabindex` の束縛を禁じるので、`tablist` は keyed list（[`PANE_TABS_FIELD`]）にする。
 //!   項目の root を `button[role=tab]` そのものにするのは、子の作り直しでボタンのフォーカスが失われないようにするためである。
 //! - `.sh-panes`・tabpanel は静的なまま描き直さない（要素の同一性。FEND-3）。隠すのは `tablist` の `data-pane` を
 //!   読む CSS だけが行う。
+//! - tabpanel の `role`・`aria-labelledby` だけは束縛点（[`PANE_ROLE_FIELD`]・[`pane_labelledby_field`]）にし、幅
+//!   960px 以上で空にする（a11y 版 3。spec の D-118。#1039）。値の組は `a11y::PaneTab::panel_attrs` が持ち、
+//!   `host::EngineHost` が受けた幅（`set_wide`）から出す。
 //! - キーの action（[`ACTION_PANE_KEY`]）の `data-keys` に Esc を含めるのは、keydown の属性が最も近い 1 つにしか届かず、
 //!   含めないとタブにフォーカスがある Esc が root の Esc に届かなくなる（ちょうど 1 回、FEND-6）ためである。
 //!   `data-keydown-prevent-default` は Esc にも掛かるが、ボタンの上の Esc に既定の動作は無く、観察できる差は無い。
@@ -24,7 +27,7 @@
 //! ライブの欄（`live-response`・`live-left`）は tabpanel の外（root の直下）に置く（TASK-370 1/2 で `host::EngineHost::view` が
 //! `live_region::live_nodes` を `panes` の後ろに置く）。tabpanel の中に置くと a11y の `live-in-tabpanel` に違反する。
 
-use fandhe_frontend_core::{el, text, Node};
+use fandhe_frontend_core::{bind_attr_token, el, text, Node};
 
 use crate::a11y::Region;
 use crate::a11y::{PaneTab, TABLIST_LABEL, TABLIST_TESTID, TAB_TESTID};
@@ -152,9 +155,52 @@ fn tablist(selected: PaneTab, changed: &[PaneTab]) -> Node {
     )
 }
 
-/// 取り付け点の `section` を tabpanel で包む。id と `aria-labelledby` は `PaneMount::pane_tab` から求める。
-fn pane(mount: PaneMount, children: Vec<Node>) -> Node {
+/// tabpanel 2 つが共有する `role` の束縛点。値は `PaneTab::panel_attrs` の 1 つ目（2 つで同じ）。
+pub const PANE_ROLE_FIELD: PartField = PartField {
+    name: "pane_role",
+    kind: FieldKind::Bound,
+};
+
+/// tabpanel ごとの `aria-labelledby` の束縛点。並びは `PaneTab::ALL` と同じ。
+pub const PANE_LABELLEDBY_FIELDS: [PartField; 2] = [
+    PartField {
+        name: "pane_ops_labelledby",
+        kind: FieldKind::Bound,
+    },
+    PartField {
+        name: "pane_artifacts_labelledby",
+        kind: FieldKind::Bound,
+    },
+];
+
+/// `tab` の tabpanel の `aria-labelledby` の束縛点。
+pub const fn pane_labelledby_field(tab: PaneTab) -> PartField {
+    match tab {
+        PaneTab::Ops => PANE_LABELLEDBY_FIELDS[0],
+        PaneTab::Artifacts => PANE_LABELLEDBY_FIELDS[1],
+    }
+}
+
+/// tabpanel の束縛点の値。`field` が tabpanel の束縛点でなければ `None`。呼び出し元は `host::EngineHost` の `bound_value`。
+pub fn pane_bound_value(field: &str, wide: bool) -> Option<&'static str> {
+    if field == PANE_ROLE_FIELD.name {
+        return Some(PaneTab::Ops.panel_attrs(wide).0);
+    }
+    PaneTab::ALL
+        .into_iter()
+        .find(|t| pane_labelledby_field(*t).name == field)
+        .map(|t| t.panel_attrs(wide).1)
+}
+
+/// 取り付け点の `section` を tabpanel で包む。id は `PaneMount::pane_tab` から、`role`・`aria-labelledby` は幅から求める。
+fn pane(mount: PaneMount, children: Vec<Node>, wide: bool) -> Node {
     let tab = mount.pane_tab();
+    let (role, labelledby) = tab.panel_attrs(wide);
+    let binds = format!(
+        "{} {}",
+        bind_attr_token("role", PANE_ROLE_FIELD.name),
+        bind_attr_token("aria-labelledby", pane_labelledby_field(tab).name)
+    );
     let mut section_attrs = vec![("data-testid", mount.testid())];
     // 領域の `aria-label` は左（成果物）だけに付ける。右の「案内とログ」「コマンドの入力」は TERM の担当である。
     if mount == PaneMount::Left {
@@ -163,9 +209,10 @@ fn pane(mount: PaneMount, children: Vec<Node>) -> Node {
     el(
         "div",
         vec![
-            ("role", "tabpanel"),
+            ("role", role),
             ("id", tab.panel_id()),
-            ("aria-labelledby", tab.tab_id()),
+            ("aria-labelledby", labelledby),
+            ("data-bind-attr", binds.as_str()),
         ],
         vec![el("section", section_attrs, children)],
     )
@@ -173,17 +220,21 @@ fn pane(mount: PaneMount, children: Vec<Node>) -> Node {
 
 /// 枠を組む。`[tablist, 入れ物]` を返し、呼び出し側が root の子として並べる。
 /// 入れ物の中の DOM 順は左→右で、2 列の grid の 1 列目が左になる。`selected` は 960px 未満で見せる領域、`changed` は
-/// 見えていない間に変化があったタブ（SHELL-5）である。
+/// 見えていない間に変化があったタブ（SHELL-5）、`wide` は幅 960px 以上か（tabpanel の役割を外す。D-118）である。
 pub fn frame(
     left: Vec<Node>,
     right: Vec<Node>,
     selected: PaneTab,
     changed: &[PaneTab],
+    wide: bool,
 ) -> [Node; 2] {
     let panes = el(
         "div",
         vec![("class", PANES_CLASS)],
-        vec![pane(PaneMount::Left, left), pane(PaneMount::Right, right)],
+        vec![
+            pane(PaneMount::Left, left, wide),
+            pane(PaneMount::Right, right, wide),
+        ],
     );
     [tablist(selected, changed), panes]
 }

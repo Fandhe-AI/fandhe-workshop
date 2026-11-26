@@ -1,4 +1,4 @@
-//! 画面が守るアクセシビリティの構造の契約（TASK-366、版 2。領域・通知欄・ライブの欄・タブ・変化の印・
+//! 画面が守るアクセシビリティの構造の契約（TASK-366、版 3。領域・通知欄・ライブの欄・タブ・変化の印・
 //! 操作対象の大きさ・読み上げの更新の単位）。
 //!
 //! 画面の実装（TASK-517・TASK-450 など）とブラウザ試験（TASK-369〜371・376）は、この契約を入力にする。
@@ -42,6 +42,12 @@
 //!    `false` は項目を隠す宣言になり許さない
 //! 9. `treeitem-outside-tree`: `role=treeitem` の祖先に `role=tree` がある
 //!
+//! 版 3（#1039。spec の D-118）は、幅 960px 以上で tabpanel の役割を外すため、束縛の禁止に例外を 1 つだけ足した。
+//! id が `pane-ops`・`pane-artifacts` の 2 要素の `role` と `aria-labelledby` は束縛してよい（[`PANEL_BOUND_ATTRS`]）。
+//! 値は [`PaneTab::panel_attrs`] の閉じた 2 値の組だけで、予約 id の規則は「`tabpanel` か空」、`aria-labelledby` は
+//! 「対応する tab の id か空」と読み、`role` と組が揃わない値は違反にする。2 要素は keyed list の親でも項目でもないため、
+//! 束縛した値は F-2 の経路で消えない。他の要素・他の aria・`tabindex` の束縛は版 2 のまま許さない。
+//!
 //! 意図して固定しないもの（決める前に固定しない）:
 //! - 属性名は HTML に合わせて大文字小文字を区別せずに照合する（`ARIA-LABEL` も `aria-label` と同じ扱い）
 //! - tab 以外の要素の静的な `tabindex`（例: `div` の `tabindex="0"`）と、aria・role・`tabindex`・`data-mark`
@@ -63,7 +69,7 @@ use core::fmt;
 use fandhe_frontend_core::Node;
 
 /// この契約の版。値・識別子・規則を変えたら上げる。
-pub const A11Y_CONTRACT_VERSION: u32 = 2;
+pub const A11Y_CONTRACT_VERSION: u32 = 3;
 
 /// 識別子を載せる属性名。
 pub const TESTID_ATTR: &str = "data-testid";
@@ -217,7 +223,22 @@ impl PaneTab {
             PaneTab::Artifacts => "pane-artifacts",
         }
     }
+
+    /// tabpanel 要素の `role` と `aria-labelledby` の組（版 3。D-118）。`wide` は幅 960px 以上か。
+    ///
+    /// 960px 未満は `tabpanel` と対応する tab の id、960px 以上は `tablist` が隠れるので両方とも空（役割の指定なし）。
+    /// 束縛は値を `setAttribute` で書くため、属性は消さずに空にする。
+    pub const fn panel_attrs(self, wide: bool) -> (&'static str, &'static str) {
+        if wide {
+            ("", "")
+        } else {
+            ("tabpanel", self.tab_id())
+        }
+    }
 }
+
+/// 版 3 で tabpanel の 2 要素にだけ束縛を許す属性（D-118）。値は [`PaneTab::panel_attrs`] の組に限る。
+pub const PANEL_BOUND_ATTRS: [&str; 2] = ["role", "aria-labelledby"];
 
 /// タブを切り替えるキー（A11Y-5）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -639,6 +660,9 @@ fn check_element(
         }
     }
     let role = attr(attrs, "role");
+    // tabpanel の 2 要素（版 3）。`role` が空でもよく、束縛してよい。
+    let panel =
+        attr(attrs, "id").and_then(|id| PaneTab::ALL.into_iter().find(|t| t.panel_id() == id));
     // 予約 id は role に関係なく全要素で検査する（role なしの重複で対応が壊れるのを防ぐ）。
     if let Some(id) = attr(attrs, "id") {
         if let Some(t) = PaneTab::ALL
@@ -646,14 +670,18 @@ fn check_element(
             .find(|t| t.tab_id() == id || t.panel_id() == id)
         {
             tally.reserved_ids.push(id.to_string());
-            let want = if t.tab_id() == id { "tab" } else { "tabpanel" };
-            if role != Some(want) {
+            let (ok, want) = if t.tab_id() == id {
+                (role == Some("tab"), "tab")
+            } else {
+                (matches!(role, Some("tabpanel" | "")), "tabpanel or empty")
+            };
+            if !ok {
                 bad("reserved-id-role", format!("id {id} requires role {want}"));
             }
         }
     }
     if let Some(r) = role {
-        if !ROLE_VALUES.contains(&r) {
+        if !ROLE_VALUES.contains(&r) && !(r.is_empty() && panel.is_some()) {
             bad("undefined-role", r.to_string());
         }
     }
@@ -667,7 +695,8 @@ fn check_element(
     if let Some(binds) = attr(attrs, "data-bind-attr") {
         for tok in binds.split_whitespace() {
             let name = tok.split(':').next().unwrap_or(tok).to_ascii_lowercase();
-            if name.starts_with("aria-") || name == "role" || name == "tabindex" {
+            let panel_attr = panel.is_some() && PANEL_BOUND_ATTRS.contains(&name.as_str());
+            if (name.starts_with("aria-") || name == "role" || name == "tabindex") && !panel_attr {
                 bad("bound-a11y-attribute", tok.to_string());
             }
             // 記号・文字は子の文字で静的に出る。属性だけを束縛すると 3 手段がずれる。
@@ -783,6 +812,14 @@ fn check_element(
             }
         }
         child_ctx.in_tabpanel = true;
+    } else if role == Some("") && panel.is_some() {
+        // 役割を外した tabpanel（幅 960px 以上）。組が揃わない値（片方だけ空）は違反にする。
+        if attr(attrs, "aria-labelledby") != Some("") {
+            bad(
+                "tabpanel-labelledby",
+                "aria-labelledby must be empty when role is empty".to_string(),
+            );
+        }
     } else if attr(attrs, "aria-labelledby").is_some() {
         bad(
             "tab-attribute-on-non-tabpanel",
