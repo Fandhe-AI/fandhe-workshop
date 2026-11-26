@@ -747,6 +747,12 @@ fn left_written(h: &EngineHost) -> bool {
     h.dirty_fields().contains(&LIVE_LEFT_FIELD.name)
 }
 
+/// 1 回の更新で、今のビューの成果物一覧が dirty に積まれたか（一覧の描き直しの通知）。
+fn list_written(h: &EngineHost) -> bool {
+    h.dirty_fields()
+        .contains(&h.model().selected_view().list_field())
+}
+
 #[test]
 fn evt19_row_x1_landing_on_a_wait_step_by_a_move_draws_the_landing_once_and_holds_from_there() {
     // X1（#2221 の決定）: 移動・開始で処理を持つ `wait` の Step に着くと区間の区切りで、着いた操作の後を 1 回だけ描いて
@@ -757,6 +763,7 @@ fn evt19_row_x1_landing_on_a_wait_step_by_a_move_draws_the_landing_once_and_hold
         "main/st-1-5".to_owned(),
     )))));
     assert!(busy(&h), "着地で処理中");
+    assert!(list_written(&h), "着いた操作で一覧を描く");
     assert_eq!(
         h.model().left_world(),
         h.model().world(),
@@ -764,7 +771,9 @@ fn evt19_row_x1_landing_on_a_wait_step_by_a_move_draws_the_landing_once_and_hold
     );
     assert_same_left_after_reopen(&h, &ir);
     tick(&mut h);
+    assert!(!list_written(&h), "途中の進行では一覧を描き直さない");
     tick(&mut h);
+    assert!(!list_written(&h), "途中の進行では一覧を描き直さない");
     assert_eq!(real_card(&h).as_deref(), Some("building"));
     assert_eq!(shown_card(&h), None, "処理中は着いた時点のまま");
     assert_ne!(
@@ -795,6 +804,7 @@ fn evt19_row_x1_landing_on_a_wait_step_by_a_begin_holds_the_start_effects() {
         "x1-begin".into(),
     ))));
     assert!(busy(&h), "着地で処理中");
+    assert!(list_written(&h), "着いた操作で一覧を描く");
     assert_eq!(
         shown(&h, "cards/begun").as_deref(),
         Some("ready"),
@@ -802,12 +812,14 @@ fn evt19_row_x1_landing_on_a_wait_step_by_a_begin_holds_the_start_effects() {
     );
     assert_same_left_after_reopen(&h, &ir);
     tick(&mut h);
+    assert!(!list_written(&h), "途中の進行では一覧を描き直さない");
     assert_eq!(
         shown(&h, "cards/begun").as_deref(),
         Some("ready"),
         "最初の進行の後も控える"
     );
     tick(&mut h);
+    assert!(!list_written(&h), "途中の進行では一覧を描き直さない");
     assert_eq!(real_card(&h).as_deref(), Some("building"));
     assert_eq!(shown_card(&h), None, "処理中は着いた時点のまま");
     assert_same_left_after_reopen(&h, &ir);
@@ -825,14 +837,21 @@ fn evt19_row_x2_entering_the_next_wait_step_after_the_last_tick_ends_the_interva
     )))));
     // 区間の途中では書かず、着地（前の区間の終わり）でだけ書く。
     let mut written = Vec::new();
+    let mut listed = Vec::new();
     for _ in 0..4 {
         tick(&mut h);
         written.push(left_written(&h));
+        listed.push(list_written(&h));
     }
     assert_eq!(
         written,
         [false, false, false, true],
         "前の区間の終わりで 1 回だけ"
+    );
+    assert_eq!(
+        listed,
+        [false, false, false, true],
+        "一覧も前の区間の終わり（次の Step への着地）でだけ描く"
     );
     let current = h.model().session().unwrap().state().run.current.clone();
     assert_eq!(current, Some(StepUid("main/st-1-6".to_owned())));
@@ -850,6 +869,7 @@ fn evt19_row_x2_entering_the_next_wait_step_after_the_last_tick_ends_the_interva
     assert_same_left_after_reopen(&h, &ir);
     tick(&mut h);
     assert!(!left_written(&h), "次の区間の途中では書かない");
+    assert!(!list_written(&h), "次の区間の途中では一覧を描き直さない");
     assert_eq!(
         shown(&h, "cards/second"),
         None,
@@ -864,6 +884,7 @@ fn evt19_row_x2_entering_the_next_wait_step_after_the_last_tick_ends_the_interva
     tick(&mut h);
     assert!(!busy(&h));
     assert!(left_written(&h), "次の区間の終わりで書く");
+    assert!(list_written(&h), "次の区間の終わりで一覧を描く");
     let second = live_left(&h);
     assert_ne!(second, first, "別の通知");
     assert!(
