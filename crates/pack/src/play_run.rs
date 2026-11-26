@@ -43,7 +43,7 @@ use fandhe_workshop_contract::profile::read_profile;
 use fandhe_workshop_core::addr::{StepUid, TickAddr};
 use fandhe_workshop_core::chapter_end::chapter_end_in;
 use fandhe_workshop_core::effect::NoConditions;
-use fandhe_workshop_core::event::{Event, RefuseReason};
+use fandhe_workshop_core::event::{ControlKind, Event, RefuseReason};
 use fandhe_workshop_core::history_replay::submit_input;
 use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::judge::{judge_input, JudgeError};
@@ -539,7 +539,22 @@ fn observe(events: &[Event]) -> Observed {
     {
         return Observed::TransitionLimit;
     }
-    if events.iter().any(|e| matches!(e, Event::Refused { .. })) {
+    // 章の終わりの自動保存の見送り（保存の上限。core が末尾に足す）は、操作そのものの結果を隠さない。
+    // 手動の保存の拒否は他のイベントを伴わないため、下の後回しの判定で拒否として見る。
+    let save_limit = |e: &Event| {
+        matches!(
+            e,
+            Event::Refused {
+                op: ControlKind::Save,
+                reason: RefuseReason::CheckpointLimit,
+                ..
+            }
+        )
+    };
+    if events
+        .iter()
+        .any(|e| matches!(e, Event::Refused { .. }) && !save_limit(e))
+    {
         return Observed::Refused;
     }
     if let Some(j) = events.iter().find_map(|e| match e {
@@ -566,6 +581,9 @@ fn observe(events: &[Event]) -> Observed {
     }
     if events.iter().any(|e| matches!(e, Event::Progress { .. })) {
         return Observed::Progress;
+    }
+    if events.iter().any(save_limit) {
+        return Observed::Refused;
     }
     // 警告は判定・受付・進行と同時に出ることがある。それらが無いときだけ警告として見る。
     if events.iter().any(|e| matches!(e, Event::Warning { .. })) {
@@ -934,6 +952,35 @@ mod tests {
     fn warning_does_not_hide_accepted() {
         let events = [warning(), Event::Accepted { at: stamp() }];
         assert_eq!(observe(&events), Observed::Accepted { free_text: false });
+    }
+
+    fn save_limit() -> Event {
+        Event::Refused {
+            at: stamp(),
+            op: ControlKind::Save,
+            reason: RefuseReason::CheckpointLimit,
+            rejection: None,
+        }
+    }
+
+    #[test]
+    fn auto_save_skip_does_not_hide_accepted_or_confirmed() {
+        // 章の終わりの自動保存が上限で見送られると、core はイベント列の末尾に `Refused` を足す。
+        let tick = [Event::Accepted { at: stamp() }, save_limit()];
+        assert_eq!(observe(&tick), Observed::Accepted { free_text: false });
+        let confirm = [
+            Event::Judged {
+                at: stamp(),
+                judgment: Judgment::Confirmed,
+            },
+            save_limit(),
+        ];
+        assert_eq!(observe(&confirm), Observed::Achieved);
+    }
+
+    #[test]
+    fn manual_save_refused_at_limit_is_refused() {
+        assert_eq!(observe(&[save_limit()]), Observed::Refused);
     }
 
     #[test]

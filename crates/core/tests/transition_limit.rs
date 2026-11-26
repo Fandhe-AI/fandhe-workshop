@@ -8,6 +8,8 @@
 //! 着地の回数が上限と一致することを足した（止まらないときは 0 件）。
 //! 呼び出し元は CI の `make test` と変異注入（`tests/mutations/SAFE23-*.mutation`）である。
 
+mod common;
+
 use std::path::PathBuf;
 
 use fandhe_workshop_contract::ir::{Ir, Node, Transition};
@@ -863,4 +865,145 @@ fn busy_limit_keeps_the_selected_guidance_level() {
     assert_eq!(state.run.busy, None);
     assert_eq!(f1_status(&state), StepStatus::Entered);
     assert_eq!(state.run.guidance_level, chosen);
+}
+
+/// 処理を持つ `wait` の Step（EP-1）は受付（`Accepted`）を持たず、入った時点が入口である（`entry_derive` の規則 5）。
+/// `main/e` を 3 段の `wait`・`confirm: none` にし、1 段目で x を足し 2 段目で消す。最後の進行で達成から `use` の連鎖に
+/// 入って上限に達すると、core は入口（x なし）へ戻す。操作の前と入口の世界状態が同じなので取り消しの `Changed` は出ず、
+/// 実際の `Session::apply` のログから導いた復習と印も入口へ戻る（途中の進行の x も、達成も残さない）。途中の保存へ
+/// 復帰してから最後の進行で上限に達しても同じ（保存が入口の控えを持ち越す）。入口の控えを受付のときにしか取らない
+/// 誤り（最後の進行の直前へ戻す）を検出する。
+#[test]
+fn limit_rewind_in_wait_step_returns_to_entry_without_world_diff() {
+    let mut ir = enter_chain(MAX_TRANSITIONS_PER_INPUT);
+    for n in &mut ir.nodes {
+        if n.uid == "main/e" {
+            n.step.input = Some(serde_json::json!({ "kind": "wait" }));
+            n.step.rules = vec![];
+            n.step.confirm =
+                Some(serde_json::json!({ "kind": "none", "reason": "待つだけの場面" }));
+            n.step.processing = vec![
+                serde_json::json!({ "name": "p0", "effects": [{ "put": { "path": "x", "attrs": { "state": "a" } } }] }),
+                serde_json::json!({ "name": "p1", "effects": [{ "remove": "x" }] }),
+                serde_json::json!({ "name": "p2", "effects": [] }),
+            ];
+        }
+    }
+    let e = uid("main/e");
+    for restore_mid in [false, true] {
+        let mut s = fandhe_workshop_core::Session::entered_at(ir.clone(), "main/e");
+        assert!(s.state().run.busy.is_some(), "入った時点で処理中");
+        let tick = |s: &mut fandhe_workshop_core::Session| {
+            let addr = common::tick::next_tick(s.state()).expect("処理中");
+            s.apply(Op::Tick(addr)).to_vec()
+        };
+        tick(&mut s);
+        tick(&mut s);
+        if restore_mid {
+            let id = s
+                .apply(Op::Control(Control::Save))
+                .iter()
+                .find_map(|ev| match ev {
+                    Event::CheckpointSaved { id, .. } => Some(*id),
+                    _ => None,
+                })
+                .expect("保存");
+            s.apply(Op::Control(Control::Restore(id)));
+            assert!(s.state().run.busy.is_some(), "処理中の時点へ戻る");
+        }
+        let last = tick(&mut s);
+        assert_eq!(limit_landings(&last).len(), 1, "上限に達する: {last:?}");
+        assert!(
+            last.iter().any(|ev| matches!(ev, Event::Achieved { .. })),
+            "達成の後の遷移で上限に達する: {last:?}"
+        );
+        assert!(
+            !last.iter().any(|ev| matches!(ev, Event::Changed { .. })),
+            "操作の前と入口の差は無い: {last:?}"
+        );
+        assert_eq!(s.state().run.current, Some(e.clone()));
+        assert_eq!(s.step_status(&e), StepStatus::Entered, "達成を残さない");
+        let p = Projection::from_events(s.log());
+        assert!(p.marks().is_empty(), "{:?}", p.marks());
+        assert!(
+            p.review()
+                .iter()
+                .all(|r| r.changes.is_empty() && !(r.step == e && r.achieved)),
+            "{:?}",
+            p.review()
+        );
+        let mut inc = Projection::new();
+        for n in 1..=s.log().len() {
+            inc.extend(&s.log()[..n]);
+        }
+        assert_eq!(inc, p);
+    }
+}
+
+/// 処理中の `wait` の Step から開始（`Begin`）して上限に達すると、core は入口へ戻す（`return_after_limit`）。
+/// 復習と印も入口へ戻る。開始の直前に保存した場合（保存が操作の先頭の控えを取り直す）も同じで、`Begun` を
+/// 操作の先頭に数えない誤り（保存の時点へ戻す）を検出する。1 段目で x を足し 2 段目で消すので、入口と操作の前の
+/// 世界状態は同じで、取り消しの `Changed` は出ない（SAFE-35）。
+#[test]
+fn limit_rewind_of_begin_in_wait_step_returns_review_to_entry() {
+    let mut ir = enter_chain(MAX_TRANSITIONS_PER_INPUT);
+    for n in &mut ir.nodes {
+        if n.uid == "main/e" {
+            n.step.input = Some(serde_json::json!({ "kind": "wait" }));
+            n.step.rules = vec![];
+            n.step.confirm =
+                Some(serde_json::json!({ "kind": "none", "reason": "待つだけの場面" }));
+            n.step.processing = vec![
+                serde_json::json!({ "name": "p0", "effects": [{ "put": { "path": "x", "attrs": { "state": "a" } } }] }),
+                serde_json::json!({ "name": "p1", "effects": [{ "remove": "x" }] }),
+                serde_json::json!({ "name": "p2", "effects": [] }),
+            ];
+        }
+    }
+    // 開始点の u-0 から `use` の連鎖をたどると、着地の数が上限に達する。
+    ir.starts.push(
+        serde_json::from_value(serde_json::json!({ "id": "s-u", "node": "main/u-0" }))
+            .expect("start"),
+    );
+    let e = uid("main/e");
+    // 保存の位置: 1 段目の後（codex の場面）と 2 段目の後（開始の直前）。
+    for save_after in [1, 2] {
+        let mut s = fandhe_workshop_core::Session::entered_at(ir.clone(), "main/e");
+        let entry_world = s.state().run.world.clone();
+        for n in 1..=2 {
+            let addr = common::tick::next_tick(s.state()).expect("処理中");
+            s.apply(Op::Tick(addr));
+            if n == save_after {
+                assert!(s
+                    .apply(Op::Control(Control::Save))
+                    .iter()
+                    .any(|ev| matches!(ev, Event::CheckpointSaved { .. })));
+            }
+        }
+        assert!(s.state().run.busy.is_some(), "開始の前は処理中");
+        let events = s.apply(Op::Control(Control::Begin("s-u".into()))).to_vec();
+        assert_eq!(limit_landings(&events).len(), 1, "上限に達する: {events:?}");
+        assert!(
+            !events.iter().any(|ev| matches!(ev, Event::Changed { .. })),
+            "操作の前と入口の差は無い: {events:?}"
+        );
+        assert_eq!(s.state().run.current, Some(e.clone()));
+        assert_eq!(s.state().run.world, entry_world, "core は入口へ戻す");
+        let p = Projection::from_events(s.log());
+        assert!(
+            p.marks().is_empty(),
+            "save_after={save_after}: {:?}",
+            p.marks()
+        );
+        assert!(
+            p.review().iter().all(|r| r.changes.is_empty()),
+            "save_after={save_after}: {:?}",
+            p.review()
+        );
+        let mut inc = Projection::new();
+        for n in 1..=s.log().len() {
+            inc.extend(&s.log()[..n]);
+        }
+        assert_eq!(inc, p);
+    }
 }

@@ -654,22 +654,37 @@ fn world_of(log: &[Event]) -> World {
 
 /// 動きを抑える設定で処理中のとき、左が描く処理の前の値を、ログから作る（再読み込み・差し替え・設定の反映の時点。EVT-19）。
 /// 処理の始まりは、今の Step の最後の受付（`Accepted`）か入った時点（`Entered`。`wait` の Step）のうち後のもの。
-/// その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
-/// 区切り（[`ends_hold`]）が後なら、区切りの操作の後から控える。処理中のまま区切りを越えるのは復帰（`Restored`）だけで、
-/// 復帰先の世界状態から控える（操作の中では、区切りの操作で控えを外して描き、次の操作から控える。[`EngineHost::step_engine`]）。
+/// 受付なら、その操作の `Changed` は操作の末尾に記録されるので、それより前のログで作ると、処理を始めた操作の前の値になる。
+/// 入った時点（`wait` の Step。移動・開始で着いた場合も、最後の進行の達成から続けて入った場合も）は区間の区切りで
+/// （#2221 の決定）、入った操作の後（末尾の `Changed` を含む）から控える。区切り（[`ends_hold`]）が後なら、区切りの操作の
+/// 後から控える。処理中のまま区切りを越えるのは復帰（`Restored`）と停止（`wait` の Step）で、その後の世界状態から控える
+/// （操作の中では、区切りの操作で控えを外して描き、次の操作から控える。[`EngineHost::step_engine`]）。
 fn left_hold_of(session: &Session) -> Option<LeftHold> {
     let current = session.state().run.current.as_ref()?;
     session.state().run.busy.as_ref()?;
     let log = session.log();
-    let from = log
-        .iter()
+    let from = hold_from(log, current);
+    let before = log.get(..from).unwrap_or_default();
+    Some(LeftHold {
+        world: world_of(before),
+        marks: Projection::from_events(before).marks().to_vec(),
+        log_from: from,
+    })
+}
+
+/// 控えの基準のログの位置（[`left_hold_of`] の規則）。操作の切れ目はログに残らないので、入った操作・区切りの操作の
+/// 終わりは、後ろに続く `Changed` の終わりで近似する。操作の中で基準を置く [`EngineHost::step_engine`] も同じ関数で
+/// 求め、再読み込みの後と同じ値にする（章末の自動保存の `CheckpointSaved` など、`Changed` の後ろに同じ操作で足される
+/// 記録は基準に含めない。直後の手動の保存と見分けられないため）。
+fn hold_from(log: &[Event], current: &StepUid) -> usize {
+    log.iter()
         .rposition(|e| match e {
             Event::Accepted { at } | Event::Entered { at } => at.step == *current,
             e => ends_hold(e),
         })
         .map_or(0, |i| match log.get(i) {
-            Some(Event::Accepted { .. } | Event::Entered { .. }) => i,
-            // 区切りの操作（復帰は `Restored` と、末尾の `Changed` だけ）の後から。
+            Some(Event::Accepted { .. }) => i,
+            // `wait` の Step に入った操作と区切りの操作（復帰は `Restored` と、末尾の `Changed` だけ）の後から。
             _ => {
                 i + 1
                     + log
@@ -679,13 +694,7 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
                         .take_while(|e| matches!(e, Event::Changed { .. }))
                         .count()
             }
-        });
-    let before = log.get(..from).unwrap_or_default();
-    Some(LeftHold {
-        world: world_of(before),
-        marks: Projection::from_events(before).marks().to_vec(),
-        log_from: from,
-    })
+        })
 }
 
 /// ログ全体から表示用の値を導く。
@@ -2731,6 +2740,17 @@ impl EngineHost {
             .log()
             .get(len_before..)
             .is_some_and(|ev| ev.iter().any(ends_hold));
+        // 今の Step に入った操作か（処理中なら `wait` の Step に着いた。移動・開始〔X1〕でも、最後の進行の達成から続けて
+        // 入った〔X2〕のでも同じ）。#2221 の決定で区間の区切りにし、入った操作の後を新しい基準に置く。前の区間の控えは、
+        // 区切りでない終わりと同じに外して控えとの差で 1 回だけ描く（再読み込みの `left_hold_of` も入った操作の後から控える）。
+        let entered_now = {
+            let s = recorded.session();
+            let current = s.state().run.current.as_ref();
+            s.log().get(len_before..).is_some_and(|ev| {
+                ev.iter()
+                    .any(|e| matches!(e, Event::Entered { at } if Some(&at.step) == current))
+            })
+        };
         // 動きを抑える設定で処理中になったら、左が描く値を処理の前のまま控え、処理中でなくなった操作で外す（EVT-19。
         // #984 の決定。区間は `busy` が `Some` の間で、結果は処理中でなくなった時点の世界状態）。控えは読み取りの口から作る
         // （左の状態を書く形は `pane_isolation` の試験が固定している）。
@@ -2739,7 +2759,7 @@ impl EngineHost {
                 .model
                 .session()
                 .is_some_and(|s| s.state().run.busy.is_some());
-        let hold = reduce_busy && !boundary;
+        let hold = reduce_busy && !boundary && !entered_now;
         if hold && self.model.left_hold.is_none() {
             self.model.left_hold = Some(LeftHold {
                 world: self.model.world().clone(),
@@ -2766,13 +2786,17 @@ impl EngineHost {
         let from = self.model.world_consumed.min(log.len());
         replay_changes(&mut self.model.world, &log[from..]);
         self.model.world_consumed = log.len();
-        // 区切りの後も処理中なら（復帰）、この操作の後を次の区間の基準として控える。次の操作で処理が終わっても、
+        // 区切りの後も処理中なら（復帰・`wait` の Step の停止）か、処理を持つ `wait` の Step に入ったなら、この操作の後を次の区間の基準として控える。次の操作で処理が終わっても、
         // 件数はこの基準との差分で数える（再読み込みの `left_hold_of` も区切りの操作の後から控える）。
-        if boundary && reduce_busy {
+        // 基準の位置は再読み込みと同じ `hold_from` で求める（`Changed` の後ろの記録は世界状態と印を変えない）。
+        if let (true, Some(current)) = (
+            reduce_busy && (boundary || entered_now),
+            session.state().run.current.as_ref(),
+        ) {
             let base = LeftHold {
                 world: self.model.world().clone(),
                 marks: self.model.projection().marks().to_vec(),
-                log_from: log.len(),
+                log_from: hold_from(log, current),
             };
             self.model.left_hold = Some(base);
         }

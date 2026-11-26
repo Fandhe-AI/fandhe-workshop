@@ -1,6 +1,6 @@
 //! 処理中の停止 `Control::Stop` の分岐（TASK-211 1/2、EVT-9）。
 //!
-//! 処理中に停止されたとき、世代を 1 つ進め、処理中を解き、入口の写し（通常は処理を始めた受付の直前の状態）へ
+//! 処理中に停止されたとき、世代を 1 つ進め、入口の写し（通常は処理を始めた受付の直前の状態。`wait` の Step は着地か前の停止の時点）へ
 //! 現在の Step の持ち主の分だけを戻す（MOD-10）。持ち主が受付から停止までに書いた世界状態の変化は、写しへ戻ることで取り消される。
 //! 呼び出し元は [`crate::session::apply`] だけで、公開 API には含めない（契約の対象外）。
 //! 世代の規則の表（`IncrementIfProcessing`）の強制は `apply` の関門が行い、本モジュールは表を再実装しない。
@@ -20,7 +20,8 @@
 //!    写しの値へ戻す（写しに無ければ取り除く）。他の根の切り身・他の経路・`global_flags` は停止の直前のまま残す
 //!    （F-3 の変異 X2「写しを丸ごと戻すと他の実体まで巻き戻る」を防ぐ。復帰の規則 6 と同じ形で、補助関数は
 //!    [`crate::entry_derive::revert_owner`] を共有する）。案内レベルは戻さず停止の直前の値を保つ（受講者の選択 `SetGuidance` は処理の効果ではない）。
-//!    世代を操作前の +1、`busy` を `None` にし、`Stopped`（`at` は操作前の世代と現在の Step）を 1 件返す。
+//!    世代を操作前の +1、`busy` を写しの値にし（通常の Step は `None` で処理中を解く。`wait` の Step は写しが処理中なので、
+//!    最初の進行から始め直す。EVT-20）、`Stopped`（`at` は操作前の世代と現在の Step）を 1 件返す。
 //!    根が 1 つの教材では、受付の後の `Changed` はすべて持ち主のものなので、結果は全体を戻すのと一致する
 //!
 //! 戻すのは `run` の上の持ち主の分だけで、`log`・`drafts`・`hints_opened`・`checkpoints`・`entry` には触れない（MOD-4・GUIDE-7）。
@@ -90,7 +91,8 @@ pub(crate) fn on_stop(ir: &Ir, state: &mut SessionState) -> Vec<Event> {
     // `revert_owner` は写しの水準へ戻すが、処理中の `SetGuidance` は取り消さない（復帰だけが写しへ戻す。MOD-9）。
     run.guidance_level = state.run.guidance_level;
     run.generation = next;
-    run.busy = None;
+    // 通常の Step は処理中を解く。`wait` の Step は入口の写しが処理中（最初の進行から）なので、そのまま始め直す（EVT-20）。
+    run.busy = entry.run.busy.clone();
     state.run = run;
     vec![Event::Stopped {
         at,

@@ -1,8 +1,10 @@
-//! `wait` の Step の試験（EP-1。#2205、#985 の前提）。
+//! `wait` の Step の試験（EP-1・EVT-20。#2205、#985 の前提）。
 //!
 //! `min-3step` の st-2 を `input: { kind: wait }` と 2 段の `processing`・`confirm: none` にした IR で確かめる。
 //! - 入ると受講者の入力なしに処理中になり（`Entered` のまま）、進行を 2 つ適用すると `Accepted` が出て受付になり、
 //!   `confirm: none` なので続けて達成になって st-3 へ移る
+//! - 処理中に停止すると、世代が +1 され、Step は `entered`、処理中は最初の進行から始め直し、進行の効果は入った時点の値に戻る。
+//!   続けて進行を 2 つ適用すると受付・達成になる（EVT-20 の今の動き。#981 の決定）
 //! - `wait` でない Step は、入った時点では処理中にならない（従来どおり）
 //!
 //! 試験では `unwrap`・`expect` を使ってよい。
@@ -135,6 +137,43 @@ fn ep1_wait_step_starts_processing_on_entry_and_accepts_after_the_last_tick() {
 }
 
 #[test]
+fn evt20_stop_during_wait_restarts_processing_from_the_entry() {
+    let mut s = at_wait(wait_ir());
+    let generation = s.state().run.generation;
+    tick(&mut s);
+    assert!(
+        s.state().run.world.contains_key("checks/w"),
+        "1 段目の効果が出ている"
+    );
+    let ev = s.apply(Op::Control(Control::Stop)).to_vec();
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
+        "{ev:?}"
+    );
+    let run = &s.state().run;
+    assert_eq!(run.generation.0, generation.0 + 1, "世代 +1");
+    assert_eq!(run.current, Some(uid("main/st-2")));
+    assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+    assert_eq!(
+        run.busy.as_ref().map(|b| (b.done, b.total)),
+        Some((0, 2)),
+        "最初の進行から始め直す"
+    );
+    assert!(
+        !run.world.contains_key("checks/w"),
+        "進行の効果は入った時点の値に戻る"
+    );
+    tick(&mut s);
+    tick(&mut s);
+    assert_eq!(
+        s.step_status(&uid("main/st-2")),
+        StepStatus::Achieved,
+        "最初から 2 回の進行で受付・達成"
+    );
+    assert_eq!(s.state().run.current, Some(uid("main/st-3")));
+}
+
+#[test]
 fn ep1_other_steps_are_not_busy_on_entry() {
     let s = at_wait(base_ir());
     assert_eq!(
@@ -142,6 +181,119 @@ fn ep1_other_steps_are_not_busy_on_entry() {
         None,
         "choice の st-2 は入った時点で処理中でない"
     );
+}
+
+#[test]
+fn evt20_a_second_stop_on_the_same_wait_step_rewinds_again() {
+    let mut s = at_wait(wait_ir());
+    tick(&mut s);
+    s.apply(Op::Control(Control::Stop));
+    let generation = s.state().run.generation;
+    tick(&mut s);
+    assert!(s.state().run.world.contains_key("checks/w"));
+    let ev = s.apply(Op::Control(Control::Stop)).to_vec();
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
+        "2 回目の停止も効く: {ev:?}"
+    );
+    assert_eq!(s.state().run.generation.0, generation.0 + 1);
+    assert_eq!(progress(&s), Some((0, 2)));
+    assert!(!s.state().run.world.contains_key("checks/w"));
+}
+
+#[test]
+fn evt20_stop_works_after_restoring_a_save_made_during_the_wait() {
+    // 処理中に保存し、最後の進行で受付になった後にその保存へ復帰する。復帰で消えた受付は停止を妨げない。
+    // 受付の後に止まるよう、確認は承認にする（confirm: none だと達成して次の Step へ移る）。
+    let mut ir = wait_ir();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.confirm = Some(json!({ "kind": "approve" }));
+        }
+    }
+    let mut s = at_wait(ir);
+    tick(&mut s);
+    let saved = s.apply(Op::Control(Control::Save)).to_vec();
+    let id = saved
+        .iter()
+        .find_map(|e| match e {
+            Event::CheckpointSaved { id, .. } => Some(*id),
+            _ => None,
+        })
+        .expect("保存した");
+    tick(&mut s);
+    assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Accepted);
+    s.apply(Op::Control(Control::Restore(id)));
+    assert_eq!(progress(&s), Some((1, 2)));
+    assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
+    assert_eq!(
+        s.state().run.world["checks/w"].attrs["state"],
+        "running",
+        "復帰で保存の時点の値に戻る"
+    );
+    let ev = s.apply(Op::Control(Control::Stop)).to_vec();
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
+        "{ev:?}"
+    );
+    assert_eq!(progress(&s), Some((0, 2)));
+    // 停止は保存の位置でなく入った時点（`checks/w` なし）へ戻す。
+    assert!(
+        !s.state().run.world.contains_key("checks/w"),
+        "{:?}",
+        s.state().run.world
+    );
+}
+
+#[test]
+fn evt20_stop_keeps_the_effects_of_the_operation_that_entered_the_wait_step() {
+    // 開始点の効果は、wait の Step に入った操作（Begin）の効果で、入口より前のもの。停止で戻さない。
+    let mut ir = wait_ir();
+    ir.starts.push(fandhe_workshop_contract::ir::Start {
+        id: "s-w".into(),
+        node: "main/st-2".into(),
+        effects: vec![json!({ "put": { "path": "start/x", "attrs": { "from": "start" } } })],
+        guidance: None,
+        requires: None,
+        unmet: None,
+    });
+    let mut s = Session::new(ir);
+    s.apply(Op::Control(Control::Begin("s-w".into())));
+    assert_eq!(progress(&s), Some((0, 2)), "開始点から wait の Step に入る");
+    assert!(s.state().run.world.contains_key("start/x"));
+    tick(&mut s);
+    let ev = s.apply(Op::Control(Control::Stop)).to_vec();
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
+        "{ev:?}"
+    );
+    assert!(
+        s.state().run.world.contains_key("start/x"),
+        "入った操作の効果は残る"
+    );
+    assert!(
+        !s.state().run.world.contains_key("checks/w"),
+        "入った後の進行の効果は戻る"
+    );
+}
+
+#[test]
+fn evt20_stop_works_after_opening_a_hint_during_the_wait() {
+    // 処理中にヒントを開いても処理は続き、停止は入口へ戻す。
+    let mut s = at_wait(wait_ir());
+    tick(&mut s);
+    let opened = s.apply(Op::Control(Control::OpenHint)).to_vec();
+    assert!(
+        opened.iter().any(|e| matches!(e, Event::HintOpened { .. })),
+        "st-2 のヒント h-2-1 が開く: {opened:?}"
+    );
+    assert_eq!(progress(&s), Some((1, 2)), "ヒントで処理は止まらない");
+    let ev = s.apply(Op::Control(Control::Stop)).to_vec();
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
+        "{ev:?}"
+    );
+    assert_eq!(progress(&s), Some((0, 2)));
 }
 
 #[test]
@@ -206,13 +358,18 @@ fn ep1_an_input_to_a_wait_step_that_is_not_busy_does_not_accept() {
 
 #[test]
 fn ep1_the_entered_at_test_entry_also_starts_processing_on_a_wait_step() {
-    // 試験用の入口 `Session::entered_at` も着地と同じく、`wait` の Step なら最初の進行から処理中にする。
-    // 対照: `wait` でない Step では処理中にしない。
+    // 試験用の入口 `Session::entered_at` も着地と同じく、`wait` の Step なら最初の進行から処理中にし、入口の写しも
+    // 同じ値にする（停止で最初の進行から始め直す）。対照: `wait` でない Step では処理中にしない。
     let mut s = Session::entered_at(wait_ir(), "main/st-2");
     assert_eq!(progress(&s), Some((0, 2)));
     tick(&mut s);
     assert_eq!(progress(&s), Some((1, 2)));
-    let last = tick(&mut s);
+    s.apply(Op::Control(Control::Stop));
+    assert_eq!(progress(&s), Some((0, 2)), "停止で最初の進行から始め直す");
+    let last = {
+        tick(&mut s);
+        tick(&mut s)
+    };
     assert!(
         last.iter().any(|e| matches!(e, Event::Achieved { .. })),
         "{last:?}"
