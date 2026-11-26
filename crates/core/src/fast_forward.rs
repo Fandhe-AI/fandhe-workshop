@@ -28,7 +28,8 @@
 //!
 //! 不変条件。終わることは、番号が狭義単調増加であることと `limit` で保証する。教材由来の値と履歴由来の
 //! `busy` は信頼しない。I/O・時刻・乱数は持たない。遷移の上限で止めて世代が +1 された場合も `Stalled` で
-//! 止める（通常の速さでも古い宛先として無視される経路で、同一性は崩れない）。
+//! 止める（通常の速さでも古い宛先として無視される経路で、同一性は崩れない）。巻き戻しで処理中が解け次の宛先が
+//! 無くても、世代の変化を先に見るので `Finished` にしない。
 
 use crate::addr::TickAddr;
 use crate::event::Event;
@@ -111,6 +112,11 @@ pub(crate) fn drive<T: TickTarget>(target: &mut T, limit: u32) -> FastForward {
         out.events.extend(events);
         out.ticks.push(addr.clone());
         next = next_tick(target.state());
+        if target.state().run.generation != addr.generation {
+            // 遷移の上限で入口へ巻き戻した（処理中が解けて次の宛先が無い場合を含む）。完了と区別する。
+            out.end = FastForwardEnd::Stalled;
+            return out;
+        }
         if let Some(n) = &next {
             if n.generation == addr.generation && (n.step != addr.step || n.started != addr.started)
             {

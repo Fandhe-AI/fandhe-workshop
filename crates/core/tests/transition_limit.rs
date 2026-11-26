@@ -867,14 +867,9 @@ fn busy_limit_keeps_the_selected_guidance_level() {
     assert_eq!(state.run.guidance_level, chosen);
 }
 
-/// 処理を持つ `wait` の Step（EP-1）は受付（`Accepted`）を持たず、入った時点が入口である（`entry_derive` の規則 5）。
-/// `main/e` を 3 段の `wait`・`confirm: none` にし、1 段目で x を足し 2 段目で消す。最後の進行で達成から `use` の連鎖に
-/// 入って上限に達すると、core は入口（x なし）へ戻す。操作の前と入口の世界状態が同じなので取り消しの `Changed` は出ず、
-/// 実際の `Session::apply` のログから導いた復習と印も入口へ戻る（途中の進行の x も、達成も残さない）。途中の保存へ
-/// 復帰してから最後の進行で上限に達しても同じ（保存が入口の控えを持ち越す）。入口の控えを受付のときにしか取らない
-/// 誤り（最後の進行の直前へ戻す）を検出する。
-#[test]
-fn limit_rewind_in_wait_step_returns_to_entry_without_world_diff() {
+/// `main/e` を 3 段の `wait`・`confirm: none` にした連鎖。1 段目で x を足し 2 段目で消し、最後の進行の達成から
+/// `use` の連鎖で上限に達する。
+fn wait_rewind_ir() -> Ir {
     let mut ir = enter_chain(MAX_TRANSITIONS_PER_INPUT);
     for n in &mut ir.nodes {
         if n.uid == "main/e" {
@@ -889,6 +884,18 @@ fn limit_rewind_in_wait_step_returns_to_entry_without_world_diff() {
             ];
         }
     }
+    ir
+}
+
+/// 処理を持つ `wait` の Step（EP-1）は受付（`Accepted`）を持たず、入った時点が入口である（`entry_derive` の規則 5）。
+/// `main/e` を 3 段の `wait`・`confirm: none` にし、1 段目で x を足し 2 段目で消す。最後の進行で達成から `use` の連鎖に
+/// 入って上限に達すると、core は入口（x なし）へ戻す。操作の前と入口の世界状態が同じなので取り消しの `Changed` は出ず、
+/// 実際の `Session::apply` のログから導いた復習と印も入口へ戻る（途中の進行の x も、達成も残さない）。途中の保存へ
+/// 復帰してから最後の進行で上限に達しても同じ（保存が入口の控えを持ち越す）。入口の控えを受付のときにしか取らない
+/// 誤り（最後の進行の直前へ戻す）を検出する。
+#[test]
+fn limit_rewind_in_wait_step_returns_to_entry_without_world_diff() {
+    let ir = wait_rewind_ir();
     let e = uid("main/e");
     for restore_mid in [false, true] {
         let mut s = fandhe_workshop_core::Session::entered_at(ir.clone(), "main/e");
@@ -938,6 +945,24 @@ fn limit_rewind_in_wait_step_returns_to_entry_without_world_diff() {
         }
         assert_eq!(inc, p);
     }
+}
+
+/// 確認を省く `wait` の最後の進行で上限に達して入口へ巻き戻すと、早送りは `Finished` でなく `Stalled` を返す。
+/// 巻き戻しは世代を進めて処理中を解くので、次の宛先が無いときに世代を見ない写し（#2254 の base）では落ちる。
+#[test]
+fn fast_forward_stalls_when_limit_rewinds_wait_step() {
+    use fandhe_workshop_core::fast_forward::{fast_forward, FastForwardEnd};
+    let mut s = fandhe_workshop_core::Session::entered_at(wait_rewind_ir(), "main/e");
+    let ff = fast_forward(&mut s, 10);
+    assert_eq!(ff.ticks.len(), 3, "{:?}", ff.ticks);
+    assert_eq!(
+        limit_landings(&ff.events).len(),
+        1,
+        "上限に達する: {:?}",
+        ff.events
+    );
+    assert_eq!(ff.end, FastForwardEnd::Stalled);
+    assert_eq!(s.step_status(&uid("main/e")), StepStatus::Entered);
 }
 
 /// 処理中の `wait` の Step から開始（`Begin`）して上限に達すると、core は入口へ戻す（`return_after_limit`）。
