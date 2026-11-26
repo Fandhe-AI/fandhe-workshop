@@ -97,7 +97,7 @@ export async function positionFailures(page, uid) {
     if (all.length !== 1) return { count: all.length };
     const e = all[0];
     return {
-      count: 1, text: e.textContent, inPanel: !!e.closest('#pane-ops, #pane-artifacts'), inTop: !!e.closest('[data-testid="shell-top"]'),
+      count: 1, text: e.textContent, inPanel: !!e.closest('#pane-ops, #pane-artifacts, [role="tabpanel"]'), inTop: !!e.closest('[data-testid="shell-top"]'),
     };
   }, POSITION);
   const failed = [];

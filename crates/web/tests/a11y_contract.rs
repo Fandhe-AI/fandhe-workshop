@@ -795,6 +795,19 @@ fn tabpanel_binding_allows_only_the_two_pairs() {
         });
         assert_eq!(check_complete(&v), Ok(()), "wide={wide}");
     }
+    // 片方だけ役割を外した画面は、要素ごとには組が正しくても完成した画面の検査で違反にする（同じ幅が 2 要素を決める）。
+    for wide_ops in [false, true] {
+        let v = with_panels(|t| {
+            let (role, by) = t.panel_attrs((t == PaneTab::Ops) == wide_ops);
+            bound_panel(t, role, by, "")
+        });
+        assert_eq!(check_no_undefined(&v), Ok(()), "wide_ops={wide_ops}");
+        assert_eq!(
+            rules(check_complete(&v)),
+            vec!["count"],
+            "wide_ops={wide_ops}"
+        );
+    }
     let cases: [(&str, Node, &str); 9] = [
         (
             "aria-labelledby を別の領域の束縛点に束縛",

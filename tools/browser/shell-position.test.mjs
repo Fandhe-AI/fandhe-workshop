@@ -74,7 +74,7 @@ async function probe(page, uid) {
         m: e.getAttribute('data-position-m'),
         k: e.getAttribute('data-position-k'),
         visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden',
-        inPanel: !!e.closest('#pane-ops, #pane-artifacts'),
+        inPanel: !!e.closest('#pane-ops, #pane-artifacts, [role="tabpanel"]'),
         inTop: !!e.closest('[data-testid="shell-top"]'),
       };
     };

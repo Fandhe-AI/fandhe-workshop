@@ -14757,7 +14757,8 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
     幅が変わると 3 つの欄が汚れ、同じ幅では汚れない・画面と束縛点の値が組と一致）。`crates/web/tests/a11y_contract.rs`
     の `tabpanel_binding_allows_only_the_two_pairs`（2 つの組は通り、片方だけ空・`role` の削除・ほかの属性の
     束縛・領域でない要素の束縛と空の `role`・別の領域の束縛点への `aria-labelledby`・束縛点でない欄への `role` の
-    9 通りは違反）と `live_region_in_role_less_tabpanel_is_checked`（両方の幅でライブの欄を領域の中に置くと違反）。
+    9 通りは違反。片方だけ役割を外した画面は、要素ごとには通っても完成した画面の検査で `count` の違反）と
+    `live_region_in_role_less_tabpanel_is_checked`（両方の幅でライブの欄を領域の中に置くと違反）。
     `crates/web/tests/dirty_binding_points.rs` の `run_pane` に幅の配送を足し、3 つの欄が束縛点に対応して一度は dirty になることを確かめる。
   - ブラウザ: `tools/browser/shell-boundary.test.mjs`（5.304）。B2 の AX ツリーの `tabpanel` を 2 から 0 にし、
     境目の判定に組の検査（`panel-attrs`）を足した。B1 は 959px の `pane-ops` の AX の役割が `tabpanel`、B2 は
@@ -14766,8 +14767,10 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
     最後に試験用の口の全再描画（`rerender`）で、保持した 3 要素とフォーカスの外れを検出する対照を置く。B8 に組の違反の対照を足した。組がそろうのを待つのは条件の待ち（`waitForFunction`）で、固定の待ちは
     使わない。
   - ほかのブラウザ試験の「tabpanel の外」の判定（`closest('[role="tabpanel"]')`）は、960px では役割が無く常に
-    外と判定されて空振りするため、`closest('#pane-ops, #pane-artifacts')` に変えた（`checkpoint-restore`・
-    `hint-open`・`live-response`・`shell-position`・`shell-mock`・`shell-journey.mjs`）。
+    外と判定されて空振りするため、`closest('#pane-ops, #pane-artifacts, [role="tabpanel"]')` に変えた
+    （`checkpoint-restore`・`hint-open`・`live-response`・`shell-position`・`shell-mock`・`shell-journey.mjs`）。
+    2 つの領域を幅に関係なく拾い、ほかの要素に誤って付いた `role="tabpanel"` も見落とさない。判定は
+    `page.evaluate` の中で動くため、1 か所の定数にせず 7 か所に同じ文字列を置く。
 - 結果（2026-11-26。手元の macOS。Chrome の原本（`FANDHE_BROWSER_CHANNEL=chrome`）。`SKIP_WASM_OPT=1`）:
   - `make test` は 4,440 件合格・失敗 0。`shell-boundary` の 9 件が合格。上の 6 つと `live-attrs`・`set-wide`・`shell-tabs`・`shell-columns`・
     `element-identity`・`shell-journey` の 74 件が合格。`make lint` は終了コード 0。
@@ -14777,6 +14780,8 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
     `live_region_in_role_less_tabpanel_is_checked` が失敗した。幅が変わると束縛点の無い欄を汚して全再描画に落とす
     変異を入れた配信物では、直す前の B9 は合格し、直した B9 は「959 直後の同一性」（2 つの領域・入力欄・フォーカスが
     外れた）で失敗した。変異を外した配信物では `shell-boundary` の 9 件が合格した。
+  - 直し 2 回目（2026-11-26）: 直す前の `a11y.rs`（`0c2767b8`）では、`pane-ops` が `tabpanel`・`pane-artifacts` が
+    空の画面（とその逆）が `check_complete` を通り、`tabpanel_binding_allows_only_the_two_pairs` が失敗した。
   - 実画面（配信する設定）: 959px は `pane-ops` が `["tabpanel","pane-tab-ops"]`・AX は `tabpanel`（隠れた
     `pane-artifacts` は AX に出ない）、960px は 2 つとも `["",""]`・AX は `generic`。D-118 の推論（空の `role` は
     役割の指定なしとして `generic` になる。束縛の更新は幅をまたいだ後も効き、F-2 の全再描画に当たらない）を確かめた。

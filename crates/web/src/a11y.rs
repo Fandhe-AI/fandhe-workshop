@@ -47,7 +47,8 @@
 //! だけ束縛してよい（属性と束縛点の組で照合し、別の領域の束縛点への束縛は違反）。
 //! 値は [`PaneTab::panel_attrs`] の閉じた 2 値の組だけで、予約 id の規則は「`tabpanel` か空」、`aria-labelledby` は
 //! 「対応する tab の id か空」と読み、`role` と組が揃わない値は違反にする。役割が空でも 2 要素の中は tabpanel の中として
-//! 扱い、ライブの欄の誤配置（`live-in-tabpanel`）を幅に関係なく検出する。2 要素は keyed list の親でも項目でもないため、
+//! 扱い、ライブの欄の誤配置（`live-in-tabpanel`）を幅に関係なく検出する。`check_complete` は 2 要素が同じ幅の組
+//! （両方 `tabpanel` か、両方空）であることも確かめる。2 要素は keyed list の親でも項目でもないため、
 //! 束縛した値は F-2 の経路で消えない。他の要素・他の aria・`tabindex` の束縛は版 2 のまま許さない。
 //!
 //! 意図して固定しないもの（決める前に固定しない）:
@@ -576,6 +577,8 @@ struct Tally {
     tabs: Vec<String>,
     /// role に関係なく、全要素から集めた予約 id（tab・tabpanel の `id`）。
     reserved_ids: Vec<String>,
+    /// tabpanel の 2 要素ごとの幅（`role` が空なら 960px 以上）。`role` が `tabpanel` か空の要素だけを数える。
+    panel_wide: Vec<bool>,
     selected: usize,
 }
 
@@ -682,6 +685,9 @@ fn check_element(
     // tabpanel の 2 要素（版 3）。`role` が空でもよく、束縛してよい。
     let panel =
         attr(attrs, "id").and_then(|id| PaneTab::ALL.into_iter().find(|t| t.panel_id() == id));
+    if panel.is_some() && matches!(role, Some("tabpanel" | "")) {
+        tally.panel_wide.push(role == Some(""));
+    }
     // 予約 id は role に関係なく全要素で検査する（role なしの重複で対応が壊れるのを防ぐ）。
     if let Some(id) = attr(attrs, "id") {
         if let Some(t) = PaneTab::ALL
@@ -1114,6 +1120,12 @@ pub fn check_complete(view: &Node) -> Result<(), Vec<Violation>> {
             n(&t.reserved_ids, p.panel_id()),
         );
     }
+    // D-118 では同じ幅が 2 要素の組を決めるので、片方だけ役割を外した画面は違反にする。
+    let widths = [false, true]
+        .into_iter()
+        .filter(|w| t.panel_wide.contains(w))
+        .count();
+    count("tabpanel width".to_string(), widths.min(1), widths);
     count("selected tab".to_string(), 1, t.selected);
     let in_order = t
         .tabs
