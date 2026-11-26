@@ -49,7 +49,7 @@ async function probe(page) {
       count: 1,
       text: e.textContent,
       visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden',
-      inPanel: !!e.closest('[role="tabpanel"]'),
+      inPanel: !!e.closest('#pane-ops, #pane-artifacts, [role="tabpanel"]'),
       inTop: !!e.closest('[data-testid="shell-top"]'),
     };
   }, MOCK);

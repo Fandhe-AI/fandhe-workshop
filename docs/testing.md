@@ -8854,13 +8854,14 @@ PoC-12 の再試験の手順 2 の R-23 (a)〜(d) を、`tools/browser/shell-bou
 | 試験 | 確かめること |
 |---|---|
 | B1（配信・959px） | `tablist`（「表示する領域」）が見え、tab が「操作」「成果物」の順で既定は操作。`aria-controls`・`aria-labelledby` が対応。見える領域は右だけ。AX ツリーは `tablist` 1・`tabpanel` 1 |
-| B2（配信・960px） | `tablist` が role でも display でも見えない。2 領域が横に並ぶ。AX ツリーは `tablist` 0・`tabpanel` 2 |
+| B2（配信・960px） | `tablist` が role でも display でも見えない。2 領域が横に並ぶ。AX ツリーは `tablist` 0・`tabpanel` 0（2 つの領域の `role`・`aria-labelledby` は空で、AX の役割は `generic`。5.549） |
 | B3 | 960px で開き 959px へ縮める逆方向の境目。Tab・End で成果物を選び、広げて戻しても選択が保たれる |
 | B4（959px） | 読み込み直後の Tab で最初に着く tab が選択中の「操作」で、`tabindex="0"` はちょうど 1 つ。矢印・Home・End で領域とフォーカスが追従し、Tab で tablist の外へ出て Shift+Tab で戻る |
 | B5（960px） | Tab を 60 回押しても tab に着かず、矢印・Home・End は何も変えない |
 | B6（試験・`?fixture=ch0-3`） | 下書きを打ってからキーで切り替えても、下書き・現在の Step・ログの件数・状態が同じ |
 | B7（試験） | `keyPaneAware`（`ch0-3-journey.mjs`）で、キーボードだけで CH-1 の 6 Step を通す。台帳が合格、警告・無視 0 件、キーでの切り替えが 1 回以上 |
-| B8（対照） | 960px で `pane-tabs` のインライン style に `display: flex !important` を `style.setProperty` で足すと `tablist-visible-at-960`、959px で `data-pane` を一致しない値にすると `panes-not-one-below-960` が出る。加工しなければ空 |
+| B8（対照） | 960px で `pane-tabs` のインライン style に `display: flex !important` を `style.setProperty` で足すと `tablist-visible-at-960`、959px で `data-pane` を一致しない値にすると `panes-not-one-below-960`、959px で `pane-ops` の `role` を空にすると `panel-attrs` が出る。加工しなければ空 |
+| B9（試験・`?fixture=ch0-3`） | 960px で開き、959px・960px・959px と幅をまたぐたびに、直後と下書きを送った更新の後で 2 つの領域の組が幅のとおりで、操作の前に保持した 2 つの領域と入力欄が同じ要素のまま残り、フォーカスが入力欄に残る（設定し直さない）。全再描画の対照で外れを検出する（5.549） |
 
 - どの試験も CSP 違反・ページ内エラー・コンソールのエラーが 0 件。出力に入力した値は出さない
 - `scripts/expected-test-counts.txt` は更新していない（版上げ PR ではない）。次の版上げの前に別 PR で `make update-test-counts` が要る
@@ -14732,6 +14733,63 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 結果（2026-11-26。手元の macOS）: 上の試験が合格。`cargo test --workspace` は 4,409 件合格・失敗 0。`make lint`・`make check` も通る。
 - 限界: pack の `compile` が書き出す IR は `caller` を常に `use` の Step にするので、教材の作成者から見た挙動は
   変わらない。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.549 幅 960px 以上で tabpanel の役割を外す（#1039。TASK-385。spec の D-118。a11y 版 3）
+
+実行日: 2026-11-26。
+
+- 目的: 幅 960px 以上では tablist を隠し、2 つの領域を並べて見せる。そのとき `role="tabpanel"` が残ると、AX ツリーに
+  名前の元（隠れた tab）を指す tabpanel が 2 つ出る。D-118 の決定で、960px 以上では 2 つの領域の `role`・
+  `aria-labelledby` を空にする。
+- 実装: `crates/web/src/shell_frame.rs` の tabpanel の `role`・`aria-labelledby` を束縛点にした（`role` は 2 つで
+  共有の `pane_role`、`aria-labelledby` は領域ごと）。値の組は `a11y::PaneTab::panel_attrs` の 1 か所が持ち、
+  960px 未満（幅が届く前を含む）は `tabpanel` と対応する tab の id、960px 以上は両方とも空。`host::EngineHost` は
+  受けた幅（`set_wide`）から値を出し、幅が変わったときだけ 3 つの欄を汚す。IR を読めない画面（領域が無い）では
+  汚さず、全再描画に落ちない。
+- a11y の契約（`crates/web/src/a11y.rs`）を版 3 にした。束縛を禁じる規則（bound-a11y-attribute）の例外は 2 つの
+  領域 × 2 属性だけで、属性と束縛点の組（`PaneTab::panel_binds`）で照合する。別の領域の束縛点や他の欄への束縛は
+  違反。描画（`shell_frame`）も同じ `panel_binds` から `data-bind-attr` を作り、定義は 1 か所にある。2 つの領域の
+  `role` は `tabpanel` か空だけを受け、`role` が空なら `aria-labelledby` も空でなければ違反（片方だけ空の組を拒む）。
+  `role` が空でも 2 つの領域の中は tabpanel の中として扱い、ライブの欄の誤配置（`live-in-tabpanel`）を幅に関係なく
+  違反にする。部品の契約の版（`PARTS_CONTRACT_VERSION` 4）は変えない。
+- 試験:
+  - native: `crates/web/tests/set_wide.rs` の `幅で_tabpanel_の役割の組が決まる`（2 つの組・届く前は狭い側・
+    幅が変わると 3 つの欄が汚れ、同じ幅では汚れない・画面と束縛点の値が組と一致）。`crates/web/tests/a11y_contract.rs`
+    の `tabpanel_binding_allows_only_the_two_pairs`（2 つの組は通り、片方だけ空・`role` の削除・ほかの属性の
+    束縛・領域でない要素の束縛と空の `role`・別の領域の束縛点への `aria-labelledby`・束縛点でない欄への `role` の
+    9 通りは違反。片方だけ役割を外した画面は、要素ごとには通っても完成した画面の検査で `count` の違反）と
+    `live_region_in_role_less_tabpanel_is_checked`（両方の幅でライブの欄を領域の中に置くと違反）。
+    `crates/web/tests/dirty_binding_points.rs` の `run_pane` に幅の配送を足し、3 つの欄が束縛点に対応して一度は dirty になることを確かめる。
+  - ブラウザ: `tools/browser/shell-boundary.test.mjs`（5.304）。B2 の AX ツリーの `tabpanel` を 2 から 0 にし、
+    境目の判定に組の検査（`panel-attrs`）を足した。B1 は 959px の `pane-ops` の AX の役割が `tabpanel`、B2 は
+    960px の 2 つの領域が `generic`（CDP の `Accessibility.getPartialAXTree`）。B9 は幅をまたいだ後の更新でも組が
+    残り、操作の前に保持した 2 つの領域と入力欄の参照が同じ要素のままで、フォーカスが入力欄に残ること（設定し直さない）。
+    最後に試験用の口の全再描画（`rerender`）で、保持した 3 要素とフォーカスの外れを検出する対照を置く。B8 に組の違反の対照を足した。組がそろうのを待つのは条件の待ち（`waitForFunction`）で、固定の待ちは
+    使わない。
+  - ほかのブラウザ試験の「tabpanel の外」の判定（`closest('[role="tabpanel"]')`）は、960px では役割が無く常に
+    外と判定されて空振りするため、`closest('#pane-ops, #pane-artifacts, [role="tabpanel"]')` に変えた
+    （`checkpoint-restore`・`hint-open`・`live-response`・`shell-position`・`shell-mock`・`shell-journey.mjs`）。
+    2 つの領域を幅に関係なく拾い、ほかの要素に誤って付いた `role="tabpanel"` も見落とさない。判定は
+    `page.evaluate` の中で動くため、1 か所の定数にせず 7 か所に同じ文字列を置く。
+- 結果（2026-11-26。手元の macOS。Chrome の原本（`FANDHE_BROWSER_CHANNEL=chrome`）。`SKIP_WASM_OPT=1`）:
+  - `make test` は 4,440 件合格・失敗 0。`shell-boundary` の 9 件が合格。上の 6 つと `live-attrs`・`set-wide`・`shell-tabs`・`shell-columns`・
+    `element-identity`・`shell-journey` の 74 件が合格。`make lint` は終了コード 0。
+  - base（`d7b48367`）の配信物では B2・B3・B5・B9・B8 が `ax-tabpanel-count`・`panel-attrs` で失敗した。
+  - 直し 1 回目（2026-11-26）: 直す前の `a11y.rs`（`a115743d`）では、別の領域の束縛点への束縛と、役割が空の領域の
+    中のライブの欄が違反にならず、`tabpanel_binding_allows_only_the_two_pairs`・
+    `live_region_in_role_less_tabpanel_is_checked` が失敗した。幅が変わると束縛点の無い欄を汚して全再描画に落とす
+    変異を入れた配信物では、直す前の B9 は合格し、直した B9 は「959 直後の同一性」（2 つの領域・入力欄・フォーカスが
+    外れた）で失敗した。変異を外した配信物では `shell-boundary` の 9 件が合格した。
+  - 直し 2 回目（2026-11-26）: 直す前の `a11y.rs`（`0c2767b8`）では、`pane-ops` が `tabpanel`・`pane-artifacts` が
+    空の画面（とその逆）が `check_complete` を通り、`tabpanel_binding_allows_only_the_two_pairs` が失敗した。
+  - 実画面（配信する設定）: 959px は `pane-ops` が `["tabpanel","pane-tab-ops"]`・AX は `tabpanel`（隠れた
+    `pane-artifacts` は AX に出ない）、960px は 2 つとも `["",""]`・AX は `generic`。D-118 の推論（空の `role` は
+    役割の指定なしとして `generic` になる。束縛の更新は幅をまたいだ後も効き、F-2 の全再描画に当たらない）を確かめた。
+- 限界: 空の `role` は属性を残したまま空文字にする（束縛は `setAttribute` で書くため、属性を消さない）。読み上げの
+  実機（VoiceOver など）では確かめていない。Chromium 系以外の AX の扱いは範囲外。`make test-browser` の全体は未検証。
+  `scripts/expected-test-counts.txt` は更新していない（版上げ PR ではない）。試験の作成者は AI で、人の確認は得ていない。
+- 範囲外: 960px 以上の 2 つの領域に別の目印（`region` など）を付けること。キーで切り替えたときのフォーカスの置き方
+  （A11Y-21）。
 
 ### 5.538 `wait` の Step に入ると処理中を始め、進行の完了で受付にする（EP-1・EVT-20。#2205。#985 の前提）
 

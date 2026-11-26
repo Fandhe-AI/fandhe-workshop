@@ -117,7 +117,10 @@ use crate::parts::{FieldKind, PartKind, PartRegistry};
 use crate::profile::{InputField, LeftPane};
 use crate::secret_notice::{unacknowledged, SECRET_CHOICE_FIELD, SECRET_NOTICE_FIELD};
 use crate::shell_frame::TOP_PLACE_FIELD;
-use crate::shell_frame::{pane_from_payload, ACTION_PANE_KEY, ACTION_SELECT_PANE, PANE_TABS_FIELD};
+use crate::shell_frame::{
+    pane_bound_value, pane_from_payload, ACTION_PANE_KEY, ACTION_SELECT_PANE,
+    PANE_LABELLEDBY_FIELDS, PANE_ROLE_FIELD, PANE_TABS_FIELD,
+};
 use crate::shell_notice::SHELL_NOTICES_FIELD;
 use crate::stale_notice::STALE_NOTICE_FIELD;
 use crate::step_body::STEP_BODY_FIELD;
@@ -1190,6 +1193,8 @@ impl EngineHost {
         if let Some(f) = registry.fields().find(|f| {
             HELLO_FIELDS.contains(&f.name)
                 || f.name == PANE_TABS_FIELD.name
+                || f.name == PANE_ROLE_FIELD.name
+                || PANE_LABELLEDBY_FIELDS.iter().any(|p| p.name == f.name)
                 || f.name == SHELL_NOTICES_FIELD.name
                 || f.name == NEXT_CHAPTER_FIELD.name
                 || f.name == CHECKPOINT_OPS_FIELD.name
@@ -3625,6 +3630,17 @@ impl Component for EngineHost {
             }
             HostAction::SelectPane(tab) => self.select_pane(tab),
             HostAction::SetWide(wide) => {
+                // tabpanel の `role`・`aria-labelledby` は幅から出す（a11y 版 3。D-118）。変わったときだけ積む。
+                // 教材を読めずに起動した画面（`view` の先頭の分岐）は tabpanel を描かないので積まない（束縛点が無い
+                // field を積むと全再描画に退くため）。
+                let panes_drawn = !(self.model.session().is_none() && self.ir_refusal.is_some());
+                if self.wide != wide && panes_drawn {
+                    for f in std::iter::once(PANE_ROLE_FIELD).chain(PANE_LABELLEDBY_FIELDS) {
+                        if !self.dirty.contains(&f.name) {
+                            self.dirty.push(f.name);
+                        }
+                    }
+                }
                 self.wide = wide;
                 // 広げると両方が見えるので、見えていなかった側の印は知らせ終えた（SHELL-5。#2214）。
                 if wide {
@@ -3830,7 +3846,7 @@ impl Component for EngineHost {
         let left = vec![el("div", vec![("data-testid", "workshop-parts")], left)];
         let right = self.right_column(right_parts);
         let [tablist, panes] =
-            crate::shell_frame::frame(left, right, self.pane, &self.pane_changed);
+            crate::shell_frame::frame(left, right, self.pane, &self.pane_changed, self.wide);
         // 履歴の書き出し・読み込みの操作は通知欄の後ろ・tablist の前に置く（仮置き。最終の配置は TASK-534・TASK-548）。
         let shown = self.export_result.as_ref().map(|r| match r {
             ExportShown::Link {
@@ -4135,6 +4151,9 @@ impl BindingSource for EngineHost {
         }
         if field == LIVE_LEFT_FIELD.name {
             return Some(BoundValue::Text(self.live_left.clone()));
+        }
+        if let Some(v) = pane_bound_value(field, self.wide) {
+            return Some(BoundValue::Text(v.to_owned()));
         }
         self.registry.bound_value(field, &self.model)
     }

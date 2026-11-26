@@ -131,7 +131,21 @@ fn unique<T: std::hash::Hash + Eq>(it: impl Iterator<Item = T>) -> usize {
 
 #[test]
 fn constants_match_spec() {
-    assert_eq!(A11Y_CONTRACT_VERSION, 2);
+    assert_eq!(A11Y_CONTRACT_VERSION, 3);
+    assert_eq!(
+        PaneTab::Ops.panel_binds(),
+        [
+            ("role", "pane_role"),
+            ("aria-labelledby", "pane_ops_labelledby")
+        ]
+    );
+    assert_eq!(
+        PaneTab::Artifacts.panel_binds(),
+        [
+            ("role", "pane_role"),
+            ("aria-labelledby", "pane_artifacts_labelledby")
+        ]
+    );
     assert_eq!(TESTID_ATTR, "data-testid");
     assert_eq!(Region::ALL.len(), 3);
     assert_eq!(unique(Region::ALL.iter().map(|r| r.aria_label())), 3);
@@ -739,6 +753,154 @@ fn 枠の通知欄は役割つきで通り_個数は_0_か_1() {
     });
     assert_eq!(check_no_undefined(&dup), Ok(()));
     assert!(rules(check_complete(&dup)).contains(&"count"));
+}
+
+/// 2 つの tabpanel を `attrs(tab)` の要素に差し替えた見本（版 3。D-118）。
+fn with_panels(attrs: impl Fn(PaneTab) -> Vec<(&'static str, String)>) -> Node {
+    with_children(|c| {
+        c.truncate(c.len() - 2);
+        for t in PaneTab::ALL {
+            let a = attrs(t);
+            c.push(elem(
+                a.iter().map(|(k, v)| (*k, v.as_str())).collect(),
+                vec![],
+            ));
+        }
+    })
+}
+
+/// `role`・`aria-labelledby` を束縛した tabpanel。値は `role`・`by` で、`extra` の束縛を足す。
+fn bound_panel(t: PaneTab, role: &str, by: &str, extra: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("role", role.to_owned()),
+        ("id", t.panel_id().to_owned()),
+        ("aria-labelledby", by.to_owned()),
+        (
+            "data-bind-attr",
+            format!(
+                "role:pane_role aria-labelledby:pane_{}_labelledby{extra}",
+                t.id()
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn tabpanel_binding_allows_only_the_two_pairs() {
+    // 幅の 2 通りの組は、束縛したままで完成した画面の検査を通る。
+    for wide in [false, true] {
+        let v = with_panels(|t| {
+            let (role, by) = t.panel_attrs(wide);
+            bound_panel(t, role, by, "")
+        });
+        assert_eq!(check_complete(&v), Ok(()), "wide={wide}");
+    }
+    // 片方だけ役割を外した画面は、要素ごとには組が正しくても完成した画面の検査で違反にする（同じ幅が 2 要素を決める）。
+    for wide_ops in [false, true] {
+        let v = with_panels(|t| {
+            let (role, by) = t.panel_attrs((t == PaneTab::Ops) == wide_ops);
+            bound_panel(t, role, by, "")
+        });
+        assert_eq!(check_no_undefined(&v), Ok(()), "wide_ops={wide_ops}");
+        assert_eq!(
+            rules(check_complete(&v)),
+            vec!["count"],
+            "wide_ops={wide_ops}"
+        );
+    }
+    let cases: [(&str, Node, &str); 9] = [
+        (
+            "aria-labelledby を別の領域の束縛点に束縛",
+            with_panels(|t| {
+                let other = PaneTab::ALL.into_iter().find(|o| *o != t).unwrap();
+                let mut a = bound_panel(t, "tabpanel", t.tab_id(), "");
+                a[3].1 = format!(
+                    "role:pane_role aria-labelledby:pane_{}_labelledby",
+                    other.id()
+                );
+                a
+            }),
+            "bound-a11y-attribute",
+        ),
+        (
+            "role を tabpanel の束縛点でない欄に束縛",
+            with_panels(|t| {
+                let mut a = bound_panel(t, "tabpanel", t.tab_id(), "");
+                a[3].1 = format!("role:x aria-labelledby:pane_{}_labelledby", t.id());
+                a
+            }),
+            "bound-a11y-attribute",
+        ),
+        (
+            "role だけ空",
+            with_panels(|t| bound_panel(t, "", t.tab_id(), "")),
+            "tabpanel-labelledby",
+        ),
+        (
+            "aria-labelledby だけ空",
+            with_panels(|t| bound_panel(t, "tabpanel", "", "")),
+            "tabpanel-labelledby",
+        ),
+        (
+            "role を消した",
+            with_panels(|t| vec![("id", t.panel_id().to_owned())]),
+            "reserved-id-role",
+        ),
+        (
+            "tabpanel の他の aria の束縛",
+            with_panels(|t| bound_panel(t, "tabpanel", t.tab_id(), " aria-label:x")),
+            "bound-a11y-attribute",
+        ),
+        (
+            "tabpanel の tabindex の束縛",
+            with_panels(|t| bound_panel(t, "tabpanel", t.tab_id(), " tabindex:x")),
+            "bound-a11y-attribute",
+        ),
+        (
+            "tabpanel 以外の role の束縛",
+            with_children(|c| c.push(elem(vec![("data-bind-attr", "role:pane_role")], vec![]))),
+            "bound-a11y-attribute",
+        ),
+        (
+            "tabpanel 以外の空の role",
+            with_children(|c| c.push(elem(vec![("role", "")], vec![]))),
+            "undefined-role",
+        ),
+    ];
+    for (name, v, rule) in cases {
+        assert!(rules(check_no_undefined(&v)).contains(&rule), "{name}");
+    }
+}
+
+#[test]
+fn live_region_in_role_less_tabpanel_is_checked() {
+    // 役割を外した tabpanel（幅 960px 以上）の中でも、ライブの欄の誤配置を違反にする（D-118 は役割だけを外す）。
+    for wide in [false, true] {
+        let v = with_children(|c| {
+            c.truncate(c.len() - 2);
+            for t in PaneTab::ALL {
+                let (role, by) = t.panel_attrs(wide);
+                let kids = if t == PaneTab::Ops {
+                    vec![el("section", vec![], vec![live(LiveRegion::Response)])]
+                } else {
+                    vec![]
+                };
+                c.push(el(
+                    "div",
+                    vec![
+                        ("role", role),
+                        ("id", t.panel_id()),
+                        ("aria-labelledby", by),
+                    ],
+                    kids,
+                ));
+            }
+        });
+        assert!(
+            rules(check_no_undefined(&v)).contains(&"live-in-tabpanel"),
+            "wide={wide}"
+        );
+    }
 }
 
 #[test]
