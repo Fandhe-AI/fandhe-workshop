@@ -48,8 +48,9 @@ fn last_tick_is_not_observed_as_achieved() {
 }
 
 /// 章末の Step に無条件の `next` があり、最後の進行の後に現在の Step が次へ移っていても完了と見なす。
+/// 移り先 `x` は章末でない Step にする。操作の後の現在の Step が章末かだけを見る誤りでは、この試験が落ちる。
 #[test]
 fn wait_at_chapter_end_with_next_completes_on_last_tick() {
-    let next = ", next: [{to: x}]}\n  - {id: x, title: X, final: true";
+    let next = ", next: [{to: x}]}\n  - {id: x, title: X, input: {kind: approval}, confirm: {kind: approve}, next: [{to: y}]}\n  - {id: y, title: Y, final: true";
     assert_eq!(failures("accepted", next), Vec::<String>::new());
 }
