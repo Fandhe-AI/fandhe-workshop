@@ -3,7 +3,8 @@
 //! `min-3step.json` の節点を雛形に、実体と節点を手で組んだ小さな IR で、`instance_graph` が受理する形（入れ子を含む）と、
 //! 拒否する形（巡回・解決できない呼び出し元・`scope` の食い違い・`main` の欠落・配線の誤り）を確かめる。
 //! 教材 1 本分の数の照合（定義から導いた期待値との一致）は pack の `module_instance_graph` が持つ。
-//! IR は `load_ir` を通してから渡し、読み込みが拒否する形（宛先の無い `next` など）は作らない。
+//! IR は `load_ir` を通してから渡し、読み込みが拒否する形（宛先の無い `next`、`enter` の無い節点を指す `caller` など）は
+//! 作らない。
 
 mod common;
 
@@ -164,8 +165,8 @@ fn mutual_call_is_a_cycle() {
         ],
         &[
             N("main/u1", "main", None, None),
-            N("a@x/a1", "a@x", None, None),
-            N("b@x/b1", "b@x", None, None),
+            N("a@x/a1", "a@x", Some("b@x/b1"), None),
+            N("b@x/b1", "b@x", Some("a@x/a1"), None),
         ],
         &[],
     );
@@ -183,7 +184,7 @@ fn self_call_is_a_cycle() {
         &[("main", None, None), ("a@x", Some("a"), Some("a@x/a1"))],
         &[
             N("main/u1", "main", None, None),
-            N("a@x/a1", "a@x", None, None),
+            N("a@x/a1", "a@x", Some("a@x/a1"), None),
         ],
         &[],
     );
@@ -208,8 +209,8 @@ fn cycle_reports_a_member_not_a_downstream_instance() {
         &[
             N("main/u1", "main", None, None),
             N("c@x/c1", "c@x", None, None),
-            N("a@x/a1", "a@x", None, None),
-            N("b@x/b1", "b@x", None, None),
+            N("a@x/a1", "a@x", Some("b@x/b1"), None),
+            N("b@x/b1", "b@x", Some("a@x/a1"), None),
         ],
         &[],
     );
@@ -232,9 +233,9 @@ fn three_instance_ring_is_a_cycle() {
         ],
         &[
             N("main/u1", "main", None, None),
-            N("a@x/a1", "a@x", None, None),
-            N("b@x/b1", "b@x", None, None),
-            N("c@x/c1", "c@x", None, None),
+            N("a@x/a1", "a@x", Some("b@x/b1"), None),
+            N("b@x/b1", "b@x", Some("c@x/c1"), None),
+            N("c@x/c1", "c@x", Some("a@x/a1"), None),
         ],
         &[],
     );
@@ -285,8 +286,9 @@ fn scope_that_differs_from_uid_root_is_rejected() {
     let ir = ir(
         &[("main", None, None), ("m@r1", Some("m"), Some("main/u1"))],
         &[
-            N("main/u1", "main", None, None),
+            // 食い違う節点を先に置き、u1 の `enter` の検査より先に当たるようにする。
             N("m@r1/s1", "main", None, None),
+            N("main/u1", "main", Some("m@r1/s1"), None),
         ],
         &[],
     );
@@ -324,7 +326,7 @@ fn duplicate_instance_id_is_rejected() {
             ("m@r1", Some("m"), Some("main/u1")),
             ("m@r1", Some("m"), Some("main/u1")),
         ],
-        &[N("main/u1", "main", None, None)],
+        &[N("main/u1", "main", Some("m@r1/s1"), None)],
         &[],
     );
     assert_eq!(

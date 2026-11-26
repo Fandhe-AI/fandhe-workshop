@@ -199,7 +199,8 @@ pub(crate) fn derive(
                         }
                     }
                 }
-                // 処理中（`busy`）の Step は呼び出しの Step にならないので、`owner_of` でなく `root_of` で足りる。
+                // 処理中（`busy`）の Step は呼び出しの Step にならないので、`owner_of` でなく `root_of` で足りる
+                // （`caller` が `enter` の無い節点を指す IR は `load_ir` が `CallerNotUse` で断る。#2244）。
                 base.slices
                     .get_mut(&crate::instance::root_of(current))?
                     .status

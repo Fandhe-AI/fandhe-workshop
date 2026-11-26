@@ -5,7 +5,7 @@
 //! web から呼ばれ、pack の `compile` が書き出した IR を受ける。
 //! 大きさ・入れ子の上限は契約（TASK-199、`contract::limits`）に従う。判定の順序（大きさ、入れ子の深さ、
 //! JSON の解釈、型・内容）は contract の `LOAD_STAGE_ORDER` が正で、最初の 3 段と型の段の分離は
-//! 共有の関門（[`crate::load_gate`]）が持つ。ここでは関門の後ろで、版と参照の整合と、確認を省く `wait` の Step の輪（#2219）だけを確かめる。
+//! 共有の関門（[`crate::load_gate`]）が持つ。ここでは関門の後ろで、版と参照の整合と、`caller` が呼び出しの Step を指すこと（#2244）と、確認を省く `wait` の Step の輪（#2219）だけを確かめる。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -57,6 +57,18 @@ pub enum IrLoadError {
     /// `validate` は同じスコープの `next` で閉じる輪だけを `E-STRUCTURE` で断り、`compile` からは呼ばない。
     /// `use` の出入りをまたぐ輪や、手で組んだ IR もここで断る。
     AutoWaitCycle(String),
+    /// 実体の `caller` が、呼び出しの Step（`enter` を持つ節点）でない節点を指す（#2244）。
+    ///
+    /// Step の状態は `instance::owner_of` で `caller` の Step を呼ばれた実体の根へ寄せる。入口の導出
+    /// （`entry_derive`）は「処理中の Step は呼び出しの Step にならない」として `root_of` で引くので、処理を持つ
+    /// 通常の節点を `caller` にした IR では持ち主が食い違う。`caller` が節点に解決しない IR は、持ち主が
+    /// 寄る Step が無いので断らない（`instance_graph` の範囲）。
+    CallerNotUse {
+        /// 呼ばれた実体の ID。
+        instance: String,
+        /// `enter` を持たない節点の `uid`。
+        caller: String,
+    },
 }
 
 impl fmt::Display for IrLoadError {
@@ -82,6 +94,9 @@ impl fmt::Display for IrLoadError {
                 f,
                 "wait steps with confirm none form a cycle without learner input: {u}"
             ),
+            IrLoadError::CallerNotUse { instance, caller } => {
+                write!(f, "instance {instance} has a caller without enter: {caller}")
+            }
         }
     }
 }
@@ -112,7 +127,8 @@ impl IrLoadError {
             IrLoadError::Json(_)
             | IrLoadError::DuplicateUid(_)
             | IrLoadError::UnresolvedRef { .. }
-            | IrLoadError::AutoWaitCycle(_) => "malformed",
+            | IrLoadError::AutoWaitCycle(_)
+            | IrLoadError::CallerNotUse { .. } => "malformed",
             IrLoadError::FormatVersion(v) | IrLoadError::PackIrFormat(v) => version(*v),
             IrLoadError::FormatInconsistent { .. } => "format_inconsistent",
         }
@@ -174,8 +190,8 @@ fn probe_version(value: &serde_json::Value) -> Option<IrLoadError> {
 /// 解釈と `Ir` への変換を分ける（`from_slice::<Ir>` の 1 回だと、構文の誤りより先に型の誤りが返りうる）。
 /// 型・内容の段の中では、版の先読み、値の上限（要素数・文字列長。型が合うときだけ。合わなければ `malformed`）、型付きの変換、版の整合、参照の整合の順に確かめる（先読みの理由は
 /// `probe_version`）。拒否する側に倒す。確かめるのは、JSON の形（未知の欄を含む）・`format_version`・`pack.ir_format`（1 と 2 を読む。
-/// 2 つは同じ値で、版 2 の欄を使うなら 2）・`uid` の重複・開始と遷移の宛先の解決・確認を省く `wait` の Step の輪
-/// （`find_auto_wait_cycle`）である。
+/// 2 つは同じ値で、版 2 の欄を使うなら 2）・`uid` の重複・開始と遷移の宛先の解決・実体の `caller` が呼び出しの
+/// Step を指すこと（`CallerNotUse`）・確認を省く `wait` の Step の輪（`find_auto_wait_cycle`）である。
 pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
     let value = parse_json_value(LoadEntry::Ir, bytes).map_err(from_gate)?;
     if let Some(e) = probe_version(&value) {
@@ -228,6 +244,19 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
                     to: t.to.clone(),
                 });
             }
+        }
+    }
+    // `caller` は呼び出しの Step だけを指す（#2244。`CallerNotUse`）。
+    let nodes: BTreeMap<&str, &Node> = ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect();
+    for i in &ir.instances {
+        let Some(caller) = i.caller.as_deref() else {
+            continue;
+        };
+        if nodes.get(caller).is_some_and(|n| n.enter.is_none()) {
+            return Err(IrLoadError::CallerNotUse {
+                instance: i.id.clone(),
+                caller: caller.to_owned(),
+            });
         }
     }
     if let Some(uid) = find_auto_wait_cycle(&ir) {

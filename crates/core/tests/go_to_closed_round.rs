@@ -26,8 +26,8 @@ fn node(base: &Value, scope: &str, unit: &str, sid: &str, enter: Option<&str>) -
     n
 }
 
-/// 実体の一覧を差し替えた IR。`caller` の欠落・不在・巡回で錨が決まらない場面にも使う。
-fn ir_with(instances: Value) -> Ir {
+/// 実体の一覧を差し替えた IR のバイト列。`caller` の欠落・不在・巡回で錨が決まらない場面にも使う。
+fn ir_bytes(instances: Value) -> Vec<u8> {
     let path = testdata_dir().join("engine-event-consistency/test-data/min-3step.json");
     let bytes = std::fs::read(path).expect("read min-3step");
     let mut v: Value = serde_json::from_slice(&bytes).expect("json");
@@ -46,8 +46,11 @@ fn ir_with(instances: Value) -> Ir {
         {"id": "s-a", "node": "main/a1", "effects": []},
         {"id": "s-b", "node": "main/b1", "effects": []},
     ]);
-    let bytes = serde_json::to_vec(&v).expect("serialize");
-    load_ir(&bytes).expect("load_ir")
+    serde_json::to_vec(&v).expect("serialize")
+}
+
+fn ir_with(instances: Value) -> Ir {
+    load_ir(&ir_bytes(instances)).expect("load_ir")
 }
 
 fn ir() -> Ir {
@@ -217,8 +220,14 @@ fn unresolvable_anchor_falls_back_to_plain_move() {
             {"id": "m@b", "module": "m", "args": {}, "caller": "m@a/s1"},
         ]),
     ];
-    for instances in variants {
-        let ir = ir_with(instances);
+    for (i, instances) in variants.into_iter().enumerate() {
+        // 巡回の変種は `caller` が `enter` の無い節点を指すので `load_ir` が断る（#2244）。錨をたどる側が
+        // 止まることは読み込みと独立なので、型付きの変換だけで組む。
+        let ir = if i == 2 {
+            serde_json::from_slice(&ir_bytes(instances)).expect("ir")
+        } else {
+            ir_with(instances)
+        };
         let mut st = SessionState::default();
         st.run.current = Some(uid("m@b/s1"));
         st.log.push(Event::Begun {

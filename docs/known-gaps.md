@@ -606,6 +606,9 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 - 巡回する IR は読み込みの時点では断らない。`instance_graph` の有向非巡回の確認を `load_ir` に結線する案は、契約（`IrLoadError`）に波及するため行っていない。実行時の遷移の上限が止める（`docs/testing.md` 5.402）
   - 例外: 確認を省く `wait` の Step だけで戻る輪は、1 操作の中の遷移の上限では止まらないため、`load_ir` が `IrLoadError::AutoWaitCycle`（理由のコードは `malformed`）で断る（#2219。`docs/testing.md` 5.545）
+  - 例外: 実体の `caller` が `enter` を持たない節点を指す IR は、Step の状態の持ち主（`owner_of`）と
+    入口の導出（`root_of`）が食い違うため、`load_ir` が `IrLoadError::CallerNotUse`（理由のコードは `malformed`）で断る。
+    `caller` が節点に解決しない IR は断らない（#2244。`docs/testing.md` 5.548）
 - 印の無いビルド（IR 未同梱）は、教材を読めない画面ではなく従来の IR 未同梱の枠を出す
 - `./ir/main.json` が 404 のときの理由は TASK-546 で `not_found`（「教材が見つかりません」）に直した（下の SHELL-32）
 - BUILD-11（TASK-82 2/2）: 印の無いビルドをクエリなしで開いても、読み込めない旨は出ない。ブラウザ試験は観察だけを残す（`docs/testing.md` 5.411）。`IR_FILE` つきで `ir/main.json` が無い配信物では `not_found` の通知が出ることを確かめた。印の無いビルドを読み込めない画面にするかは、約 80 件の試験の土台を変えるため未決（人の判断が要る）

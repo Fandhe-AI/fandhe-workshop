@@ -14707,3 +14707,28 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 変異: `VER4-3`（エンジンの版だけの違いを同じ版として扱う）・`VER4-4`（`replay_diverged` の理由の文を消す）は、手で当てて対象の試験が失敗することを確かめた（2026-11-25）。表の書き直しの後、`EXT9-1` を手で当てると `old_pack_history_open.rs` の 6 件が、表の 1 マス（同じ主版で開く側が新しい・古い写し）を `replay_mismatch` に誤らせると 1 件が失敗すること、`same_major` を常に真にすると 3 件が、起動の再読み込みを外すと 1 件が失敗することも確かめた（2026-11-25）。
 - 範囲外: エンジンの版を上げる変更そのものと、公開前の版の運用（#1058・#1059）。
 - 限界: 通知の文は仮置き（最終の文面は TASK-549）。試験の作成者は AI で、人の確認は得ていない。
+
+### 5.548 実体の `caller` が呼び出しの Step でない IR を読み込みで断る（#2244。PR #2207 のレビューから）
+
+実行日: 2026-11-26。
+
+- 目的: Step の状態は `instance::owner_of` で、`caller` の Step を呼ばれた実体の根へ寄せる。入口の導出
+  （`entry_derive` の受付の枝）は「処理中の Step は呼び出しの Step にならない」として `root_of` で引く。
+  `load_ir` は `instances` を確かめないので、手で組んだ IR では処理を持つ通常の節点を `caller` にでき、
+  前提が崩れて持ち主が食い違う。
+- 決定: 読み込みで断る（#2244 の 2 案のうち、状態の読み書きを `owner_of` にそろえる案は採らない）。
+  前提を IR の側で保てば、入口の導出の読み書きを変えずに済む。
+- 実装: `crates/core/src/ir_load.rs` の `load_ir`。参照の整合の後に、`caller` が `enter` を持たない節点に
+  解決する実体があれば `IrLoadError::CallerNotUse`（理由のコードは `malformed`）で断る。`caller` が節点に
+  解決しない IR は、持ち主が寄る Step が無いので断らない（配線の整合は `instance_graph` の範囲で、`load_ir` には
+  結線しない。5.402）。公開 API の扱いは 5.545 の `AutoWaitCycle` と同じ。
+- 試験: `crates/core/tests/call_step_owner.rs` に 2 件。`caller` が通常の Step `main/x` を指す IR を
+  `CallerNotUse` で断り、節点に解決しない `caller` を持つ IR は開ける。検査の条件を偽にした写しで前者が
+  失敗することを確かめた（2026-11-26。base は `0986bd77`）。
+  `crates/core/tests/go_to_closed_round.rs` の `caller` が互いを呼ぶ巡回の変種は、この検査で読み込めなくなる
+  ため、`load_ir` を通さず型付きの変換だけで組む（錨をたどる側が止まることは読み込みと独立）。
+  `crates/core/tests/instance_graph.rs` の巡回・`scope` の食い違い・実体 ID の重複の 6 件は、呼び出し元の節点に
+  `enter` を足して読み込めるようにした（期待する `InstanceGraphError` は変わらない）。
+- 結果（2026-11-26。手元の macOS）: 上の試験が合格。`cargo test --workspace` は 4,409 件合格・失敗 0。`make lint`・`make check` も通る。
+- 限界: pack の `compile` が書き出す IR は `caller` を常に `use` の Step にするので、教材の作成者から見た挙動は
+  変わらない。試験の作成者は AI で、人の確認は得ていない。
