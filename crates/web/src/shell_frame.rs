@@ -27,10 +27,10 @@
 //! ライブの欄（`live-response`・`live-left`）は tabpanel の外（root の直下）に置く（TASK-370 1/2 で `host::EngineHost::view` が
 //! `live_region::live_nodes` を `panes` の後ろに置く）。tabpanel の中に置くと a11y の `live-in-tabpanel` に違反する。
 
-use fandhe_frontend_core::{bind_attr_token, el, text, Node};
+use fandhe_frontend_core::{bind_attr_tokens, el, text, Node};
 
 use crate::a11y::Region;
-use crate::a11y::{PaneTab, TABLIST_LABEL, TABLIST_TESTID, TAB_TESTID};
+use crate::a11y::{PaneTab, PANE_ROLE_BIND, TABLIST_LABEL, TABLIST_TESTID, TAB_TESTID};
 use crate::artifact_view::{ACTION_ATTR, PAYLOAD_ATTR};
 use crate::list_policy::keyed_view_or_notice;
 use crate::parts::{FieldKind, PartField, PartKind};
@@ -155,20 +155,20 @@ fn tablist(selected: PaneTab, changed: &[PaneTab]) -> Node {
     )
 }
 
-/// tabpanel 2 つが共有する `role` の束縛点。値は `PaneTab::panel_attrs` の 1 つ目（2 つで同じ）。
+/// tabpanel 2 つが共有する `role` の束縛点。値は `PaneTab::panel_attrs` の 1 つ目（2 つで同じ）。名前は a11y の契約が持つ。
 pub const PANE_ROLE_FIELD: PartField = PartField {
-    name: "pane_role",
+    name: PANE_ROLE_BIND,
     kind: FieldKind::Bound,
 };
 
-/// tabpanel ごとの `aria-labelledby` の束縛点。並びは `PaneTab::ALL` と同じ。
+/// tabpanel ごとの `aria-labelledby` の束縛点。並びは `PaneTab::ALL` と同じ。名前は `PaneTab::panel_labelledby_bind`。
 pub const PANE_LABELLEDBY_FIELDS: [PartField; 2] = [
     PartField {
-        name: "pane_ops_labelledby",
+        name: PaneTab::Ops.panel_labelledby_bind(),
         kind: FieldKind::Bound,
     },
     PartField {
-        name: "pane_artifacts_labelledby",
+        name: PaneTab::Artifacts.panel_labelledby_bind(),
         kind: FieldKind::Bound,
     },
 ];
@@ -196,11 +196,8 @@ pub fn pane_bound_value(field: &str, wide: bool) -> Option<&'static str> {
 fn pane(mount: PaneMount, children: Vec<Node>, wide: bool) -> Node {
     let tab = mount.pane_tab();
     let (role, labelledby) = tab.panel_attrs(wide);
-    let binds = format!(
-        "{} {}",
-        bind_attr_token("role", PANE_ROLE_FIELD.name),
-        bind_attr_token("aria-labelledby", pane_labelledby_field(tab).name)
-    );
+    // 束縛の組は a11y の検査と同じ定義（`PaneTab::panel_binds`）から作る。
+    let binds = bind_attr_tokens(&tab.panel_binds());
     let mut section_attrs = vec![("data-testid", mount.testid())];
     // 領域の `aria-label` は左（成果物）だけに付ける。右の「案内とログ」「コマンドの入力」は TERM の担当である。
     if mount == PaneMount::Left {

@@ -8861,7 +8861,7 @@ PoC-12 の再試験の手順 2 の R-23 (a)〜(d) を、`tools/browser/shell-bou
 | B6（試験・`?fixture=ch0-3`） | 下書きを打ってからキーで切り替えても、下書き・現在の Step・ログの件数・状態が同じ |
 | B7（試験） | `keyPaneAware`（`ch0-3-journey.mjs`）で、キーボードだけで CH-1 の 6 Step を通す。台帳が合格、警告・無視 0 件、キーでの切り替えが 1 回以上 |
 | B8（対照） | 960px で `pane-tabs` のインライン style に `display: flex !important` を `style.setProperty` で足すと `tablist-visible-at-960`、959px で `data-pane` を一致しない値にすると `panes-not-one-below-960`、959px で `pane-ops` の `role` を空にすると `panel-attrs` が出る。加工しなければ空 |
-| B9（試験・`?fixture=ch0-3`） | 960px で開き、959px・960px・959px と幅をまたぐたびに、直後と下書きを送った更新の後で 2 つの領域の組が幅のとおり（5.549） |
+| B9（試験・`?fixture=ch0-3`） | 960px で開き、959px・960px・959px と幅をまたぐたびに、直後と下書きを送った更新の後で 2 つの領域の組が幅のとおりで、操作の前に保持した 2 つの領域と入力欄が同じ要素のまま残り、フォーカスが入力欄に残る（設定し直さない）。全再描画の対照で外れを検出する（5.549） |
 
 - どの試験も CSP 違反・ページ内エラー・コンソールのエラーが 0 件。出力に入力した値は出さない
 - `scripts/expected-test-counts.txt` は更新していない（版上げ PR ではない）。次の版上げの前に別 PR で `make update-test-counts` が要る
@@ -14747,18 +14747,23 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   受けた幅（`set_wide`）から値を出し、幅が変わったときだけ 3 つの欄を汚す。IR を読めない画面（領域が無い）では
   汚さず、全再描画に落ちない。
 - a11y の契約（`crates/web/src/a11y.rs`）を版 3 にした。束縛を禁じる規則（bound-a11y-attribute）の例外は 2 つの
-  領域 × 2 属性だけ。2 つの領域の `role` は `tabpanel` か空だけを受け、`role` が空なら `aria-labelledby` も空で
-  なければ違反（片方だけ空の組を拒む）。部品の契約の版（`PARTS_CONTRACT_VERSION` 4）は変えない。
+  領域 × 2 属性だけで、属性と束縛点の組（`PaneTab::panel_binds`）で照合する。別の領域の束縛点や他の欄への束縛は
+  違反。描画（`shell_frame`）も同じ `panel_binds` から `data-bind-attr` を作り、定義は 1 か所にある。2 つの領域の
+  `role` は `tabpanel` か空だけを受け、`role` が空なら `aria-labelledby` も空でなければ違反（片方だけ空の組を拒む）。
+  `role` が空でも 2 つの領域の中は tabpanel の中として扱い、ライブの欄の誤配置（`live-in-tabpanel`）を幅に関係なく
+  違反にする。部品の契約の版（`PARTS_CONTRACT_VERSION` 4）は変えない。
 - 試験:
   - native: `crates/web/tests/set_wide.rs` の `幅で_tabpanel_の役割の組が決まる`（2 つの組・届く前は狭い側・
     幅が変わると 3 つの欄が汚れ、同じ幅では汚れない・画面と束縛点の値が組と一致）。`crates/web/tests/a11y_contract.rs`
     の `tabpanel_binding_allows_only_the_two_pairs`（2 つの組は通り、片方だけ空・`role` の削除・ほかの属性の
-    束縛・領域でない要素の束縛と空の `role` の 7 通りは違反）。`crates/web/tests/dirty_binding_points.rs` の
-    `run_pane` に幅の配送を足し、3 つの欄が束縛点に対応して一度は dirty になることを確かめる。
+    束縛・領域でない要素の束縛と空の `role`・別の領域の束縛点への `aria-labelledby`・束縛点でない欄への `role` の
+    9 通りは違反）と `live_region_in_role_less_tabpanel_is_checked`（両方の幅でライブの欄を領域の中に置くと違反）。
+    `crates/web/tests/dirty_binding_points.rs` の `run_pane` に幅の配送を足し、3 つの欄が束縛点に対応して一度は dirty になることを確かめる。
   - ブラウザ: `tools/browser/shell-boundary.test.mjs`（5.304）。B2 の AX ツリーの `tabpanel` を 2 から 0 にし、
     境目の判定に組の検査（`panel-attrs`）を足した。B1 は 959px の `pane-ops` の AX の役割が `tabpanel`、B2 は
     960px の 2 つの領域が `generic`（CDP の `Accessibility.getPartialAXTree`）。B9 は幅をまたいだ後の更新でも組が
-    残ること。B8 に組の違反の対照を足した。組がそろうのを待つのは条件の待ち（`waitForFunction`）で、固定の待ちは
+    残り、操作の前に保持した 2 つの領域と入力欄の参照が同じ要素のままで、フォーカスが入力欄に残ること（設定し直さない）。
+    最後に試験用の口の全再描画（`rerender`）で、保持した 3 要素とフォーカスの外れを検出する対照を置く。B8 に組の違反の対照を足した。組がそろうのを待つのは条件の待ち（`waitForFunction`）で、固定の待ちは
     使わない。
   - ほかのブラウザ試験の「tabpanel の外」の判定（`closest('[role="tabpanel"]')`）は、960px では役割が無く常に
     外と判定されて空振りするため、`closest('#pane-ops, #pane-artifacts')` に変えた（`checkpoint-restore`・
@@ -14767,6 +14772,11 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   - `make test` は 4,440 件合格・失敗 0。`shell-boundary` の 9 件が合格。上の 6 つと `live-attrs`・`set-wide`・`shell-tabs`・`shell-columns`・
     `element-identity`・`shell-journey` の 74 件が合格。`make lint` は終了コード 0。
   - base（`d7b48367`）の配信物では B2・B3・B5・B9・B8 が `ax-tabpanel-count`・`panel-attrs` で失敗した。
+  - 直し 1 回目（2026-11-26）: 直す前の `a11y.rs`（`a115743d`）では、別の領域の束縛点への束縛と、役割が空の領域の
+    中のライブの欄が違反にならず、`tabpanel_binding_allows_only_the_two_pairs`・
+    `live_region_in_role_less_tabpanel_is_checked` が失敗した。幅が変わると束縛点の無い欄を汚して全再描画に落とす
+    変異を入れた配信物では、直す前の B9 は合格し、直した B9 は「959 直後の同一性」（2 つの領域・入力欄・フォーカスが
+    外れた）で失敗した。変異を外した配信物では `shell-boundary` の 9 件が合格した。
   - 実画面（配信する設定）: 959px は `pane-ops` が `["tabpanel","pane-tab-ops"]`・AX は `tabpanel`（隠れた
     `pane-artifacts` は AX に出ない）、960px は 2 つとも `["",""]`・AX は `generic`。D-118 の推論（空の `role` は
     役割の指定なしとして `generic` になる。束縛の更新は幅をまたいだ後も効き、F-2 の全再描画に当たらない）を確かめた。

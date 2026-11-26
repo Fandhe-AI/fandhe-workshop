@@ -43,9 +43,11 @@
 //! 9. `treeitem-outside-tree`: `role=treeitem` の祖先に `role=tree` がある
 //!
 //! 版 3（#1039。spec の D-118）は、幅 960px 以上で tabpanel の役割を外すため、束縛の禁止に例外を 1 つだけ足した。
-//! id が `pane-ops`・`pane-artifacts` の 2 要素の `role` と `aria-labelledby` は束縛してよい（[`PANEL_BOUND_ATTRS`]）。
+//! id が `pane-ops`・`pane-artifacts` の 2 要素の `role` と `aria-labelledby` は、[`PaneTab::panel_binds`] の束縛点に
+//! だけ束縛してよい（属性と束縛点の組で照合し、別の領域の束縛点への束縛は違反）。
 //! 値は [`PaneTab::panel_attrs`] の閉じた 2 値の組だけで、予約 id の規則は「`tabpanel` か空」、`aria-labelledby` は
-//! 「対応する tab の id か空」と読み、`role` と組が揃わない値は違反にする。2 要素は keyed list の親でも項目でもないため、
+//! 「対応する tab の id か空」と読み、`role` と組が揃わない値は違反にする。役割が空でも 2 要素の中は tabpanel の中として
+//! 扱い、ライブの欄の誤配置（`live-in-tabpanel`）を幅に関係なく検出する。2 要素は keyed list の親でも項目でもないため、
 //! 束縛した値は F-2 の経路で消えない。他の要素・他の aria・`tabindex` の束縛は版 2 のまま許さない。
 //!
 //! 意図して固定しないもの（決める前に固定しない）:
@@ -235,10 +237,27 @@ impl PaneTab {
             ("tabpanel", self.tab_id())
         }
     }
+
+    /// tabpanel 要素の `aria-labelledby` の束縛点の名前（版 3）。
+    pub const fn panel_labelledby_bind(self) -> &'static str {
+        match self {
+            PaneTab::Ops => "pane_ops_labelledby",
+            PaneTab::Artifacts => "pane_artifacts_labelledby",
+        }
+    }
+
+    /// tabpanel 要素に許す束縛の `(属性, 束縛点)` の組（版 3。D-118）。描画（`shell_frame`）と検査が共有する。
+    /// 値は [`PaneTab::panel_attrs`] の組で、`role` は 2 要素で同じなので束縛点も共有する。
+    pub const fn panel_binds(self) -> [(&'static str, &'static str); 2] {
+        [
+            ("role", PANE_ROLE_BIND),
+            ("aria-labelledby", self.panel_labelledby_bind()),
+        ]
+    }
 }
 
-/// 版 3 で tabpanel の 2 要素にだけ束縛を許す属性（D-118）。値は [`PaneTab::panel_attrs`] の組に限る。
-pub const PANEL_BOUND_ATTRS: [&str; 2] = ["role", "aria-labelledby"];
+/// tabpanel 2 要素が共有する `role` の束縛点の名前（版 3）。
+pub const PANE_ROLE_BIND: &str = "pane_role";
 
 /// タブを切り替えるキー（A11Y-5）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -694,8 +713,10 @@ fn check_element(
     }
     if let Some(binds) = attr(attrs, "data-bind-attr") {
         for tok in binds.split_whitespace() {
-            let name = tok.split(':').next().unwrap_or(tok).to_ascii_lowercase();
-            let panel_attr = panel.is_some() && PANEL_BOUND_ATTRS.contains(&name.as_str());
+            let (raw, field) = tok.split_once(':').unwrap_or((tok, ""));
+            let name = raw.to_ascii_lowercase();
+            let panel_attr =
+                panel.is_some_and(|t| t.panel_binds().contains(&(name.as_str(), field)));
             if (name.starts_with("aria-") || name == "role" || name == "tabindex") && !panel_attr {
                 bad("bound-a11y-attribute", tok.to_string());
             }
@@ -820,6 +841,8 @@ fn check_element(
                 "aria-labelledby must be empty when role is empty".to_string(),
             );
         }
+        // 役割を外しても領域は同じなので、ライブの欄を置いてはいけない範囲として子に伝える。
+        child_ctx.in_tabpanel = true;
     } else if attr(attrs, "aria-labelledby").is_some() {
         bad(
             "tab-attribute-on-non-tabpanel",

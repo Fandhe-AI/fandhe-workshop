@@ -276,23 +276,45 @@ test('B6 中身のある画面: キー切り替えは下書きとエンジンの
   });
 });
 
-test('B9 幅をまたいだ後の更新でも tabpanel の組が残る', async () => {
+// B9 の要素の同一性（FEND-3）。2 つの tabpanel と入力欄の参照を保持し、いまの DOM の同じ位置の要素と比べる。
+// 外れた名前の配列を返す（空が合格）。`focus` はフォーカスが保持した入力欄に残っているか（設定し直さずに見る）。
+const pinB9 = (page) => page.evaluate(([ids, sel]) => {
+  window.__pinnedB9 = { panes: ids.map((id) => document.getElementById(id)), draft: document.querySelector(sel) };
+}, [PANELS, DRAFT]);
+const lostB9 = (page) => page.evaluate(([ids, sel]) => {
+  const p = window.__pinnedB9;
+  const lost = ids.filter((id, i) => document.getElementById(id) !== p.panes[i] || !p.panes[i].isConnected);
+  if (document.querySelector(sel) !== p.draft || !p.draft.isConnected) lost.push('draft');
+  if (document.activeElement !== p.draft) lost.push('focus');
+  return lost;
+}, [PANELS, DRAFT]);
+
+test('B9 幅をまたいだ後の更新でも tabpanel の組が残り、要素が作り直されない', async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const { page, context, rec } = await open(srv, 960, '?fixture=ch0-3');
     await page.locator(DRAFT).waitFor();
     assert.deepEqual(await boundaryViolations(page, 960), []);
-    // 幅ごとに下書きを打って更新を起こし、その後も組が幅のとおりであることを見る（F-2 の経路に当たらない）。
+    // フォーカスは最初の 1 回だけ置き、以後は設定し直さない（作り直しでフォーカスが外れれば focus が出る）。
+    await page.locator(DRAFT).focus();
+    await pinB9(page);
+    // 幅ごとに下書きを打って更新を起こし、その後も組が幅のとおりで、保持した要素が残ることを見る（F-2 の経路に当たらない）。
     for (const width of [959, 960, 959]) {
       await page.setViewportSize({ width, height: 800 });
       assert.deepEqual(await boundaryViolations(page, width), [], `${width} 直後`);
-      await page.locator(DRAFT).focus();
+      assert.deepEqual(await lostB9(page), [], `${width} 直後の同一性`);
       await page.keyboard.type('a');
       await page.waitForFunction((s) => document.querySelector(s)?.value.endsWith('a'), DRAFT);
       const before = (await engine(page)).log.length;
       await page.keyboard.press('Enter');
       await page.waitForFunction((n) => JSON.parse(window.__fandheTest.stateJson()).engine.log.length > n, before);
       assert.deepEqual(await boundaryViolations(page, width), [], `${width} 更新の後`);
+      assert.deepEqual(await lostB9(page), [], `${width} 更新の後の同一性`);
     }
+    // 検出器の対照: 試験用の口の全再描画で、保持した要素が外れたことを検出する（属性の値だけでは見逃す差）。
+    assert.equal(await page.evaluate(() => window.__fandheTest.rerender()), true);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.deepEqual(await boundaryViolations(page, 959), [], '全再描画の後も属性の値は幅のとおり');
+    assert.deepEqual(await lostB9(page), [...PANELS, 'draft', 'focus']);
     noErrors(rec);
     await context.close();
   });
