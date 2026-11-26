@@ -52,7 +52,7 @@
 use std::fmt;
 
 use fandhe_workshop_contract::confirm_spec::{
-    answer_spec_of, ApproveSpec, ConfirmKind, NoneSpec, PointAtSpec,
+    answer_spec_of, AnswerSpec, ApproveSpec, ConfirmKind, NoneSpec, PointAtSpec,
 };
 use fandhe_workshop_contract::input_spec::{
     ApprovalSpec, ChoiceOption, ChoiceSpec, InputKind, ReviseCandidate, UiActionSpec,
@@ -498,19 +498,26 @@ fn scan_rules(
     Ok(None)
 }
 
-/// 確認の段の判定。`Step.confirm` に照らす。`confirm` が無い Step は `approve` として扱う
-/// （`confirm_spec::achievement(None)` と同じ安全側）。
+/// 型にした確認の宣言（[`confirm_decl`] が読む）。
+#[derive(Debug)]
+pub(crate) enum ConfirmDecl {
+    /// `answer`（検査 `check` に通ったもの）。
+    Answer(AnswerSpec),
+    /// `point_at`（検査 `check` に通ったもの）。
+    PointAt(PointAtSpec),
+    /// `approve`。`confirm` が無い Step もこれにする（`confirm_spec::achievement(None)` と同じ安全側）。
+    Approve,
+    /// `none`（確認を省く）。理由の有無は見ない（省略の可否は `crate::confirm::on_accept_mode` が決める）。
+    None,
+}
+
+/// `Step.confirm` を型にして読む。確認の宣言を読む唯一の箇所で、[`judge_confirm`] は返った宣言に入力を当てるだけ。
 ///
-/// 確認の段で確認の宣言を評価する唯一の箇所。達成の処理（`crate::confirm`）は結果だけを使い、宣言を読み直さない。
-/// 検査（`check`）に通らない宣言は宣言の誤りで、確認・外れの `Judged` を出さない（`Judged` と達成の遷移を
-/// 食い違わせない）。
-pub fn judge_confirm(step: &Step, input: &Input) -> Result<ConfirmVerdict, SelectJudgeError> {
-    if !is_select_input(input) {
-        return Err(SelectJudgeError::NotSelectInput);
-    }
-    let rejected = ConfirmVerdict::Rejected(RejectCategory::NotInThisStep);
+/// 読めない・検査（`check`）に通らない宣言は [`SelectJudgeError::InvalidDeclaration`]。`crate::transit::wait_of` も
+/// これで確認の宣言を読めない `wait` の Step を壊れたものにする（EP-1。同じ宣言への判断を食い違わせない）。
+pub(crate) fn confirm_decl(step: &Step) -> Result<ConfirmDecl, SelectJudgeError> {
     let Some(confirm) = &step.confirm else {
-        return Ok(approve_verdict(input));
+        return Ok(ConfirmDecl::Approve);
     };
     let decl = confirm
         .as_object()
@@ -521,26 +528,43 @@ pub fn judge_confirm(step: &Step, input: &Input) -> Result<ConfirmVerdict, Selec
         .and_then(ConfirmKind::from_str_opt)
         .ok_or(SelectJudgeError::InvalidDeclaration)?;
     match kind {
-        ConfirmKind::Answer => {
-            let spec = answer_spec_of(confirm)
-                .filter(|s| s.check().is_ok())
-                .ok_or(SelectJudgeError::InvalidDeclaration)?;
+        ConfirmKind::Answer => answer_spec_of(confirm)
+            .filter(|s| s.check().is_ok())
+            .map(ConfirmDecl::Answer),
+        ConfirmKind::PointAt => read_spec::<PointAtSpec>(decl)
+            .filter(|s| s.check().is_ok())
+            .map(ConfirmDecl::PointAt),
+        ConfirmKind::Approve => read_spec::<ApproveSpec>(decl).map(|_| ConfirmDecl::Approve),
+        ConfirmKind::None => read_spec::<NoneSpec>(decl).map(|_| ConfirmDecl::None),
+    }
+    .ok_or(SelectJudgeError::InvalidDeclaration)
+}
+
+/// 確認の段の判定。`Step.confirm`（`confirm_decl` が型にしたもの）に入力を当てる。`confirm` が無い Step は
+/// `approve` として扱う。
+///
+/// 達成の処理（`crate::confirm`）は結果だけを使い、宣言を読み直さない。宣言の誤りは確認・外れの `Judged` を出さない
+/// （`Judged` と達成の遷移を食い違わせない）。
+pub fn judge_confirm(step: &Step, input: &Input) -> Result<ConfirmVerdict, SelectJudgeError> {
+    if !is_select_input(input) {
+        return Err(SelectJudgeError::NotSelectInput);
+    }
+    let rejected = ConfirmVerdict::Rejected(RejectCategory::NotInThisStep);
+    Ok(match confirm_decl(step)? {
+        ConfirmDecl::Answer(spec) => {
             let Input::Choice(id) = input else {
                 return Ok(rejected);
             };
-            Ok(match spec.option(id) {
+            match spec.option(id) {
                 None => rejected,
                 Some(o) if o.correct => ConfirmVerdict::Confirmed,
                 Some(o) => ConfirmVerdict::WrongAnswer {
                     option: o.id.clone(),
                     text: o.on_wrong.clone().unwrap_or_else(|| spec.on_wrong.clone()),
                 },
-            })
+            }
         }
-        ConfirmKind::PointAt => {
-            let spec: PointAtSpec = read_spec(decl)
-                .filter(|s: &PointAtSpec| s.check().is_ok())
-                .ok_or(SelectJudgeError::InvalidDeclaration)?;
+        ConfirmDecl::PointAt(spec) => {
             let Input::Ui { view, path } = input else {
                 return Ok(rejected);
             };
@@ -549,22 +573,17 @@ pub fn judge_confirm(step: &Step, input: &Input) -> Result<ConfirmVerdict, Selec
                 .iter()
                 .any(|t| t.view == *view && t.path == *path)
             {
-                return Ok(ConfirmVerdict::Confirmed);
+                ConfirmVerdict::Confirmed
+            } else {
+                match spec.on_miss {
+                    Some(text) => ConfirmVerdict::Missed { text },
+                    None => rejected,
+                }
             }
-            Ok(match spec.on_miss {
-                Some(text) => ConfirmVerdict::Missed { text },
-                None => rejected,
-            })
         }
-        ConfirmKind::Approve => {
-            read_spec::<ApproveSpec>(decl).ok_or(SelectJudgeError::InvalidDeclaration)?;
-            Ok(approve_verdict(input))
-        }
-        ConfirmKind::None => {
-            read_spec::<NoneSpec>(decl).ok_or(SelectJudgeError::InvalidDeclaration)?;
-            Ok(rejected)
-        }
-    }
+        ConfirmDecl::Approve => approve_verdict(input),
+        ConfirmDecl::None => rejected,
+    })
 }
 
 /// 対象なしの「承認」だけが確認の操作になる。

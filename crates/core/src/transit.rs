@@ -55,6 +55,10 @@ use crate::step_status::StepStatus;
 /// 遷移先が IR に無いときの固定文。
 const UNKNOWN_TARGET: &str = "transition target is not in the course; transition skipped";
 
+/// 宣言の壊れた `wait` の Step（[`Wait::Broken`]）に入ったときの固定文（EP-1。`land` が 1 回だけ出す）。
+const WAIT_NOT_RUNNABLE: &str =
+    "the wait step's declaration cannot be read or its processing is empty; processing not started";
+
 /// 上限に達して止めたときの固定文。
 const LIMIT_REACHED: &str = "internal transitions reached the per-input limit; run stopped";
 
@@ -96,6 +100,75 @@ fn set_status(ir: &Ir, state: &mut SessionState, uid: &str, status: StepStatus) 
     instance::slice_mut(&mut state.run, instance::owner_of(ir, &uid))
         .status
         .insert(uid, status);
+}
+
+/// `wait` の宣言の判定（EP-1・EVT-20）。[`wait_of`] が返す。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wait {
+    /// `wait` の Step でない（`input.kind` が `wait` でない）。
+    No,
+    /// `wait` の Step だが、処理を動かすのに要る宣言が壊れている。入力では受け付けず（`accept` の `BusyEntered`）、
+    /// 入っても処理中にせず着地で `Warning` を 1 件だけ出し（`land`）、読み込みの輪にも数えない（`ir_load`）。
+    Broken,
+    /// 処理を動かせる `wait` の Step。入ると処理中になり（[`wait_busy`]）、最後の進行で受付になる（`tick`）。
+    Runnable,
+}
+
+/// Step の `wait` の宣言を判定する。生の宣言から「この `wait` を動かしてよいか」を読むのはここだけで、着地（`land`）・
+/// 入力（`accept`）・進行（`tick`）・読み込みの輪（`ir_load`）はこの結果だけを使う（同じ宣言への判断を食い違わせない）。
+///
+/// `wait` かは `input.kind` だけで決める。動かせるのは、入力の宣言が `WaitSpec` で読め（余分な欄を持たない。pack の
+/// `compile` と同じ）、`processing` が空でなく全項目が読め、確認の宣言が読め（`select_judge::confirm_decl`）、確認を省く
+/// 宣言が不正でない（`confirm::on_accept_mode` が `Invalid` でない）ときだけ。壊れた `wait` を処理中にすると、読めない
+/// 宣言で `tick` が `Warning` を返して宛先が残り、表示層が同じ進行を予約し直し続ける。`load_ir` はこの IR を断らない
+/// （#2247）ので、ここで止める（fail-closed）。
+pub(crate) fn wait_of(step: &fandhe_workshop_contract::ir::Step) -> Wait {
+    use fandhe_workshop_contract::input_spec::{InputKind, WaitSpec};
+    let Some(decl) = step.input.as_ref().and_then(Value::as_object) else {
+        return Wait::No;
+    };
+    if decl
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(InputKind::from_str_opt)
+        != Some(InputKind::Wait)
+    {
+        return Wait::No;
+    }
+    let mut rest = decl.clone();
+    rest.remove("kind");
+    let runnable = serde_json::from_value::<WaitSpec>(Value::Object(rest)).is_ok()
+        && !step.processing.is_empty()
+        && step
+            .processing
+            .iter()
+            .all(|v| fandhe_workshop_contract::effect::ProcessingTick::from_value(v).is_ok())
+        && crate::select_judge::confirm_decl(step).is_ok()
+        && !matches!(
+            crate::confirm::on_accept_mode(step),
+            crate::confirm::OnAccept::Invalid
+        );
+    if runnable {
+        Wait::Runnable
+    } else {
+        Wait::Broken
+    }
+}
+
+/// 動かせる `wait` の Step（[`Wait::Runnable`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。それ以外は `None`
+/// （入った時点では処理中でない）。総数が `u32` に収まらなければ最大値に倒す（`accept` と同じ）。
+/// `started` は処理の回（[`crate::session::Busy::started`]。EVT-8・#2217）で、呼び出し元が入った操作の前のログの長さを渡す。
+/// `wait` は呼び出し元が求めた [`wait_of`] の値（着地で警告にも使うため 1 回だけ求める）。
+pub(crate) fn wait_busy(
+    wait: Wait,
+    step: &fandhe_workshop_contract::ir::Step,
+    started: u32,
+) -> Option<crate::session::Busy> {
+    (wait == Wait::Runnable).then(|| crate::session::Busy {
+        done: 0,
+        total: u32::try_from(step.processing.len()).unwrap_or(u32::MAX),
+        started,
+    })
 }
 
 /// Step に入るたびに、状態の入口の写しを無効にする（MOD-10、TASK-242 1/2。不変条件 I-1）。
@@ -322,12 +395,22 @@ fn land(
             state.run.current = Some(uid.clone());
             replace_entry_on_enter(state);
             set_status(ir, state, &node.uid, StepStatus::Entered);
+            // `wait` の Step は入った時点で処理中になる（EP-1）。受付は最後の進行で行う（`tick`）。
+            // 処理の回は `accept` と同じく操作の前のログの長さ（ログへは `apply` の最後に足す）。同じ世代のうちに同じ
+            // `wait` へ入り直しても、入った操作ごとに値が違うので、前の回の進行は当たらない（EVT-8・#2217）。
+            let started = u32::try_from(state.log.len()).unwrap_or(u32::MAX);
+            let wait = wait_of(&node.step);
+            state.run.busy = wait_busy(wait, &node.step, started);
             events.push(Event::Entered {
                 at: Stamp {
                     generation,
                     step: uid,
                 },
             });
+            // 宣言の壊れた `wait` の Step は処理中にせず、入った時点で 1 回だけ知らせる（`wait_of`）。
+            if wait == Wait::Broken {
+                events.push(warning(stamp(generation, &node.uid), WAIT_NOT_RUNNABLE));
+            }
             return;
         };
         let here = stamp(generation, &node.uid);

@@ -18,9 +18,9 @@
 //! 3. 現在の Step が IR に無ければ、固定文の `Warning` を添えて状態を変えない
 //! 4. 判定できない宣言（`judge_input` の誤り）は、`Judged` を置かず固定文の `Warning` を添えて状態を変えない
 //! 5. `Input::Cancel`（処理中でない Esc は [`crate::session::apply`] がここへ渡す。TASK-212、EVT-10）は、
-//!    `busy_class` が処理中に数えないので、他の入力と同じ段の分岐（規則 6〜8）に乗る。`on.cancel` の規則が無ければ
+//!    `busy_class` が処理中に数えないので、他の入力と同じ段の分岐（規則 6〜9）に乗る。`on.cancel` の規則が無ければ
 //!    判定が `not_in_this_step` の拒否になり、`Judged` だけで状態を変えない。受付の規則に当たれば、`Entered` の
-//!    Step では規則 8 の受付になる（`processing` を持つ Step も規則の意味に従い、同じ経路で処理中になる）。
+//!    Step では規則 9 の受付になる（`processing` を持つ Step も規則の意味に従い、同じ経路で処理中になる）。
 //!    `Accepted` の Step での受付の意味は仕様に無いので、規則 7 で `Judged` を置かず固定文の `Warning` だけを出す
 //! 6. 処理中（`busy`。[`crate::busy_class::classify_busy`] が決める）なら、状態に依らず `Judged`（拒否 `busy`）だけを
 //!    出す（処理中の再送。受付は（世代, Step）につき 1 回で、2 回目以降は処理中の拒否になる。EVT-7）。
@@ -28,7 +28,10 @@
 //! 7. Step が `Accepted` で処理中でなければ、判定が確認のときだけ確認の処理（[`crate::confirm`]）に渡す。
 //!    それ以外の判定は `Judged` だけを出す。確認でも達成にならなければ（達成の効果 `on_achieved` が読めない）、
 //!    `Judged` を置かず `confirm` の `Warning` だけを出す（宣言の誤りは規則 4 で先に落ちる）
-//! 8. Step が `Entered` なら、判定が受付のときだけ受け付ける。拒否・問い返しは `Judged` だけで状態を変えない。
+//! 8. Step が `Entered` で処理中（入った時点から処理中の `wait` の Step。#2205）か、処理を持つ `wait` の Step（遷移の上限で
+//!    止まって処理中でなくなった場合を含む）なら、取り消しの入力を含めどの入力でも受け付けない（受付は最後の進行で起こす。EP-1）。受付と判定したときは `Judged` を置かず固定文の `Warning` だけ、それ以外は
+//!    `Judged` だけを出し、状態を変えない
+//! 9. Step が `Entered` なら、判定が受付のときだけ受け付ける。拒否・問い返しは `Judged` だけで状態を変えない。
 //!    受付の効果は、判定が指した規則（[`JudgeDetail::Rule`] の添字）の `outcome.effects`、または自然文の判定が
 //!    返した効果（[`JudgeDetail::Text`]）で、規則を読み直さない。効果が読めない・付帯情報が受付の形でない・
 //!    省略の宣言が不正なら、`Judged` を置かず固定文の `Warning` を足して状態を変えない（fail-closed）
@@ -52,7 +55,7 @@
 //! - 進行 `Op::Tick` の照合と進め方（`tick`、TASK-210）
 //! - 問い返しの待ちの欄（`Slice::clarifying`）を立てる処理と、評価器の `VocabConditions` への結線（評価は実装済み。立てる・消す処理と結線は TASK-207・TASK-267。それまで `NoConditions` で評価するため当たらない）
 //!
-//! 拒否（規則 6〜8 の拒否の分岐）は `state.run` を書く前に返り、状態を変えない（JUDGE-5、TASK-270）。この性質は
+//! 拒否（規則 6〜9 の拒否の分岐）は `state.run` を書く前に返り、状態を変えない（JUDGE-5、TASK-270）。この性質は
 //! `tests/reject_invariant.rs` が確かめ、破られたときは [`crate::session::apply`] の関門（`reject_guard`）が戻す。
 //!
 //! 不変条件: 全域（`unwrap`・`expect`・`panic!` を使わない）で決定的。I/O・時刻・乱数を持たない。
@@ -82,6 +85,9 @@ const INVALID_DECLARATION: &str =
 /// 受付済みの Step で取り消しの受付の規則に当たったときの固定文。規則の ID・入力値を含めない。
 const UNSUPPORTED_CANCEL: &str =
     "cancel acceptance is not available after the step is accepted; input ignored";
+
+/// 処理中の `wait` の Step で入力が受付と判定されたときの固定文。受付は最後の進行で起こす（EP-1）。入力値を含めない。
+const WAIT_NOT_ACCEPTING: &str = "the step accepts when processing finishes; input ignored";
 
 /// 確認を省く宣言が不正なときの固定文。理由・入力値・教材の値を含めない。
 const INVALID_SKIP: &str = "confirm none declaration could not be read; input rejected";
@@ -116,6 +122,18 @@ pub(crate) fn on_input(ir: &Ir, state: &mut SessionState, input: Input) -> Vec<E
     match phase(ir, &state.run, &current, &input) {
         Phase::Busy | Phase::Idle => {
             events.push(judged);
+            return events;
+        }
+        // 処理中の `wait` の Step（`Entered` のまま処理中。#2205）へ届いた取り消しの入力か、処理中でない `wait` の Step への入力。受付は最後の進行で起こすので
+        // 受け付けない。受付と判定したときは、受付済みの Step と同じく `Judged` を置かず固定文の `Warning` だけにする。
+        Phase::BusyEntered => {
+            match outcome.judgment {
+                Judgment::Accepted(_) => events.push(Event::Warning {
+                    at: at.clone(),
+                    message: WAIT_NOT_ACCEPTING.to_string(),
+                }),
+                _ => events.push(judged),
+            }
             return events;
         }
         Phase::AwaitConfirm => {
@@ -197,8 +215,20 @@ enum Phase {
     AwaitConfirm,
     /// 処理中（`busy`）。`InputReceived` と `Judged`（拒否 `busy`）だけを出し、状態を変えない（EVT-7）。
     Busy,
+    /// 処理中の Step（`Entered` のまま処理中の `wait`）への取り消しの入力（`busy_class` が処理中に数えない入力はこれだけ）か、
+    /// 処理中でない `wait` の Step（宣言の壊れたものを含む。`transit::Wait::Broken`）への入力。状態を変えない（受付は最後の進行だけが起こす。EP-1）。
+    BusyEntered,
     /// 上のいずれでもない（達成済みなど）。`InputReceived` と `Judged` だけを出す。
     Idle,
+}
+
+/// `wait` の Step か（`uid` で Step を引き、`transit::wait_of` で判定する）。宣言の壊れた `wait`（`Wait::Broken`）も含める。
+/// `wait` の受付は最後の進行だけが起こす（EP-1）ので、処理を動かせない `wait` も入力では受け付けない。
+fn is_wait(ir: &Ir, uid: &StepUid) -> bool {
+    ir.nodes
+        .iter()
+        .find(|n| n.uid == uid.0)
+        .is_some_and(|n| crate::transit::wait_of(&n.step) != crate::transit::Wait::No)
 }
 
 fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
@@ -208,6 +238,9 @@ fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
     }
     let status = crate::instance::status_of(ir, run, uid);
     match status {
+        // `wait` の Step は、処理中でなくても（遷移の上限で止まって `Entered` に戻ったとき・進行が空か読めないときなど）
+        // 入力では受け付けない（宣言の壊れた `wait` も含む）。
+        StepStatus::Entered if run.busy.is_some() || is_wait(ir, uid) => Phase::BusyEntered,
         StepStatus::Entered => Phase::AwaitInput,
         StepStatus::Accepted => Phase::AwaitConfirm,
         _ => Phase::Idle,

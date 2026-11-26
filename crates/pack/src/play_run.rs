@@ -41,6 +41,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::{Judgment, RejectCategory};
 use fandhe_workshop_contract::profile::read_profile;
 use fandhe_workshop_core::addr::{StepUid, TickAddr};
+use fandhe_workshop_core::chapter_end::chapter_end_in;
 use fandhe_workshop_core::effect::NoConditions;
 use fandhe_workshop_core::event::{Event, RefuseReason};
 use fandhe_workshop_core::history_replay::submit_input;
@@ -642,9 +643,9 @@ fn step_once(
     op: &PlayOp,
     tally: &mut Tally,
     entered: &mut BTreeSet<String>,
-) -> Observed {
+) -> (Observed, bool) {
     let Some(op) = to_op(session, prefix, op) else {
-        return Observed::NoJudgment;
+        return (Observed::NoJudgment, false);
     };
     // 次の行動が空になる入力は core が `Judged` を置かず `Warning` に倒す。事前に同じ判定で検出する。
     let empty_next = match &op {
@@ -665,7 +666,7 @@ fn step_once(
         tally.texts += 1;
         tally.empty_next += 1;
     }
-    observe(events)
+    (observe(events), chapter_end_in(ir, events))
 }
 
 #[allow(
@@ -682,12 +683,14 @@ fn run_steps(
     steps: &[ScriptStep],
     segment: usize,
     count: &mut usize,
-) -> Option<Failure> {
+) -> Result<bool, Failure> {
+    let mut ended = false;
     for (n, s) in steps.iter().enumerate() {
         *count += 1;
-        let observed = step_once(ir, session, prefix, &s.op, tally, entered);
+        let (observed, end) = step_once(ir, session, prefix, &s.op, tally, entered);
+        ended = end;
         if !observed.matches_expect(&s.expect) {
-            return Some(Failure::Mismatch {
+            return Err(Failure::Mismatch {
                 segment,
                 step: n + 1,
                 expected: match s.expect {
@@ -699,7 +702,7 @@ fn run_steps(
             });
         }
     }
-    None
+    Ok(ended)
 }
 
 fn expect_word(r: &ResultExpect) -> String {
@@ -713,12 +716,17 @@ fn expect_word(r: &ResultExpect) -> String {
 
 /// 終わりの条件を満たすか。`complete` は `run.completed` を見る。ただし core は章の完了（`completed` の更新）を
 /// まだ結線していない（後続のタスク）ため、それまでの間は、全入力が期待どおりに通ったうえで最後の入力が
-/// 確認の操作による達成（`achieved`）であることでも満たすとする。完了の結線後は後半を外す。
-fn end_reached(session: &Session, p: &Playthrough) -> bool {
+/// 確認の操作による達成（`achieved`）であること、または最後の入力のイベント列に core の `chapter_end_in` が
+/// 章の終わりを見つけたこと（`ended`。`confirm: none` の受付・`wait` の最後の進行で章末を達成した場合。期待の語は
+/// `accepted`）でも満たすとする。章末の Step に無条件の `next` があると現在の Step は先へ移っているため、
+/// 現在の Step ではなくイベントで見る。遷移の上限で前の状態へ戻した操作は、`observe` が先に `Mismatch` で
+/// 落とすため（期待の語に上限の停止は無い）、ここで除外しなくてよい。完了の結線後は後半を外す。
+fn end_reached(session: &Session, p: &Playthrough, ended: bool) -> bool {
     let run = &session.state().run;
     match &p.end {
         End::Complete => {
             run.completed
+                || ended
                 || p.segments
                     .last()
                     .and_then(|s| s.steps.last())
@@ -737,6 +745,7 @@ fn run_playthrough(
     let mut inputs = 0;
     let mut tally = Tally::default();
     let mut session: Option<Session> = None;
+    let mut ended = false;
     let result = |inputs, failure, tally| CaseResult {
         id: p.id.clone(),
         inputs,
@@ -776,7 +785,7 @@ fn run_playthrough(
                 }
             },
         };
-        if let Some(f) = run_steps(
+        match run_steps(
             ir,
             &mut tally,
             entered,
@@ -786,10 +795,11 @@ fn run_playthrough(
             n + 1,
             &mut inputs,
         ) {
-            return result(inputs, Some(f), tally);
+            Ok(e) => ended = e,
+            Err(f) => return result(inputs, Some(f), tally),
         }
     }
-    let ok = session.as_ref().is_some_and(|s| end_reached(s, p));
+    let ok = session.as_ref().is_some_and(|s| end_reached(s, p, ended));
     result(
         inputs,
         (!ok).then_some(Failure::EndNotReached {
@@ -830,7 +840,7 @@ fn run_error_input(
     };
     let mut inputs = 0;
     let mut tally = Tally::default();
-    if let Some(f) = run_steps(
+    if let Err(f) = run_steps(
         ir,
         &mut tally,
         entered,
@@ -843,7 +853,7 @@ fn run_error_input(
         return fail(inputs, f, None, tally);
     }
     inputs += 1;
-    let observed = step_once(ir, &mut session, prefix, &e.input, &mut tally, entered);
+    let (observed, _) = step_once(ir, &mut session, prefix, &e.input, &mut tally, entered);
     if observed.matches_result(&e.expect) {
         CaseResult {
             id: e.id.clone(),
