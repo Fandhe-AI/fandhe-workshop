@@ -16,8 +16,12 @@ import { inspectDom } from './l2-journey.mjs';
 /**
  * ページ内で評価する自己完結の関数（外の名前を参照しない。Playwright が文字列にして渡すため。`Function`・`eval` は CSP が止めるので使わない）。
  * 戻りは JSON にできる値だけ。
+ * 読む前に 0 ミリ秒のタイマーを 1 つ待つ。glue は描画と同じタスクで、Step に入ったときのフォーカスを `setTimeout(0)` に予約する
+ * （spec の D-119）。Playwright の評価はそのタイマーより先に走ることがあり、待たないとフォーカスが移る前後のどちらを読むかが回で揺れる。
+ * 後に積んだタイマーは先の予約より後に走るので、戻った時点で予約は済んでいる（固定の時間は待たない）。
  */
-export function readScreen() {
+export async function readScreen() {
+  await new Promise((r) => { setTimeout(r, 0); });
   const root = document.getElementById('app');
   const clone = root.cloneNode(true);
   // 現在の配信元とサブパス（例: http://127.0.0.1:1234/fandhe-workshop/）。配信先ごとに変わるのはこの部分だけ。
