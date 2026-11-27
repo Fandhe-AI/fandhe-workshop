@@ -8,6 +8,9 @@
 //   - 境目: 959px で成果物を選んだ後に 960px へ広げると、両方が見えて tablist が隠れ、959px へ戻すと選んだ側だけが見える
 //   - 既定と保持（SHELL-2・#1013 の決定。#1037）: 試験の設定の ?fixture=ch0-3-chapters で、開いた直後は「操作」。成果物のタブで行を指して
 //     Step が変わっても成果物のまま、操作のタブで選んで Step が変わっても操作のまま（自動で切り替わらない）
+//   - Step に入ったときのフォーカス（FEND-20・D-119。TASK-457）: 操作のタブで Step が変わると右の主操作へ移り、成果物のタブで
+//     変わると移らず、後から操作のタブを選んでもタブに留まる（自動で主操作へ移らない）。移らないことは、ページのタイマーの
+//     順序（フォーカスの予約の後に置いた setTimeout(0)）を待ってから見る（決まった時間の sleep は使わない）
 // 試験の設定（FANDHE_WEB_TEST_DIR）では、tab にフォーカスがある Esc がちょうど 1 回届くこと（FEND-6）を確かめる。
 // どちらも、CSP 違反・ページ内のエラー・コンソールのエラーが 0 件である。
 //
@@ -53,6 +56,16 @@ const tabState = (page) => page.evaluate(() => [...document.querySelectorAll('[d
   .map((t) => ({ id: t.id, selected: t.getAttribute('aria-selected'), tabindex: t.getAttribute('tabindex') })));
 
 const focusedId = (page) => page.evaluate(() => document.activeElement?.id ?? null);
+
+// フォーカスの予約（glue の setTimeout(0)）の後に置いたタイマーを待つ。予約より後に積まれるので、戻った時点で予約は済んでいる。
+const afterFocusTimer = (page) => page.evaluate(() => new Promise((r) => { setTimeout(r, 0); }));
+
+// フォーカスが右の主操作（下書きの欄・最初の選択肢・最初の承認の順に、先に見つかったもの）にあるか。
+const focusOnMainOp = (page) => page.evaluate(() => {
+  const main = ['[data-testid="draft-input"]', '[data-testid="choice-btn"]', '[data-testid="approval-btn"]']
+    .map((s) => document.querySelector(s)).find((e) => e);
+  return Boolean(main) && document.activeElement === main;
+});
 
 async function expectSelected(page, id, panes, label) {
   const st = await tabState(page);
@@ -104,13 +117,20 @@ for (const width of [959, 360]) {
       await page.click(TAB_ART);
       await page.click('[data-testid="part-artifact-view"] [data-row="cards/notice"]');
       await waitCurrent('main/st-0-2a');
+      await afterFocusTimer(page);
       await expectSelected(page, 'pane-tab-artifacts', ['left'], 'Step が変わった後（成果物を選んでいた）');
-      // st-0-2a: 操作のタブで答えて Step を変えても、操作のまま。
+      assert.equal(await focusOnMainOp(page), false, '成果物のタブで Step が変わった後、主操作へ移らない');
+      // 後から操作のタブを選んでも、フォーカスはタブに留まる。
       await page.click(TAB_OPS);
+      await afterFocusTimer(page);
+      assert.equal(await focusedId(page), 'pane-tab-ops', '後から操作のタブを選んだ後、フォーカスはタブに留まる');
+      // st-0-2a: 操作のタブで答えて Step を変えても、操作のまま。フォーカスは右の主操作へ移る。
       await page.click('[data-testid="choice-btn"][data-choice="opt-read-a"]');
       await page.click('[data-testid="choice-btn"][data-choice="ans-a-ok"]');
       await waitCurrent('main/st-0-2b');
+      await afterFocusTimer(page);
       await expectSelected(page, 'pane-tab-ops', ['right'], 'Step が変わった後（操作を選んでいた）');
+      assert.equal(await focusOnMainOp(page), true, '操作のタブで Step が変わった後、主操作へ移る');
       assert.equal(await current(), 'main/st-0-2b');
       noErrors(rec);
       await context.close();

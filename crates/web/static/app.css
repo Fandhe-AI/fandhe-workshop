@@ -238,6 +238,10 @@ input:not([type="hidden"]),
     gap: 1rem;
     align-items: start;
   }
+
+  /* DOM の順は右（操作）→左（成果物）で、Tab の順を右から始めるため（TASK-379 の決定）。見た目は左を 1 列目に置く。 */
+  .sh-panes > #pane-artifacts { grid-column: 1; grid-row: 1; }
+  .sh-panes > #pane-ops { grid-column: 2; grid-row: 1; }
 }
 
 /* 960px 以上の規則とちょうど補い合う（max-width: 959px だと小数の幅に穴が空く）。 */

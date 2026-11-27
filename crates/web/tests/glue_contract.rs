@@ -131,6 +131,8 @@ const NON_DOM_CALLS: &[&str] = &[
     // 自前の変換中の印の読み取り口の結線（DOM に触れない。TASK-276）。
     "set_composing_probe",
     "set_pane_focus_request",
+    // Step に入ったときの右の主操作へのフォーカスの通知先の結線（TASK-457。版 5）。DOM には触れない。
+    "set_step_focus_request",
     "draft_select_pending",
     // 変更の後の遅延保存（TASK-318）。通知先の結線・畳み込みの判定・時刻・書き出しの入口。DOM には触れない。
     "set_save_request",
@@ -300,8 +302,8 @@ fn violations(src: &str) -> Vec<String> {
 }
 
 #[test]
-fn 契約の版は_4() {
-    assert_eq!(PARTS_CONTRACT_VERSION, 4);
+fn 契約の版は_5() {
+    assert_eq!(PARTS_CONTRACT_VERSION, 5);
 }
 
 #[test]

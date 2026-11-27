@@ -4,7 +4,7 @@
 // preventDefault もされず、ブラウザの通常の逆向きの移動になる（JUDGE-19）。入力欄が画面の最初の操作対象なら文書の外（body）へ出る。
 //   R1 送信ボタンで Shift+Tab → 入力欄（K-02）。R2 一覧が開いた欄で Shift+Tab → 補完せず DOM 順で 1 つ前（K-04）。
 //   R3 一覧が閉じた 4 状態の欄で Shift+Tab → 1 つ前。R4 欄が最初の操作対象のとき Shift+Tab → body。
-//   C1 先頭から Tab・C2 先頭から Shift+Tab で全要素を通り行き止まりが無い（K-15）。C2b 一覧が開いた欄からの Shift+Tab の一巡。
+//   C1 先頭から Tab・C2 先頭から Shift+Tab で全要素を通り行き止まりが無い（K-15）。先頭は開いた直後のフォーカスの位置（右の主操作。無ければ body）。C2b 一覧が開いた欄からの Shift+Tab の一巡。
 //   C3 開始点ごとに C1・C2（入力欄の無い Step でも成り立つ）。
 // Tab の出入り（K-01・K-03・K-05・K-06・K-08）は tab-exit.test.mjs、K-07（変換中の Tab）は candidates.test.mjs（合成の isComposing）と
 // ime-input.test.mjs の I-4（CDP の模擬）が担当する。対応表は docs/testing.md 5.497。
@@ -81,7 +81,18 @@ async function arm(page, value, listOpen) {
 }
 
 // 先頭から（body にフォーカスがある状態から）key を 2 周ぶん押した結果を返す。start は findCycleProblems の始点（body の 1 つ手前）。
-const walkFromTop = (page, key) => walkCycle(page, key, { fromBody: true });
+// 開いた直後のフォーカスの位置から歩く。Step に入るとフォーカスは右の主操作（入力欄、無ければ最初の選択肢、それも無ければ最初の
+// 承認のボタン）へ移り、主操作の無い Step では body のまま（TASK-457。TASK-379 の決定）。glue は描画の後のタイマーで移すので、
+// 移り終わるのを条件の待ちで待ってから歩く。
+const MAIN_OPS = [INPUT, '[data-testid="choice-btn"]', '[data-testid="approval-btn"]'];
+const walkFromTop = async (page, key) => {
+  await page.waitForFunction((sels) => {
+    const main = sels.map((s) => document.querySelector(s)).find((e) => e);
+    return main ? document.activeElement === main : document.activeElement === document.body;
+  }, MAIN_OPS, { timeout: 5000 });
+  const fromBody = await page.evaluate(() => document.activeElement === document.body);
+  return walkCycle(page, key, { fromBody });
+};
 
 const REVERSE_SCENES = [
   { id: 'R3a 空欄', value: '' },

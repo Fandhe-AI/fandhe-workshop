@@ -8,7 +8,7 @@
 //   場面 D  入と切で、最後の状態（ログを除く）・進行の記録・書き出しの ops と snapshot が一致する（SHELL-27）
 //   場面 E  処理中に切→入にすると残りがすぐ終わり、ignored が増えない（予約済みのタイマーは捨てる）
 //   場面 G  通常の速さに固定した Step（SHELL-26。`normal_speed`）に入のまま入ると、ボタン 0・文言 1・「早送り中」0 で 1 件ずつ 300ms で進む
-//   場面 H  切り替えにフォーカスを置いたまま固定の Step に入ると、フォーカスは body に戻り、処理中の Esc で止まる
+//   場面 H  切り替えにフォーカスを置いたまま固定の Step に入ると、フォーカスは右の主操作に移り（TASK-457）、処理中の Esc で止まる
 //   場面 F  配信する設定（IR を同梱した写し）でも A・B が動き、試験用の口が無い
 //   場面 I  試験の設定で、設定なしは切で開き、入にしても保存先が変わらず読み込み直すと切。`pack.fast_forward: true` の IR に差し替えると入（SHELL-25・SESS-3）
 //   場面 J  配信する設定で、設定あり・なしの IR を同梱して開くとそれぞれ入・切で、切り替えても保存先が変わらず、読み込み直すと初期値に戻る
@@ -294,7 +294,11 @@ for (const csp of [true, false]) {
     await openScene(csp, async (page) => {
       await enterPinned(page, { focusToggle: true });
       assert.equal(await page.locator(TOGGLE).count(), 0);
-      assert.ok(await page.evaluate(() => document.activeElement === document.body), 'フォーカスは body に戻る');
+      // Step に入るとフォーカスは右の主操作（入力欄、無ければ最初の選択肢）へ移る（TASK-457。TASK-379 の決定）。glue は描画の後のタイマーで移す。
+      await page.waitForFunction((sels) => {
+        const main = sels.map((s) => document.querySelector(s)).find((e) => e);
+        return !!main && document.activeElement === main;
+      }, ['[data-testid="draft-input"]', '[data-testid="choice-btn"]'], { timeout: 15000 });
       const before = await page.locator(PROGRESS).count();
       await sendRaw(page, CHOICE);
       await page.waitForFunction(([p, n]) => document.querySelectorAll(p).length >= n, [PROGRESS, before + 1], { timeout: 15000 });

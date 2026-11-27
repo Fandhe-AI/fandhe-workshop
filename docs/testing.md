@@ -14861,3 +14861,32 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 関連: A11Y-20 の期待の本文の書き換えは spec の Fandhe-AI/fandhe-workshop-spec#31 で行う（本節の判定とは別）
 - 限界: 範囲外の 2 件は `docs/known-gaps.md` の「A11Y-20（狭い画面）」「A11Y-20（入力欄の無い教材）」に書く。範囲の
   決定の作成者は AI（窓口）で、利用者の確認は委任による。
+
+#### 5.550 の実装と試験の記録（PR #2263）
+
+記録日: 2026-11-27。上の判定の範囲どおりに実装し、範囲外の 2 論点（#2265・#2266）には手を入れていない。
+
+- 実装: `crates/web/src/shell_frame.rs` は右の領域を DOM の先に置き、`crates/web/static/app.css` が左を 1 列目に保つ。
+  `crates/web/src/host.rs` は、1 回の更新の前後で現在の Step が変わった・その更新に `Entered` がある・履歴を差し替えた
+  （`install_recorded`）のどれかで「Step に入った」とし、幅 960px 以上か操作タブが選ばれているときだけ glue へ通知する
+  （通知の値の形は版 4 までと同じ引数なしの呼び出し）。glue は通知とマウントの直後に、描画の後のタイマーで主操作 1 要素へ
+  `focus` する（`crates/web/src/glue.rs` の `on_step_focus_request`）。部品の契約は版 5
+- 試験（native）: `crates/web/tests/keyboard_confirm_host.rs` の 2 件。入った経路の表（下書き・送信・進行 0 回、保存 0 回、
+  同じ Step への復帰 0 回、同じ Step への入り直し 1 回、遷移 1 回、別の Step への復帰 1 回、別の Step・同じ Step の履歴の
+  読み込み各 1 回）と、幅 960px 未満の 3 場面（操作タブなら 1 回、成果物のタブなら 0 回でタブは成果物のまま、後から操作
+  タブを選んでも増えない）。開いた直後は下のブラウザ試験が受け持つ
+- 試験（ブラウザ）: `tools/browser/ch1-keyboard.test.mjs` の K1（幅 1280px で Tab 40 回）と R1（幅 1280px・1100px で、
+  Tab で実際に移ったフォーカスの所属の並びが `main → aux → left → top` に一致。試験の設定だけにある `keydown-probe` は
+  数えない）、`tools/browser/shell-tabs.test.mjs`（幅 959px・360px の 3 場面）、`tools/browser/input-field-hidden.test.mjs`
+  （入力欄の無い教材で開いた直後の st-1 は最初の選択肢、st-3 は最初の承認、どれも無い st-2 は右の領域へ移さない。
+  対照の既定の教材は入力欄）。移らないことは、フォーカスの予約の後に置いた `setTimeout(0)` を待ってから見る
+- 基点での失敗: main（22de96f0）の配信物に同じ試験を当てると、K1・K2・R1（並びは `main → top → left`）・shell-tabs の
+  3 場面・input-field-hidden の全件が落ちる。native の 2 件は main では `set_step_focus_request` が無くコンパイルできず、
+  PR の旧 head（ec845c86）の `host.rs` では復帰と成果物のタブの行で落ちる
+- 限界: 成果物のタブが選ばれているとき、主操作は隠れた領域にあり `focus` されないため、ブラウザ試験だけでは「通知しない」と
+  「通知したが移らなかった」を見分けられない。通知の回数は native の試験が受け持つ
+- 揺れの比較（2026-11-27。手元の macOS・Chromium・`SKIP_WASM_OPT=1`）: `clarify-draft`・`keyboard-only`・`esc-outcomes` を
+  main と本 PR で交互に 20 回ずつ流すと、失敗の回は main 0 回・本 PR 3 回（`clarify-draft` の button・CSP ありが 2 回で、
+  うち 1 回が CH-0 の `st-0-1` の受付待ちの期限切れ。`keyboard-only` の K2 の拒否待ちが 1 回）だった。フォーカスとキーの
+  記録を入れて `clarify-draft`・`keyboard-only` を直列で 30 回ずつ流し直すと、main・本 PR とも 0 回で、原因は確かめられて
+  いない
