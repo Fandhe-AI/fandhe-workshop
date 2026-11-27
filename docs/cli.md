@@ -158,6 +158,14 @@ NG: 診断 4 件（比べられません。a 0 件、b 4 件）
 - 教材パック全体を従来どおり検査してから絞る。診断は指定の有無で変わらず、診断があれば 1 の通り IR を出さない。選んだ ID に該当する章が無い、または同じ ID の章が 2 つ以上あるときは、`error: fandhe-pack compile: unknown chapter: "<id>"`（または `ambiguous chapter: "<id>"`）の 1 行を標準エラー出力に出して終了コード 2。標準出力は空で、`-o` のファイルは作らない
 - 絞った IR は、選んだ章の Step・その章から `use` で呼ばれた実体（入れ子を含む）・それらを指す開始点だけを持つ。範囲外の章の開始点・Step・実体と、範囲外の章を宛先にした開始点は含まない。絞った後に開始点が 0 件なら `E-STRUCTURE`（終了コード 1）。全章を選ぶと、指定なしとバイト単位で同じ IR になる。`ir_format` は残った項目に足りる最小の版に求め直す
 - 章の `next` は同じ章の中に限る。他の章の Step を指す `next` は `validate`・`compile` とも `E-REF-STEP`（`docs/diagnostics.md` の版 15 の注）
+- 注（版を上げない）: 確認を省く `wait` の Step（`input` が `wait`・`processing` が空でない・`confirm` が `none`・`use` なし）だけで、
+  達成の後に着く Step をたどって元に戻る巡回があると、巡回に入る Step ごとに `E-STRUCTURE` を出し、
+  1 の通り IR を出さない（終了コード 1）。受講者の入力なしに進行が続くためである。
+  達成の後に着く Step は、最初の無条件の `next` の先（同じ定義の単位の中だけをたどる）である。
+  その先が `use` の Step なら呼び出し先の最初の Step、無条件の `next` が無い `final` の Step なら呼び出し元へ戻った先で、同じことを繰り返す。
+  モジュールの出入りをまたぐ巡回も対象である。`validate` も同じ検査で同じ診断を出す
+  （`crates/pack/src/reach.rs` の `check_auto_cycles`。#2209・#2254）。
+  新しい契約ではなく、`validate` の診断があれば `compile` も IR を出さないという既存の規則の一例なので、版は上げない
 - 画面に配る IR は、この `compile` の出力そのものである。配信物には `IR_FILE=<file> tools/build-web.sh` で `ir/main.json` として入る。配信の実装は TASK-109・TASK-121 の側にある
 
 ## 11. `metrics` の出力
