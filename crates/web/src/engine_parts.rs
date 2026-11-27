@@ -66,7 +66,7 @@ use crate::secret_notice::{
     SECRET_KEEP_TESTID, SECRET_NOTICE_FIELD,
 };
 use crate::stale_notice::{stale_notice_text, STALE_NOTICE_FIELD};
-use crate::step_status::step_status;
+use crate::step_status::{next_hint, step_status};
 use crate::task_tree;
 use crate::terminal_area::{step_status_word, RUN_STATUS_TESTID, STATE_ATTR, STEP_STATUS_TESTID};
 use crate::view_only_notice::{view_only_notice_text, VIEW_ONLY_NOTICE_FIELD};
@@ -129,6 +129,11 @@ const F_LOG: &[PartField] = &[
     // 表示だけで開いた履歴の理由の通知欄（VER-8・TASK-176 1/2）。末尾に足す（[2]..[10] は位置で参照している）。
     PartField {
         name: VIEW_ONLY_NOTICE_FIELD,
+        kind: FieldKind::Bound,
+    },
+    // 確認待ちの次の一手（#2289）。末尾に足す（[2]..[11] は位置で参照している）。
+    PartField {
+        name: "step_next_hint",
         kind: FieldKind::Bound,
     },
 ];
@@ -409,8 +414,18 @@ impl DisplayPart<HostModel> for LogPart {
             "section",
             vec![("data-testid", "part-log")],
             vec![
+                // 状態表示の語「待機中」は教材のカードの札にも出るため、何の状態かを前に書いて分ける（#2289）。
+                // 語そのものは契約（`terminal_area`）の固定語のまま変えない。
+                text("実行: "),
                 run_status_node(model),
                 step_status_node(model),
+                // 確認待ちの次の一手（#2289）。識別子は付けない（右のエリアの識別子は契約の閉じた一覧）。
+                bind_text(
+                    "span",
+                    vec![("class", "step-next")],
+                    F_LOG[11].name,
+                    next_hint(model.session()),
+                ),
                 list,
                 // 遷移の上限で止めた理由の通知欄（SAFE-34）。`role` は静的に書き、束縛しない（A11Y-7）。
                 bind_text(
@@ -477,6 +492,9 @@ impl DisplayPart<HostModel> for LogPart {
             ))),
             f if f == F_LOG[7].name => {
                 Some(BoundValue::Text(secret_notice_text(model.secret_warning())))
+            }
+            f if f == F_LOG[11].name => {
+                Some(BoundValue::Text(next_hint(model.session()).to_owned()))
             }
             _ => consumed_bound(field, F_LOG[1].name, model),
         }
