@@ -1,8 +1,8 @@
 # ツールチェーンの固定
 
 ```text
-ツールチェーンの版: 5
-決定日: 2026-10-27
+ツールチェーンの版: 6
+決定日: 2026-11-28
 状態: 固定
 ```
 
@@ -32,6 +32,22 @@
   （PoC-11 `_setup` F-1）
 - README の「前提」の表は、この表の写しである。`check-toolchain.sh` が値の一致を検査する
 - `Cargo.lock` と `package-lock.json` はコミットする。ビルドは `--locked`、Node の依存の導入は `npm ci` で行う
+
+### 試験だけで使う npm の依存
+
+上の表の外で `package.json` の `devDependencies` に置く依存。`check-toolchain.sh` は版を照合しないが、
+`package-lock.json` の登録先と integrity の検査（全項目）は受ける。`make check-no-egress` は `package.json` に
+`dependencies` が無いことだけを見て、依存の中身は見ない。
+
+| 依存 | 版 | 使う場所 | 承認 | 確かめた記録 |
+| --- | --- | --- | --- | --- |
+| `axe-core` | `4.11.0`（exact） | `tools/browser/axe-1280.test.mjs` の中だけ（配信物に入れない） | 2026-11-28。承認者: 利用者（リポジトリの管理者）。範囲: axe-core 4.11.0 の 1 つ・devDependencies・試験の中だけ | 下記（2026-11-28） |
+
+- 追加は `npm install --save-dev --save-exact --ignore-scripts axe-core@4.11.0` で行った。再現の導入は第 4 節どおり `npm ci`（axe-core は install 系のスクリプトを持たない）
+- 2026-11-28 の確認: 依存（推移依存を含む）は 0 件、install 系のスクリプトは無い。発行は 2025-10-09（発行者 Deque）。
+  `axe.min.js` の SHA-256 が GitHub の `dequelabs/axe-core` の `v4.11.0` タグの `sri-history.json` の値と一致した（同梱の写しではなく GitHub から取得して比べた）。`npm audit` は 0 件。
+  公開の情報で 2026-11-28 までに axe-core の侵害の報告は見つからなかった。似た名前の `axe-core-scanner`（悪性。公開停止）は使わない
+- 版を上げるときは、同じ確認をやり直し、この表と承認の範囲を更新する。範囲の外へ広げる（配信物に入れる等）ときは改めて承認を取る
 
 ## 3. 前提
 
@@ -79,3 +95,4 @@ npx playwright install chromium
 | 3 | 2026-10-18 | README の「前提」に値を写し、check-toolchain が一致を検査する。固定する版は変えない | TASK-90 |
 | 4 | 2026-10-19 | Chrome の原本と Chromium で流す扱いを第 3 節に追記。固定する版は変えない | TASK-94 |
 | 5 | 2026-10-27 | 第 3 節に jq の対応版を追記（測定の結果の組み立てが jq 1.7 で通ることの回帰検査を足した）。固定する版は変えない | #1822 |
+| 6 | 2026-11-28 | 第 2 節に試験だけで使う npm の依存（axe-core 4.11.0）と承認の記録を追記 | #1021 |

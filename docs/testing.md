@@ -15086,3 +15086,35 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 範囲外: CSS の変更（欠けを直すかは TASK-520 の決定の後）、模範解答の対象でない部品（`shell-narrow`）、320px 未満、
   縦の長さ・読みやすさ（人の評価。TASK-387）
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）
+
+### 5.555 配信する設定の画面を幅 1280px で axe-core により検査する（TASK-367 1/2。A11Y-1。#1021）
+
+記録日: 2026-11-28。axe-core 4.11.0 を試験だけの依存として入れた（承認の記録は `docs/toolchain.md` 第 2 節）。
+
+- 試験: `tools/browser/axe-1280.test.mjs`（2 件。A1 と自己確認 C1）
+- 画面: 配信する設定（`FANDHE_WEB_DIR`。試験用の口なし・CSP あり）の写しに、CH-0〜CH-3 の形の 20 Step の IR（`author-preview.mjs` の
+  `variantOf`。csp-runs の D3 と同じ）を置き、幅 1280px・高さ 900px で DOM だけの観察とマウスで最後まで通す
+- 数える集合: タグ `wcag2a`・`wcag2aa`・`wcag21a`・`wcag21aa`・`wcag22aa`。違反（violations）を全影響度で数える（重大＝critical・
+  深刻＝serious の 0 件はその内側）
+- 検査する時点（46 回。この教材で数え直した内訳）
+  - 各 Step の入った直後 20 回と、確認待ち（受付済み）16 回
+  - ヒントを持つ 3 Step（`main/st-0-1`・`main/st-1-1`・`main/st-1-5`）で「ヒントを開く」を押した後の 3 回
+  - 最後の達成の後の 1 回と、左のビューの選択のボタンのうち選ばれていなかった 6 種を 1 つずつ押した後の 6 回
+- axe の差し込み: 配信物の CSP を外さず、`<script>` 要素も足さない。`axe.min.js` の本文を Node の側で関数にし、
+  `page.evaluate` に関数として渡す（CDP の `Runtime.callFunctionOn`）。evaluate は CDP 経由で CSP の eval の制限を受けないため、
+  CSP の違反 0 の判定の対象は製品のコードで、axe 自身の評価は対象外。
+  あわせて配信元以外への通信・CSP の違反・ページ内エラーが 0 件で、`window.__fandheTest` が無いことを確かめる
+- 既知の違反の扱い: 初回の実行で見つけた違反 1 件は直さずに `KNOWN` として固定した。A1 は「`KNOWN` 以外の違反が 0 件」と
+  「`KNOWN` が 46 回とも出る」の両方を求める。直した時点で後者が落ち、`KNOWN` を消す変更を促す
+- 結果（2026-11-28。手元の macOS・Playwright 1.63 の Chromium・`SKIP_WASM_OPT=1`）: 2 件合格。46 回とも違反は次の 1 件だけ。
+  A11Y-1 の「違反 0 件」は未達
+  - `label`（critical）: 右の入力欄 `textarea`（`data-testid="draft-input"`）が名前（`label`・`aria-label`）を持たない。
+    `crates/web/src/hello.rs` の「欄に aria は付けない（a11y の契約）」による。`docs/known-gaps.md` の A11Y-1
+- `incomplete`: `color-contrast` が 46 回とも出た（PoC-12 の A8 と同じく axe が背景を確定できない）。合否に使わず件数を
+  `diagnostic` に出す。コントラストは 5.551（`contrast.test.mjs`）が計算で確かめている
+- 自己確認 C1: 同じ画面に代替文の無い画像を 1 個足すと、足す前に無かった `image-alt` が critical で検出される
+- 限界: spec の「CH-0〜CH-3 の全 22 Step」は PoC-12 の試作の教材の数で、試験用の教材 `ch0_3` は 20 Step（5.241 と同じ）。
+  46 回の時点は PoC-12 の 46 回と一致するわけではない。Chromium だけ。自動の検査で、人の評価・読み上げの確認には数えない。
+  試験の作成者は AI で、人の確認は得ていない
+- 範囲外: 幅 360px の両ペイン（A11Y-2。#1022）、左のビューの項目の対応づけ（ART-10。#1031）、見つけた違反の修正
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）
