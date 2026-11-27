@@ -313,6 +313,20 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 `rust`・`fandhe-frontend`・`playwright`・`make`・`lefthook`・`github-docs`・`editorconfig`・`commitlint`・
 `anthropic-claude-code`・`openai-codex`
 
+### スペシャリストスキル（`Fandhe-AI/agent-specialist-skills`・6 件）
+
+画面の使い勝手と見た目の見直し（#2277）に使う、デザイン系の相談役。物理製品・ロゴ・グラフ・WebGL・管理画面・
+各社のデザインシステム向けの `designer-*` は、この教材の画面に当たらないため入れていない。
+
+| 観点 | スキル |
+| --- | --- |
+| ユーザビリティ・ヒューリスティック評価 | `designer-ux-research` |
+| 操作感・動き・`prefers-reduced-motion` | `designer-interaction` |
+| 見た目の方向性・色と書体・構図 | `designer-web` |
+| 和文の組版・行長と行送り | `designer-typography` |
+| 画面の文言 | `designer-ux-writing` |
+| WCAG 2.2 の監査・キーボードとスクリーンリーダー | `designer-accessibility` |
+
 ## Conventions
 
 - **言語**: ユーザーとのやりとり・ドキュメント・コメントは日本語（`japanese-style.md`）
