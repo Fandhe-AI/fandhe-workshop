@@ -215,6 +215,7 @@ FANDHE_WEB_DIR="${TMP}/web" FANDHE_WEB_TEST_DIR="${TMP}/web-test" \
   "${ROOT_DIR}/tools/browser/doc-body-limits.test.mjs" \
   "${ROOT_DIR}/tools/browser/left-pane.test.mjs" \
   "${ROOT_DIR}/tools/browser/theme-marks.test.mjs" \
+  "${ROOT_DIR}/tools/browser/contrast.test.mjs" \
   "${ROOT_DIR}/tools/browser/author-preview.test.mjs" \
   "${ROOT_DIR}/tools/browser/choice-journey.test.mjs" \
   "${ROOT_DIR}/tools/browser/choice-journey-config.test.mjs" \

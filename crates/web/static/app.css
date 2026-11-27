@@ -6,7 +6,8 @@
  * クラス名は crates/web/src/artifact_mark.rs の定数（MARK_GLYPH_CLASS・MARK_TEXT_CLASS・DEPTH_CLASSES）と
  * 一致させる。ずれは crates/web/tests/artifact_mark_contract.rs が検出する。
  * ビューの種類ごとの規則は、末尾の種類ごとの節にだけ足す（ファイルの末尾には足さない。並列の変更が衝突しないため）。
- * 色の十分なコントラストと見え方は検査しない（TASK-490・ART-20 の担当）。外部の URL は書かない。
+ * 文字と背景のコントラスト比は tools/browser/contrast.test.mjs が計算で判定する（色の組の一覧は docs/testing.md 5.551）。
+ * 色を足したら、その試験の一覧（PAIRS）にも足す。外部の URL は書かない。
  */
 
 /* 記号と文字の配置。 */

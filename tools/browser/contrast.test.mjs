@@ -1,0 +1,279 @@
+// 文字と背景のコントラスト比を `getComputedStyle` から計算し、WCAG 2.2 の AA を判定する試験（TASK-390・TASK-490。A11Y-24・ART-20。#986 の決定）。
+//
+// 判定の範囲（docs/testing.md 5.551）:
+//   P1 左のビュー。試験が作った `<main data-theme="X">` の中へ代役の部品（view_fixture）をマウントし、外観 4 値 × 変種 (b) の 7 種 × 前後で測る。
+//      製品の 7 種は変種 (b)（D-108）。代役の部品が描ける (a) の 5 通りは製品に出ないので判定に入れず、件数を diagnostic に残すだけにする
+//   P2 製品の画面。試験の設定の `?fixture=ch0-3-chapters` で CH-0〜CH-3 の 20 Step を実クリックで通し、各 Step の入った直後・確認待ちで body の全体を測る。
+//      枠の通知は、Chrome 以外の UA で開いたときの案内（browser-notice）を 1 件出して測る
+//   どちらも、見えている文字のすべてが AA（通常 4.5:1、大きな文字 3:1）を満たし、組（文字色と合成後の背景色）が PAIRS（色の組の一覧）に載っていること、
+//   画面に `<style>` 要素と `style` 属性が 0 件であることを確かめる
+//   C1 計算器の自己確認。既知の色の組（4.5:1・3:1 の境目、半透明の背景の合成、大きな文字の線引き）を計算し、期待の比と合否になる
+// 計算: 背景は要素から html までの `background-color` を、白い canvas（color-scheme を宣言しない）の上へ順に重ねる。文字色の alpha も合成する。
+//   相対輝度は WCAG 2.2 の式（sRGB、閾値 0.04045）。比は小数 2 桁へ切り捨てる（丸めで合格にしない）。
+//   大きな文字は 24px 以上、または太字（font-weight 700 以上）で 18.66px 以上（WCAG の 18pt・14pt。1pt = 4/3px）
+// 範囲外: 境界線・フォーカスの輪（`currentColor` とその 30%。文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
+//   視覚的にだけ隠した欄（`.a11y-live`。1px に切り抜く）、祖先でない要素との重なり（この画面に重ねる配置は無い）、画像の中の文字、
+//   人の目の評価（AI による代理の計算であり、人の評価には数えない）。背景画像・opacity・filter を持つ祖先は計算できないため違反にする（fail-closed）
+// 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。CSP ありだけで流す（色は CSP で変わらない）。
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+} from './harness.mjs';
+import { CASES } from './artifact-view-check.mjs';
+import { journey, ledger, mouseDriver } from './ch0-3-journey.mjs';
+
+const BASE = '/fandhe-contrast/';
+const THEMES = ['standard', 'mono', 'high_contrast', 'reading'];
+const ROOT = '#view-fixture-root';
+const ALLOWED_B = CASES.filter((c) => c.allowed && c.variant === 'b');
+const ALLOWED_A = CASES.filter((c) => c.allowed && c.variant === 'a');
+const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0';
+
+// 色の組の一覧（#1007 の成果物。docs/testing.md 5.551 の表の写し）。キーは「文字色 on 合成後の背景色」、値は出所。
+// ここに無い組が画面に出たら失敗する（一覧の更新漏れの検出）。VIEW_PAIRS は左のビューの組で、P1 で全件が現れることも確かめる。
+const VIEW_PAIRS = {
+  '#000000 on #ffffff': '既定の文字色（CanvasText）と白い canvas。枠・右・左の印なしの行・ボタン（背景 transparent）',
+  '#000000 on #e0f1e3': '既定の文字色と追加の印の背景 rgba(46, 160, 67, 0.15)',
+  '#000000 on #f9e4e6': '既定の文字色と削除の印の背景 rgba(207, 34, 46, 0.12)',
+  '#000000 on #f5edd9': '既定の文字色と変更の印の背景 rgba(191, 135, 0, 0.15)',
+  '#757575 on #ffffff': '入力欄の placeholder（ブラウザの既定の色）と白。アプリのデモの入力欄',
+};
+// 右のエリアだけに出る組。OS を選ぶ欄（select）は app.css が背景を指定せず、ブラウザの既定の背景になる。
+// Linux の Chromium は ButtonFace（#efefef）、macOS は白で、macOS の画面には現れない（P2 では現れることを求めない）。
+const PAIRS = {
+  ...VIEW_PAIRS,
+  '#000000 on #efefef': 'OS を選ぶ欄（os-select）の既定の文字色と、Linux の Chromium の select の既定の背景（ButtonFace）',
+};
+
+let browser;
+
+before(async () => {
+  const dir = process.env.FANDHE_WEB_TEST_DIR;
+  assert.ok(dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_TEST_DIR must point to a web directory built with TEST_HOOKS=1');
+  browser = await launchBrowser({ channel: channelFromEnv() });
+});
+
+after(async () => {
+  if (browser) await browser.close();
+});
+
+// ページ内で使う固定の計算器。選択子は引数で渡す。違反は固定の英語の名前で返す。
+function measure(scope) {
+  const out = { items: [], violations: [] };
+  if (document.querySelectorAll('style, [style]').length > 0) out.violations.push('inline-style');
+  const parse = (s) => {
+    let m = /^rgba?\(([^)]*)\)$/.exec(s);
+    let k = 1;
+    if (!m) { m = /^color\(srgb ([^)]*)\)$/.exec(s); k = 255; }
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    return { r: p[0] * k, g: p[1] * k, b: p[2] * k, a: p.length > 3 ? p[3] : 1 };
+  };
+  const over = (t, u) => ({ r: t.r * t.a + u.r * (1 - t.a), g: t.g * t.a + u.g * (1 - t.a), b: t.b * t.a + u.b * (1 - t.a), a: 1 });
+  const lum = (c) => {
+    const f = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const hex = (c) => `#${[c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const bearsText = (el) => {
+    if (el.localName === 'option' || el.localName === 'optgroup') return false;
+    // checkbox・file などの input は文字の欄でないため数えない（file の名前の表示はブラウザの部品で、色を読めない）。
+    if (el.localName === 'input' && !['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(el.type)) return false;
+    if (el.localName === 'textarea' || el.localName === 'input') return el.value !== '' || el.placeholder !== '';
+    if (el.localName === 'select') return true;
+    return [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== '');
+  };
+  for (const el of document.querySelectorAll(`${scope}, ${scope} *`)) {
+    if (!bearsText(el) || el.closest('.a11y-live') || el.matches(':disabled')) continue;
+    const r = el.getBoundingClientRect();
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || r.width <= 1 || r.height <= 1) continue;
+    let bg = { r: 255, g: 255, b: 255, a: 1 };
+    const chain = [];
+    for (let a = el; a; a = a.parentElement) chain.unshift(a);
+    let bad = false;
+    for (const a of chain) {
+      const cs = getComputedStyle(a);
+      if (cs.backgroundImage !== 'none') { out.violations.push('background-image'); bad = true; }
+      if (cs.opacity !== '1') { out.violations.push('opacity'); bad = true; }
+      if (cs.filter !== 'none') { out.violations.push('filter'); bad = true; }
+      const c = parse(cs.backgroundColor);
+      if (!c) { out.violations.push('unparsed-color'); bad = true; } else bg = over(c, bg);
+    }
+    const cs = getComputedStyle(el);
+    const usePh = (el.localName === 'textarea' || el.localName === 'input') && el.value === '';
+    const raw = parse(usePh ? getComputedStyle(el, '::placeholder').color : cs.color);
+    if (!raw) { out.violations.push('unparsed-color'); continue; }
+    if (bad) continue;
+    const fg = over(raw, bg);
+    const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    const ratio = Math.floor(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+    const px = parseFloat(cs.fontSize);
+    const large = px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66);
+    const where = `${el.localName}${usePh ? '::placeholder' : ''}@${el.closest('[data-testid]')?.getAttribute('data-testid') ?? ''}`;
+    out.items.push({ pair: `${hex(fg)} on ${hex(bg)}`, ratio, large, where });
+  }
+  out.violations = [...new Set(out.violations)];
+  return out;
+}
+
+const pass = (it) => it.ratio >= (it.large ? 3 : 4.5);
+
+// 測った結果を組ごとにまとめ、AA を満たさない文字と一覧に無い組を返す。
+function judge(results, log = false) {
+  const pairs = new Map();
+  const fails = [];
+  const violations = new Set();
+  for (const { label, items, violations: v } of results) {
+    for (const x of v) violations.add(`${label}: ${x}`);
+    for (const it of items) {
+      const p = pairs.get(it.pair) ?? { min: Infinity, count: 0, where: new Set() };
+      p.min = Math.min(p.min, it.ratio);
+      p.count += 1;
+      p.where.add(it.where);
+      pairs.set(it.pair, p);
+      if (!pass(it)) fails.push(`${label}: ${it.where} ${it.pair} ${it.ratio}${it.large ? ' (large)' : ''}`);
+    }
+  }
+  const unknown = [...pairs.keys()].filter((k) => !(k in PAIRS));
+  if (log) for (const [k, p] of pairs) console.log(`# pair: ${k} min=${p.min} count=${p.count} where=${[...p.where].slice(0, 6).join(',')}`);
+  return { pairs, fails, unknown, violations: [...violations] };
+}
+
+async function dispatch(page, name, payload) {
+  const r = JSON.parse(await page.evaluate(([n, p]) => window.__fandheTest.viewFixtureDispatch(n, p), [name, payload]));
+  assert.equal(r.outcome, 'applied', `${name} ${payload}`);
+}
+
+async function withPage({ query = '', userAgent, theme = null }, fn) {
+  await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp: true }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
+    const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 }, userAgent });
+    try {
+      await page.goto(`${srv.url}${query}`);
+      await waitMounted(page);
+      assert.equal(await page.evaluate(() => typeof window.__fandheTest?.viewFixtureMount), 'function', 'test hooks are missing');
+      if (theme !== null) {
+        await page.evaluate((t) => {
+          const main = document.createElement('main');
+          main.setAttribute('data-theme', t);
+          const box = document.createElement('div');
+          box.id = 'view-fixture-root';
+          main.append(box);
+          document.body.append(main);
+        }, theme);
+        assert.deepEqual(JSON.parse(await page.evaluate(() => window.__fandheTest.viewFixtureMount('view-fixture-root'))), { ok: true });
+      }
+      await fn(page);
+      assert.deepEqual(nonZero(await collectSafety(page, rec)), [], 'CSP 違反・ページ内エラー・外部通信');
+    } finally {
+      await context.close();
+    }
+  }));
+}
+
+async function sweep(page, theme, cases) {
+  const results = [];
+  for (const { kind, variant } of cases) {
+    await dispatch(page, 'fixture_select', `${kind}:${variant}`);
+    for (const phase of ['before', 'after']) {
+      await dispatch(page, 'fixture_phase', phase);
+      results.push({ label: `${theme}/${kind}/${variant}/${phase}`, ...(await page.evaluate(measure, ROOT)) });
+    }
+  }
+  return results;
+}
+
+async function addRule(page, text) {
+  await page.evaluate((t) => {
+    const s = new CSSStyleSheet();
+    s.replaceSync(t);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
+  }, text);
+}
+
+test('P1 左のビューの変種 (b) 7 種 × 前後 × 外観 4 値で、文字が AA を満たし組が一覧に載る', { timeout: 300000 }, async () => {
+  const all = [];
+  for (const theme of THEMES) {
+    await withPage({ theme }, async (page) => {
+      const results = await sweep(page, theme, ALLOWED_B);
+      const r = judge(results, theme === 'standard');
+      assert.deepEqual(r.violations, [], `${theme}: 計算できない祖先・インラインのスタイル`);
+      assert.deepEqual(r.fails, [], `${theme}: AA を満たさない文字`);
+      assert.deepEqual(r.unknown, [], `${theme}: 一覧に無い組`);
+      assert.ok(Object.keys(VIEW_PAIRS).every((k) => r.pairs.has(k)), `${theme}: 左のビューの 5 組がすべて現れる（空振りの防止）`);
+      all.push(JSON.stringify([...r.pairs.keys()].sort()));
+      // 変種 (a) は製品に出ない（D-108）。判定せず diagnostic に残す。
+      const a = judge(await sweep(page, theme, ALLOWED_A));
+      console.log(`# diagnostic: ${theme}: 変種 (a) の対照 fails=${a.fails.length} unknown=${JSON.stringify(a.unknown)}`);
+    });
+  }
+  console.log(`# diagnostic: 外観 4 値の組の集合は ${new Set(all).size} 通り（外観ごとの CSS が無い間は 1）`);
+});
+
+test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知の文字が AA を満たし組が一覧に載る', { timeout: 300000 }, async () => {
+  const results = [];
+  await withPage({ query: '?fixture=ch0-3-chapters' }, async (page) => {
+    const L = ledger();
+    let steps = 0;
+    results.push({ label: 'start', ...(await page.evaluate(measure, 'body')) });
+    await journey(page, mouseDriver(page), 'contrast', L, null, {
+      chaptered: true,
+      onStep: async (uid, phase) => { steps += 1; results.push({ label: `${uid}/${phase}`, ...(await page.evaluate(measure, 'body')) }); },
+    });
+    assert.deepEqual(L.failed(), []);
+    assert.ok(steps >= 20, `Step の時点の数 ${steps}`);
+  });
+  await withPage({ userAgent: FIREFOX }, async (page) => {
+    await page.waitForSelector('[data-testid="shell-notice-item"][data-notice-kind="browser-notice"]', { timeout: 10000 });
+    results.push({ label: 'browser-notice', ...(await page.evaluate(measure, 'body')) });
+  });
+  const r = judge(results, true);
+  assert.deepEqual(r.violations, [], '計算できない祖先・インラインのスタイル');
+  assert.deepEqual(r.fails, [], 'AA を満たさない文字');
+  assert.deepEqual(r.unknown, [], '一覧に無い組');
+  assert.ok(r.pairs.has('#000000 on #ffffff'), '既定の組が現れる');
+});
+
+test('C1 計算器の自己確認。既知の組が期待の比と合否になり、半透明の背景を祖先から合成し、計算できない祖先を違反にする', { timeout: 120000 }, async () => {
+  // [id, 規則, 期待の比, 大きな文字か]。比は WebAIM の計算器と同じ式で手で求めた値。
+  const PROBES = [
+    ['p1', 'color: #767676', 4.54, false],
+    ['p2', 'color: #777777', 4.47, false],
+    ['p3', 'color: #949494; font-size: 24px', 3.03, true],
+    ['p4', 'color: #949494; font-size: 23px', 3.03, false],
+    ['p5', 'color: #949494; font-size: 19px; font-weight: 700', 3.03, true],
+    ['p6', 'color: #949494; font-size: 18px; font-weight: 700', 3.03, false],
+    ['p7', 'color: #ffffff', 3.97, false],
+    ['p8', 'color: rgba(0, 0, 0, 0.5)', 3.97, false],
+  ];
+  await withPage({}, async (page) => {
+    await page.evaluate((ids) => {
+      const box = document.createElement('div');
+      box.id = 'contrast-probe';
+      for (const id of ids) {
+        const d = document.createElement('div');
+        d.id = id;
+        d.textContent = 'Aa';
+        if (id === 'p7') {
+          const w = document.createElement('div');
+          w.id = 'p7-wrap';
+          w.append(d);
+          box.append(w);
+        } else box.append(d);
+      }
+      document.body.append(box);
+    }, PROBES.map(([id]) => id));
+    await addRule(page, [...PROBES.map(([id, rule]) => `#${id} { ${rule} }`), '#p7-wrap { background: rgba(0, 0, 0, 0.5) }'].join('\n'));
+    const { items, violations } = await page.evaluate(measure, '#contrast-probe');
+    assert.deepEqual(violations, []);
+    assert.equal(items.length, PROBES.length);
+    PROBES.forEach(([id, , ratio, large], i) => {
+      assert.ok(Math.abs(items[i].ratio - ratio) <= 0.01, `${id}: ratio ${items[i].ratio} ≒ ${ratio}`);
+      assert.equal(items[i].large, large, `${id}: large`);
+    });
+    assert.deepEqual(items.map(pass), [true, false, true, false, true, false, false, false]);
+    await addRule(page, '#p1 { opacity: 0.9 } #p2 { background-image: linear-gradient(#fff, #fff) }');
+    assert.deepEqual((await page.evaluate(measure, '#contrast-probe')).violations.sort(), ['background-image', 'opacity']);
+  });
+});
