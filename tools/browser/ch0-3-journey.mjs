@@ -95,8 +95,14 @@ export function mouseDriver(page) {
   };
 }
 
+// 読む前に 0 ミリ秒のタイマーを 1 つ待つ（screen-snapshot.mjs の readScreen と同じ形。#2271）。glue は Step に入ったときの
+// フォーカスを描画と同じタスクで `setTimeout(0)` に予約する（spec の D-119）。待たないと「着いた」と読んだ後、キーを押す前に
+// 予約したフォーカスが入り、キーが別の要素（入力欄）に落ちうる。後に積んだタイマーは先の予約より後に走る（固定の時間は待たない）。
 export async function activeMatches(page, sel) {
-  return page.evaluate((s) => document.activeElement?.matches(s) ?? false, sel);
+  return page.evaluate(async (s) => {
+    await new Promise((r) => { setTimeout(r, 0); });
+    return document.activeElement?.matches(s) ?? false;
+  }, sel);
 }
 
 // key を押して sel に着くまで進める。押した回数には上限があり、回数そのものは固定しない。
