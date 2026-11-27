@@ -7891,7 +7891,7 @@ TASK-330 が書き出しと読み込みの仕組みを、TASK-309 が枠の識�
 ### 5.265 Step の題・do・本文の表示（TASK-525 1/2。SHELL-7）
 
 - 目的: Step の題・「いまやること」（`do`）・本文が、章の最初の Step を含めて画面に出ること、本文が見出し・一覧・表の構造を保つこと、案内レベルに応じた版が出ることを確かめる。
-- 期待と定義の対応: SHELL-7 → `step_body`（`crates/web/src/step_body.rs`）。題は `h2[step-title]`、`do` は `p[step-do]`（固定の見出し「いまやること」つき）、本文は `div[step-body][data-body-level]`。親は `section[step-text]` で常に描く（FEND-3）。`shell-` の識別子は使わない（shell 契約は管轄外）。
+- 期待と定義の対応: SHELL-7 → `step_body`（`crates/web/src/step_body.rs`）。題は `p[step-title]`（見出しにしない。#2292）、前の Step の達成の直後は題の前に `p[step-achieved]`（#2291）、`do` は `p[step-do]`（固定の見出し「いまやること」つき）、本文は `div[step-body][data-body-level]`。親は `section[step-text]` で常に描く（FEND-3）。`shell-` の識別子は使わない（shell 契約は管轄外）。
 - 決定:
   - 案内レベルは `RunState.guidance_level` を使い、本文は `select_body`、`do` は `step_do_at` が選ぶ（C → B → A の倒れは core が持つ）。
   - 本文は `doc_view::render_doc` だけを通す。題・`do` は文字ノードにだけ入れ、`RawHtml` を使わない。

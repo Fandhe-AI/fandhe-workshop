@@ -3063,18 +3063,21 @@ impl EngineHost {
 
     /// 題・`do`・本文を描く keyed list。session が無いときは項目 0 件。表示だけのモードでも復元した Step を出す。
     fn step_text_node(&self) -> Node {
-        let t = self
-            .model
-            .session()
-            .and_then(|s| crate::step_body::step_text(s.ir(), s.state()));
+        let t = self.model.session().and_then(crate::step_body::step_text);
         crate::step_body::step_text_list(t.as_ref())
     }
 
     /// 本文の表示を決める値（現在の uid と案内レベル）。
-    fn step_text_key(&self) -> Option<(String, fandhe_workshop_contract::guidance::GuidanceLevel)> {
+    fn step_text_key(
+        &self,
+    ) -> Option<(
+        String,
+        fandhe_workshop_contract::guidance::GuidanceLevel,
+        Option<String>,
+    )> {
         self.model
             .session()
-            .and_then(|s| crate::step_body::step_text_key(s.state()))
+            .and_then(crate::step_body::step_text_key)
     }
 
     /// 今提示する「次の章へ進む」。表示だけの間と session が無いときは出さない（fail-closed。update が押下を捨てるため）。
