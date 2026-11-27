@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory,
 } from './harness.mjs';
 import { stepOrder, inspectDom, domObserver } from './l2-journey.mjs';
 import { mouseDriver } from './ch0-3-journey.mjs';
@@ -117,8 +117,10 @@ for (const csp of [true, false]) {
         assert.equal(await page.locator(DELETE).count(), 1, 'one delete button');
 
         if (mode === 'click') {
+          await openHistory(page);
           await page.locator(DELETE).click();
         } else {
+          await openHistory(page, { keyboard: true });
           await page.locator(DELETE).focus();
           await page.keyboard.press('Enter');
         }
@@ -137,6 +139,7 @@ for (const csp of [true, false]) {
         assert.ok(sameEntries(saved, await historyEntries(page)), 'storage unchanged after waiting');
 
         // Tab で「削除する」「やめる」へ届く。
+        await openHistory(page);
         await page.locator(DELETE).focus();
         const reached = new Set();
         for (let i = 0; i < 40 && reached.size < 2; i += 1) {
@@ -165,6 +168,7 @@ for (const csp of [true, false]) {
       await page.setViewportSize({ width: 360, height: 800 });
       await page.reload();
       await waitMounted(page);
+      await openHistory(page);
       await page.locator(DELETE).click();
       await page.locator(NOTICE).waitFor({ state: 'visible', timeout: T });
       const tab = page.locator('[role="tab"]').first();

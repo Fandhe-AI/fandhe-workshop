@@ -5144,7 +5144,7 @@ FEND-20 は、glue（web-sys）が DOM に対して行う操作を 7 種に限�
 
 | ファイル | `wc -l` | コード行 | 関門 |
 |---|---|---|---|
-| `glue.rs` | 680 | 452 | `glue_scale.rs` の `MAX_GLUE_CODE_LINES = 609`（2026-11-22 に #2214 の書き出し `set_wide`（幅 960px 以上かの配送）で 605 から上げた。5.543。その前は 2026-11-16 に SHELL-24（TASK-540 1/2）の早送りの入の間に進行を遅延 0 で予約する分岐（`on_tick_request` の `fast`）で 604 から上げた。5.526。その前は 2026-11-11 に #2121 の `focusout` の処理を描画中の二重借用で panic しないよう分け、印はすぐ下ろして書き戻しだけタイマーに回したことで 590 から上げた。その前は同日に #2121 の `focusout` のリスナーと共有の `end_composition_marker` で 581 から上げた。5.502。その前は 2026-11-09 に TASK-356 2/2 の `mount_host` の直後の書き戻し（初回マウントが捨てる先頭の改行を欄へ戻す。FEND-11）で 577 から上げた。その前は 2026-11-08 に TASK-355 1/2 の試験用の口 `draft_set_count`（下書きの配送の回数の読み取り。`test-hooks` のときだけ）で 574 から上げた。その前は 2026-10-30 に TASK-546 の `mount_app` の引数 `ir_not_found`（取得の 404 の旗。SHELL-32）で 573 から上げた。その前は 2026-10-29 に TASK-191 2/2 の試験用の口 `receptor_activation_probe`（受け口の有効・無効の読み取り。`test-hooks` のときだけ）で 567 から上げた。その前は 2026-10-29 に TASK-156 の試験用の口 `boot_kind`（起動の種類だけの読み取り。`test-hooks` のときだけ）で 563 から上げた。その前は 2026-10-26 に TASK-372 1/2 の `mount_app` の引数 `reduced_motion` で 562 から上げた。その前は 2026-10-22 に TASK-112 2/2 の受信上限の公開 `ir_read_limit` で 557 から上げた。その前は  TASK-112 2/2 の `mount_app` の引数 `ir`（同梱の IR のバイト列。署名が複数行になる分）と TASK-531 1/2 の履歴の読み込みの配送 `import_history`・読み取りの上限 `history_read_limit`・書き出しの URL の口の結線で 531 から上げた。その前は 2026-10-22 に TASK-335 の試験用の口 `export_live`（読み取りだけ。`test-hooks` のときだけ）で 527 から上げた。その前は 2026-10-21 に TASK-517 2/2 のキーで選んだタブへのフォーカス移動（`on_pane_focus_request`）で 509 から上げた。5.203。その前は TASK-284 2/2 の拒否の後の下書きの全選択の予約（`on_draft_select_request`・`sync_draft` の `select`）で 491 から上げた。5.200。その前は TASK-283 の `wire_paste_clip` で 452 から 491 へ上げた。この表の `wc -l`・コード行は 2026-10-20 の実測のまま。5.189。上げた経緯は以下のとおり。`<=` で照合。増えたら失敗。2026-10-20 に TASK-318 の遅延保存のタイマーで 401 から上げ、2026-10-21 に TASK-164 3/3 の `secret_gate` で 449 から上げた。5.170・5.183） |
+| `glue.rs` | 680 | 452 | `glue_scale.rs` の `MAX_GLUE_CODE_LINES = 629`（2026-11-28 に #2294 の Step に入ったときのフォーカスで画面を動かさない `preventScroll` で 627 から上げた。その前は 2026-11-26 に TASK-457 の Step に入ったときの右の主操作へのフォーカスで 609 から上げた。その前は 2026-11-22 に #2214 の書き出し `set_wide`（幅 960px 以上かの配送）で 605 から上げた。5.543。その前は 2026-11-16 に SHELL-24（TASK-540 1/2）の早送りの入の間に進行を遅延 0 で予約する分岐（`on_tick_request` の `fast`）で 604 から上げた。5.526。その前は 2026-11-11 に #2121 の `focusout` の処理を描画中の二重借用で panic しないよう分け、印はすぐ下ろして書き戻しだけタイマーに回したことで 590 から上げた。その前は同日に #2121 の `focusout` のリスナーと共有の `end_composition_marker` で 581 から上げた。5.502。その前は 2026-11-09 に TASK-356 2/2 の `mount_host` の直後の書き戻し（初回マウントが捨てる先頭の改行を欄へ戻す。FEND-11）で 577 から上げた。その前は 2026-11-08 に TASK-355 1/2 の試験用の口 `draft_set_count`（下書きの配送の回数の読み取り。`test-hooks` のときだけ）で 574 から上げた。その前は 2026-10-30 に TASK-546 の `mount_app` の引数 `ir_not_found`（取得の 404 の旗。SHELL-32）で 573 から上げた。その前は 2026-10-29 に TASK-191 2/2 の試験用の口 `receptor_activation_probe`（受け口の有効・無効の読み取り。`test-hooks` のときだけ）で 567 から上げた。その前は 2026-10-29 に TASK-156 の試験用の口 `boot_kind`（起動の種類だけの読み取り。`test-hooks` のときだけ）で 563 から上げた。その前は 2026-10-26 に TASK-372 1/2 の `mount_app` の引数 `reduced_motion` で 562 から上げた。その前は 2026-10-22 に TASK-112 2/2 の受信上限の公開 `ir_read_limit` で 557 から上げた。その前は  TASK-112 2/2 の `mount_app` の引数 `ir`（同梱の IR のバイト列。署名が複数行になる分）と TASK-531 1/2 の履歴の読み込みの配送 `import_history`・読み取りの上限 `history_read_limit`・書き出しの URL の口の結線で 531 から上げた。その前は 2026-10-22 に TASK-335 の試験用の口 `export_live`（読み取りだけ。`test-hooks` のときだけ）で 527 から上げた。その前は 2026-10-21 に TASK-517 2/2 のキーで選んだタブへのフォーカス移動（`on_pane_focus_request`）で 509 から上げた。5.203。その前は TASK-284 2/2 の拒否の後の下書きの全選択の予約（`on_draft_select_request`・`sync_draft` の `select`）で 491 から上げた。5.200。その前は TASK-283 の `wire_paste_clip` で 452 から 491 へ上げた。この表の `wc -l`・コード行は 2026-10-20 の実測のまま。5.189。上げた経緯は以下のとおり。`<=` で照合。増えたら失敗。2026-10-20 に TASK-318 の遅延保存のタイマーで 401 から上げ、2026-10-21 に TASK-164 3/3 の `secret_gate` で 449 から上げた。5.170・5.183） |
 | `key_route.rs` | 553 | 394 | なし |
 | `test_hooks.rs` | 524 | 376 | なし |
 | `storage_idb.rs` | 319 | 236 | なし |
@@ -5158,7 +5158,7 @@ FEND-20 は、glue（web-sys）が DOM に対して行う操作を 7 種に限�
 
 #### web-sys の feature（2026-10-20、`26520cb`）
 
-ルート `Cargo.toml` の `[workspace.dependencies]` に 25 個ある（2026-10-21 に TASK-283 が `EventInit` を足して 24 個から増えた。5.189。下の表の個数は 24 個の時点のまま）。`frontend_features.rs` の `WEB_SYS_FEATURES`（用途つき）と中身まで完全に一致することを確かめる（個数だけでなく入れ替えにも気づく）。`default-features = false` と、`crates/web/Cargo.toml` の web-sys が `workspace = true` だけで feature を足していないことも確かめる。
+ルート `Cargo.toml` の `[workspace.dependencies]` に 26 個ある（2026-11-28 に #2294 が `FocusOptions`（Step に入ったときのフォーカスで画面を動かさない `preventScroll`）を足して 25 個から増えた。2026-10-21 に TASK-283 が `EventInit` を足して 24 個から増えた。5.189。下の表の個数は 24 個の時点のまま）。`frontend_features.rs` の `WEB_SYS_FEATURES`（用途つき）と中身まで完全に一致することを確かめる（個数だけでなく入れ替えにも気づく）。`default-features = false` と、`crates/web/Cargo.toml` の web-sys が `workspace = true` だけで feature を足していないことも確かめる。
 
 | 用途 | 個数 | feature |
 |---|---|---|
@@ -15128,4 +15128,25 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   46 回の時点は PoC-12 の 46 回と一致するわけではない。Chromium だけ。自動の検査で、人の評価・読み上げの確認には数えない。
   試験の作成者は AI で、人の確認は得ていない
 - 範囲外: 幅 360px の両ペイン（A11Y-2。#1022）、左のビューの項目の対応づけ（ART-10。#1031）、見つけた違反の修正
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）
+
+### 5.556 上部の帯の履歴の折りたたみと、Step に入ったときに画面を動かさないこと（#2293・#2294。#2277 の批評の 7・8 番）
+
+記録日: 2026-11-28。
+
+- 試験: `tools/browser/top-bar-fold.test.mjs`（5 件。F1・F2 を幅 1280px と 360px で 2 件ずつ、F3 を 1 件）
+- 画面: 試験の設定（`FANDHE_WEB_TEST_DIR`）の `?fixture=ch0-3-chapters&start=s-1-1`（入力欄のある Step）。DOM と寸法だけで観察する
+- F1: 履歴の 3 操作（書き出し・読み込み・削除）は閉じた `details` の中にあり、開閉の `summary`（「履歴」）だけが見える。
+  閉じた帯の高さは開閉の高さ + 24px 以下。開くと 3 操作が見え、削除は最後の子で、書き出しと枠の線の形が違う。Enter でも開く。
+  閉じた `details` の中身は Chromium では box が残り `getClientRects` が空にならないため、見えるかは `checkVisibility` で測る
+- F2: 「開いたヒント N / M」とヒントのボタンの文字（`Range`）の縦の中心の差が 1px 以下。入れ物の箱は flex の既定（stretch）で
+  ボタンの高さに伸び、箱の中心では差が出ないため、文字の位置で測る
+- F3: 幅 360px・高さ 400px で開いた直後、入力欄にフォーカスがあり、`scrollY` が 0 で Step の題が画面に収まる。1 文字打つと
+  ブラウザが欄を画面に入れる（打った後の位置は判定しない）。前提として「動かさなければ欄が最初の画面の外」を確かめる
+- 直す前（`main` の 6d386470）での結果: 5 件とも失敗した。F1 は入れ物が `div`、F2 は差 4.19px、F3 は `scrollY` が 359
+- 既存の試験の追従: 帯の部品を押す試験は、押す前に `harness.mjs` の `openHistory` で折りたたみを開く。
+  `tab-focus.mjs` の列挙に `summary` を足し、閉じた `details` の中身を `checkVisibility` で除く。
+  入力欄からの Shift+Tab の行き先は読み込みの部品から開閉（`history-toggle`）に変わった（`key-invariants`・`shift-tab`）
+- 限界: Chromium だけ。試験用の教材で、実教材の本文の長さではない。F3 の高さは欄が画面外になる条件を作るための値
+- 範囲外: Step を進めた後のスクロール位置、帯のそれ以外の部品の並び
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）

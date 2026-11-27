@@ -15,7 +15,7 @@ import {
   engine, at, LOG, ports,
 } from './ch0-3-journey.mjs';
 import {
-  openPage, waitMounted, summarize, collectSafety, nonZero,
+  openPage, waitMounted, summarize, collectSafety, nonZero, openHistory,
 } from './harness.mjs';
 import {
   expectedPosition, LEFT, TITLE, DO, POSITION,
@@ -167,6 +167,7 @@ export async function reloadAndWait(page, uid, status) {
 let fileSeq = 0;
 // 画面の操作だけで書き出し、一時ディレクトリへ保存したファイルの経路を返す。ファイル名は試験側で作る。
 export async function exportByUi(page, tmpDir) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });

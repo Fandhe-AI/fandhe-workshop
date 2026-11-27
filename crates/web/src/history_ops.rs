@@ -12,7 +12,14 @@
 //! 出せないとき（秘密情報の警告の間・履歴が無い）は、リンクの代わりに固定の短い文（`export-status`）を出す。
 //! リンクと文は同じ keyed list（[`EXPORT_RESULT_FIELD`]。項目は 0 か 1 件）に置き、履歴が変わるとホストが外す。
 //!
-//! 削除のボタン（`shell-delete`。TASK-539 1/2）は書き出しの前に置く（入力欄からの Shift+Tab のフォーカス先を読み込みの部品に保つため）。押すと確認の通知（`shell_notice`）が出るだけで、何も消さない。
+//! 3 つの操作は `details` の折りたたみ（見出し「履歴」。[`HISTORY_TOGGLE_TESTID`]）に入れ、既定は閉じる（#2293）。開いた直後の
+//! 画面で本文より先に同じ重さで並ばないようにするためである。閉じている間は中の操作が描かれず Tab でも止まらないので、
+//! 入力欄からの Shift+Tab は見出しに止まる。開閉は `details` の既定の動作（click・Enter・Space）だけで、ホストは状態を持たない
+//! （`ops`・履歴・保存先に書かない）。静的なノードなので、描き直しで開閉が戻ることもない（FEND-3）。
+//!
+//! 削除のボタン（`shell-delete`。TASK-539 1/2）は書き出し・読み込みの後ろに置き、`static/app.css` の `sh-history-delete` で
+//! 線の種類と位置を変えて、書き出しと同じ見た目で隣に並ばないようにする（#2293）。押すと確認の通知（`shell_notice`）が
+//! 出るだけで、何も消さない。
 //!
 //! 読み込みは、`shell-import` の入れ物（`data-action="import-history"`。契約の要求）の中に `label` と `input[type=file]` を置く。
 //! 入れ物は `display: contents`（`static/app.css`）で箱を持たず、クリックの起点にならない。label・input は上流の
@@ -33,8 +40,12 @@ pub const EXPORT_RESULT_FIELD: PartField = PartField {
     kind: FieldKind::KeyedList,
 };
 
-/// 操作の入れ物の識別子。
+/// 操作の入れ物（`details`）の識別子。
 pub const HISTORY_OPS_TESTID: &str = "history-ops";
+/// 折りたたみの見出し（`summary`）の識別子。
+pub const HISTORY_TOGGLE_TESTID: &str = "history-toggle";
+/// 折りたたみの見出しの文字。
+pub const HISTORY_TOGGLE_LABEL: &str = "履歴";
 /// 書き出しのリンクの識別子。
 pub const EXPORT_DOWNLOAD_TESTID: &str = "export-download";
 /// 書き出せないときの文の識別子。
@@ -112,6 +123,7 @@ pub fn history_ops(result: Option<&ExportResult<'_>>) -> Node {
             ("type", "button"),
             ("data-testid", ShellOp::DeleteHistory.testid()),
             (ACTION_ATTR, ACTION_DELETE_HISTORY),
+            ("class", "sh-history-delete"),
         ],
         vec![text(DELETE_LABEL)],
     );
@@ -142,9 +154,20 @@ pub fn history_ops(result: Option<&ExportResult<'_>>) -> Node {
         )],
     );
     el(
-        "div",
+        "details",
         vec![("data-testid", HISTORY_OPS_TESTID), ("class", "sh-history")],
-        vec![delete, export, result_list, import],
+        vec![
+            el(
+                "summary",
+                vec![("data-testid", HISTORY_TOGGLE_TESTID)],
+                vec![text(HISTORY_TOGGLE_LABEL)],
+            ),
+            el(
+                "div",
+                vec![("class", "sh-history-body")],
+                vec![export, result_list, import, delete],
+            ),
+        ],
     )
 }
 

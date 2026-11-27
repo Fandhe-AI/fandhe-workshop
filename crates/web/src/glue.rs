@@ -276,19 +276,22 @@ fn on_draft_select_request() {
 /// ホストが通知する「キーで選んだタブへのフォーカス移動」の要求を受け、描画の後に `aria-selected="true"` のタブへ
 /// フォーカスを移す（`EngineHost::set_pane_focus_request` の通知先。TASK-517 2/2。`a11y::tab_key_target` の契約）。
 fn on_pane_focus_request() {
-    schedule_focus(&[SELECTED_TAB_SELECTOR]);
+    schedule_focus(&[SELECTED_TAB_SELECTOR], false);
 }
 
 /// ホストが通知する「Step に入った」を受け、描画の後に右の主操作へフォーカスを移す（`EngineHost::set_step_focus_request`
 /// の通知先と、マウントの直後。TASK-457。spec の FEND-20・D-119）。主操作は [`MAIN_OP_SELECTORS`] の先に見つかったもの。
 /// 幅 960px 未満で操作タブが選ばれていなければ、ホストは通知しない（glue はタブを切り替えない）。
+/// 画面は動かさない（`preventScroll`。#2294）。幅 360px では主操作が題・やることより下にあり、動かすと題が画面の外になる。
+/// 打った文字はブラウザが欄を画面に入れて見せる。
 fn on_step_focus_request() {
-    schedule_focus(&MAIN_OP_SELECTORS);
+    schedule_focus(&MAIN_OP_SELECTORS, true);
 }
 
 /// `set_timeout(0)` で、`selectors` の先に見つかった要素へフォーカスを移す。予約するだけにして再入を避ける。
 /// コールバックの時点で描画は済んでいる。要素が無い・フォーカスできないときは何もしない（安全側）。
-fn schedule_focus(selectors: &'static [&'static str]) {
+/// `prevent_scroll` が真なら、フォーカスを移しても画面を動かさない。
+fn schedule_focus(selectors: &'static [&'static str], prevent_scroll: bool) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -301,7 +304,9 @@ fn schedule_focus(selectors: &'static [&'static str]) {
             if let Some(el) =
                 find_in_root(&root, sel).and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
             {
-                let _ = el.focus();
+                let opts = web_sys::FocusOptions::new();
+                opts.set_prevent_scroll(prevent_scroll);
+                let _ = el.focus_with_options(&opts);
                 return;
             }
         }

@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages,
+  openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, openHistory, HISTORY_OPS,
 } from './harness.mjs';
 import { NEXT, choiceSel, rowSel, decideSel, install, T } from './ch0-3-journey.mjs';
 import { inspectDom49 } from './ch4-9-journey.mjs';
@@ -167,6 +167,8 @@ export function compilePack({ bin, packDir, edit = null }) {
 
 /** ページ内で画面の値を測る。判定はしない。ページ内の関数は固定で、教材の文字列から組み立てない。 */
 export async function measureScreen(page) {
+  // 書き出し・読み込み・削除は履歴の折りたたみ（既定は閉じる。#2293）の中にあるため、開いてから見えることを測る。
+  if ((await page.locator(HISTORY_OPS).count()) > 0) await openHistory(page);
   const ids = [...new Set([...PORTS, ...GUIDES, ...Object.values(CONTROLS)])];
   const m = await page.evaluate(([absent, ids, noticeId]) => {
     const vis = (e) => {

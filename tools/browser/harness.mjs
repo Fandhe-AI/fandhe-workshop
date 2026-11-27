@@ -658,3 +658,21 @@ export const observeNarrow = (page) => page.evaluate((targets) => {
   const de = document.documentElement;
   return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, small };
 }, TARGET_SIZE_SELECTOR);
+
+// 履歴の折りたたみ（`details`。正は crates/web/src/history_ops.rs。#2293）。書き出し・読み込み・削除はこの中にあり、既定は閉じている。
+export const HISTORY_OPS = '[data-testid="history-ops"]';
+export const HISTORY_TOGGLE = '[data-testid="history-toggle"]';
+
+// 履歴の折りたたみを開く（開いていれば何もしない）。中の操作を押す試験が、押す前に呼ぶ。
+// keyboard が真なら見出しに焦点を置いて Enter で開く（キーボードだけの経路）。偽なら見出しを click する。
+// 開いた後に中の操作が見えることまで待つ（`details` の開閉は同期だが、描画ボックスの有無で確かめる）。
+export async function openHistory(page, { keyboard = false } = {}) {
+  if (await page.locator(HISTORY_OPS).evaluate((d) => d.open)) return;
+  if (keyboard) {
+    await page.locator(HISTORY_TOGGLE).focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await page.locator(HISTORY_TOGGLE).click();
+  }
+  await page.locator('[data-testid="shell-export"]').waitFor({ state: 'visible' });
+}

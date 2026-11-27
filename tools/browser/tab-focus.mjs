@@ -10,10 +10,12 @@ export const OUT = 'OUT';
 
 // フォーカスできる要素を DOM の順に列挙して window に保持し、testid（無ければ tagName）の一覧を返す。
 // tab-cycle.test.mjs もこの列挙を使う（選び方を 1 か所に保つため）。
+// 閉じた details の中身は Tab で辿れないが Chrome では box が残り getClientRects が空にならないため、checkVisibility で除く
+// （履歴の折りたたみ。#2293）。開閉の summary は Tab で辿れるので数える。
 export async function listFocusables(page) {
   return page.evaluate(() => {
-    const els = [...document.querySelectorAll('a[href], button, textarea, input, select, [tabindex]')]
-      .filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0);
+    const els = [...document.querySelectorAll('a[href], button, textarea, input, select, summary, [tabindex]')]
+      .filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && e.checkVisibility());
     window.__tabFocusables = els;
     return {
       ids: els.map((e) => e.getAttribute('data-testid') ?? e.tagName),
