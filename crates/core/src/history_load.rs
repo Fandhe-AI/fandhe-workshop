@@ -31,7 +31,7 @@
 //! `truncated` とし、途中の不正なバイトは `not_json` とする」に直す。
 //! 加えて、SAVE-19・VER-1 の `missing_version` が `format` の違いと `history_format` の欠落も含むことを明記する。
 
-use fandhe_workshop_contract::history::{HISTORY_CONTRACT_VERSION, HISTORY_FORMAT_NAME};
+use fandhe_workshop_contract::history::HISTORY_FORMAT_NAME;
 use fandhe_workshop_contract::history_version::{ConversionNotes, HistoryVersions, Verdict};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::limits::{LoadEntry, MAX_HISTORY_OPS};
@@ -41,6 +41,7 @@ use serde_json::Value;
 use crate::addr::reading_legacy;
 use crate::history_envelope::SessionEnvelope;
 use crate::history_open::{open_history_upgrading, save_envelope, Opened, OpeningCaps};
+use crate::history_replay::lacks_started;
 use crate::load_gate::check_limits;
 use crate::ops_record::SessionOp;
 use crate::recorded_session::RecordedSession;
@@ -112,7 +113,8 @@ pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReaso
     let legacy = value
         .get("history_format")
         .and_then(Value::as_u64)
-        .is_some_and(|v| v < u64::from(HISTORY_CONTRACT_VERSION));
+        .and_then(|v| u32::try_from(v).ok())
+        .is_some_and(lacks_started);
     // 版 1 の形には `started` が無く、版 1 のエンジンの型は進行の宛先・処理中を欄の並びの配列からも読んだ。
     // 型の位置で版 1 の形として読む（`addr::reading_legacy`。欄の名前が属性名と重なっても誤らない。#2217）。
     let parse = || serde_json::from_value::<SessionEnvelope>(value);
@@ -144,15 +146,15 @@ pub fn load_history(
     caps: &OpeningCaps,
     initial: SessionState,
 ) -> (Opened, Option<Vec<SessionOp>>) {
-    let (opened, envelope, upgraded) =
-        load_history_with_envelope(bytes, ir, opening, caps, initial);
-    (opened, envelope.filter(|_| upgraded).map(|e| e.ops))
+    let (opened, resumed, upgraded) = load_history_with_envelope(bytes, ir, opening, caps, initial);
+    (opened, resumed.filter(|_| upgraded).map(|(_, ops)| ops))
 }
 
-/// [`load_history`] と同じ判定で、段 5 までに型を通った包みも一緒に返す。
+/// [`load_history`] と同じ判定で、段 5 までに型を通った包みの開始点と続きを書く `ops` も一緒に返す。
 ///
-/// 呼び出し元は起動の分岐（[`crate::history_boot`]）で、開いた履歴の `ops` と開始点を引き継ぐために包みが要る。
-/// 判定の条件はここに 1 か所だけ置き、複製しない。段 1〜5 で断ったときの包みは `None`。
+/// 呼び出し元は起動の分岐（[`crate::history_boot`]）と [`load_session`] で、開いた履歴の `ops` と開始点を引き継ぐ。
+/// 包みの写しは返さない（状態は `Opened` にあり、呼び出し元は使わない。版 1 の大きな状態を複製しないため。#2239）。
+/// 判定の条件はここに 1 か所だけ置き、複製しない。段 1〜5 で断ったときは `None`。
 /// 3 つ目は版 1 の包みを変換して開いたか（起動の経路が、再読み込みを足した後の大きさを確かめ直すため。#2217）。
 pub(crate) fn load_history_with_envelope(
     bytes: &[u8],
@@ -160,20 +162,17 @@ pub(crate) fn load_history_with_envelope(
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
-) -> (Opened, Option<SessionEnvelope>, bool) {
+) -> (Opened, Option<(String, Vec<SessionOp>)>, bool) {
     match parse_history_json(bytes).and_then(parse_history_envelope) {
-        Ok(mut env) => {
+        Ok(env) => {
             let (opened, upgraded) = open_history_upgrading(ir, opening, caps, initial, &env);
-            // 版 1 を変換して開いた包みは、`started` を埋めた `ops` と適用し直した状態で版 2 にする。
-            // 開いた後の記録はこの `ops` の続きに書くので、書き出すと版 2 の履歴になる（#2217）。
+            // 版 1 を変換して開いた包みは、`started` を埋めた `ops` の続きに記録する。
+            // 書き出すと版 2 の履歴になる（#2217）。
             // 変換後の保存の上限は [`open_history_upgrading`] が測り済みで、超えるものは開いていない。
-            if let (Some(ops), Some(state)) = (upgraded, opened.state()) {
-                env.history_format = HISTORY_CONTRACT_VERSION;
-                env.ops = ops;
-                env.snapshot = state.clone();
-                return (opened, Some(env), true);
+            if let (Some(ops), Some(_)) = (upgraded, opened.state()) {
+                return (opened, Some((env.start, ops)), true);
             }
-            (opened, Some(env), false)
+            (opened, Some((env.start, env.ops)), false)
         }
         Err(code) => (Opened::Refused { code }, None, false),
     }
@@ -224,14 +223,14 @@ pub fn load_session(
     caps: &OpeningCaps,
     initial: SessionState,
 ) -> Result<LoadedSession, Verdict<LoadReason>> {
-    let (opened, envelope, _) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
+    let (opened, resumed, _) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
         Opened::Converted { state, notes } => (state, Some(notes)),
         other => return Err(other.verdict()),
     };
     // 開けたなら包みはある。無ければ開けた扱いにしない（fail-closed）。
-    let Some(envelope) = envelope else {
+    let Some((start, ops)) = resumed else {
         return Err(Verdict::Refused {
             code: LoadReason::Malformed,
         });
@@ -239,7 +238,7 @@ pub fn load_session(
     Ok(LoadedSession {
         session: Session::from_state(ir, state),
         notes,
-        ops: envelope.ops,
-        start: envelope.start,
+        ops,
+        start,
     })
 }

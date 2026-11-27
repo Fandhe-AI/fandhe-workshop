@@ -2,7 +2,7 @@ id: EVT8-9
 package: fandhe-workshop-core
 test: history_legacy
 target: crates/core/src/history_replay.rs
-find:     let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+find:     let legacy = lacks_started(envelope.history_format);
 replace:     let legacy = false;
 expect-fail: legacy_history_verifies_through_the_public_apis
 expect-fail: legacy_history_opens_with_started_filled

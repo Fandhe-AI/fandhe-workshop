@@ -39,7 +39,7 @@
 
 use std::fmt;
 
-use fandhe_workshop_contract::history::{HistoryOp, HISTORY_CONTRACT_VERSION};
+use fandhe_workshop_contract::history::HistoryOp;
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_contract::profile::{
@@ -287,7 +287,7 @@ pub fn verify_envelope_upgrading(
     if legacy_started(envelope) {
         return Err(VerifyError::LegacyStarted);
     }
-    let legacy = envelope.history_format < HISTORY_CONTRACT_VERSION;
+    let legacy = lacks_started(envelope.history_format);
     let (mut replayed, filled) = if legacy {
         let (state, ops) =
             replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
@@ -375,8 +375,19 @@ pub(crate) fn legacy_started(envelope: &SessionEnvelope) -> bool {
                 .values()
                 .flat_map(|c| std::iter::once(&c.run).chain(c.entry.iter().map(|e| &e.run))),
         );
-    envelope.history_format < HISTORY_CONTRACT_VERSION
-        && (has_tick_started(&envelope.ops) || runs.any(busy))
+    lacks_started(envelope.history_format) && (has_tick_started(&envelope.ops) || runs.any(busy))
+}
+
+/// 進行の宛先・処理中に `started` が入った最初の形式の版（`docs/history-format.md` の 7 節）。
+const FIRST_FORMAT_WITH_STARTED: u32 = 2;
+
+/// 包みの形式の版が `started` を持たない版 1 の形か（版 1 として変換して読むか）。
+///
+/// 判定はこの述語 1 か所に置き、`history_load::parse_history_envelope`・[`verify_envelope_upgrading`]・
+/// [`legacy_started`] が呼ぶ。書き出しの最新版（`HISTORY_CONTRACT_VERSION`）とは比べない。最新版を上げても、
+/// `started` を持つ既存の版 2 の履歴が版 1 の経路に入らないためである（#2239）。
+pub(crate) const fn lacks_started(history_format: u32) -> bool {
+    history_format < FIRST_FORMAT_WITH_STARTED
 }
 
 /// `ops` の進行の宛先に 0 でない `started` があるか。
@@ -421,4 +432,19 @@ impl<'a> ViewOnlySource<'a> {
 /// 包みの写しを、表示だけの元として渡す。
 pub fn view_only_source(envelope: &SessionEnvelope) -> ViewOnlySource<'_> {
     ViewOnlySource(&envelope.snapshot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lacks_started;
+
+    #[test]
+    fn lacks_started_names_only_the_formats_before_started() {
+        // 版 1（と、それより前の値）だけが `started` を持たない。版 2 と、書き出しの版を上げた先の版 3 は持つ側である
+        // （述語が最新版に依存しないこと。#2239）。
+        assert!(lacks_started(0));
+        assert!(lacks_started(1));
+        assert!(!lacks_started(2));
+        assert!(!lacks_started(3));
+    }
 }

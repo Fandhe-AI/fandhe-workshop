@@ -7,6 +7,9 @@
 //! 固定の回を書き入れた `ops` を版 2 の規則で適用し直したものとの一致も確かめる（`fixed_legacy_ops_change_only_started`）。
 //! 写しも今のエンジンで作り直さない期待として、変換前のエンジンが書き出した包み（`tests/data/history-v1/min-3step-two-rounds.json`）を
 //! 元のバイト列のまま開き、同じ期待と一致することも確かめる（`base_engine_written_legacy_history_opens_as_is`）。
+//! 版 1 の形の判定は `started` を持たない版を名指しし、書き出しの最新版に依存しない（#2239）。その負の側として、0 でない
+//! `started` を持つ版 2 が版 1 の経路を通らず書いた値のまま開くことも確かめる（`current_format_with_nonzero_started_opens_as_is`）。
+//! 書き出しの版を 3 に上げたときの読み方（変換の段）は範囲外で、述語が版 3 を版 1 の形としないことは core の単体の試験が見る。
 //! 呼び出し元は CI の `make test` のみである。
 
 mod common;
@@ -300,6 +303,33 @@ fn legacy_history_saved_while_busy_opens() {
     );
     let loaded = load(&legacy_bytes(value, 1)).expect("legacy history saved while busy opens");
     assert_eq!(loaded.session.state(), &state);
+}
+
+#[test]
+fn current_format_with_nonzero_started_opens_as_is() {
+    // 版 2 の `started` は版 1 の経路（欄の拒否・0 へのそろえ・埋め直し）を通らず、書いた値のまま読む（#2239 の前後で同じ）。
+    // 処理の途中で保存した版 2 は、`ops` の進行の宛先・写し・チェックポイントに 0 でない `started` を持つ。
+    let (ops, start) = busy_saved_ops();
+    let (filled, state, value) = upgraded_from(&ops, &start);
+    let env = parse_history_envelope(value.clone()).expect("v2 envelope");
+    assert_eq!(env.history_format, 2);
+    assert_eq!(env.ops, filled, "`started` は書いた値のまま読む");
+    assert!(
+        env.ops
+            .iter()
+            .any(|o| matches!(o, HistoryOp::Engine(Op::Tick(a)) if a.started != 0)),
+        "前提: 0 でない `started` の進行の宛先がある"
+    );
+    assert_eq!(env.snapshot, state);
+    let ir = ir();
+    let (verified, refilled) =
+        verify_envelope_upgrading(&ir, load_sample().initial, &env).expect("verifies");
+    assert_eq!(verified, state);
+    assert_eq!(refilled, None, "版 2 は埋め直さない");
+    let loaded = load(&serde_json::to_vec(&value).expect("bytes")).expect("v2 opens");
+    assert_eq!(loaded.session.state(), &state);
+    assert_eq!(loaded.ops, filled);
+    assert!(loaded.notes.is_none(), "版 2 は変換しない");
 }
 
 #[test]

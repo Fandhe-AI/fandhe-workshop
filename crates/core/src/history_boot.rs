@@ -62,7 +62,7 @@ pub fn boot_session(
     let Some(bytes) = saved else {
         return BootOutcome::Fresh(fresh(ir, initial));
     };
-    let (opened, envelope, upgraded) =
+    let (opened, resumed, upgraded) =
         load_history_with_envelope(bytes, &ir, opening, caps, initial.clone());
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
@@ -75,7 +75,7 @@ pub fn boot_session(
         }
     };
     // 開けたなら包みはある。無ければ開けた扱いにせず、新しく始める側（上書きしない側）に倒す。
-    let Some(envelope) = envelope else {
+    let Some((start, ops)) = resumed else {
         return BootOutcome::NotOpened {
             session: fresh(ir, initial),
             verdict: Verdict::Refused {
@@ -83,15 +83,15 @@ pub fn boot_session(
             },
         };
     };
-    if envelope.ops.is_empty() {
+    if ops.is_empty() {
         return BootOutcome::Fresh(fresh(ir, initial));
     }
     // 版 1 を変換して開いたときだけ、断ったときの新しい実行環境のために IR を残す（変換しない履歴では写さない）。
     let fallback = upgraded.then(|| ir.clone());
     let mut session = RecordedSession::with_recorder(
         Session::from_state(ir, state),
-        OpsRecorder::from_ops(envelope.ops),
-        envelope.start,
+        OpsRecorder::from_ops(ops),
+        start,
     );
     session.reload();
     // 変換した版 2 に起動の再読み込み（`Reload`・`Reloaded`）を足した包みが保存の上限を超えると、開いた後に
