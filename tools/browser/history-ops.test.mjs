@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchBrowser, channelFromEnv, withServer, openPage, waitMounted, summarize } from './harness.mjs';
+import { launchBrowser, channelFromEnv, withServer, openPage, waitMounted, summarize, openHistory } from './harness.mjs';
 
 const BASE = '/fandhe-ops/';
 const EXPORT_BTN = '[data-testid="shell-export"]';
@@ -78,6 +78,7 @@ function assertQuiet(rec, label) {
 
 // 画面の操作だけで書き出し、保存したファイルの経路を返す。
 async function exportByUi(page) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });
@@ -96,6 +97,7 @@ test('書き出しのリンクで履歴のファイルが得られ、別のオ�
       const B = await openOrigin(srvB);
 
       // 空の画面では押してもリンクは出ず、固定の文が出る。
+      await openHistory(A.page);
       await A.page.locator(EXPORT_BTN).click();
       await A.page.locator(STATUS).waitFor({ state: 'visible', timeout: 10000 });
       assert.equal(await A.page.locator(LINK).count(), 0, 'no link without a history');
@@ -122,6 +124,7 @@ test('書き出しのリンクで履歴のファイルが得られ、別のオ�
         page.evaluate((sel) => [...document.querySelectorAll(sel)].map((a) => [a.getAttribute('data-export-url'), a.getAttribute('href')]), LINK);
       const [[firstUrl, firstHref]] = await linkUrls(A.page);
       assert.equal(firstHref, firstUrl, 'first link: href equals data-export-url');
+      await openHistory(A.page);
       await A.page.locator(EXPORT_BTN).click();
       await A.page.waitForFunction(
         ([sel, prev]) => {
@@ -165,7 +168,8 @@ test('ファイル画面を開いて選ばずに閉じても、読み込みの�
     const before = JSON.stringify((await engine(P.page)).lastImport ?? null);
     const noticesBefore = await P.page.locator(NOTICE_ITEM).count();
 
-    // label のクリック（ファイル画面が開く）。選ばずに閉じる。
+    // label のクリック（ファイル画面が開く）。選ばずに閉じる。label は履歴の折りたたみ（#2293）の中なので先に開く。
+    await openHistory(P.page);
     const [chooser] = await Promise.all([
       P.page.waitForEvent('filechooser'),
       P.page.locator('[data-testid="shell-import"] label').click(),
@@ -316,6 +320,7 @@ test('配信する設定（試験用の口なし）でも、画面の操作だ�
   await withServer({ dir, base: BASE }, async (srv) => {
     const P = await openOrigin(srv);
     assert.equal(await P.page.locator('[data-testid="shell-import"] input[type="file"]').count(), 1, 'import input is on the screen');
+    await openHistory(P.page);
     await P.page.locator(EXPORT_BTN).click();
     await P.page.locator(STATUS).waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await P.page.locator(LINK).count(), 0, 'no link without a history');

@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize } from './harness.mjs';
+import { launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory } from './harness.mjs';
 
 const BASE = '/fandhe-export-draft/';
 const INPUT = '[data-testid="draft-input"]';
@@ -75,6 +75,7 @@ async function waitFlag(page, expected, label) {
 // 画面の操作だけで書き出し、ファイルの JSON を返す。リンクが出た時点（ダウンロードの前）に、枠の通知欄の案内
 // （SHELL-22。TASK-537）が口の真偽どおりに 1 件か 0 件で、出るときは見えていて下書きの値を含まないことも確かめる。
 async function exportByUi(page) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });

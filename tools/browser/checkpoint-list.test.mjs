@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero, openHistory,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, engine,
@@ -101,6 +101,7 @@ async function waitImport(page) {
 }
 
 async function exportByUi(page) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });

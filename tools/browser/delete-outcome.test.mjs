@@ -24,7 +24,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, collectSafety, nonZero, openHistory,
 } from './harness.mjs';
 import { attachEgress, egressCounts, egressFailures, egressLine } from './egress.mjs';
 import {
@@ -101,6 +101,8 @@ function sameStorage(a, b, what) {
 
 // ボタンを押す。keyboard なら focus して Enter、click なら click。
 async function activate(page, sel, keyboard) {
+  // 削除は履歴の折りたたみ（既定は閉じる。#2293）の中にあるため、同じ経路（キーか click）で開いてから押す。
+  if (sel === DELETE) await openHistory(page, { keyboard });
   if (keyboard) {
     await page.locator(sel).focus();
     await page.keyboard.press('Enter');

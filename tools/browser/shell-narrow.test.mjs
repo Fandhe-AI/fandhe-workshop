@@ -19,7 +19,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow, openHistory, HISTORY_TOGGLE,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, paneAware, NEXT,
@@ -34,7 +34,7 @@ const EXPORT_BTN = '[data-testid="shell-export"]';
 const DELETE = '[data-testid="shell-delete"]';
 const FILE_LABEL = '.sh-import-label';
 const FILE_INPUT = '.sh-import-label input[type="file"]';
-const FRAME = [SAVE, EXPORT_BTN, DELETE, FILE_LABEL, FILE_INPUT, '[data-testid="pane-tab"]'];
+const FRAME = [SAVE, HISTORY_TOGGLE, EXPORT_BTN, DELETE, FILE_LABEL, FILE_INPUT, '[data-testid="pane-tab"]'];
 const UA_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
 let browser;
 
@@ -110,6 +110,8 @@ test('幅 360px で枠の部品が欠けない（N1〜N4・N6）', { timeout: 30
     const L = ledger();
     await page.goto(`${srv.url}${QUERY}`);
     await waitMounted(page);
+    // 履歴の操作は折りたたみ（既定は閉じる。#2293）の中なので、開いてから測る。
+    await openHistory(page);
     await measureBothPanes(page, 'N1 開いた直後', FRAME, L);
 
     // N2: 2 件保存して一覧を出し、ヒントを開く。N6: 章の終わりで「次の章へ進む」を測ってから押す。
@@ -145,11 +147,13 @@ test('幅 360px で枠の部品が欠けない（N1〜N4・N6）', { timeout: 30
     L.check('N2', 'ヒントを 1 回以上開いた', hints >= 1);
 
     // N3: 書き出しの後。リンクか状態の文が出る。
+    await openHistory(page);
     await page.click(EXPORT_BTN);
     await page.locator('[data-testid="export-download"], [data-testid="export-status"]').first().waitFor({ state: 'visible', timeout: 15000 });
     await measureBothPanes(page, 'N3 書き出しの後', [...FRAME, '[data-testid="export-download"]'], L);
 
     // N4: 削除の確認（確定しない）。
+    await openHistory(page);
     await page.click(DELETE);
     await page.locator('[data-testid="shell-notice-item"][data-notice-kind="delete-confirm"]').waitFor({ state: 'visible', timeout: 15000 });
     await measureBothPanes(page, 'N4 削除の確認', [...FRAME, '[data-testid="shell-delete-confirm"]', '[data-testid="shell-delete-cancel"]'], L);
@@ -169,6 +173,7 @@ test('幅 360px で閉じるボタンのある通知が欠けない（N5）', as
     await waitMounted(page);
     const item = '[data-testid="shell-notice-item"][data-notice-kind="browser-notice"]';
     L.check('N5', '案内が 1 件', (await page.locator(item).count()) === 1);
+    await openHistory(page);
     await measureBothPanes(page, 'N5 案内の通知', [...FRAME, item, '[data-testid="shell-dismiss"]'], L);
     quiet(L, 'N5', rec);
     assert.deepEqual(L.failed(), [], JSON.stringify({ rec }));
@@ -182,6 +187,7 @@ test('対照: 高さ 20px のボタン・幅 500px の要素・覆いを検出�
     const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: WIDTH, height: 800 } });
     await page.goto(`${srv.url}${QUERY}`);
     await waitMounted(page);
+    await openHistory(page);
     const clean = await observe(page);
     assert.equal(clean.small.length, 0, 'baseline has no small target');
     assert.equal((await partState(page, DELETE)).hit, 1, 'baseline: delete is hittable');

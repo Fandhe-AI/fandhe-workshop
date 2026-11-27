@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchBrowser, channelFromEnv, withServer, openPage, waitMounted, summarize } from './harness.mjs';
+import { launchBrowser, channelFromEnv, withServer, openPage, waitMounted, summarize, openHistory } from './harness.mjs';
 import { journey, mouseDriver, ledger, engine, at, RAW, LOG } from './ch0-3-journey.mjs';
 
 const BASE_A = '/fandhe-continue-a/';
@@ -84,6 +84,7 @@ function assertQuiet(rec, label) {
 
 // 画面の操作だけで書き出し、保存したファイルの経路・名前・中身を返す。
 async function exportByUi(page) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });

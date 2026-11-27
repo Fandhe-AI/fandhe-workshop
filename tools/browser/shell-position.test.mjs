@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, openHistory,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey,
@@ -161,6 +161,7 @@ test('再読み込みの後と、書き出し→別の文脈での読み込み�
     check(L, '再読み込み', '後', await probe(A.page, 'main/st-1-4'));
     assert.equal(await A.page.textContent(POSITION), 'ch-1　Step 4 / 6');
 
+    await openHistory(A.page);
     await A.page.locator(EXPORT_BTN).click();
     const link = A.page.locator(LINK);
     await link.waitFor({ state: 'visible', timeout: 10000 });

@@ -58,7 +58,9 @@ const DOM_CALLS: &[(&str, GlueOp)] = &[
     ("click", GlueOp::Click),
     // キーで選んだタブへフォーカスを移す（TASK-517 2/2。`a11y::tab_key_target` の契約）。要素への作用として
     // click の呼び出しと同じ分類にする（操作の種類は増やさない）。spec 側の整理は `docs/known-gaps.md` A11Y-5。
-    ("focus", GlueOp::Click),
+    // Step に入ったときは画面を動かさない（`preventScroll`。#2294）ため、選択肢つきの形で呼ぶ。
+    ("focus_with_options", GlueOp::Click),
+    ("set_prevent_scroll", GlueOp::Click),
 ];
 
 /// リスナーの登録。イベント名で操作の種類が決まる。

@@ -175,10 +175,12 @@
   display: inline;
 }
 
+/* 上部の部品は文字とボタンの縦の中心をそろえる（#2293。既定の stretch だと「開いたヒント 0 / 3」がボタンより上に寄る）。 */
 .sh-checkpoint,
 .sh-checkpoint > div {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.25rem;
   margin-left: 0.75rem;
 }
@@ -187,6 +189,7 @@
 .sh-hint > div {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.25rem 0.75rem;
   margin-left: 0.75rem;
   max-width: 100%;
@@ -256,12 +259,28 @@ input:not([type="hidden"]),
 /* 履歴の書き出し・読み込みの操作（TASK-531 1/2。仮置き。最終の配置は TASK-534・TASK-548）。
   shell-import の入れ物は data-action を持つため、箱を持たせずクリックの起点にしない（display: contents）。
   label・input は上流の対話要素の境界で止まり、ファイル画面を開くクリックで import-history は届かない。
-  操作の対象は 24px 以上（A11Y-3）。クラス名は crates/web/src/history_ops.rs と一致させる。 */
-.sh-history {
+  操作の対象は 24px 以上（A11Y-3）。クラス名は crates/web/src/history_ops.rs と一致させる。
+  3 つの操作は details（見出し「履歴」）に畳み、既定は閉じる（#2293）。削除は最後に置き、右端へ寄せて破線にし、
+  書き出しと同じ見た目で隣に並べない。色は足さない（TASK-490・ART-20 の担当）。 */
+/* 開閉の三角（list-item の marker）を残すため display は既定のまま。 */
+.sh-history > summary {
+  width: fit-content;
+  min-width: 24px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.sh-history-body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.sh-history-body > .sh-history-delete {
+  margin-left: auto;
+  border-style: dashed;
 }
 
 .sh-import {

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { withServer, openPage, waitMounted, summarize, cspConsoleMessages } from './harness.mjs';
+import { withServer, openPage, waitMounted, summarize, cspConsoleMessages, openHistory } from './harness.mjs';
 import { ledger, journey, mouseDriver } from './ch0-3-journey.mjs';
 import { runL2JourneyWith, domObserver, L2_STOP } from './l2-journey.mjs';
 import { startL2, stopL2 } from './l2-server.mjs';
@@ -58,6 +58,7 @@ export function overlaidSite(siteDir, tmpDir, irBytes) {
 
 /** 画面の操作だけで履歴を書き出し、保存したファイルのバイト列を返す。 */
 export async function exportByUi(page, tmpDir) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });

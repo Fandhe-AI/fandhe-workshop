@@ -101,7 +101,7 @@ fn cargo_lock_の解決済みの版が採用版と一致する() {
 /// FEND-20 は web-sys の feature の数を記録し、増えたら理由を求める。個数だけでなく中身も比べるので、
 /// 追加にも入れ替えにも気づける。足すときは、ここに用途を書き、`docs/testing.md` 5.166 の表を同時に更新する。
 /// spec の「9 個」は決定時点の PoC の値で、その後に保存先（10 個）・書き出し（3 個）などが加わった（5.92・5.166）。
-const WEB_SYS_FEATURES: [(&str, &str); 25] = [
+const WEB_SYS_FEATURES: [(&str, &str); 26] = [
     (
         "Document",
         "キー入力等: root の外の Esc の keydown の登録先",
@@ -118,6 +118,10 @@ const WEB_SYS_FEATURES: [(&str, &str); 25] = [
     ),
     ("EventTarget", "キー入力等: リスナーの登録"),
     ("HtmlElement", "キー入力等: click"),
+    (
+        "FocusOptions",
+        "フォーカス: Step に入ったときに画面を動かさない（preventScroll。#2294）",
+    ),
     ("HtmlTextAreaElement", "キー入力等: textarea の値の反映"),
     ("HtmlLiElement", "キー入力等: 左の行の識別"),
     ("InputEvent", "キー入力等: 変換中の印"),

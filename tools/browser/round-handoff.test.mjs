@@ -33,7 +33,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, summarize,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, summarize, openHistory,
 } from './harness.mjs';
 import {
   NEXT, RAW, T, rowSel, ledger, mouseDriver, install, engine, waitCount,
@@ -101,6 +101,7 @@ const chapterOf = async (page) => ((await page.locator(POSITION).textContent()) 
 const positionTextOf = async (page) => ((await page.locator(POSITION).textContent()) ?? '').trim();
 
 async function exportByUi(page) {
+  await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
   await link.waitFor({ state: 'visible', timeout: 10000 });
