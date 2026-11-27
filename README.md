@@ -268,6 +268,8 @@ CI（`ci.yml` の `browser-test` ジョブ、チェック名 `browser test (Chro
 | `make test-check-testdata` | `scripts/test-check-testdata-refs.sh` | 参照の検査自体の回帰テスト |
 | `make check-sibling-free` | `scripts/check-sibling-free.sh` | 兄弟の `03-poc/`・`prototype/` と `docs/spec` の中身が無いことの検査（BUILD-14。CI の `rust-test`・`browser-test` が試験の前に流す。`docs/spec` を取得済みの手元では 1 になる） |
 | `make test-check-sibling-free` | `scripts/test-check-sibling-free.sh` | 上の検査自体の回帰テスト（CI の `check` ジョブが流す） |
+| `make install-skills` | `scripts/install-skills.sh` | デザイン系のスペシャリストスキル 6 件を固定した commit から取り、`skills-lock.json` の `computedHash` と照合して `.agents/skills/` に置く（通信する。#2277） |
+| `make test-install-skills` | `scripts/test-install-skills.sh` | 上の取得スクリプト自体の回帰テスト（偽の取得元。通信なし。CI の `check` ジョブが流す） |
 | `make check-mutation-defs` | `scripts/check-mutation-defs.sh` | 変異の定義の find の一意性と expect-fail の名前の実在の静的検査（`make check` に含む） |
 | `make test-check-mutation-defs` | `scripts/test-check-mutation-defs.sh` | 上の静的検査自体の回帰テスト |
 | `make check-ignored-tests` | `scripts/check-ignored-tests.sh` | clean-room の無視してよい試験の一覧と `crates/` の `#[ignore]` の現物のずれの静的検査（`make check` に含む） |

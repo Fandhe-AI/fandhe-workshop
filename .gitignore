@@ -38,3 +38,12 @@ Thumbs.db
 
 # tools/build-web.sh の出力先（配信用・試験用の web 一式）
 /dist/
+
+# デザイン系のスペシャリストスキル 6 件の実体（scripts/install-skills.sh が固定した commit から取ってくる。#2277）。
+# 中身が大きくレビューの差分に載らないため追跡しない。固定は skills-lock.json の computedHash とスクリプトの PIN
+/.agents/skills/designer-accessibility/
+/.agents/skills/designer-interaction/
+/.agents/skills/designer-typography/
+/.agents/skills/designer-ux-research/
+/.agents/skills/designer-ux-writing/
+/.agents/skills/designer-web/

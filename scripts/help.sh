@@ -32,6 +32,8 @@ cat <<'EOF'
   test-check-testdata          scripts/test-check-testdata-refs.sh     参照の検査自体の回帰テスト
   check-sibling-free           scripts/check-sibling-free.sh           兄弟の 03-poc/prototype と docs/spec の中身が無いことを検査する（BUILD-14。CI 用）
   test-check-sibling-free      scripts/test-check-sibling-free.sh      兄弟なしの前提の検査自体の回帰テスト
+  install-skills               scripts/install-skills.sh               デザイン系のスキル 6 件を固定した commit から取って .agents/skills に置く（通信する）
+  test-install-skills          scripts/test-install-skills.sh          上の取得スクリプト自体の回帰テスト（通信なし）
   check-mutation-defs          scripts/check-mutation-defs.sh          変異の定義の find の一意性と expect-fail の名前の実在を静的に検査する
   test-check-mutation-defs     scripts/test-check-mutation-defs.sh     変異の定義の静的検査自体の回帰テスト
   check-ignored-tests          scripts/check-ignored-tests.sh          clean-room の無視してよい試験の一覧と #[ignore] の現物のずれを静的に検査する

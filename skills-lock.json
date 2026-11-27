@@ -55,6 +55,42 @@
       "skillPath": "skills/create-pr/SKILL.md",
       "computedHash": "d895101f05cfe9de4f88b7e8277c73f0855165c010c59b38eba2b3a6faa853e4"
     },
+    "designer-accessibility": {
+      "source": "Fandhe-AI/agent-specialist-skills",
+      "sourceType": "github",
+      "skillPath": "skills/designer-accessibility/SKILL.md",
+      "computedHash": "a115af89a4a0c80688a5c3ec3023f30a7e49607650093175b83c6d7c6b44544e"
+    },
+    "designer-interaction": {
+      "source": "Fandhe-AI/agent-specialist-skills",
+      "sourceType": "github",
+      "skillPath": "skills/designer-interaction/SKILL.md",
+      "computedHash": "36fcd60705dcee36920ab71420a21d8ed1c27a15b39dcda7b448185c8128d904"
+    },
+    "designer-typography": {
+      "source": "Fandhe-AI/agent-specialist-skills",
+      "sourceType": "github",
+      "skillPath": "skills/designer-typography/SKILL.md",
+      "computedHash": "64224919fba9c9d593e080add9041be0f19dbcbc720128b267e59c6dda18a00b"
+    },
+    "designer-ux-research": {
+      "source": "Fandhe-AI/agent-specialist-skills",
+      "sourceType": "github",
+      "skillPath": "skills/designer-ux-research/SKILL.md",
+      "computedHash": "5e820fe0df20cf7bd4c0d61d3a507fb5a5e690b4325d3c78b6aebc343bc7be09"
+    },
+    "designer-ux-writing": {
+      "source": "Fandhe-AI/agent-specialist-skills",
+      "sourceType": "github",
+      "skillPath": "skills/designer-ux-writing/SKILL.md",
+      "computedHash": "5b5a8ad384468ffcb3644c2216f94a5e911ccde98dd2f730352e8cbe00449d07"
+    },
+    "designer-web": {
+      "source": "Fandhe-AI/agent-specialist-skills",
+      "sourceType": "github",
+      "skillPath": "skills/designer-web/SKILL.md",
+      "computedHash": "8ac0c96f07e8f195a962e586c121dbdbabc31e19729e76e434fc25385b19d382"
+    },
     "editorconfig": {
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",

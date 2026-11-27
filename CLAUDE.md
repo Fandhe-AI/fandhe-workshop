@@ -51,6 +51,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── check-keyboard-playthrough.sh # 教材パックの通し 1 本をキーボードだけで配信する設定の画面に流す入口（回帰テストは test-check-keyboard-playthrough.sh。TASK-92 2/2）
 │   ├── check-second-pack.sh  # 第 2 教材の骨格・validate・test の検査（CI の rust-test が流す。回帰テストは test-check-second-pack.sh。TASK-102）
 │   ├── check-third-pack.sh   # 3 本目の教材の validate・test の検査（CI の rust-test が流す。回帰テストは test-check-third-pack.sh。TASK-797）
+│   ├── install-skills.sh     # デザイン系のスキル 6 件を固定した commit から取って .agents/skills/ に置く（回帰テストは test-install-skills.sh。#2277）
 │   ├── check-sibling-free.sh # 兄弟の 03-poc/prototype と docs/spec の中身が無いことの検査（回帰テストは test-check-sibling-free.sh）
 │   ├── check-toolchain.sh    # 固定ファイルと docs/toolchain.md の版の一致の検査（回帰テストは test-check-toolchain.sh）
 │   ├── check-workflow-secrets.sh # ci.yml が secret を参照しないことの検査（回帰テストは test-check-workflow-secrets.sh）
@@ -131,6 +132,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-testdata` | 参照の検査自体の回帰テスト |
 | `make check-sibling-free` | 兄弟の `03-poc/`・`prototype/` と `docs/spec` の中身が無いことの検査（BUILD-14。CI の `rust-test`・`browser-test` が試験の前に流す。spec 取得済みの手元では 1 になる） |
 | `make test-check-sibling-free` | 上の検査自体の回帰テスト（CI の `check` ジョブが流す） |
+| `make install-skills` | デザイン系のスペシャリストスキル 6 件を固定した commit から取り、`skills-lock.json` の `computedHash` と照合して `.agents/skills/` に置く（`scripts/install-skills.sh`。通信する。#2277） |
+| `make test-install-skills` | 上の取得スクリプト自体の回帰テスト（偽の取得元。通信なし。CI の `check` ジョブが流す） |
 | `make check-mutation-defs` | 変異の定義の `find` の一意性と `expect-fail` の名前の実在の静的検査（`make check` に含む。cargo 不要） |
 | `make test-check-mutation-defs` | 上の静的検査自体の回帰テスト |
 | `make check-ignored-tests` | clean-room の無視してよい試験の一覧（`tools/clean-room.sh` の `ALLOWED_IGNORED`）と `crates/` の `#[ignore]` の現物のずれの静的検査（`make check` に含む。cargo・docker 不要。#2045） |
@@ -312,6 +315,24 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 
 `rust`・`fandhe-frontend`・`playwright`・`make`・`lefthook`・`github-docs`・`editorconfig`・`commitlint`・
 `anthropic-claude-code`・`openai-codex`
+
+### スペシャリストスキル（`Fandhe-AI/agent-specialist-skills`・6 件）
+
+画面の使い勝手と見た目の見直し（#2277）に使う、デザイン系の相談役。物理製品・ロゴ・グラフ・WebGL・管理画面・
+各社のデザインシステム向けの `designer-*` は、この教材の画面に当たらないため入れていない。
+
+中身は大きいため repo に入れていない（`.gitignore` で追跡外）。使う前に最初に `scripts/install-skills.sh`
+（`make install-skills`）を流す。固定した commit から取り、`skills-lock.json` の `computedHash` と一致したときだけ
+`.agents/skills/` に置く。流す前の `.claude/skills/designer-*` は切れた symlink になる。
+
+| 観点 | スキル |
+| --- | --- |
+| ユーザビリティ・ヒューリスティック評価 | `designer-ux-research` |
+| 操作感・動き・`prefers-reduced-motion` | `designer-interaction` |
+| 見た目の方向性・色と書体・構図 | `designer-web` |
+| 和文の組版・行長と行送り | `designer-typography` |
+| 画面の文言 | `designer-ux-writing` |
+| WCAG 2.2 の監査・キーボードとスクリーンリーダー | `designer-accessibility` |
 
 ## Conventions
 
