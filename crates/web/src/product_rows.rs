@@ -13,7 +13,7 @@
 //!
 //! # 属性の読み方（仮置き）
 //!
-//! [`read_cell`] は `title`・`detail`・`state` を `Cell` の欄として読む。確定は `docs/views.md` の未決の事項
+//! [`read_cell`] は `title`（`row_title::row_label`）・`detail`・`state` を `Cell` の欄として読む。確定は `docs/views.md` の未決の事項
 //! （記録は #2059）で、後続の子が種類ごとに読み替えてよい。ツリーの子が親の属性を `tree_list_attrs` に替えるときは、
 //! `tests/view_select.rs` の親の属性列の期待（`list_attrs` との一致）も意図して直す必要がある。
 //!
@@ -35,6 +35,7 @@ use crate::artifact_rows::DeriveError;
 use crate::artifact_view::{
     check_unique_ids, list_attrs, Cell, ItemRow, Row, RowId, RowKind, Variant, ViewKind,
 };
+use crate::row_title::row_label;
 use crate::tree_attrs::{TreeItemAttrs, TreePos};
 
 /// 差し替え口へ渡す狭い文脈。`HostModel` は渡さない（`*_view.rs` から `host` を参照させないため）。
@@ -137,8 +138,6 @@ pub(crate) fn path_rows(ctx: &ProductCtx<'_>) -> ProductItems {
     }
 }
 
-/// 属性 `title` を `Cell::label` に読む。
-const ATTR_LABEL: &str = "title";
 /// 属性 `detail` を `Cell::detail` に読む。
 const ATTR_DETAIL: &str = "detail";
 /// 属性 `state` を `Cell::state` に読む。
@@ -152,10 +151,8 @@ pub fn read_cell(path: &str, element: Option<&Element>) -> Cell {
             .cloned()
             .unwrap_or_default()
     };
-    let label = element
-        .and_then(|e| e.attrs.get(ATTR_LABEL))
-        .cloned()
-        .unwrap_or_else(|| path.to_owned());
+    // 題の規則は右のログ・復習と共有する（`row_title`）。
+    let label = row_label(path, element).to_owned();
     Cell {
         label,
         detail: attr(ATTR_DETAIL),

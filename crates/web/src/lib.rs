@@ -95,6 +95,7 @@ pub mod offers;
 pub mod parts;
 pub mod product_rows;
 pub mod profile;
+pub mod row_title;
 pub mod run_status;
 pub mod save_notice;
 pub mod save_pending;

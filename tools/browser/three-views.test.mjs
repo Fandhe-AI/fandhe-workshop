@@ -77,7 +77,8 @@ async function readBoth(page) {
         achieved: li.dataset.achieved === 'true',
         skipped: li.dataset.skipped === 'true',
         changeCount: Number(li.dataset.changeCount),
-        paths: li.textContent === '' ? [] : li.textContent.split(', '),
+        // 画面には題を出し、経路は変化ごとの span の属性にだけ残す（#2288）。
+        paths: [...li.querySelectorAll('[data-change-path]')].map((s) => s.dataset.changePath),
       })),
       consumed: [text('part-log-consumed'), text('part-artifact-consumed'), text('part-review-consumed')],
       // 差分更新で後から付いた属性は、作り直しの属性とは並びだけが違いうる（親の role=tree など）。
