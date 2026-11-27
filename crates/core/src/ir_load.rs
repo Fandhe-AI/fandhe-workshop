@@ -220,14 +220,15 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
             pack_ir_format: ir.pack.ir_format,
         });
     }
-    let mut uids = BTreeSet::new();
+    // uid の重複検査・参照の解決・`find_auto_wait_cycle` の着地は、この 1 つの索引を使う（#2256）。
+    let mut nodes: BTreeMap<&str, &Node> = BTreeMap::new();
     for n in &ir.nodes {
-        if !uids.insert(n.uid.as_str()) {
+        if nodes.insert(n.uid.as_str(), n).is_some() {
             return Err(IrLoadError::DuplicateUid(n.uid.clone()));
         }
     }
     for s in &ir.starts {
-        if !uids.contains(s.node.as_str()) {
+        if !nodes.contains_key(s.node.as_str()) {
             return Err(IrLoadError::UnresolvedRef {
                 from: s.id.clone(),
                 to: s.node.clone(),
@@ -236,7 +237,7 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
     }
     for n in &ir.nodes {
         for t in &n.step.next {
-            if !uids.contains(t.to.as_str()) {
+            if !nodes.contains_key(t.to.as_str()) {
                 return Err(IrLoadError::UnresolvedRef {
                     from: n.uid.clone(),
                     to: t.to.clone(),
@@ -245,7 +246,6 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
         }
     }
     // `caller` は呼び出しの Step だけを指す（#2244。`CallerNotUse`）。
-    let nodes: BTreeMap<&str, &Node> = ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect();
     for i in &ir.instances {
         let Some(caller) = i.caller.as_deref() else {
             continue;
@@ -257,7 +257,7 @@ pub fn load_ir(bytes: &[u8]) -> Result<Ir, IrLoadError> {
             });
         }
     }
-    if let Some(uid) = find_auto_wait_cycle(&ir) {
+    if let Some(uid) = find_auto_wait_cycle(&ir, nodes) {
         return Err(IrLoadError::AutoWaitCycle(uid));
     }
     Ok(ir)
@@ -382,10 +382,10 @@ impl<'a> Landings<'a> {
 /// 操作の前へ戻すので辺に数えない。各 Step の自動の次は高々 1 本なので、たどり済みの印を付けて各 Step を 1 回ずつ見る
 /// （再帰を使わない）。着地は節点ごとに覚えるので、グラフの走査は Step の数 n と読む `next` の要素の合計 m に対して
 /// O((n + m) log n)。これとは別に、各 Step の宣言（`processing` の項目と効果、`confirm`・`on_achieved`）を
-/// `is_auto_wait` で 1 回ずつ読み、その量に比例する。
-fn find_auto_wait_cycle(ir: &Ir) -> Option<String> {
+/// `is_auto_wait` で 1 回ずつ読み、その量に比例する。`index` は `load_ir` が uid の重複検査で作った節点の索引。
+fn find_auto_wait_cycle<'a>(ir: &'a Ir, index: BTreeMap<&'a str, &'a Node>) -> Option<String> {
     let mut landings = Landings {
-        index: ir.nodes.iter().map(|n| (n.uid.as_str(), n)).collect(),
+        index,
         entered: BTreeMap::new(),
         achieved: BTreeMap::new(),
     };

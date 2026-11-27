@@ -74,6 +74,21 @@ fn progress(s: &Session) -> Option<(u32, u32)> {
     s.state().run.busy.as_ref().map(|b| (b.done, b.total))
 }
 
+/// 処理中の `wait` の Step で受付と判定された入力の固定文（`accept` の `BusyEntered`）。
+const WAIT_BUSY: &str = "the step accepts when processing finishes; input ignored";
+/// 処理中でない `wait` の Step（遷移の上限で戻った・宣言が壊れている）で受付と判定された入力の固定文（#2251）。
+const WAIT_IDLE: &str = "the wait step is not processing; input ignored";
+
+fn warning_messages(events: &[Event]) -> Vec<&str> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Warning { message, .. } => Some(message.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn tick(s: &mut Session) -> Vec<Event> {
     let addr = next_tick(s.state()).expect("処理中");
     s.apply(Op::Tick(addr)).to_vec()
@@ -318,10 +333,7 @@ fn ep1_a_cancel_input_during_the_wait_does_not_accept_early() {
             .any(|e| matches!(e, Event::Accepted { .. } | Event::Judged { .. })),
         "{events:?}"
     );
-    assert!(
-        events.iter().any(|e| matches!(e, Event::Warning { .. })),
-        "{events:?}"
-    );
+    assert_eq!(warning_messages(&events), vec![WAIT_BUSY], "{events:?}");
     assert_eq!(s.state().run, run, "状態を変えない");
     let last = tick(&mut s);
     assert!(
@@ -354,6 +366,8 @@ fn ep1_an_input_to_a_wait_step_that_is_not_busy_does_not_accept() {
         "{events:?}"
     );
     assert_eq!(s.state().run, run, "状態を変えない");
+    // 処理中でないので「処理が完了したら受け付ける」とは言わない（次の進行は予約されない。#2251）。
+    assert_eq!(warning_messages(&events), vec![WAIT_IDLE], "{events:?}");
 }
 
 #[test]
@@ -568,6 +582,7 @@ fn ep1_broken_wait_declarations_warn_on_entry_and_never_run() {
             started: u32::try_from(s.log().len()).expect("log len"),
         };
         for op in [Op::Tick(addr), Op::Input(Input::Cancel)] {
+            let is_input = matches!(op, Op::Input(_));
             let events = s.apply(op).to_vec();
             assert!(
                 !events
@@ -576,6 +591,9 @@ fn ep1_broken_wait_declarations_warn_on_entry_and_never_run() {
                 "{name}: {events:?}"
             );
             assert_eq!(s.state().run, run, "{name}: 状態を変えない");
+            if is_input {
+                assert_eq!(warning_messages(&events), vec![WAIT_IDLE], "{name}");
+            }
         }
         assert!(
             !s.state().run.world.contains_key("checks/w"),

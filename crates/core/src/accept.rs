@@ -89,6 +89,10 @@ const UNSUPPORTED_CANCEL: &str =
 /// 処理中の `wait` の Step で入力が受付と判定されたときの固定文。受付は最後の進行で起こす（EP-1）。入力値を含めない。
 const WAIT_NOT_ACCEPTING: &str = "the step accepts when processing finishes; input ignored";
 
+/// 処理中でない `wait` の Step（遷移の上限で戻った・宣言が壊れている）で入力が受付と判定されたときの固定文。
+/// 次の進行は予約されないので、処理の完了での受付を案内しない（#2251）。入力値を含めない。
+const WAIT_NOT_RUNNING: &str = "the wait step is not processing; input ignored";
+
 /// 確認を省く宣言が不正なときの固定文。理由・入力値・教材の値を含めない。
 const INVALID_SKIP: &str = "confirm none declaration could not be read; input rejected";
 
@@ -130,7 +134,12 @@ pub(crate) fn on_input(ir: &Ir, state: &mut SessionState, input: Input) -> Vec<E
             match outcome.judgment {
                 Judgment::Accepted(_) => events.push(Event::Warning {
                     at: at.clone(),
-                    message: WAIT_NOT_ACCEPTING.to_string(),
+                    message: if state.run.busy.is_some() {
+                        WAIT_NOT_ACCEPTING
+                    } else {
+                        WAIT_NOT_RUNNING
+                    }
+                    .to_string(),
                 }),
                 _ => events.push(judged),
             }
@@ -222,13 +231,14 @@ enum Phase {
     Idle,
 }
 
-/// `wait` の Step か（`uid` で Step を引き、`transit::wait_of` で判定する）。宣言の壊れた `wait`（`Wait::Broken`）も含める。
-/// `wait` の受付は最後の進行だけが起こす（EP-1）ので、処理を動かせない `wait` も入力では受け付けない。
+/// `wait` の Step か（`uid` で Step を引き、`transit::is_wait_kind` で種類だけを見る）。宣言の壊れた `wait`
+/// （`Wait::Broken`）も含める。`wait` の受付は最後の進行だけが起こす（EP-1）ので、処理を動かせない `wait` も入力では
+/// 受け付けない。`Runnable` と `Broken` の区別は使わないので、宣言は解析しない（#2257）。
 fn is_wait(ir: &Ir, uid: &StepUid) -> bool {
     ir.nodes
         .iter()
         .find(|n| n.uid == uid.0)
-        .is_some_and(|n| crate::transit::wait_of(&n.step) != crate::transit::Wait::No)
+        .is_some_and(|n| crate::transit::is_wait_kind(&n.step))
 }
 
 fn phase(ir: &Ir, run: &RunState, uid: &StepUid, input: &Input) -> Phase {
