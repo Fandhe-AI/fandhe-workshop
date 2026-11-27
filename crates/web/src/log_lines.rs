@@ -16,6 +16,8 @@
 //! 拒否の `Judged`（`rejected`。TASK-437 1/2）・問い返しの `Judged`（`clarified`。TASK-437 2/2）。理由・問いは、IR の文面の ID の解決と実行時の値の差し込みを
 //! 済ませた文面（`host::HostModel::judged_text`）を呼び出し側が渡す。ここでは文面を作らず、渡されなければ
 //! 行にしない（fail-closed）。
+//! 画面操作の受付の行（`Input::Ui`）の文言は `選んだ行: {題}`（#2287）。題はイベント列から [`ui_labels`] が引き、
+//! ビューの ID と経路は出さない。
 //! 承認の操作の行の文言は `承認の操作: {語}（対象: {対象}）`（対象なしは括弧なし。TASK-447 2/2）。
 //! 応答の行（`response`）は、自然文の受付の注記（`free_text_unjudged`。EXT-3・TASK-185 2/2）だけを結線する。
 //! 内容の良し悪しは判定せず、自己確認の観点の文面と次の行動を出す。文面は拒否と同じく呼び出し側が渡し、渡されなければ
@@ -29,15 +31,19 @@
 //!
 //! 世代は 10 進の数字で出す。`terminal_area` は 18 桁までを受け付ける。
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::judgment::{Judgment, NextAction, RejectCategory};
 use fandhe_workshop_contract::limits::MAX_CHECKPOINTS;
 use fandhe_workshop_core::event::{ControlKind, Event, RefuseReason};
 use fandhe_workshop_core::input::{Decision, Input};
+use fandhe_workshop_core::world::Element;
 
 use crate::learner_text::learner_part;
 use crate::list_policy::{keyed_view, ListError};
 use crate::parts::PartField;
+use crate::row_title::row_label;
 use crate::terminal_area::{
     decision_value, decision_word, InputMethod, LineKind, CATEGORY_ATTR, DECISION_ATTR, GEN_ATTR,
     INDEX_ATTR, INPUT_ATTR, KIND_ATTR, LINE_BODY_TESTID, LINE_DECISION_TESTID, LINE_HEADING_TESTID,
@@ -101,6 +107,9 @@ pub fn limit_body(landings: u32) -> String {
         group_digits(landings)
     )
 }
+
+/// 画面操作の受付の行の接頭辞（#2287）。文言は `選んだ行: {題}`。教材・受講者の値は含めない固定の文言。
+pub const UI_PREFIX: &str = "選んだ行: ";
 
 /// 承認の操作の行の接頭辞（TERM-27。TASK-447 2/2）。文言は `承認の操作: {語}（対象: {対象}）`。
 /// 教材・受講者の値は含めない固定の文言で、変えるときはこの 3 つの定数だけを直す。
@@ -194,7 +203,8 @@ impl LogLine {
 /// イベントを行に写す。行にしないイベント（と、契約に違反する進行）は `None`。
 ///
 /// `text` は、そのイベントの拒否の理由・問い返しの問いとして core が充填した文面（`HostModel::judged_text`）。
-/// 拒否・問い返しの `Judged` は `text` が空白だけでないときだけ行にする（理由・問いの無い行を出さない）。他のイベントは読まない。
+/// 拒否・問い返しの `Judged` は `text` が空白だけでないときだけ行にする（理由・問いの無い行を出さない）。
+/// 画面操作の受付（`Input::Ui`）では、`text` は押した行の題（[`ui_labels`]）で、無ければ経路に倒す。他のイベントは読まない。
 ///
 /// `Event` は `non_exhaustive` のため、足された種類は `None` に倒す（行を黙って捏造しない）。
 pub fn line_from_event(event: &Event, text: Option<&str>) -> Option<LogLine> {
@@ -241,9 +251,13 @@ pub fn line_from_event(event: &Event, text: Option<&str>) -> Option<LogLine> {
                     method,
                     body: s.clone(),
                 },
-                Input::Ui { view, path } => LogLine::Received {
+                // 内部の ID（ビューと経路）は出さず、押した時点の行の題を出す（#2287）。
+                Input::Ui { path, .. } => LogLine::Received {
                     method,
-                    body: format!("{view} {path}"),
+                    body: text
+                        .filter(|t| !t.trim().is_empty())
+                        .unwrap_or(path)
+                        .to_owned(),
                 },
                 _ => return None,
             })
@@ -317,6 +331,35 @@ pub fn line_kind_from_event(event: &Event, text: Option<&str>) -> Option<LineKin
     }
 }
 
+/// 画面操作の受付（`Input::Ui`）の位置ごとに、その受付の時点で経路にあった要素の題を引く（#2287）。
+///
+/// `wanted` は題の要る受付の位置。イベント列の `Changed` を先頭から 1 回だけたどって経路ごとの最後の要素を控え、
+/// 題は `row_title::row_label` で引く。左の世界状態（`HostModel::world`）は読まない（右は左の状態を読まない。
+/// `tests/pane_isolation.rs`）。受付の後に要素が変わっても、行は押した時点の題のまま変わらない。
+pub fn ui_labels<'a>(events: &'a [Event], wanted: &BTreeSet<u32>) -> BTreeMap<u32, &'a str> {
+    let mut out = BTreeMap::new();
+    let Some(&last) = wanted.last() else {
+        return out;
+    };
+    let mut latest: BTreeMap<&str, Option<&Element>> = BTreeMap::new();
+    for (i, event) in (0u32..=last).zip(events) {
+        match event {
+            Event::Changed { path, after, .. } => {
+                latest.insert(path.as_str(), after.as_ref());
+            }
+            Event::InputReceived {
+                input: Input::Ui { path, .. },
+                ..
+            } if wanted.contains(&i) => {
+                let element = latest.get(path.as_str()).copied().flatten();
+                out.insert(i, row_label(path, element));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// 行 1 件を `li` に描く。契約に違反する行（`index >= total` の進行）は `None`。
 pub fn line_node(generation: u64, line: &LogLine) -> Option<Node> {
     let gen = generation.to_string();
@@ -328,6 +371,9 @@ pub fn line_node(generation: u64, line: &LogLine) -> Option<Node> {
     match line {
         LogLine::Received { method, body } => {
             attrs.push((INPUT_ATTR, method.as_str()));
+            if *method == InputMethod::Ui {
+                children.push(text(UI_PREFIX));
+            }
             children.push(learner_part(LINE_BODY_TESTID, body));
         }
         LogLine::Approval { decision, target } => {

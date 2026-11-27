@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fandhe_frontend_core::{bind_attr_token, bind_text, el, text, Node};
 use fandhe_frontend_wasm_client::BoundValue;
 use fandhe_workshop_core::event::Event;
+use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::projection::{Mark, MarkKind, ReviewItem};
 use fandhe_workshop_core::world::World;
 use fandhe_workshop_core::Session;
@@ -52,11 +53,12 @@ pub use crate::list_policy::LIST_ERROR_ATTR;
 use crate::list_policy::{
     fold_node, keyed_view_or_notice, plan_fold, FoldEntry, FoldKind, LIST_ITEMS_TARGET,
 };
-use crate::log_lines::{line_from_event, line_kind_from_event, line_node};
+use crate::log_lines::{line_from_event, line_kind_from_event, line_node, ui_labels};
 use crate::offers::OffersPart;
 use crate::parts::{DisplayPart, FieldKind, PartField, PartKind, PartRegistry};
 use crate::product_rows::{current_target_paths, ProductCtx, ProductItems};
 use crate::profile::ViewTabs;
+use crate::row_title::row_label;
 use crate::run_status::run_status;
 use crate::secret_notice::{
     secret_notice_text, ACTION_SECRET_DISCARD, ACTION_SECRET_KEEP, SECRET_CHOICE_FIELD,
@@ -349,12 +351,28 @@ impl DisplayPart<HostModel> for LogPart {
                 to - from
             })
             .collect();
+        // 画面操作の受付の行は、内部の ID でなく押した行の題で出す（#2287）。
+        let ui_rows: BTreeSet<u32> = shown
+            .iter()
+            .filter(|row| {
+                matches!(
+                    events.get(row.event as usize),
+                    Some(Event::InputReceived {
+                        input: Input::Ui { .. },
+                        ..
+                    })
+                )
+            })
+            .map(|row| row.event)
+            .collect();
+        let labels = ui_labels(events, &ui_rows);
         let data_row = |i: usize| {
             let row = shown.get(i)?;
-            let line = line_from_event(
-                events.get(row.event as usize)?,
-                model.judged_text(row.event),
-            )?;
+            let text = labels
+                .get(&row.event)
+                .copied()
+                .or_else(|| model.judged_text(row.event));
+            let line = line_from_event(events.get(row.event as usize)?, text)?;
             let node = line_node(row.at.generation.0, &line)?;
             Some((
                 format!("r{}", row.event),
@@ -695,6 +713,11 @@ impl DisplayPart<HostModel> for ReviewPart {
             "section",
             vec![("data-testid", "part-review")],
             vec![
+                el(
+                    "h2",
+                    vec![("data-testid", REVIEW_HEADING_TESTID)],
+                    vec![text(REVIEW_HEADING)],
+                ),
                 list,
                 bind_text(
                     "span",
@@ -710,15 +733,36 @@ impl DisplayPart<HostModel> for ReviewPart {
     }
 }
 
+/// 復習の一覧の見出し（#2288）。教材・受講者の値は含めない固定の文言で、変えるときはこの定数だけを直す。
+pub const REVIEW_HEADING: &str = "Step ごとに変わったもの";
+
+/// 復習の一覧の見出しの `data-testid`。
+pub const REVIEW_HEADING_TESTID: &str = "part-review-heading";
+
+/// 復習の変化 1 件の `span` に付ける経路の属性。画面には題を出し、経路は属性にだけ残す（試験の照合用）。
+pub const REVIEW_PATH_ATTR: &str = "data-change-path";
+
+/// 復習の変化の題の区切り。
+const REVIEW_SEPARATOR: &str = "、";
+
 /// 復習の項目 1 件の行。キーは全体での位置（`v{i}`）。
+///
+/// 変化 1 件を `span` 1 つにし、経路でなく題を出す（#2288）。題は変化の後の要素から、消えた変化は前の要素から
+/// `row_title::row_label` で引く（左の行と同じ規則）。
 fn review_row(i: usize, item: &ReviewItem) -> (String, Node) {
     let count = item.changes.len().to_string();
-    let paths = item
-        .changes
-        .iter()
-        .map(|c| c.path.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
+    let mut paths: Vec<Node> = Vec::new();
+    for (k, c) in item.changes.iter().enumerate() {
+        if k > 0 {
+            paths.push(text(REVIEW_SEPARATOR));
+        }
+        let label = row_label(&c.path, c.after.as_ref().or(c.before.as_ref()));
+        paths.push(el(
+            "span",
+            vec![(REVIEW_PATH_ATTR, c.path.as_str())],
+            vec![text(label)],
+        ));
+    }
     let node = el(
         "li",
         vec![
@@ -730,7 +774,7 @@ fn review_row(i: usize, item: &ReviewItem) -> (String, Node) {
             ("data-skipped", if item.skipped { "true" } else { "false" }),
             ("data-change-count", count.as_str()),
         ],
-        vec![text(paths)],
+        paths,
     );
     (format!("v{i}"), node)
 }

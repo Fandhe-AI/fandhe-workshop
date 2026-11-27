@@ -367,6 +367,8 @@ button {
 [data-testid="key-hint"],
 [data-testid="op-guide"] { font-size: 0.85em; }
 [data-testid="log-list"] { padding-left: 1.75em; font-size: 0.85em; }
+/* 復習の一覧の見出し（#2288）。本文の小見出し（step-body の h2）と同じ大きさにし、右の区画で目立ちすぎないようにする。 */
+[data-testid="part-review-heading"] { font-size: 1rem; margin: 1rem 0 0.25rem; }
 
 /* 右のログ。状態の 2 語の間を空け、受講者が送った行を太字にする。 */
 [data-testid="part-log"] {
