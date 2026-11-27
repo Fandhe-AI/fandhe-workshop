@@ -1,10 +1,11 @@
-//! `wait` の Step の試験（EP-1・EVT-20。#2205、#985 の前提）。
+//! `wait` の Step の試験（EP-1・EVT-20。#2205・#985・#2241）。
 //!
 //! `min-3step` の st-2 を `input: { kind: wait }` と 2 段の `processing`・`confirm: none` にした IR で確かめる。
 //! - 入ると受講者の入力なしに処理中になり（`Entered` のまま）、進行を 2 つ適用すると `Accepted` が出て受付になり、
 //!   `confirm: none` なので続けて達成になって st-3 へ移る
 //! - 処理中に停止すると、世代が +1 され、Step は `entered`、処理中は最初の進行から始め直し、進行の効果は入った時点の値に戻る。
-//!   続けて進行を 2 つ適用すると受付・達成になる（EVT-20 の今の動き。#981 の決定）
+//!   続けて進行を 2 つ適用すると受付・達成になる（EVT-20 の今の動き。#981 の決定。#985 で確定の試験にした）
+//! - 最後の進行から続く遷移が上限に当たると、入った時点の入口へ戻り、処理中は始め直さない（#2241）
 //! - `wait` でない Step は、入った時点では処理中にならない（従来どおり）
 //!
 //! 試験では `unwrap`・`expect` を使ってよい。
@@ -151,35 +152,65 @@ fn ep1_wait_step_starts_processing_on_entry_and_accepts_after_the_last_tick() {
     assert_eq!(s.state().run.world["checks/w"].attrs["state"], "done");
 }
 
+/// EVT-20 の停止後の動き（#985。TASK-226 の決定「今の動き」を確定する）。処理中の `wait` の Step で停止すると、
+/// - `Stopped` が 1 件だけ出て、`run` は着地した時点の値と世代 +1 を除いて一致する（処理中は最初の進行から・Step は
+///   `entered`・進行の効果は入った時点の値。処理の回も入った時点のまま）。`on_enter` は core が適用しない
+///   （`transit` の「扱わないこと」）ので、入った時点の値は着地した操作の後の `run` そのもの
+/// - 停止の前に予約した進行（前の世代の宛先）は `Stale` の `Ignored` 1 件だけで状態を変えない
+/// - 最初から 2 回の進行で、受付・達成がちょうど 1 件ずつ出て st-3 へ移る
+///
+/// 「停止で待ちを抜ける」案（処理中を解く）や、停止の時点から続ける誤りでは落ちる。
 #[test]
 fn evt20_stop_during_wait_restarts_processing_from_the_entry() {
     let mut s = at_wait(wait_ir());
-    let generation = s.state().run.generation;
+    let landed = s.state().run.clone();
     tick(&mut s);
     assert!(
         s.state().run.world.contains_key("checks/w"),
         "1 段目の効果が出ている"
     );
+    let pending = next_tick(s.state()).expect("2 段目を予約できる");
     let ev = s.apply(Op::Control(Control::Stop)).to_vec();
-    assert!(
-        ev.iter().any(|e| matches!(e, Event::Stopped { .. })),
+    assert_eq!(
+        ev.iter()
+            .filter(|e| matches!(e, Event::Stopped { .. }))
+            .count(),
+        1,
         "{ev:?}"
     );
-    let run = &s.state().run;
-    assert_eq!(run.generation.0, generation.0 + 1, "世代 +1");
-    assert_eq!(run.current, Some(uid("main/st-2")));
+    let mut expected = landed.clone();
+    expected.generation = landed.generation.next().expect("room");
+    assert_eq!(s.state().run, expected, "着地した時点の値（世代 +1）");
     assert_eq!(s.step_status(&uid("main/st-2")), StepStatus::Entered);
-    assert_eq!(
-        run.busy.as_ref().map(|b| (b.done, b.total)),
-        Some((0, 2)),
-        "最初の進行から始め直す"
-    );
+    assert_eq!(progress(&s), Some((0, 2)), "最初の進行から始め直す");
+
+    let before = s.state().clone();
+    let stale = s.apply(Op::Tick(pending)).to_vec();
     assert!(
-        !run.world.contains_key("checks/w"),
-        "進行の効果は入った時点の値に戻る"
+        matches!(
+            stale.as_slice(),
+            [Event::Ignored {
+                reason: fandhe_workshop_core::event::IgnoreReason::Stale,
+                ..
+            }]
+        ),
+        "停止の前の宛先は当たらない: {stale:?}"
     );
-    tick(&mut s);
-    tick(&mut s);
+    assert_eq!(s.state().run, before.run, "状態を変えない");
+
+    let mut after: Vec<Event> = tick(&mut s);
+    after.extend(tick(&mut s));
+    let count = |f: fn(&Event) -> bool| after.iter().filter(|e| f(e)).count();
+    assert_eq!(
+        count(|e| matches!(e, Event::Accepted { .. })),
+        1,
+        "{after:?}"
+    );
+    assert_eq!(
+        count(|e| matches!(e, Event::Achieved { .. })),
+        1,
+        "{after:?}"
+    );
     assert_eq!(
         s.step_status(&uid("main/st-2")),
         StepStatus::Achieved,
@@ -605,4 +636,118 @@ fn ep1_broken_wait_declarations_warn_on_entry_and_never_run() {
             "{name}"
         );
     }
+}
+
+/// st-2（`wait`・`confirm: none`）の達成の後に、`enter` だけの節点を `MAX_TRANSITIONS_PER_INPUT` 個つないで
+/// st-3 へ着く IR。最後の進行の達成から続く遷移が、st-3 に着く前に遷移の上限に当たる。
+fn wait_then_long_chain_ir() -> Ir {
+    use fandhe_workshop_contract::limits::MAX_TRANSITIONS_PER_INPUT;
+    let mut ir = wait_ir();
+    let template = ir
+        .nodes
+        .iter()
+        .find(|n| n.uid == "main/st-3")
+        .expect("st-3")
+        .clone();
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.next = vec![fandhe_workshop_contract::ir::Transition {
+                to: "main/u-0".into(),
+                when: None,
+            }];
+        }
+    }
+    for i in 0..MAX_TRANSITIONS_PER_INPUT {
+        let mut u = template.clone();
+        u.uid = format!("main/u-{i}");
+        u.enter = Some(if i + 1 == MAX_TRANSITIONS_PER_INPUT {
+            "main/st-3".into()
+        } else {
+            format!("main/u-{}", i + 1)
+        });
+        ir.nodes.push(u);
+    }
+    ir
+}
+
+/// #2241: 確認を省く `wait` の Step の最後の進行（`Op::Tick`）から続く遷移が、遷移の上限（SAFE-23・SAFE-34）に当たる経路。
+/// 本番の経路（`apply` の着地で処理中になり、状態の入口の写しは空のまま）で確かめる。
+/// - 上限の通知（`TransitionLimitReached`）は 1 件だけで、着地の回数は上限と一致する
+/// - 戻り先は進行の操作の前（処理中の途中）でなく、ログから導いた入口（`entry_derive`。入った操作の末尾の変化の後ろ）。
+///   世代は +1、Step は `Entered`、処理中は解け（`busy` が `None`）、予約できる進行が無い。進行の効果は入口の値に戻り、
+///   入る前の Step（st-1）の効果は残る。処理中の途中へ戻すと、表示層が同じ進行を予約し直して上限に当たり続けるので、
+///   戻さない（5.538 の「遷移の上限」。fail-closed）
+/// - 抜ける道: 処理中に作った保存へ復帰すると処理中の途中に戻り、最後の進行で再び上限に当たって同じ状態に戻る（止める・
+///   戻すが無限に続かない）。開始（`Begin`）で章の初めへ移れる
+///
+/// 最後の進行の後の遷移は決定的なので、この Step から先へは、どの経路で戻っても同じ遷移で上限に当たる。通常の Step で
+/// 入力を受け付け直しても同じで、教材の定義の誤りとして作成者が直す（`validate` の範囲外の長さ）。
+#[test]
+fn ep1_the_last_tick_hitting_the_transition_limit_returns_to_the_entry_without_processing() {
+    use fandhe_workshop_contract::limits::MAX_TRANSITIONS_PER_INPUT;
+    let mut s = at_wait(wait_then_long_chain_ir());
+    tick(&mut s);
+    let saved = s.apply(Op::Control(Control::Save)).to_vec();
+    let id = saved
+        .iter()
+        .find_map(|e| match e {
+            Event::CheckpointSaved { id, .. } => Some(*id),
+            _ => None,
+        })
+        .expect("保存した");
+    let generation = s.state().run.generation;
+    let st2 = uid("main/st-2");
+    let assert_back_at_entry = |s: &Session, last: &[Event]| {
+        let limits: Vec<u32> = last
+            .iter()
+            .filter_map(|e| match e {
+                Event::TransitionLimitReached { landings, .. } => Some(*landings),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            limits,
+            vec![u32::try_from(MAX_TRANSITIONS_PER_INPUT).expect("limit")],
+            "{last:?}"
+        );
+        assert!(
+            last.iter()
+                .any(|e| matches!(e, Event::Achieved { at, .. } if at.step == st2)),
+            "達成の後の遷移で上限に当たる: {last:?}"
+        );
+        assert!(
+            !last
+                .iter()
+                .any(|e| matches!(e, Event::Entered { at } if at.step == uid("main/st-3"))),
+            "st-3 には着かない"
+        );
+        let run = &s.state().run;
+        assert_eq!(run.current, Some(st2.clone()));
+        assert_eq!(s.step_status(&st2), StepStatus::Entered, "達成を残さない");
+        assert_eq!(run.busy, None, "処理中を始め直さない");
+        assert_eq!(next_tick(s.state()), None, "予約できる進行が無い");
+        assert!(!run.world.contains_key("checks/w"), "進行の効果は入口の値");
+        assert!(run.world.contains_key("notes/draft"), "入る前の効果は残る");
+    };
+    let last = tick(&mut s);
+    assert_back_at_entry(&s, &last);
+    assert_eq!(s.state().run.generation.0, generation.0 + 1, "世代 +1");
+    let back = s.state().run.clone();
+
+    s.apply(Op::Control(Control::Restore(id)));
+    assert_eq!(progress(&s), Some((1, 2)), "復帰で処理中の途中に戻る");
+    let again = tick(&mut s);
+    assert_back_at_entry(&s, &again);
+    assert_eq!(
+        (&s.state().run.world, s.state().run.current.as_ref()),
+        (&back.world, back.current.as_ref()),
+        "同じ状態に戻る"
+    );
+
+    s.apply(Op::Control(Control::Begin("s-1".into())));
+    assert_eq!(
+        s.state().run.current,
+        Some(uid("main/st-1")),
+        "開始で抜ける"
+    );
 }
