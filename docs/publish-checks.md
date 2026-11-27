@@ -343,7 +343,10 @@ tag の名前と版は TASK-791 の決定に従う。
     - 許可する license の識別子は `MIT`・`Apache-2.0`・`Unlicense`・`BSL-1.0`・`Unicode-3.0` で、OR の一方でも外れる式・`WITH`・license の欠如・registry でない source・symlink のライセンスのファイルがあれば、配布物を作らずに失敗する
     - 本文は crate の配布物のライセンスのファイルから取る。ファイルを持たない `fandhe-frontend-*` の 7 件は、上流の public repo `Fandhe-AI/fandhe-frontend` の commit `25939f573540394cfcc53c45988374226f5ffb5a` の `LICENSE-MIT`・`LICENSE-APACHE`（著作権者の行は `Copyright (c) 2026 Fandhe-AI / fandhe-frontend contributors`）を、2026-11-01 に取得して `tools/pack-release/licenses/vetted/` に置いた写しで補い、ヘッダの一覧に示す。補うのは `repository` の値が生成器の確認済みの一覧に完全一致するときだけで、一致しなければ配布物を作らずに失敗する。上流の告知が変わったときは、新しい commit から手で取得し直して差し替え、`tools/pack-release/licenses/README.txt` の sha と日付を更新する
 - 成果物の名前の版は `0.0.0` のままとする。公開する版は TASK-791 で決める（未決）
-    - 名前の版は crate（`fandhe-workshop-pack`）の版から切り離し、`scripts/build-pack-release.sh` の `ARTIFACT_VERSION` の 1 か所に固定した。crate の版は履歴の互換の判定のために公開とは別に上がるため（#2207）。TASK-791 が決まったら、この値を差し替える
+    - 名前の版は crate（`fandhe-workshop-pack`）の版から切り離し、`scripts/build-pack-release.sh` の `ARTIFACT_VERSION` の
+      1 か所に固定した。crate の版は履歴の互換の判定のために公開とは別に上がるため（#2207）。
+      TASK-791 が決まったら、この値を差し替える。同じ変更で、回帰テスト `scripts/test-build-pack-release.sh` が
+      期待値として持つ `0.0.0`（成果物の名前の照合）も新しい版に変える。定数だけを変えると、この試験が落ちる（#2249・#2250）
 
 ### 採らなかった案
 

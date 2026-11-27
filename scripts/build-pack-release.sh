@@ -294,6 +294,7 @@ log "smoke ok: preview"
 # 4. 梱包
 # 成果物の名前の版は crate の版から切り離す。crate の版は履歴の互換の判定に使うため公開とは別に上がる。
 # 公開する版は TASK-791 で決める（未決）。決まったらこの 1 か所を差し替える（docs/publish-checks.md）
+# 差し替えるときは、scripts/test-build-pack-release.sh が期待値に持つ 0.0.0 も同じ変更で変える（定数だけでは試験が落ちる）
 ARTIFACT_VERSION="0.0.0"
 NAME="fandhe-pack-${ARTIFACT_VERSION}-${TARGET}"
 STAGE="${TMP_DIR}/stage/${NAME}"
