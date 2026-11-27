@@ -14999,3 +14999,28 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   自動の観察で、人は画面を見ていない。試験の作成者は AI で、人の確認は得ていない
 - 範囲外: 幅 320px（#1033）、24px 未満の通しの全時点（`shell-widths`。5.552）、模範解答の対象でない部品（`shell-narrow`）、
   縦の長さ・読みやすさ（人の評価。TASK-387）
+
+### 5.554 幅 320px で CH-1 を模範解答で通し、操作の欠けの件数と箇所を記録する（TASK-519。SHELL-4。#1033。5.553 の続き）
+
+記録日: 2026-11-27。5.553 の通し（`shell-narrow-ch1` の `run`）に幅 320px を渡した。新しい道具は作っていない。結果は TASK-520 の決定の材料にする。
+
+- 試験: `tools/browser/shell-narrow-ch1.test.mjs` の 320px の 2 件（`prefers-reduced-motion` の `no-preference`・`reduce`）
+- 画面と数え方: 5.553 と同じ（`?fixture=ch0-3-chapters&start=s-1-1`・高さ 900px・模範解答の対象 21 個・測る時点 11・
+  各時点で両方のタブを押して測る）
+- 判定にしない理由: 360px 未満は SHELL-4 の範囲で欠けが出うるため、欠けで試験を落とさず `diagnostic` の行に一覧を出す。
+  行の形は `diagnostic 320px <motion> fault <Step> <selector>: <理由>` と `diagnostic 320px <motion> screen <Step>/<状態>/<面> <内容>`
+- 落ちる条件（道具が壊れたときだけ）: 動きの設定・tablist の文脈が意図と違う、欠けでない理由で通しが止まる、
+  止まらなかったのに流れの確認（23 項目）・判定した対象（21）・測った時点（11）が合わない
+- 再実行の手順: `make test-browser`（全体。出力の `diagnostic 320px` の行を読む）。この試験だけを流すときは、
+  `TEST_HOOKS=1 OUT_DIR=<dir> SKIP_WASM_OPT=1 tools/build-web.sh` で試験の設定を作り、
+  `FANDHE_WEB_TEST_DIR=<dir> node --test --test-name-pattern='320px' tools/browser/shell-narrow-ch1.test.mjs` を流す
+- 結果（2026-11-27。手元の macOS・Playwright 1.63 の Chromium・`SKIP_WASM_OPT=1`。単独で 3 回）: 2 通りとも
+  流れの確認 23/23、判定した対象 21、測った時点 11、操作の欠け 0 件、横スクロール 0 件、24px 未満 0 件。3 回とも同じ
+- 負の対照（2026-11-27。手元で 1 回。試験には残していない）: 試験の写しで開いた直後に幅 400px の要素を足して 320px を流すと、
+  11 時点 × 2 面の 22 件が `scrollWidth=400` として `screen` の行に出た。押せない対象は 5.532 の覆いの対照が確かめる
+- 限界: (1) の欠けは最初の 1 件で通しを止めるため、欠けが出た場合その先の Step は数えない。Chromium だけ。試験用の教材（本物の CH-1 ではない）。
+  判定は Playwright の actionability に任せる（`opacity: 0` は見えるとみなす）。自動の観察で、人は画面を見ていない。
+  試験の作成者は AI で、人の確認は得ていない
+- 範囲外: CSS の変更（欠けを直すかは TASK-520 の決定の後）、模範解答の対象でない部品（`shell-narrow`）、320px 未満、
+  縦の長さ・読みやすさ（人の評価。TASK-387）
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）

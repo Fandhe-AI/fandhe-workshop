@@ -25,7 +25,7 @@
 // 送信は入力を済ませた後に送信ボタンを実クリックで押す（Enter は glue がボタンの click() を呼び、ポインターで押せなくても通るため）。
 // 負の対照: 送信ボタンを覆う要素を足すと、(1) が st-1-1 の送信ボタンを欠けに数えて止まる。
 // 限界（docs/testing.md 5.532）: 判定は Playwright の actionability に任せる。opacity: 0 の要素は Playwright が見えるとみなすため欠けにならない。
-// 範囲外: 模範解答の対象でない要素の押せる・見える（枠の部品は shell-narrow）、24px 未満の通しの全時点（shell-widths）、幅 320px（#1033）、
+// 幅 320px（#1033）は判定にせず記録だけ（下の 320px の試験）。範囲外: 模範解答の対象でない要素の押せる・見える（枠の部品は shell-narrow）、24px 未満の通しの全時点（shell-widths）、
 // 縦の長さ・読みやすさ（TASK-387）。
 // 出力には Step・selector・件数・合否だけを出す（入力した値は出さない）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
@@ -239,6 +239,29 @@ for (const width of WIDTHS) {
       });
     });
   }
+}
+
+// 幅 320px（SHELL-4。TASK-519。#1033）: 360px 未満は欠けが出うる範囲なので、欠けを判定にせず diagnostic で一覧を出す（docs/testing.md 5.554）。
+// 落ちるのは道具が壊れたとき（動きの設定・tablist の文脈が違う、欠けでない理由で止まる、止まらなかったのに流れの確認・判定した対象・測った時点の数が合わない）だけ。
+// 限界: (1) の欠けは最初の 1 件で通しを止めるので、その先の Step の欠けと (2)(3) は数えない。
+for (const motion of MOTIONS) {
+  test(`幅 320px（${motion}）で CH-1 を s-1-1 から模範解答で通し、操作の欠けの件数と箇所を記録する`, { timeout: 300000 }, async () => {
+    await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+      const r = await run(srv, { width: 320, motion });
+      console.log(`diagnostic 320px ${motion} CH-1: flow=${r.L.summary()} probes=${r.probes} points=${r.points} faults=${r.faults.length} screen=${r.screen.length}`);
+      for (const f of r.faults) console.log(`diagnostic 320px ${motion} fault ${f}: ${r.stopped.split('\n')[0]}`);
+      for (const s of r.screen) console.log(`diagnostic 320px ${motion} screen ${s}`);
+      assert.equal(r.reduce, motion === 'reduce', 'prefers-reduced-motion context');
+      assert.equal(r.tabbed, true, 'tablist shown at 320px');
+      // 止まらなかったときは、判定が素通りで減っていないこと（数は上の 4 幅と同じ）。
+      if (r.stopped === null) {
+        assert.deepEqual(r.L.failed(), [], 'flow checks');
+        assert.equal(r.L.items.length, 23, 'flow checks count');
+        assert.equal(r.probes, 21, 'probed targets');
+        assert.equal(r.points, 11, 'measured screen states');
+      }
+    });
+  });
 }
 
 // 負の対照: (1) が素通りでないこと。送信ボタンと同じ位置・大きさの覆いを置くと、表示はされていてもポインターを受けないため、
