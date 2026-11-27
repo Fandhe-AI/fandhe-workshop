@@ -14801,7 +14801,7 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
   - `transit::land`（遷移・`Begin`・`GoTo` の着地の 1 か所）で、`wait` の Step なら `run.busy` を最初の進行から立てる（状態は `Entered`）。
     処理の回（`Busy::started`。EVT-8・#2217・5.546）は、受付で処理を始めるときと同じく入った操作の前のログの長さにする。同じ世代のうちに同じ `wait` へ入り直しても回が違うので、前の回の進行は `Stale` で当たらない。
     入口の写しと停止は今の回を引き継ぐ（停止は世代を進めるので、前の世代の進行は世代で外れる）。試験用の入口 `Session::entered_at` の回は 0（ログの長さ）。
-  - `wait` の宣言の判定は `transit::wait_of` の 1 か所に寄せ、「`wait` でない／壊れた `wait`／動かせる `wait`」の 3 値を返す。動かせるのは、入力の宣言が `WaitSpec` で読め（余分な欄を持たない）、`processing` が空でなく全項目が読め、確認の宣言が読め（`select_judge::confirm_decl`。`judge_confirm` と同じ読み方）、確認を省く宣言が不正でないときだけ。着地（`land`）・入力（`accept` の `phase`）・最後の進行（`tick`）・読み込みの輪（`ir_load::is_auto_wait`）はこの結果だけを使う。
+  - `wait` の宣言の判定は `transit::wait_of` の 1 か所に寄せ、「`wait` でない／壊れた `wait`／動かせる `wait`」の 3 値を返す。動かせるのは、入力の宣言が `WaitSpec` で読め（余分な欄を持たない）、`processing` が空でなく全項目が読め、確認の宣言が読め（`select_judge::confirm_decl`。`judge_confirm` と同じ読み方）、確認を省く宣言が不正でないときだけ。着地（`land`）・最後の進行（`tick`）・読み込みの輪（`ir_load::is_auto_wait`）はこの結果だけを使う。入力（`accept` の `phase`）は `wait` かだけを使うので、種類の判定（`transit::is_wait_kind`）だけを呼ぶ（#2257）。
     壊れた `wait` の Step は、入っても処理中にせず、入った時点に固定文の `Warning` を 1 件だけ出し、入力でも受け付けない（2026-11-25 の利用者の判断: 自動で進めず着地時の警告だけ）。処理中にすると、読めない宣言で `tick` が `Warning` を返して宛先が残り、表示層が同じ進行を予約し直し続ける。`load_ir` の受け付けは変えない（読み込める。IR ごと断る案は #2247）。
   - `tick` の最後の進行で、`wait` の Step がまだ `Entered` なら `Accepted` を出して受付にする。`confirm: none` なら続けて達成にする（従来の経路）。
   - 入口の写し（`entry_derive`）は、処理中なのに状態が `Entered` の Step（`wait`）では、その Step に入った操作（`Entered`）か前の停止（`Stopped`）を入口にし、処理中を最初の進行から始め直す値にする。境目はその操作の末尾にまとめて記録された変化（`changed::record_changes`）の後ろで、入る前の Step の達成・開始点の効果や停止の巻き戻しは戻さない。導出は IR を読まない約束のまま、状態で見分ける。
@@ -14816,6 +14816,29 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 古い履歴: この変更でエンジンの版を `0.0.0` から `0.1.0` に上げた（2026-11-25）。この変更より前の `0.0.0` で `wait` の Step に入って保存した履歴は、同じ主版で開く側が新しい組として変換して開き、写しが合わなければ表示だけ（`replay_diverged`）で理由の文が出る（VER-4。版の関係の表は 5.547）。版を上げる規則の本文は #1058・#1059。
 - 処理中の開始の上限: 処理中の `wait` の Step から開始（`Begin`）して上限に達すると、core は入口へ戻す。復習・印は `Begun` を操作の先頭に数え、処理中なら入口の控えを使う（保存の直後の開始でも保存の時点へ戻さない）。試験は `crates/core/tests/transition_limit.rs` の `limit_rewind_of_begin_in_wait_step_returns_review_to_entry`（保存を 1 段目の後・2 段目の後に置く 2 通り。`Begun` を先頭に数えない写しでは 2 段目の後の変種が落ちることを 2026-11-25 に確かめた）。
 - 範囲外: 周回の試験の `GoTo` の回避（1 周目・2 周目の `st-7-2`）を外すこと、画面での確認、教材（fandhe-tutorials の `packs/bbs-tutorial`）の回避の除去（後続の PR）。`wait` の停止の試験の確定（#985）。状態の持ち主が異なる `wait` の入口の導出は `load_ir` が前提を保証する（#2244・#2255。5.548）。入り直した Step の停止で、入口より前の復習の変化まで消えること（`Projection` の `Stopped` の初期化。通常の Step も同じで、EVT-12・EVT-13 の規則の変更が要る。#2253）。
+- 限界: 試験の作成者は AI で、人の確認は得ていない。
+
+#### 5.538 の後始末（束 2 の 1 本目。#2251・#2256・#2257・#2261）
+
+記録日: 2026-11-27。挙動を変えない整理と、処理中でない `wait` の Step の警告文の場合分け。
+
+- 警告文（#2251 の 1 点目）: `accept` の `BusyEntered` で受付と判定した入力の固定文を、処理中（`run.busy` が `Some`）なら
+  従来の「the step accepts when processing finishes; input ignored」、処理中でない（遷移の上限で戻った・宣言の壊れた
+  `wait`）なら「the wait step is not processing; input ignored」に分ける。後者は次の進行が予約されないため、処理の完了での
+  受付を案内しない。状態・受付の有無は変えない
+- `is_wait`（#2257）: `accept` の判定は `transit::is_wait_kind`（`input.kind` が `wait` か）だけを呼び、宣言を解析しない。
+  `wait_of` も種類の判定に同じ関数を使う。宣言の壊れた `wait` も種類は `wait` なので、入力では受け付けない（従来どおり）
+- 索引（#2256）: `load_ir` の uid の重複検査で作る節点の索引を、参照の解決・`caller` の検査・`find_auto_wait_cycle` に
+  渡し、読み込みごとに 1 回だけ作る
+- 文書（#2261 の残り）: `transit.rs` の冒頭の「扱わないこと」から `busy` を外し、着地が動かせる `wait` の Step で処理中を
+  始めることを書いた。`fast_forward.rs` の規則 4 と、着地で `wait_of` を 1 回だけ求める直し（#2251 の 2 点目・#2248）は
+  PR #2254 の `311dd50a` で済んでいた
+- 試験: `crates/core/tests/wait_step.rs` の 3 件で警告文を固定した。処理中の取り消しの入力
+  （`ep1_a_cancel_input_during_the_wait_does_not_accept_early`）は従来の文 1 件、
+  遷移の上限で処理中でなくなった `wait`（`ep1_an_input_to_a_wait_step_that_is_not_busy_does_not_accept`）と壊し方の表の
+  6 行（`ep1_broken_wait_declarations_warn_on_entry_and_never_run`）の取り消しの入力は新しい文 1 件。壊し方の表の受付・
+  達成 0 件・状態を変えない判定は、整理の前の main でも通る（作り替えの前に挙動を固めた）。警告文の 2 件は整理の前の
+  main で落ちることを 2026-11-27 に確かめた
 - 限界: 試験の作成者は AI で、人の確認は得ていない。
 
 ### 5.550 Step に入ったときのフォーカスの試験の判定の範囲（TASK-457。A11Y-17・A11Y-20・FEND-20。#998。TASK-379 の決定。spec の D-119）

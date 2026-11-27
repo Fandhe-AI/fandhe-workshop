@@ -32,9 +32,15 @@
 //! （通常の着地・呼び出し元への戻り）に無効にし、新しい Step の写しは受付の時点をログから導く（SAFE-35）。
 //! 古い Step の写しが、巡回で同じ Step に戻った後の停止の戻り先やチェックポイントに残らない。
 //!
+//! # `wait` の Step への着地（EP-1）
+//!
+//! 着地先が動かせる `wait` の Step（[`wait_of`] が `Runnable`）なら、`land` が `run.busy` を最初の進行から立てる
+//! （状態は `Entered` のまま。受付は最後の進行で `tick` が起こす）。宣言の壊れた `wait` は処理中にせず、着地で
+//! `Warning` を 1 件だけ出す。
+//!
 //! # 扱わないこと
 //!
-//! 遷移先の `on_enter` の効果・`busy` を立てること・
+//! 遷移先の `on_enter` の効果・
 //! `ChapterCompleted`・`completed`・飛ばした Step の記録（TASK-217。開始の着地そのものは `begin` が `move_to` を通す）は、後続（TASK-235〜241）が扱う。
 //! それらは本モジュールの歩行器を通して拡張する前提で、巡回の検出に要る最小のたどりだけを置く。
 //! 遷移の条件（`when`）は評価できないので、`next` は無条件の最初の辺だけを採る（[`crate::confirm`] と同じ）。
@@ -115,7 +121,8 @@ pub(crate) enum Wait {
 }
 
 /// Step の `wait` の宣言を判定する。生の宣言から「この `wait` を動かしてよいか」を読むのはここだけで、着地（`land`）・
-/// 入力（`accept`）・進行（`tick`）・読み込みの輪（`ir_load`）はこの結果だけを使う（同じ宣言への判断を食い違わせない）。
+/// 進行（`tick`）・読み込みの輪（`ir_load`）はこの結果だけを使う（同じ宣言への判断を食い違わせない）。入力（`accept`）は
+/// `wait` かだけを使うので、種類の判定（[`is_wait_kind`]）だけを呼ぶ。
 ///
 /// `wait` かは `input.kind` だけで決める。動かせるのは、入力の宣言が `WaitSpec` で読め（余分な欄を持たない。pack の
 /// `compile` と同じ）、`processing` が空でなく全項目が読め、確認の宣言が読め（`select_judge::confirm_decl`）、確認を省く
@@ -123,16 +130,11 @@ pub(crate) enum Wait {
 /// 宣言で `tick` が `Warning` を返して宛先が残り、表示層が同じ進行を予約し直し続ける。`load_ir` はこの IR を断らない
 /// （#2247）ので、ここで止める（fail-closed）。
 pub(crate) fn wait_of(step: &fandhe_workshop_contract::ir::Step) -> Wait {
-    use fandhe_workshop_contract::input_spec::{InputKind, WaitSpec};
+    use fandhe_workshop_contract::input_spec::WaitSpec;
     let Some(decl) = step.input.as_ref().and_then(Value::as_object) else {
         return Wait::No;
     };
-    if decl
-        .get("kind")
-        .and_then(Value::as_str)
-        .and_then(InputKind::from_str_opt)
-        != Some(InputKind::Wait)
-    {
+    if !is_wait_kind(step) {
         return Wait::No;
     }
     let mut rest = decl.clone();
@@ -153,6 +155,19 @@ pub(crate) fn wait_of(step: &fandhe_workshop_contract::ir::Step) -> Wait {
     } else {
         Wait::Broken
     }
+}
+
+/// Step の入力の種類（`input.kind`）が `wait` か。[`wait_of`] が `Wait::No` 以外を返すのと同じで、宣言の残りは読まない
+/// （`accept` の受付を止める判定は種類だけを使う。#2257）。
+pub(crate) fn is_wait_kind(step: &fandhe_workshop_contract::ir::Step) -> bool {
+    use fandhe_workshop_contract::input_spec::InputKind;
+    step.input
+        .as_ref()
+        .and_then(Value::as_object)
+        .and_then(|d| d.get("kind"))
+        .and_then(Value::as_str)
+        .and_then(InputKind::from_str_opt)
+        == Some(InputKind::Wait)
 }
 
 /// 動かせる `wait` の Step（[`Wait::Runnable`]）なら、最初の進行を待つ処理中の値を返す（EP-1・EVT-20）。それ以外は `None`
