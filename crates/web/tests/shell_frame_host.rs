@@ -245,6 +245,16 @@ fn each_tabpanel_holds_its_mount() {
     }
 }
 
+/// Tab の順を右から始めるため、入れ物の中の DOM 順は右→左である（TASK-379 の決定。TASK-457）。
+/// 見た目の 2 列は CSS が tabpanel の id で列を指定して保つ（1 列目が左）。
+#[test]
+fn css_keeps_left_in_column_1_while_dom_puts_right_first() {
+    let start = APP_CSS.find("@media (min-width: 960px)").unwrap();
+    let block = &APP_CSS[start..];
+    assert!(block.contains(".sh-panes > #pane-artifacts { grid-column: 1; grid-row: 1; }"));
+    assert!(block.contains(".sh-panes > #pane-ops { grid-column: 2; grid-row: 1; }"));
+}
+
 fn find_panel<'a>(n: &'a Node, id: &str) -> Option<&'a Node> {
     if attr(n, "id") == Some(id) {
         return Some(n);

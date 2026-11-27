@@ -273,21 +273,36 @@ fn on_draft_select_request() {
         window.set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), 0);
 }
 
-/// ホストが通知する「キーで選んだタブへのフォーカス移動」の要求を受け、`set_timeout(0)` でフォーカスを移す
-/// （`EngineHost::set_pane_focus_request` の通知先。TASK-517 2/2。`a11y::tab_key_target` の契約）。
-///
-/// 予約するだけにして再入を避ける。コールバックの時点で描画は済んでおり、`aria-selected="true"` のタブが移り先である。
-/// 要素が無い・フォーカスできないときは何もしない（安全側）。
+/// ホストが通知する「キーで選んだタブへのフォーカス移動」の要求を受け、描画の後に `aria-selected="true"` のタブへ
+/// フォーカスを移す（`EngineHost::set_pane_focus_request` の通知先。TASK-517 2/2。`a11y::tab_key_target` の契約）。
 fn on_pane_focus_request() {
+    schedule_focus(&[SELECTED_TAB_SELECTOR]);
+}
+
+/// ホストが通知する「Step に入った」を受け、描画の後に右の主操作へフォーカスを移す（`EngineHost::set_step_focus_request`
+/// の通知先と、マウントの直後。TASK-457。spec の FEND-20・D-119）。主操作は [`MAIN_OP_SELECTORS`] の先に見つかったもの。
+/// 幅 960px 未満で操作タブが選ばれていなければ、ホストは通知しない（glue はタブを切り替えない）。
+fn on_step_focus_request() {
+    schedule_focus(&MAIN_OP_SELECTORS);
+}
+
+/// `set_timeout(0)` で、`selectors` の先に見つかった要素へフォーカスを移す。予約するだけにして再入を避ける。
+/// コールバックの時点で描画は済んでいる。要素が無い・フォーカスできないときは何もしない（安全側）。
+fn schedule_focus(selectors: &'static [&'static str]) {
     let Some(window) = web_sys::window() else {
         return;
     };
     let callback = Closure::once_into_js(move || {
-        if let Some(root) = DRAFT_ROOT.with(|r| r.try_borrow().ok().and_then(|slot| slot.clone())) {
-            if let Some(tab) = find_in_root(&root, SELECTED_TAB_SELECTOR)
-                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+        let Some(root) = DRAFT_ROOT.with(|r| r.try_borrow().ok().and_then(|slot| slot.clone()))
+        else {
+            return;
+        };
+        for sel in selectors {
+            if let Some(el) =
+                find_in_root(&root, sel).and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
             {
-                let _ = tab.focus();
+                let _ = el.focus();
+                return;
             }
         }
     });
@@ -387,6 +402,12 @@ pub(crate) fn draft_snapshot() -> Option<(usize, bool, String)> {
 const DRAFT_SELECTOR: &str = "[data-testid=\"draft-input\"]";
 const SELECTED_TAB_SELECTOR: &str = "[role=\"tab\"][aria-selected=\"true\"]";
 const SUBMIT_SELECTOR: &str = "[data-testid=\"submit-input\"]";
+/// Step に入ったときにフォーカスを置く右の主操作。先に見つかったものを使う（[`on_step_focus_request`]）。
+const MAIN_OP_SELECTORS: [&str; 3] = [
+    DRAFT_SELECTOR,
+    "[data-testid=\"choice-btn\"]",
+    "[data-testid=\"approval-btn\"]",
+];
 
 /// root 配下の要素を引く。要素の取得の呼び出し箇所をここ 1 つに保つ（`glue_contract` が箇所数を固定する）。
 /// 見つからない場合・不正なセレクタは `None`（安全側）。
@@ -808,6 +829,7 @@ pub(crate) fn mount_host(root_id: &str, mut host: EngineHost) -> Result<(), JsVa
         // 自前の変換中の印を Enter・Esc の判定に届ける（JUDGE-14・JUDGE-16。TASK-276）。
         host.set_composing_probe(Box::new(is_composing));
         host.set_pane_focus_request(Box::new(on_pane_focus_request));
+        host.set_step_focus_request(Box::new(on_step_focus_request));
         host.set_save_request(Box::new(on_save_request));
         host.set_save_cancel(Box::new(on_save_cancel));
         // 書き出しの URL は `blob:`（履歴の中身を URL に載せない。SAVE-16）。drop で破棄する。作れなければリンクを出さない。
@@ -839,6 +861,8 @@ pub(crate) fn mount_host(root_id: &str, mut host: EngineHost) -> Result<(), JsVa
     if let Some(root) = DRAFT_ROOT.with(|r| r.try_borrow().ok().and_then(|slot| slot.clone())) {
         sync_draft(&root, false);
     }
+    // 開いた時点の Step に入ったことになるので、右の主操作へフォーカスを置く（spec の D-119）。
+    on_step_focus_request();
     Ok(())
 }
 

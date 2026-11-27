@@ -216,7 +216,8 @@ fn pane(mount: PaneMount, children: Vec<Node>, wide: bool) -> Node {
 }
 
 /// 枠を組む。`[tablist, 入れ物]` を返し、呼び出し側が root の子として並べる。
-/// 入れ物の中の DOM 順は左→右で、2 列の grid の 1 列目が左になる。`selected` は 960px 未満で見せる領域、`changed` は
+/// 入れ物の中の DOM 順は右→左にする。Tab の順を「右の主操作 → 右の補助 → 左の行 → 上部」にするためである（TASK-379 の決定。
+/// #980 の 2026-11-21）。見た目の 2 列（1 列目が左）は `static/app.css` が tabpanel の id で列を指定して保つ。`selected` は 960px 未満で見せる領域、`changed` は
 /// 見えていない間に変化があったタブ（SHELL-5）、`wide` は幅 960px 以上か（tabpanel の役割を外す。D-118）である。
 pub fn frame(
     left: Vec<Node>,
@@ -229,8 +230,8 @@ pub fn frame(
         "div",
         vec![("class", PANES_CLASS)],
         vec![
-            pane(PaneMount::Left, left, wide),
             pane(PaneMount::Right, right, wide),
+            pane(PaneMount::Left, left, wide),
         ],
     );
     [tablist(selected, changed), panes]

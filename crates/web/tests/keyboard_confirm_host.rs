@@ -6,16 +6,21 @@
 //! 規則（選ばれたビューの宣言 ID が引ける行はすべて指せる）は仮置きで、確定は TASK-470・TASK-347 の後続と TASK-739 の担当である。
 //! 試験では `unwrap` を使ってよい。
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::ir::Ir;
+use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
-use fandhe_workshop_core::input::Op;
+use fandhe_workshop_core::input::{CheckpointId, Control, Op};
 use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::{load_ir, Session};
+use fandhe_workshop_web::a11y::PaneTab;
 use fandhe_workshop_web::artifact_view::{PointTarget, POINT_ACTION};
 use fandhe_workshop_web::engine_parts::standard_registry;
+use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
 use fandhe_workshop_web::parts::Component;
 use serde_json::Value;
@@ -129,5 +134,128 @@ fn 宣言_id_が引けないビューの行は表示だけで_4_属性が付か�
     let tag = row_open_tag(&h);
     for name in ["data-action", "data-payload", "data-row", "tabindex"] {
         assert_eq!(attr(&tag, name), None, "{name} が付いてはいけない");
+    }
+}
+
+/// 通知の回数を数える通知先を結ぶ。
+fn counted(h: &mut EngineHost) -> Rc<Cell<u32>> {
+    let count = Rc::new(Cell::new(0u32));
+    let c = Rc::clone(&count);
+    h.set_step_focus_request(Box::new(move || c.set(c.get() + 1)));
+    count
+}
+
+fn point_row(h: &mut EngineHost) {
+    let payload = attr(&row_open_tag(h), "data-payload").unwrap();
+    h.update(EngineHost::decode_action(POINT_ACTION, &payload).unwrap());
+    drain(h);
+}
+
+fn ctl(c: Control) -> HostAction {
+    HostAction::Engine(Op::Control(c))
+}
+
+fn export(h: &EngineHost) -> String {
+    let ExportGate::Ready(b) = h.export_live() else {
+        panic!("書き出せない");
+    };
+    String::from_utf8(b).unwrap()
+}
+
+/// Step に入った経路だけで、右の主操作へのフォーカスの要求が 1 回出る（TASK-457。spec の FEND-20・D-119。`docs/testing.md` 5.550）。
+/// 「入った」は 1 回の `update` の前後で現在の Step が変わったか、`Entered` があるとき。履歴の読み込みは常に入ったとみなす。
+/// 開いた直後は glue の `mount_host` が直接要求するため、ブラウザの `ch1-keyboard.test.mjs`（st-1-1 の時点）が受け持つ。
+#[test]
+fn step_に入った経路だけ主操作へのフォーカスを要求する() {
+    let mut h = host_with(|_| {});
+    let count = counted(&mut h);
+    let mut seen = 0;
+    let mut row = |h: &mut EngineHost, name: &str, want: u32, act: &dyn Fn(&mut EngineHost)| {
+        act(h);
+        seen += want;
+        assert_eq!(count.get(), seen, "{name}");
+    };
+    row(
+        &mut h,
+        "同じ Step の中の下書き・送信・進行",
+        0,
+        &|h| {
+            h.update(EngineHost::decode_action("draft", "/make-note first-note").unwrap());
+            h.update(EngineHost::decode_action("submit", "").unwrap());
+            drain(h);
+        },
+    );
+    row(&mut h, "チェックポイントの保存", 0, &|h| {
+        h.update(ctl(Control::Save))
+    });
+    row(&mut h, "同じ Step への復帰", 0, &|h| {
+        h.update(ctl(Control::Restore(CheckpointId(1))));
+        drain(h);
+    });
+    assert_eq!(current(&h), "main/st-1");
+    row(
+        &mut h,
+        "同じ Step への入り直し（GoTo）",
+        1,
+        &|h| {
+            h.update(ctl(Control::GoTo(StepUid("main/st-1".to_owned()))));
+        },
+    );
+    row(&mut h, "遷移（行を指す確認）", 1, &|h| {
+        h.update(EngineHost::decode_action("draft", "/make-note first-note").unwrap());
+        h.update(EngineHost::decode_action("submit", "").unwrap());
+        drain(h);
+        point_row(h);
+    });
+    assert_eq!(current(&h), "main/st-2");
+    let at_st2 = export(&h);
+    row(&mut h, "別の Step への復帰", 1, &|h| {
+        h.update(ctl(Control::Restore(CheckpointId(1))));
+        drain(h);
+    });
+    assert_eq!(current(&h), "main/st-1");
+    row(
+        &mut h,
+        "履歴の読み込み（Step が変わる）",
+        1,
+        &|h| {
+            h.update(HostAction::ImportHistory(at_st2.clone()));
+        },
+    );
+    assert_eq!(current(&h), "main/st-2");
+    row(&mut h, "履歴の読み込み（同じ Step）", 1, &|h| {
+        let same = export(h);
+        h.update(HostAction::ImportHistory(same));
+    });
+}
+
+/// 幅 960px 未満の 3 つの場面（spec の D-119。`docs/testing.md` 5.550）。操作タブが選ばれていれば要求し、選ばれていなければ
+/// 要求せずタブも切り替えず、後から操作タブを選んでも要求しない。幅 960px 以上はタブの選択によらず要求する。
+#[test]
+fn 狭い画面では操作タブが選ばれているときだけ要求しタブを切り替えない() {
+    for (wide, pane, want) in [
+        (false, PaneTab::Ops, 1),
+        (false, PaneTab::Artifacts, 0),
+        (true, PaneTab::Artifacts, 1),
+    ] {
+        let at = format!("wide={wide} pane={pane:?}");
+        let mut h = accepted();
+        let count = counted(&mut h);
+        h.update(HostAction::SetWide(wide));
+        h.update(HostAction::SelectPane(pane));
+        point_row(&mut h);
+        assert_eq!(current(&h), "main/st-2", "{at}");
+        assert_eq!(count.get(), want, "{at}: Step に入ったとき");
+        let selected = if pane == PaneTab::Ops {
+            "ops"
+        } else {
+            "artifacts"
+        };
+        assert!(
+            render_component_html(&h).contains(&format!("data-pane=\"{selected}\"")),
+            "{at}: タブが切り替わった"
+        );
+        h.update(HostAction::SelectPane(PaneTab::Ops));
+        assert_eq!(count.get(), want, "{at}: 後から操作タブを選んだとき");
     }
 }

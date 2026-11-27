@@ -11,6 +11,9 @@
 //   - 各段で、停止ボタンが 1 件で見えている
 //   - 選択肢・左の行・答えの選択肢・承認のボタン・確認の「はい」の実クリックで、最後まで進む
 //   - 危険な要素・実行・CSP 違反・ダイアログが 0 件である
+//   - Step に入ったときのフォーカス（FEND-20・D-119。TASK-457）: 主操作は入力欄 → 最初の選択肢 → 最初の承認の順に先に
+//     見つかったもので、開いた直後の st-1 は最初の選択肢、st-3 は最初の承認へ移る。どれも無い st-2 では右の領域へ移さない
+//     （移らないことは、フォーカスの予約の後に置いた setTimeout(0) を待ってから見る）。対照の既定の教材では入力欄へ移る
 //   - 対照: クエリなしの既定の教材では、入力欄・送信・候補の一覧が 1 件ずつ出る
 //
 // 確かめないこと:
@@ -79,6 +82,12 @@ async function assertNoInputArea(page, at) {
 
 const count = (page, sel) => page.locator(sel).count();
 
+// フォーカスが `sel` の最初の要素に移るのを待つ。
+const focusOnFirst = (page, sel) => page.waitForFunction((s) => document.activeElement === document.querySelector(s), sel, { timeout: T });
+
+// フォーカスの予約（glue の setTimeout(0)）の後に置いたタイマーを待つ。予約より後に積まれるので、戻った時点で予約は済んでいる。
+const afterFocusTimer = (page) => page.evaluate(() => new Promise((r) => { setTimeout(r, 0); }));
+
 async function runNoInput(page) {
   await waitMounted(page);
   const yes = () => page.getByRole('button', { name: 'はい', exact: true }).click();
@@ -88,6 +97,7 @@ async function runNoInput(page) {
   await assertNoInputArea(page, 'st-1 入力待ち');
   assert.equal(await count(page, CHOICE), 2);
   assert.equal(await count(page, APPROVAL), 0);
+  await focusOnFirst(page, CHOICE);
   await page.click(`${CHOICE}[data-choice="opt-a"]`);
   await accepted(page, 'main/st-1');
   await assertNoInputArea(page, 'st-1 確認待ち');
@@ -98,6 +108,8 @@ async function runNoInput(page) {
   await assertNoInputArea(page, 'st-2 入力待ち');
   assert.equal(await count(page, CHOICE), 0);
   assert.equal(await count(page, APPROVAL), 0);
+  await afterFocusTimer(page);
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('#pane-ops'))), false, 'st-2: 主操作が無いので右の領域へ移さない');
   await page.click(ROW, { timeout: T });
   await accepted(page, 'main/st-2');
   await assertNoInputArea(page, 'st-2 確認待ち');
@@ -109,6 +121,7 @@ async function runNoInput(page) {
   await assertNoInputArea(page, 'st-3 入力待ち');
   assert.equal(await count(page, APPROVAL), 3);
   assert.equal(await count(page, CHOICE), 0);
+  await focusOnFirst(page, APPROVAL);
   await yes();
   await accepted(page, 'main/st-3');
   await assertNoInputArea(page, 'st-3 確認待ち');
@@ -127,6 +140,7 @@ async function runDefault(page) {
   for (const sel of ['[data-testid="draft-input"]', '[data-testid="submit-input"]', '[data-testid="candidate-list"]', STOP]) {
     assert.equal(await count(page, sel), 1, sel);
   }
+  await focusOnFirst(page, '[data-testid="draft-input"]');
 }
 
 for (const csp of [true, false]) {

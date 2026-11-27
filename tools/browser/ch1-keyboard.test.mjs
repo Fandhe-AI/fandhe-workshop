@@ -8,12 +8,16 @@
 //   U1  試験用 IR の CH-1 の 6 Step の入力方式・確認の種類・宛先が、本ファイルの表（CH1）と一致する（判定にブラウザは使わない。ただし before が dist と Chromium を要するため前提は共通。操作の順序のずれの検出）。
 //   K1  `?fixture=ch0-3-chapters&start=s-1-1` を CH-1 の先頭から st-1-6 の達成まで通す（CSP あり・なし）。ページ内のマウスのイベント 0・
 //       ドライバ側の監視 0・許さないキー 0・raw-trigger の click 0。確認のキーは Enter（左の行・選択肢）と Space（左の行・選択肢）の両方を使う。
+//       各 Step に入った時点のフォーカスが右の主操作（入力欄、無ければ最初の選択肢）にあり、Tab の総数が 42 回以下
+//       （TASK-457。TASK-379 の決定。#980 の 2026-11-21。2026-11-12 の 84 回の半分）。Step ごとの内訳を記録する。
 //   N1  確認のキーを押さないと達成にならない（時間が経っても受付のまま）。
 //   N2  実クリックは、ドライバ側とページ内の 2 つの計数に出て、終わりの判定が失敗する。
 //
 //   K2  （#979。TASK-374 2/2）同じ CH-1 の 1 回の完走に、拒否の後の入力の保持（st-1-1）・処理中の Esc での停止と送り直し（st-1-5）・
 //       チェックポイントの保存 → 誤答 → 復帰（st-1-6）を入れ、完走に使った Tab の回数を総数・Step ごとの内訳で記録する（CSP あり・なし）。
-//       判定するのは CSP あり・なしでの総数と内訳の一致と、総数が 1 以上であることだけで、値の固定はしない（5.516 の 84 回・PoC-2 の 98 回とは画面と場面が違う）。
+//       判定するのは CSP あり・なしでの総数と内訳の一致と、総数が 1 以上であることと、各 Step に入った時点のフォーカスが右の主操作に
+//       あることで、値の固定はしない（5.516 の K1・PoC-2 の 98 回とは画面と場面が違う）。入った時点のフォーカスを待ってから次の操作に
+//       移るのは、glue が描画の後のタイマーでフォーカスを移すため（待たずに Tab を押すと移す前後で回数が揺れる）。
 //
 // 確かめないこと: 本物の教材（TASK-612〜620）。
 // 幅 960px 未満の tablist（矢印キーが要る）。信頼されない click（detail 0）の計数。出力に入力した値は出さない。
@@ -26,7 +30,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages,
 } from './harness.mjs';
 import {
-  engine, ledger, install, at, ports, waitCount, keyTo, rowSel, REJECTED, CLARIFIED, NEXT, T, DRAFT, SUBMIT, LOG, draftValue,
+  engine, ledger, install, at, ports, waitCount, keyTo, rowSel, REJECTED, CLARIFIED, NEXT, T, DRAFT, SUBMIT, LOG, draftValue, CHOICE, APPROVAL,
 } from './ch0-3-journey.mjs';
 import {
   ALLOWED_KEYS, installInputCounter, guardPage, keyOnlyDriver,
@@ -54,6 +58,23 @@ const CH1 = [
   { uid: 'main/st-1-5', input: 'command', confirm: 'point_at', target: 'cards/sample' },
   { uid: 'main/st-1-6', input: 'choice', confirm: 'answer', target: 'ans-restored' },
 ];
+
+// CH-1 の K1 の Tab の総数の上限（TASK-379 の決定。#980 の 2026-11-21。基準は 2026-11-12 の 84 回の半分）。
+const K1_TAB_LIMIT = 42;
+
+// mark で積んだ時点の Tab の累計から、Step ごとの回数を出す。
+const tabsPerStep = (tabs) => Object.fromEntries(CH1.map((r, i) => {
+  const name = r.uid.slice('main/'.length);
+  const prev = i === 0 ? 'start' : CH1[i - 1].uid.slice('main/'.length);
+  return [name, tabs[name] - tabs[prev]];
+}));
+
+// Step に入った時点のフォーカスが右の主操作（入力欄、無ければ最初の選択肢、それも無ければ最初の承認のボタン）にあるかを待って返す
+// （TASK-379 の決定。glue は描画の後のタイマーで移すので、時間の上限つきで待つ）。
+const focusOnMainOp = (page) => page.waitForFunction((sels) => {
+  const main = sels.map((s) => document.querySelector(s)).find((e) => e);
+  return !!main && document.activeElement === main;
+}, [DRAFT, CHOICE, APPROVAL], { timeout: 5000 }).then(() => true, () => false);
 
 let browser;
 
@@ -92,10 +113,10 @@ test('U1: 試験用 IR の CH-1 の 6 Step が本ファイルの表と一致す�
 });
 
 // 試験の設定の画面を、計数つきの context で CH-1 の先頭から開く。
-async function openCh1(csp, fn) {
+async function openCh1(csp, fn, width = 1280) {
   let L;
   await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
-    const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 900 } });
+    const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 900 } });
     const counter = await installInputCounter(context);
     L = ledger();
     await page.goto(`${srv.url}${QUERY}`);
@@ -140,6 +161,38 @@ async function finish({ page, rec, L, counter }, g, scene, { stopped = false } =
   return c;
 }
 
+// フォーカスの所属。右の主操作・右の補助（主操作以外の #pane-ops）・左の行（#pane-artifacts）・上部（それ以外）。body は null。
+const regionOf = (page) => page.evaluate((sels) => {
+  const a = document.activeElement;
+  // 試験の設定だけにある口（keydown-probe など。配信物には無い）は所属に数えない。
+  if (!a || a === document.body || a.closest('[data-testid="keydown-probe"]')) return null;
+  if (a === sels.map((s) => document.querySelector(s)).find((e) => e)) return 'main';
+  if (a.closest('#pane-ops')) return 'aux';
+  return a.closest('#pane-artifacts') ? 'left' : 'top';
+}, [DRAFT, CHOICE, APPROVAL]);
+
+// R1（TASK-457。spec の D-119。docs/testing.md 5.550）: 幅 960px 以上（1280px と、2 列の行指定の無い 1100px）で、Step に入った
+// 時点の主操作から実際に Tab を押し、主操作に戻るまでに移ったフォーカスの所属の並び（続けて同じ所属は 1 つにまとめる）を丸ごと比べる。
+// 上部を先に通る順・補助と左の行の入れ替わりを落とす。CH-1 の各 Step で、入った直後（下書き・送信の前）に測る。
+for (const width of [1280, 1100]) {
+  test(`R1: 幅 ${width}px で、主操作から Tab で移る領域の順が 右の主操作 → 右の補助 → 左の行 → 上部`, { timeout: 120000 }, async () => {
+    const L = await openCh1(true, async ({ page, L: l }) => {
+      await at(page, 'main/st-1-1', 'entered');
+      l.check('R1', '入った時点のフォーカスが右の主操作', await focusOnMainOp(page));
+      const seen = ['main'];
+      for (let i = 0; i < 200; i += 1) {
+        await page.keyboard.press('Tab');
+        const r = await regionOf(page);
+        if (r === 'main') break;
+        if (r && seen.at(-1) !== r) seen.push(r);
+      }
+      console.log(`R1 (${width}px): ${seen.join(' → ')}`);
+      l.check('R1', '所属の並びが main → aux → left → top', JSON.stringify(seen) === JSON.stringify(['main', 'aux', 'left', 'top']));
+    }, width);
+    assert.deepEqual(L.failed(), []);
+  });
+}
+
 for (const csp of [true, false]) {
   const mode = `CSP ${csp ? 'あり' : 'なし'}`;
   test(`K1: CH-1 の 6 Step を Tab・Enter・Space・Shift+Enter・Esc と文字だけで達成まで通す（${mode}）`, { timeout: 300000 }, async () => {
@@ -149,8 +202,11 @@ for (const csp of [true, false]) {
       await at(page, 'main/st-1-1', 'entered');
       ctx.L.check(S, '開始点が st-1-1 で CH-0 の状態が 0 件', Object.keys((await engine(page)).stateWithoutLog.run.slices.main.status).every((u) => !u.startsWith('main/st-0-')));
       ctx.L.check(S, '開始直後の口', JSON.stringify(await ports(page)) === JSON.stringify(PLAIN));
+      ctx.L.check(S, 'main/st-1-1 に入った時点のフォーカスが右の主操作', await focusOnMainOp(page));
       const g = guardPage(page);
       const d = keyOnlyDriver(g.page);
+      const tabs = { start: g.keyboard.used.Tab };
+      const mark = (name) => { tabs[name] = g.keyboard.used.Tab; };
       let rejected = 0;
       let clarified = 0;
       const reject = async (uid) => {
@@ -170,8 +226,10 @@ for (const csp of [true, false]) {
         ctx.L.check(S, `${uid} 確認待ちの口`, JSON.stringify(await ports(page)) === JSON.stringify(expectedPorts));
         const n0 = await achievedCount(page);
         await act();
-        if (next) await at(page, next, 'entered');
-        else await at(page, uid, 'achieved');
+        if (next) {
+          await at(page, next, 'entered');
+          ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
+        } else await at(page, uid, 'achieved');
         ctx.L.check(S, `${uid} 確認のキーで達成`, (await statusOf(page, uid)) === 'achieved');
         ctx.L.check(S, `${uid} 達成が 1 件だけ増える`, (await achievedCount(page)) === n0 + 1);
       };
@@ -179,6 +237,7 @@ for (const csp of [true, false]) {
       const noConfirm = async (uid, next) => {
         await at(page, next, 'entered');
         ctx.L.check(S, `${uid} 確認なしで達成`, (await statusOf(page, uid)) === 'achieved');
+        ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
       };
 
       // st-1-1: 拒否 → 受付 → 左の行を Enter で指す。
@@ -186,12 +245,15 @@ for (const csp of [true, false]) {
       await reject('main/st-1-1');
       await d.send('/help');
       await confirmFlow('main/st-1-1', PLAIN, () => d.point('cards/help-1'), 'main/st-1-2');
+      mark('st-1-1');
       // st-1-2: Tab 補完。
       await d.completeAndSend('/he', '/help');
       await noConfirm('main/st-1-2', 'main/st-1-3');
+      mark('st-1-2');
       // st-1-3: Shift+Enter の複数行。
       await d.sendMultiline('memo line 1', 'memo line 2');
       await noConfirm('main/st-1-3', 'main/st-1-4');
+      mark('st-1-3');
       // st-1-4: 問い返し → 順序違いの拒否 → Esc の取り消し → 選択肢を Enter で答える。
       await d.send('/new-idea');
       await clarify('main/st-1-4');
@@ -199,20 +261,27 @@ for (const csp of [true, false]) {
       await reject('main/st-1-4');
       await d.esc();
       await confirmFlow('main/st-1-4', CHOICES2, () => d.choose('asked-back', 'Enter'), 'main/st-1-5');
+      mark('st-1-4');
       // st-1-5: 処理中を待って受付 → 左の行を Space で指す。
       await d.send('/make-card sample');
       await confirmFlow('main/st-1-5', PLAIN, async () => {
         await keyTo(g.page, rowSel('cards/sample'));
         await g.page.keyboard.press('Space');
       }, 'main/st-1-6');
+      mark('st-1-5');
       // st-1-6: 選択肢 → 選択肢を Space で答える。最後の達成で完走。
       await at(page, 'main/st-1-6', 'entered');
       await d.choose('opt-right');
       await confirmFlow('main/st-1-6', CHOICES2, () => d.choose('ans-restored', 'Space'), null);
       await waitCount(page, NEXT, 1);
+      mark('st-1-6');
 
       const c = await finish(ctx, g, S);
-      console.log(`K1 (${mode}): キー ${JSON.stringify(c.keys)}・Tab ${g.keyboard.used.Tab} 回（観察のみ）・文字 ${c.chars}・マウス ${c.mouse}・監視 ${g.log.calls}`);
+      const per = tabsPerStep(tabs);
+      const total = g.keyboard.used.Tab - tabs.start;
+      ctx.L.check(S, 'Tab の総数が内訳の合計と一致', Object.values(per).reduce((a, b) => a + b, 0) === total);
+      ctx.L.check(S, `Tab の総数が ${K1_TAB_LIMIT} 回以下`, total <= K1_TAB_LIMIT);
+      console.log(`K1 (${mode}): キー ${JSON.stringify(c.keys)}・Tab total=${total} perStep=${JSON.stringify(per)}・文字 ${c.chars}・マウス ${c.mouse}・監視 ${g.log.calls}`);
     });
     console.log(`K1 (${mode}): ${L.summary()} 項目`);
     assert.deepEqual(L.failed(), []);
@@ -245,6 +314,7 @@ for (const csp of [true, false]) {
       const { page } = ctx;
       const S = 'K2';
       await at(page, 'main/st-1-1', 'entered');
+      ctx.L.check(S, 'main/st-1-1 に入った時点のフォーカスが右の主操作', await focusOnMainOp(page));
       const g = guardPage(page);
       const d = keyOnlyDriver(g.page);
       const tabs = { start: g.keyboard.used.Tab };
@@ -266,13 +336,16 @@ for (const csp of [true, false]) {
         ctx.L.check(S, `${uid} 受付の時点で未達成`, (await statusOf(page, uid)) === 'accepted');
         ctx.L.check(S, `${uid} 確認待ちの口`, JSON.stringify(await ports(page)) === JSON.stringify(expectedPorts));
         await act();
-        if (next) await at(page, next, 'entered');
-        else await at(page, uid, 'achieved');
+        if (next) {
+          await at(page, next, 'entered');
+          ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
+        } else await at(page, uid, 'achieved');
         ctx.L.check(S, `${uid} 確認のキーで達成`, (await statusOf(page, uid)) === 'achieved');
       };
       const noConfirm = async (uid, next) => {
         await at(page, next, 'entered');
         ctx.L.check(S, `${uid} 確認なしで達成`, (await statusOf(page, uid)) === 'achieved');
+        ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
       };
       // 拒否の後の入力の保持。欄の値は送った文のままで全体が選択され、Tab で出て戻っても保たれる。
       const keepAfterReject = async (uid, sent) => {
@@ -368,14 +441,7 @@ for (const csp of [true, false]) {
       const total = g.keyboard.used.Tab - tabs.start;
       const saveMove = tabs.save - tabs['st-1-5'];
       const restoreMove = tabs.restore - tabs.save;
-      const per = {
-        'st-1-1': tabs['st-1-1'] - tabs.start,
-        'st-1-2': tabs['st-1-2'] - tabs['st-1-1'],
-        'st-1-3': tabs['st-1-3'] - tabs['st-1-2'],
-        'st-1-4': tabs['st-1-4'] - tabs['st-1-3'],
-        'st-1-5': tabs['st-1-5'] - tabs['st-1-4'],
-        'st-1-6': tabs['st-1-6'] - tabs['st-1-5'],
-      };
+      const per = tabsPerStep(tabs);
       ctx.L.check(S, 'Tab の総数が 1 以上で内訳の合計と一致', total >= 1 && Object.values(per).reduce((a, b) => a + b, 0) === total);
       ctx.L.check(S, 'ページ内の Tab の数がドライバ側と一致', c.keys.Tab === g.keyboard.used.Tab);
       K2_RESULTS.set(mode, { total, per, saveMove, restoreMove });

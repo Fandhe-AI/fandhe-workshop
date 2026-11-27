@@ -921,6 +921,10 @@ pub struct EngineHost {
     draft_select_pending: bool,
     /// キーで選んだタブへフォーカスを移す要求の通知先。未設定なら通知しない（`a11y::tab_key_target` の契約）。
     pane_focus_request: Option<DraftSyncRequest>,
+    /// Step に入ったとき、右の主操作へフォーカスを移す要求の通知先。未設定なら通知しない（TASK-379 の決定。TASK-457）。
+    step_focus_request: Option<DraftSyncRequest>,
+    /// この `update` の中で Step に入ったか（`step_engine` と `install_recorded` が立てる。spec の D-119）。
+    step_entered: bool,
     /// 履歴が変わったときの通知先（変更の後の遅延保存。TASK-318）。未設定なら通知しない。
     save_request: Option<DraftSyncRequest>,
     /// 即時の保存が済んだとき、予約済みの遅延保存を無効にさせる通知先（TASK-318）。未設定なら通知しない。
@@ -1080,6 +1084,8 @@ impl EngineHost {
             draft_select_request: None,
             draft_select_pending: false,
             pane_focus_request: None,
+            step_focus_request: None,
+            step_entered: false,
             save_request: None,
             save_cancel: None,
             history_changed: false,
@@ -1257,6 +1263,8 @@ impl EngineHost {
             draft_select_request: None,
             draft_select_pending: false,
             pane_focus_request: None,
+            step_focus_request: None,
+            step_entered: false,
             save_request: None,
             save_cancel: None,
             history_changed: false,
@@ -1714,6 +1722,12 @@ impl EngineHost {
     /// キーで選んだタブへフォーカスを移す通知先を結ぶ。`pane-key` の `update` の中から呼ばれ、Runtime にも App にも触れてはならない。
     pub fn set_pane_focus_request(&mut self, f: DraftSyncRequest) {
         self.pane_focus_request = Some(f);
+    }
+
+    /// Step に入ったとき、右の主操作へフォーカスを移す通知先を結ぶ（TASK-379 の決定。TASK-457。spec の FEND-20・D-119）。
+    /// Step に入った `update` の末尾から呼ばれ、Runtime にも App にも触れてはならない。
+    pub fn set_step_focus_request(&mut self, f: DraftSyncRequest) {
+        self.step_focus_request = Some(f);
     }
 
     /// 拒否で残した下書きを、まだ選択するべきか。glue が選択の直前に読む（読み取り専用）。
@@ -2529,6 +2543,8 @@ impl EngineHost {
             self.probe.install_count = self.probe.install_count.saturating_add(1);
         }
         let d = derive(recorded.session());
+        // 履歴の読み込み・差し替えは Step に入ったとみなす（spec の D-119）。
+        self.step_entered = true;
         self.draft_recorded = String::new();
         self.model.recorded = Some(recorded);
         self.model.projection = d.projection;
@@ -2764,6 +2780,11 @@ impl EngineHost {
                 .model
                 .session()
                 .is_some_and(|s| s.state().run.busy.is_some());
+        // Step に入った: 前後で現在の Step が変わった（チェックポイントからの復帰は `Restored` だけで `Entered` を出さない）か、
+        // 入った記録がある（同じ Step への入り直し。core の `go_to.rs`）。spec の D-119。
+        self.step_entered |= entered_now
+            || self.model.session().map(|s| s.state().run.current.as_ref())
+                != Some(prev_step.as_ref());
         let hold = reduce_busy && !boundary && !entered_now;
         if hold && self.model.left_hold.is_none() {
             self.model.left_hold = Some(LeftHold {
@@ -3462,6 +3483,8 @@ impl Component for EngineHost {
         let ff_before = self.fast_forward_offer();
         // Step の題・do・本文も前後で比べる（TASK-525）。
         let step_before = self.step_text_key();
+        // Step に入ったか（`step_engine` が立てる）は、この `update` の分だけを見る（D-119）。
+        self.step_entered = false;
         // 表示だけの間は、閲覧に必要な action（allowlist）以外を全部捨てる（fail-closed。VER-8）。通すのは表示だけを変える action と、
         // モードから出る経路（試験の設定の読み込み・差し替え）に限る。新しい action は既定で捨てられる。
         // 下書きの変更を捨てたときは、DOM の値を戻させる。
@@ -3803,6 +3826,13 @@ impl Component for EngineHost {
         }
         if self.step_text_key() != step_before && !self.dirty.contains(&STEP_BODY_FIELD.name) {
             self.dirty.push(STEP_BODY_FIELD.name);
+        }
+        // Step に入ったら、右の主操作へフォーカスを移させる。幅 960px 未満で操作タブが選ばれていなければ、通知せず
+        // タブも切り替えない（spec の FEND-20・D-119）。
+        if self.step_entered && (self.wide || self.pane == PaneTab::Ops) {
+            if let Some(f) = self.step_focus_request.as_ref() {
+                f();
+            }
         }
         // 履歴を差し替えた action では、前の履歴の印を持ち越さず（消したまま）、前後も比べない。
         if !self.pane_baseline_reset {
