@@ -815,3 +815,24 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 ### 根拠の試験
 
 - `crates/pack/tests/do_levels.rs` の `task301_input_head_echoes_the_typed_hidden_command_even_at_level_b`（観察として固定）と `pack50_level_b_wrong_order_next_action_hides_skill_name`
+
+## A11Y-1: 右の入力欄に名前が無く、axe の `label` の違反が出る（#1021）
+
+### 状態
+
+- 2026-11-28: 配信する設定の画面を幅 1280px で axe-core 4.11.0 により検査すると、46 回の検査のすべてで `label`（critical）が
+  右の入力欄 `textarea`（`data-testid="draft-input"`）に出る。ほかの違反は 0 件
+
+### 限界
+
+- 入力欄は `label` 要素・`aria-label`・`aria-labelledby` のどれも持たない（`crates/web/src/hello.rs` の「欄に aria は付けない（a11y の契約）」）。
+  読み上げでは欄の名前が読まれない
+- A11Y-1 の「違反 0 件」は未達。直すかと直し方（a11y の契約の見直しを含む）は決めていない
+
+### 回避
+
+- なし
+
+### 根拠の試験
+
+- `tools/browser/axe-1280.test.mjs` の A1（`KNOWN` として固定）。記録は `docs/testing.md` の 5.555
