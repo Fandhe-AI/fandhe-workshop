@@ -23,6 +23,7 @@
 //! 既知の限界: `processing` を持つ確認省略の Step は、進行の間「受付済み（確認待ち）」が出て、最後の進行で
 //! 「達成」になる。語は契約の版 1 の固定語であり、`Entered`・`NotStarted`・`Skipped` の語は未決のため語なしのまま。
 
+use fandhe_workshop_contract::confirm_spec::ConfirmKind;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::instance;
@@ -60,4 +61,37 @@ pub fn step_status(session: Option<&Session>) -> Option<StepStatus> {
         }
     }
     None
+}
+
+/// 確認が「左の変化を指す」（`point_at`）Step の確認待ちで、状態の語の後ろに添える次の一手（#2289）。
+/// 「受付済み（確認待ち）」だけでは何を確かめれば進むのかが分からず、確かめる口（成果物の行）は右のエリアの外にある。
+/// 答え・承認の確認はボタンが右のエリアに出るため添えない。
+pub const POINT_AT_HINT: &str = "次の一手: 成果物で変化の印が付いた行を押して確かめてください";
+
+/// 次の一手の文。現在の Step が確認待ち（`Accepted` かつ処理中でない）で、確認が `point_at` のときだけ
+/// [`POINT_AT_HINT`]、それ以外（未読込・宣言が読めないを含む）は空にする。条件は `offers` の確認待ちの読み方と同じ。
+pub fn next_hint(session: Option<&Session>) -> &'static str {
+    let Some(s) = session else { return "" };
+    let state = s.state();
+    let Some(uid) = state.run.current.as_ref() else {
+        return "";
+    };
+    if state.run.busy.is_some() || s.step_status(uid) != StepStatus::Accepted {
+        return "";
+    }
+    let point_at = s
+        .ir()
+        .nodes
+        .iter()
+        .find(|n| n.uid == uid.0)
+        .and_then(|n| n.step.confirm.as_ref())
+        .and_then(|c| c.get("kind"))
+        .and_then(|k| k.as_str())
+        .and_then(ConfirmKind::from_str_opt)
+        == Some(ConfirmKind::PointAt);
+    if point_at {
+        POINT_AT_HINT
+    } else {
+        ""
+    }
 }

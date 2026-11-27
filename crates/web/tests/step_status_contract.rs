@@ -297,3 +297,84 @@ fn 束縛点は語が変わった操作でだけ_dirty_になる() {
         assert!(!host.dirty_fields().contains(&WORD_FIELD), "tick {i}");
     }
 }
+
+// ---- 確認待ちの次の一手と「実行:」の前置き（#2289） ----
+
+const HINT_FIELD: &str = "step_next_hint";
+const POINT_AT_HINT: &str = "次の一手: 成果物で変化の印が付いた行を押して確かめてください";
+
+/// `part-log` の直接の子の要素のうち、`class="step-next"` の文字。
+fn hint_in_view(host: &EngineHost) -> String {
+    let view = host.view();
+    let log = find(&view, "part-log").expect("part-log");
+    let Node::Element { children, .. } = log else {
+        panic!("part-log is not an element");
+    };
+    let hints: Vec<&Node> = children
+        .iter()
+        .filter(|c| attr(c, "class") == Some("step-next"))
+        .collect();
+    assert_eq!(hints.len(), 1, "step-next はちょうど 1 つ");
+    text_of(hints[0])
+}
+
+/// 描画と束縛値が同じ次の一手を指すこと。
+fn assert_hint(host: &EngineHost, want: &str) {
+    assert_eq!(hint_in_view(host), want);
+    match host.bound_value(HINT_FIELD) {
+        Some(BoundValue::Text(s)) => assert_eq!(s, want),
+        other => panic!("{HINT_FIELD}: {other:?}"),
+    }
+}
+
+#[test]
+fn 指す確認の_step_は確認待ちのときだけ次の一手を添える() {
+    let mut host = begun_host();
+    assert_hint(&host, "");
+    host.update(make_note());
+    // 処理中は確認の口が開いていないため添えない。
+    assert_shows(&host, ACCEPTED);
+    assert_hint(&host, "");
+    for i in 0..TOTAL_TICKS {
+        host.update(tick(i));
+    }
+    assert_shows(&host, ACCEPTED);
+    assert_hint(&host, POINT_AT_HINT);
+    assert!(host.dirty_fields().contains(&HINT_FIELD));
+    // 外れた指し先では確認待ちのままなので残す。
+    host.update(point("elsewhere/none"));
+    assert_hint(&host, POINT_AT_HINT);
+    // 達成して次の Step へ移ったら消す。
+    host.update(point("notes/draft"));
+    assert_shows(&host, ACHIEVED);
+    assert_hint(&host, "");
+}
+
+#[test]
+fn 承認の確認と確認を省く_step_では次の一手を添えない() {
+    let mut host = begun_host();
+    host.update(go_to("main/st-3"));
+    host.update(approve());
+    assert_shows(&host, ACCEPTED);
+    assert_hint(&host, "");
+    let mut host = begun_host();
+    host.update(go_to("main/st-2"));
+    host.update(choose());
+    assert_shows(&host, ACHIEVED);
+    assert_hint(&host, "");
+}
+
+#[test]
+fn 状態表示の語の前に実行と書き_カードの札の待機中と分ける() {
+    let host = begun_host();
+    let view = host.view();
+    let Node::Element { children, .. } = find(&view, "part-log").expect("part-log") else {
+        panic!("part-log is not an element");
+    };
+    let at = children
+        .iter()
+        .position(|c| attr(c, TESTID_ATTR) == Some("run-status"))
+        .expect("run-status");
+    assert!(at > 0, "run-status の前に前置きがある");
+    assert_eq!(children[at - 1], Node::Text("実行: ".to_owned()));
+}

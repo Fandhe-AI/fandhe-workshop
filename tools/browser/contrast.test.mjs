@@ -7,11 +7,13 @@
 //      枠の通知は、Chrome 以外の UA で開いたときの案内（browser-notice）を 1 件出して測る
 //   どちらも、見えている文字のすべてが AA（通常 4.5:1、大きな文字 3:1）を満たし、組（文字色と合成後の背景色）が PAIRS（色の組の一覧）に載っていること、
 //   画面に `<style>` 要素と `style` 属性が 0 件であることを確かめる
+//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）の 4 辺の枠が実線 1px 以上で、線の色と外側・内側の背景の比が
+//      3:1 以上（1.4.11）であり、押せる印（`::after`）があること（#2290）。文字ではないので PAIRS には載せない
 //   C1 計算器の自己確認。既知の色の組（4.5:1・3:1 の境目、半透明の背景の合成、大きな文字の線引き）を計算し、期待の比と合否になる
 // 計算: 背景は要素から html までの `background-color` を、白い canvas（color-scheme を宣言しない）の上へ順に重ねる。文字色の alpha も合成する。
 //   相対輝度は WCAG 2.2 の式（sRGB、閾値 0.04045）。比は小数 2 桁へ切り捨てる（丸めで合格にしない）。
 //   大きな文字は 24px 以上、または太字（font-weight 700 以上）で 18.66px 以上（WCAG の 18pt・14pt。1pt = 4/3px）
-// 範囲外: 境界線・フォーカスの輪（`currentColor` とその 30%。文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
+// 範囲外: 指せる行（P3）以外の境界線・フォーカスの輪（`currentColor` とその 30%。文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
 //   視覚的にだけ隠した欄（`.a11y-live`。1px に切り抜く）、祖先でない要素との重なり（この画面に重ねる配置は無い）、画像の中の文字、
 //   人の目の評価（AI による代理の計算であり、人の評価には数えない）。背景画像・opacity・filter を持つ祖先は計算できないため違反にする（fail-closed）
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。CSP ありだけで流す（色は CSP で変わらない）。
@@ -233,6 +235,69 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
   assert.deepEqual(r.fails, [], 'AA を満たさない文字');
   assert.deepEqual(r.unknown, [], '一覧に無い組');
   assert.ok(r.pairs.has('#000000 on #ffffff'), '既定の組が現れる');
+});
+
+// 指せる行の境界の計算器（#2290）。見えている `[data-action="ui"]` ごとに、4 辺の線が実線で 1px 以上あり、
+// 線の色が外側（親までの合成の背景）と内側（行の背景を重ねた色）の両方に対して 3:1 以上か（WCAG 2.2 の 1.4.11）と、
+// 押せる印（`::after` の content）があるかを返す。計算の式は measure と同じ。
+function measureRows() {
+  const parse = (s) => {
+    const m = /^rgba?\(([^)]*)\)$/.exec(s);
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  const over = (t, u) => ({ r: t.r * t.a + u.r * (1 - t.a), g: t.g * t.a + u.g * (1 - t.a), b: t.b * t.a + u.b * (1 - t.a), a: 1 });
+  const lum = (c) => {
+    const f = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (x, y) => { const [hi, lo] = [lum(x), lum(y)].sort((a, b) => b - a); return Math.floor(((hi + 0.05) / (lo + 0.05)) * 100) / 100; };
+  const bgOf = (el) => {
+    const chain = [];
+    for (let a = el; a; a = a.parentElement) chain.unshift(a);
+    return chain.reduce((bg, a) => over(parse(getComputedStyle(a).backgroundColor) ?? { r: 0, g: 0, b: 0, a: 0 }, bg), { r: 255, g: 255, b: 255, a: 1 });
+  };
+  const out = [];
+  for (const el of document.querySelectorAll('[data-action="ui"]')) {
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const cs = getComputedStyle(el);
+    const outer = bgOf(el.parentElement);
+    const inner = bgOf(el);
+    const sides = ['top', 'right', 'bottom', 'left'].map((side) => {
+      const c = parse(cs.getPropertyValue(`border-${side}-color`));
+      const width = parseFloat(cs.getPropertyValue(`border-${side}-width`));
+      const style = cs.getPropertyValue(`border-${side}-style`);
+      const line = c ? over(c, outer) : null;
+      return { side, width, style, outer: line ? ratio(line, outer) : 0, inner: line ? ratio(line, inner) : 0 };
+    });
+    const mark = getComputedStyle(el, '::after').content;
+    out.push({ row: el.getAttribute('data-row'), sides, mark });
+  }
+  return out;
+}
+
+test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、4 辺の枠（背景との比 3:1 以上）と押せる印を持つ（#2290）', { timeout: 300000 }, async () => {
+  const rows = [];
+  await withPage({ query: '?fixture=ch0-3-chapters' }, async (page) => {
+    const L = ledger();
+    await journey(page, mouseDriver(page), 'contrast-rows', L, null, {
+      chaptered: true,
+      onStep: async (uid, phase) => { for (const r of await page.evaluate(measureRows)) rows.push({ at: `${uid}/${phase}`, ...r }); },
+    });
+    assert.deepEqual(L.failed(), []);
+  });
+  assert.ok(rows.length > 0, '指せる行が 1 つ以上現れる（空振りの防止）');
+  const fails = [];
+  for (const { at, row, sides, mark } of rows) {
+    for (const s of sides) {
+      if (s.style !== 'solid' || s.width < 1 || s.outer < 3 || s.inner < 3) fails.push(`${at} ${row} ${s.side}: ${s.style} ${s.width}px outer=${s.outer} inner=${s.inner}`);
+    }
+    if (mark === 'none' || mark === 'normal' || mark === '') fails.push(`${at} ${row}: no mark`);
+  }
+  const min = Math.min(...rows.flatMap((r) => r.sides.flatMap((s) => [s.outer, s.inner])));
+  console.log(`# diagnostic: 指せる行 ${rows.length} 件（時点ごとの延べ）・境界の比の最小 ${min}`);
+  assert.deepEqual(fails, [], '枠・比・押せる印の欠け');
 });
 
 test('C1 計算器の自己確認。既知の組が期待の比と合否になり、半透明の背景を祖先から合成し、計算できない祖先を違反にする', { timeout: 120000 }, async () => {

@@ -343,7 +343,27 @@ button {
 /* 見えていない側に変化があったタブ（SHELL-5）。名前の「（変化あり）」に加え、点線の下線でも示す（色に頼らない）。 */
 [data-testid="pane-tab"].sh-tab-changed { text-decoration: underline dotted; text-underline-offset: 3px; }
 [data-testid="view-list"] > li { padding: 0.2rem 0; }
-[data-action="ui"] { cursor: pointer; border-radius: 0.25rem; }
+/* 指せる行（押すと確かめになる行）。文字だけでは押せると分からず、タッチにはホバーも無いため、枠と右端の「›」で
+  押せることを示す（#2290）。枠は文字の色で、背景との比 3:1（WCAG 1.4.11）は contrast.test.mjs の P3 が測る。
+  :where で詳細度を 0 にし、変化の印の左の太線（data-mark）を上書きしない。「›」は読み上げに出さない（代替の文字を空にする）。 */
+:where([data-action="ui"]) { border: 1px solid currentColor; }
+/* 余白は view-list の行の規則（padding: 0.2rem 0）より詳細度を上げて上書きする。左右の margin はインデント（.d1 など）に任せる。 */
+[data-testid="view-list"] [data-action="ui"] {
+  position: relative;
+  margin-block: 0.25rem;
+  padding: 0.1rem 0.875rem 0.1rem 0.25rem;
+  cursor: pointer;
+  border-radius: 0.25rem;
+}
+[data-testid="view-list"] [data-action="ui"]::after {
+  content: "›" / "";
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  transform: translateY(-50%);
+  font-size: 1.125em;
+  line-height: 1;
+}
 
 /* Step の本文の見出しは題より小さくし、入力欄までの縦の長さを詰める。 */
 [data-testid="step-body"] h1 { font-size: 1.15rem; margin: 1rem 0 0.5rem; }
@@ -377,6 +397,8 @@ button {
   border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
 }
 [data-testid="step-status"] { margin-left: 0.75em; }
+/* 確認待ちの次の一手（#2289）。状態の語の次の行に出す。空のときは行を作らない。 */
+[data-testid="part-log"] > .step-next:not(:empty) { display: block; }
 [data-testid="part-log-list"] { margin: 0.5rem 0; padding-left: 1.25em; }
 [data-testid="part-log-list"] > li[data-kind="received"] { font-weight: bold; }
 
@@ -428,6 +450,9 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 [data-view="document"] > li[data-kind="item"] { flex-wrap: wrap; }
 .dr-title, .dr-state { max-width: 100%; overflow-wrap: anywhere; }
 .dr-detail { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+/* 指せる行（#2290）は枠と右端の「›」の分だけ中が狭く、幅 960px の左の領域では 8rem の下限だと補足が次の行へ落ちる
+  （2026-11-28 の測定で余りは 9px）。指せる行に限って下限を 1rem 下げる。 */
+[data-view="document"] > li[data-action="ui"] > .dr-detail { flex-basis: 7rem; }
 
 /* 本文の区画（ART-18）は行の flex の項目で、既定の `min-width: auto` が長い行の幅まで広がるため、`pre` の `overflow-x: auto` だけでは
   効かず行とページが横にはみ出す（#2092）。`min-width: 0` で区画を行の幅に収め、`pre` を区画の中で横にスクロールさせる。
