@@ -19,7 +19,7 @@ source "${DIR}/lib.sh"
 SOURCE="${INSTALL_SKILLS_SOURCE:-https://github.com/Fandhe-AI/agent-specialist-skills.git}"
 # 上げるときは skills-lock.json の 6 件の computedHash も同じ変更で書き換える（食い違うと本スクリプトが止まる）
 PIN="${INSTALL_SKILLS_PIN:-c06030f4d0101fba003c7e369046252b6cac5bd6}"
-SKILLS="designer-accessibility designer-interaction designer-typography designer-ux-research designer-ux-writing designer-web"
+SKILLS=(designer-accessibility designer-interaction designer-typography designer-ux-research designer-ux-writing designer-web)
 
 ROOT="${ROOT_DIR}"
 case "$#" in
@@ -78,7 +78,7 @@ if [ "${head}" != "${PIN}" ]; then
 fi
 
 bad=0
-for name in ${SKILLS}; do
+for name in "${SKILLS[@]}"; do
   want="$(jq -r --arg n "${name}" '.skills[$n].computedHash // empty' "${ROOT}/skills-lock.json")"
   if [ ! -d "${SRC}/skills/${name}" ]; then
     echo "error: ${name}: not found in ${SOURCE} at ${PIN}" >&2
@@ -97,8 +97,8 @@ if [ "${bad}" -ne 0 ]; then
 fi
 
 mkdir -p "${ROOT}/.agents/skills"
-for name in ${SKILLS}; do
+for name in "${SKILLS[@]}"; do
   rm -rf "${ROOT}/.agents/skills/${name}"
   cp -R "${SRC}/skills/${name}" "${ROOT}/.agents/skills/${name}"
 done
-log "installed: ${SKILLS}"
+log "installed: ${SKILLS[*]}"

@@ -11,17 +11,20 @@ reject_args "$(basename "$0")" "$@"
 require_cmd git
 require_cmd jq
 require_cmd shasum
+require_cmd mktemp
+require_cmd rm
+require_cmd mkdir
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 INSTALL="${DIR}/install-skills.sh"
-SKILLS="designer-accessibility designer-interaction designer-typography designer-ux-research designer-ux-writing designer-web"
+SKILLS=(designer-accessibility designer-interaction designer-typography designer-ux-research designer-ux-writing designer-web)
 
 # 偽の取得元: 6 件とも SKILL.md（中身 "x\n"）。designer-web だけ references/a.md（中身 "a\n"）を足し、
 # 並び順が大文字小文字を無視した順（references/ が SKILL.md より先）であることも判定に入れる。
 SRC="${TMP_DIR}/src"
 mkdir -p "${SRC}"
 git -C "${SRC}" init --quiet
-for name in ${SKILLS}; do
+for name in "${SKILLS[@]}"; do
   mkdir -p "${SRC}/skills/${name}"
   printf 'x\n' >"${SRC}/skills/${name}/SKILL.md"
 done
