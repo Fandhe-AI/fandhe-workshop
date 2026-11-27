@@ -32,13 +32,19 @@ const ALLOWED_A = CASES.filter((c) => c.allowed && c.variant === 'a');
 const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0';
 
 // 色の組の一覧（#1007 の成果物。docs/testing.md 5.551 の表の写し）。キーは「文字色 on 合成後の背景色」、値は出所。
-// ここに無い組が画面に出たら失敗する（一覧の更新漏れの検出）。
-const PAIRS = {
+// ここに無い組が画面に出たら失敗する（一覧の更新漏れの検出）。VIEW_PAIRS は左のビューの組で、P1 で全件が現れることも確かめる。
+const VIEW_PAIRS = {
   '#000000 on #ffffff': '既定の文字色（CanvasText）と白い canvas。枠・右・左の印なしの行・ボタン（背景 transparent）',
   '#000000 on #e0f1e3': '既定の文字色と追加の印の背景 rgba(46, 160, 67, 0.15)',
   '#000000 on #f9e4e6': '既定の文字色と削除の印の背景 rgba(207, 34, 46, 0.12)',
   '#000000 on #f5edd9': '既定の文字色と変更の印の背景 rgba(191, 135, 0, 0.15)',
   '#757575 on #ffffff': '入力欄の placeholder（ブラウザの既定の色）と白。アプリのデモの入力欄',
+};
+// 右のエリアだけに出る組。OS を選ぶ欄（select）は app.css が背景を指定せず、ブラウザの既定の背景になる。
+// Linux の Chromium は ButtonFace（#efefef）、macOS は白で、macOS の画面には現れない（P2 では現れることを求めない）。
+const PAIRS = {
+  ...VIEW_PAIRS,
+  '#000000 on #efefef': 'OS を選ぶ欄（os-select）の既定の文字色と、Linux の Chromium の select の既定の背景（ButtonFace）',
 };
 
 let browser;
@@ -195,7 +201,7 @@ test('P1 左のビューの変種 (b) 7 種 × 前後 × 外観 4 値で、文�
       assert.deepEqual(r.violations, [], `${theme}: 計算できない祖先・インラインのスタイル`);
       assert.deepEqual(r.fails, [], `${theme}: AA を満たさない文字`);
       assert.deepEqual(r.unknown, [], `${theme}: 一覧に無い組`);
-      assert.ok(Object.keys(PAIRS).every((k) => r.pairs.has(k)), `${theme}: 一覧の 5 組がすべて現れる（空振りの防止）`);
+      assert.ok(Object.keys(VIEW_PAIRS).every((k) => r.pairs.has(k)), `${theme}: 左のビューの 5 組がすべて現れる（空振りの防止）`);
       all.push(JSON.stringify([...r.pairs.keys()].sort()));
       // 変種 (a) は製品に出ない（D-108）。判定せず diagnostic に残す。
       const a = judge(await sweep(page, theme, ALLOWED_A));
