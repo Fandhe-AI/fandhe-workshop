@@ -144,6 +144,11 @@ jobs:
       - name: make test-check-sibling-free
         run: make test-check-sibling-free
 
+      # スキルの取得スクリプト（scripts/install-skills.sh。#2277）自体の回帰テスト。偽の取得元で数秒・通信なし。
+      # 本体の make install-skills は通信が要るため CI には入れない。既存ジョブへの step 追加で、必須チェックは変わらない。
+      - name: make test-install-skills
+        run: make test-install-skills
+
       # ビルド・試験の経路の棚卸し検査（scripts/check-build-inventory.sh。TASK-77 2/2）自体の回帰テスト。見本の repo で数秒。
       # 本体の make check-build-inventory は関門化が TASK-96 の承認事項のため CI には入れない。既存ジョブへの step 追加で、必須チェックは変わらない。
       - name: make test-check-build-inventory
