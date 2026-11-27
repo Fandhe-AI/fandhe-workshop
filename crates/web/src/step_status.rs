@@ -42,6 +42,14 @@ pub fn step_status(session: Option<&Session>) -> Option<StepStatus> {
         StepStatus::Achieved => return Some(StepStatus::Achieved),
         _ => {}
     }
+    last_achieved(s).map(|_| StepStatus::Achieved)
+}
+
+/// ログの末尾から読んで、最後の意味のある出来事が達成で、状態の上でもその Step が達成のとき、その Step の uid。
+/// 読み飛ばすイベントと倒し方は [`step_status`] の規則 3 と同じ（受講者が次に操作すれば `None` に戻る）。
+/// 本文の頭の「Step M を達成しました」（#2291）も同じ規則で出し、右の「達成」と食い違わないようにする。
+pub fn last_achieved(s: &Session) -> Option<&StepUid> {
+    let state = s.state();
     for ev in s.log().iter().rev() {
         match ev {
             Event::Entered { .. }
@@ -54,8 +62,8 @@ pub fn step_status(session: Option<&Session>) -> Option<StepStatus> {
             | Event::Warning { .. }
             | Event::Ignored { .. } => {}
             Event::Achieved { at, .. } => {
-                return (status_of(&at.step) == StepStatus::Achieved)
-                    .then_some(StepStatus::Achieved);
+                return (instance::status_of(s.ir(), &state.run, &at.step) == StepStatus::Achieved)
+                    .then_some(&at.step);
             }
             _ => return None,
         }

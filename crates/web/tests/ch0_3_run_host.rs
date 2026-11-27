@@ -85,6 +85,55 @@ fn title_text(h: &EngineHost) -> String {
     s
 }
 
+/// 画面の `data-testid` の要素の文字（無ければ `None`）。多くて 1 個であることも確かめる。
+fn testid_text(h: &EngineHost, id: &str) -> Option<String> {
+    fn text_of(n: &fandhe_frontend_core::Node) -> String {
+        match n {
+            fandhe_frontend_core::Node::Text(t) => t.clone(),
+            fandhe_frontend_core::Node::Element { children, .. } => {
+                children.iter().map(text_of).collect()
+            }
+            _ => String::new(),
+        }
+    }
+    fn go(n: &fandhe_frontend_core::Node, id: &str, out: &mut Vec<String>) {
+        if let fandhe_frontend_core::Node::Element {
+            attrs, children, ..
+        } = n
+        {
+            if attrs.iter().any(|(k, v)| k == "data-testid" && v == id) {
+                out.push(text_of(n));
+            }
+            for c in children {
+                go(c, id, out);
+            }
+        }
+    }
+    let mut v = Vec::new();
+    go(&h.view(), id, &mut v);
+    assert!(v.len() <= 1, "{id} は多くて 1 個");
+    v.pop()
+}
+
+/// 達成した Step の知らせの期待値（#2291）。`step_body` を呼ばず、IR の章（`unit`）の中の並びから数える。
+fn expected_achieved(done: &str, current: &str) -> String {
+    let ir: Value = serde_json::from_slice(&std::fs::read(data_path()).unwrap()).unwrap();
+    let nodes = ir["nodes"].as_array().unwrap();
+    let node = |uid: &str| nodes.iter().find(|n| n["uid"] == uid).unwrap();
+    let (d, c) = (node(done), node(current));
+    if d["unit"] == c["unit"] {
+        let m = nodes
+            .iter()
+            .filter(|n| n["scope"] == "main" && n["unit"] == d["unit"])
+            .position(|n| n["uid"] == done)
+            .unwrap()
+            + 1;
+        format!("Step {m} を達成しました")
+    } else {
+        format!("「{}」を達成しました", d["step"]["title"].as_str().unwrap())
+    }
+}
+
 /// 通しを流し、最後の状態を返す。各手の判定・現在の Step・状態を確かめる。
 fn run_journey(h: &mut EngineHost) -> SessionState {
     let moves = journey();
@@ -93,6 +142,7 @@ fn run_journey(h: &mut EngineHost) -> SessionState {
         let before = state(h).log.len();
         let place_before = place_text(h);
         let title_before = title_text(h);
+        let current_before = state(h).run.current.unwrap().0;
         mv.apply(h);
         // Step の題が変わった手の直後は、その field が dirty に積まれる（TASK-525。FEND-3）。
         if title_text(h) != title_before {
@@ -127,6 +177,18 @@ fn run_journey(h: &mut EngineHost) -> SessionState {
             "手 {i} {mv:?}: 現在の Step"
         );
         assert_eq!(status_of(&s, current), status, "手 {i} {mv:?}: 状態");
+        // 前の Step を達成して次の Step に入った手の後だけ、本文の頭に達成の知らせが出る（#2291）。
+        // それ以外（受付・拒否・章の移動・最後の Step の達成）の後は出ない。
+        let achieved_prev = s.log[before..]
+            .iter()
+            .any(|e| matches!(e, Event::Achieved { at, .. } if at.step.0 == current_before));
+        let want = (achieved_prev && current != current_before)
+            .then(|| expected_achieved(&current_before, current));
+        assert_eq!(
+            testid_text(h, "step-achieved"),
+            want,
+            "手 {i} {mv:?}: 達成の知らせ"
+        );
         // 「模擬」を含む版 2 の枠が、どの手の後にも残る（TASK-523。SHELL-6）。
         let v = h.view();
         assert_eq!(

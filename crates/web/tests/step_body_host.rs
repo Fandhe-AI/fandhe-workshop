@@ -199,6 +199,43 @@ fn 本文は見出し_一覧_表の構造を保ち外部の画像は出ない() 
 }
 
 #[test]
+fn 題は見出しにせず_本文の_h1_が_step_の最初の見出しになる() {
+    // 教材の本文は `# 題` で始まることが多い。題を見出しにすると同じ題を h2・h1 の順で 2 回聞く（#2292）。
+    let mut v = ir_json();
+    let title = v["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["uid"] == UID)
+        .unwrap()["step"]["title"]
+        .clone();
+    let body = json!({"version":1,"blocks":[
+        {"t":"heading","level":1,"children":[{"t":"text","text":title}]},
+        {"t":"paragraph","children":[{"t":"text","text":"本文"}]}
+    ]});
+    set_node(&mut v, UID, |n| n["body_doc"] = body);
+    let view = host(load(&v), UID, GuidanceLevel::A).view();
+    assert_frame_ok(&view);
+    let t = only(&view, "step-title").expect("題が出る");
+    assert!(
+        matches!(t, Node::Element { tag, .. } if *tag == "p"),
+        "題は p"
+    );
+    let sec = only(&view, "step-text").expect("区画");
+    let heads: usize = ["h1", "h2", "h3", "h4", "h5", "h6"]
+        .iter()
+        .map(|h| count_tag(sec, h))
+        .sum();
+    assert_eq!(
+        (count_tag(sec, "h1"), heads),
+        (1, 1),
+        "見出しは本文の h1 だけ"
+    );
+    // 達成して入った直後でない Step には知らせが出ない。
+    assert!(only(&view, "step-achieved").is_none());
+}
+
+#[test]
 fn 題と_do_の中の記号は文字のまま出る() {
     let mut v = ir_json();
     set_node(&mut v, UID, |n| {
