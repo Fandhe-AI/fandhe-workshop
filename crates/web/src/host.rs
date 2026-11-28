@@ -471,6 +471,9 @@ pub enum FixtureName {
     Chain1001,
 }
 
+/// 右の列の「設定」の群（OS の選択と早送り）の入れ物の CSS クラス（#2295。`static/app.css` が区切りの線を引く）。
+pub const SETTINGS_CLASS: &str = "sh-settings";
+
 /// `raw` の action で試験用の教材への差し替えを指す固定の接頭辞（試験の設定だけ）。
 ///
 /// 後ろは [`FixtureName`] の名前（`answer`・`approval`・`approval-candidates`・`approval-reapprove`・`views`・`ui-action`・`cycle-enter-self`・`cycle-enter-2`・`cycle-exit-2`・`cycle-d07`・`chain-1000`・`chain-1001`）だけ。`Op` の JSON は `{` か `[` で始まるため衝突しない。
@@ -3223,15 +3226,32 @@ impl EngineHost {
         }
     }
 
-    /// 右のエリア（操作）の列。Step の題・do・本文を先頭、入力欄の `main`、早送りの区画（停止ボタンの直後。SHELL-24）、
-    /// 右に置く部品（登録順）、「次の章へ進む」（末尾）の順（いずれも仮置き。最終の配置は TASK-534・TASK-548）。
-    fn right_column(&self, parts: Vec<Node>) -> Vec<Node> {
+    /// 右のエリア（操作）の列。Step の題・do・本文を先頭に、3 つの群を「入力と送信」「結果」「設定」の順に並べ、
+    /// 「次の章へ進む」を末尾に置く（#2295）。
+    /// - 入力と送信: 入力欄の `main`（入力欄・送信・停止と押せない理由・操作の説明）
+    /// - 結果: 右に置く部品を登録順に並べ、ログの部品（状態表示とログ）の直後に送信済みの一覧（`log-list`）を置く
+    /// - 設定: OS の選択（入力欄のある教材だけ）と早送りの区画（SHELL-24）を [`SETTINGS_CLASS`] の入れ物に包む
+    fn right_column(&self, parts: Vec<(PartKind, Node)>) -> Vec<Node> {
         let mut right = vec![
             self.step_text_node(),
-            self.input.view(),
-            fast_forward_section(&self.fast_forward_offer()),
+            self.input
+                .input_main(crate::run_status::run_status(self.model.session())),
         ];
-        right.extend(parts);
+        let mut log_placed = false;
+        for (kind, node) in parts {
+            right.push(node);
+            if kind == PartKind::Log {
+                right.push(self.input.log_view());
+                log_placed = true;
+            }
+        }
+        // ログの部品を登録しない登録簿でも、送信済みの一覧は結果の群（部品の後ろ）に置く。
+        if !log_placed {
+            right.push(self.input.log_view());
+        }
+        let mut settings: Vec<Node> = self.input.settings_view().into_iter().collect();
+        settings.push(fast_forward_section(&self.fast_forward_offer()));
+        right.push(el("div", vec![("class", SETTINGS_CLASS)], settings));
         right.push(next_chapter_list(self.next_chapter_offer().as_ref()));
         right
     }
@@ -3266,7 +3286,6 @@ impl EngineHost {
                     .filter(|(k, _)| {
                         crate::shell_frame::pane_of(*k) == crate::shell::PaneMount::Right
                     })
-                    .map(|(_, n)| n)
                     .collect(),
             ),
         };
@@ -3869,11 +3888,11 @@ impl Component for EngineHost {
         // 部品は種類ごとに左（成果物）・右（操作）へ振り分け、枠（`shell_frame`）の取り付け点に載せる（TASK-517 1/2）。
         // 左は `workshop-parts` に包んで置く。右は入力欄の `main` の後ろに、部品を登録順に直接並べる。
         let mut left: Vec<Node> = Vec::new();
-        let mut right_parts: Vec<Node> = Vec::new();
+        let mut right_parts: Vec<(PartKind, Node)> = Vec::new();
         for (kind, node) in self.registry.views(&self.model) {
             match crate::shell_frame::pane_of(kind) {
                 crate::shell::PaneMount::Left => left.push(node),
-                crate::shell::PaneMount::Right => right_parts.push(node),
+                crate::shell::PaneMount::Right => right_parts.push((kind, node)),
             }
         }
         let left = vec![el("div", vec![("data-testid", "workshop-parts")], left)];

@@ -21,7 +21,7 @@ use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
 use fandhe_workshop_web::key_route::{effect_for, field_state, KeydownEffect};
 
-const OS_FIELDS: [&str; 2] = ["key_hint", "op_guide"];
+const OS_FIELDS: [&str; 2] = ["key_hint", "copy_hint"];
 
 fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -63,7 +63,7 @@ fn effect(input: &KeyInput, has_text: bool, open: bool) -> KeydownEffect {
     effect_for(decide(input, &field_state(has_text, open)))
 }
 
-/// 操作の後の観察を 1 つの文字列にする。OS の表示の dirty（`key_hint`・`op_guide`）だけは除く。
+/// 操作の後の観察を 1 つの文字列にする。OS の表示の dirty（`key_hint`・`copy_hint`）だけは除く。
 fn snapshot(host: &EngineHost) -> String {
     let session = host.model().session().unwrap();
     let dirty: Vec<&str> = host

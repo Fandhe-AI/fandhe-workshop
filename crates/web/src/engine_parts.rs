@@ -68,7 +68,10 @@ use crate::secret_notice::{
 use crate::stale_notice::{stale_notice_text, STALE_NOTICE_FIELD};
 use crate::step_status::{next_hint, step_status};
 use crate::task_tree;
-use crate::terminal_area::{step_status_word, RUN_STATUS_TESTID, STATE_ATTR, STEP_STATUS_TESTID};
+use crate::terminal_area::{
+    step_status_word, stop_reason, RUN_STATE_FIELD, RUN_STATUS_TESTID, STATE_ATTR,
+    STEP_STATUS_TESTID, STOP_REASON_FIELD,
+};
 use crate::view_only_notice::{view_only_notice_text, VIEW_ONLY_NOTICE_FIELD};
 use crate::view_select::{
     declared_views, tab_kinds, view_label, ACTION_SELECT_VIEW, SELECTED_ATTR,
@@ -93,7 +96,7 @@ const F_LOG: &[PartField] = &[
         kind: FieldKind::Bound,
     },
     PartField {
-        name: "run_status_state",
+        name: RUN_STATE_FIELD,
         kind: FieldKind::Bound,
     },
     PartField {
@@ -134,6 +137,11 @@ const F_LOG: &[PartField] = &[
     // 確認待ちの次の一手（#2289）。末尾に足す（[2]..[11] は位置で参照している）。
     PartField {
         name: "step_next_hint",
+        kind: FieldKind::Bound,
+    },
+    // 停止ボタンの押せない理由（#2297）。束縛点は入力欄の `main`（`hello`）の停止ボタンの直後にある。末尾に足す。
+    PartField {
+        name: STOP_REASON_FIELD,
         kind: FieldKind::Bound,
     },
 ];
@@ -496,6 +504,7 @@ impl DisplayPart<HostModel> for LogPart {
             f if f == F_LOG[11].name => {
                 Some(BoundValue::Text(next_hint(model.session()).to_owned()))
             }
+            STOP_REASON_FIELD => Some(BoundValue::Text(stop_reason(status).to_owned())),
             _ => consumed_bound(field, F_LOG[1].name, model),
         }
     }
