@@ -219,6 +219,12 @@ for (const csp of [true, false]) {
         await page.keyboard.type('hello');
         await page.keyboard.press('Enter');
         await waitUntil('submit', snap, (s) => s.kinds.length > base.kinds.length);
+        // 拒否の後の全選択（D-67）は glue の 0 ミリ秒のタイマーで付く。打鍵が先に届くと画面は選択を取り下げ、打った文字を
+        // 下書きに続ける（文字は消さない。host.rs の draft_select_pending）。ここは選択が付いたのを確かめてから打つ（#2264）。
+        await page.waitForFunction(([sel, v]) => {
+          const el = document.querySelector(sel);
+          return el?.value === v && el.selectionStart === 0 && el.selectionEnd === v.length;
+        }, [DRAFT, 'hello']);
         obs.enter = await snap();
         // Shift+Enter
         await page.keyboard.type('a');
