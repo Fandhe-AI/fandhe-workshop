@@ -5,13 +5,14 @@
 //      960px 未満では選んでいない tabpanel が display: none で axe の対象から外れるため、1 回の検査は「いま選んでいるペインで axe を流し、
 //      もう一方のタブを押してもう一度流し、元のタブに戻す」とし、2 回の違反の和（重複を除く）を 1 回の結果とする。
 //      各回が全影響度で KNOWN（axe.mjs。1280px と同じ）だけで、KNOWN が 46 回とも出ること。
+//      ART-10（#1031。docs/testing.md 5.560）の左のエリアの抽出も 2 回の和で数え、axe-1280 の A1 と同じ 4 区分が 0 件であること。
 //      あわせて、配信元以外への通信 0・CSP の違反 0・ページ内エラー 0・`window.__fandheTest` が無いこと
 //   C2 道具の自己確認。選んでいないペインに代替文の無い画像を 1 個足すと、いまのペインだけの検査では出ず、両ペインの検査では
 //      `image-alt` が critical で出る（隠れたペインを見落とさないことの確認）
 // 範囲外・限界:
 //   - タブの切り替えそのものの契約は shell-tabs が持つ。ここでは検査のために押すだけ
 //   - `color-contrast` の incomplete・Chromium だけ・自動の検査であることは axe-1280 と同じ
-//   - 左のビューの項目の対応づけ（ART-10。#1031）は扱わない
+//   - ART-10 の抽出の自己確認は axe-1280 の C3 が持つ
 // 入力: FANDHE_WEB_DIR（配信する設定）。未設定・不在は skip にせず失敗にする。呼び出し元は scripts/test-browser.sh（make test-browser）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +45,8 @@ async function selectPane(page, pane) {
   await page.waitForFunction(([s, p]) => document.querySelector(s)?.dataset.pane === p, [TABS, pane]);
 }
 
-// 両ペインの検査。いまのペイン → もう一方 → 元に戻す。違反・incomplete は重複を除いた和。
+// 両ペインの検査。いまのペイン → もう一方 → 元に戻す。違反・incomplete と左の項目（ART-10）は重複を除いた和。
+// 左のビューの種類と項目数は DOM から読むのでペインによらず同じ値になる。
 async function scanBothPanes(page) {
   const cur = await page.getAttribute(TABS, 'data-pane');
   const a = await runAxe(page);
@@ -52,7 +54,11 @@ async function scanBothPanes(page) {
   const b = await runAxe(page);
   await selectPane(page, cur);
   const uniq = (xs) => [...new Map(xs.map((x) => [JSON.stringify(x), x])).values()];
-  return { violations: uniq([...a.violations, ...b.violations]), incomplete: uniq([...a.incomplete, ...b.incomplete]) };
+  return {
+    violations: uniq([...a.violations, ...b.violations]),
+    incomplete: uniq([...a.incomplete, ...b.incomplete]),
+    left: { violations: uniq([...a.left.violations, ...b.left.violations]), small: uniq([...a.left.small, ...b.left.small]), view: a.left.view },
+  };
 }
 
 test('A2: 幅 360px で CH-0〜CH-3 の 20 Step を通し、両ペインの 46 回の axe の検査で既知の違反のほかは全影響度で 0 件', { timeout: 600000 }, async () => {
