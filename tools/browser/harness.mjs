@@ -647,9 +647,9 @@ export const TARGET_SIZE_SELECTOR = 'button, select, input:not([type="hidden"]),
 // 狭い幅の画面の観察（shell-narrow・shell-narrow-ch1 が共有する。負の対照は shell-narrow が持つ）。
 // ページの scrollWidth・clientWidth と、TARGET_SIZE_SELECTOR のうち描画ボックスがある（getClientRects が空でない）24×24 CSS ピクセル未満の要素。
 // 非表示のパネルの中など描画ボックスの無い要素だけを除き、寸法が 0 に潰れた要素も下限と比べる（a11y::meets_target_size と同じく両辺）。
-// 値は tag・testid・寸法だけ。
-export const observeNarrow = (page) => page.evaluate((targets) => {
-  const small = [...document.querySelectorAll(targets)].flatMap((el) => {
+// 値は tag・testid・寸法だけ。root を渡すと、その要素の子孫だけを数える（axe.mjs が左のエリアに絞る。ART-10）。
+export const observeNarrow = (page, root = ':root') => page.evaluate(([targets, rootSel]) => {
+  const small = [...document.querySelector(rootSel).querySelectorAll(targets)].flatMap((el) => {
     if (el.getClientRects().length === 0) return [];
     const r = el.getBoundingClientRect();
     if (r.width >= 24 && r.height >= 24) return [];
@@ -657,7 +657,7 @@ export const observeNarrow = (page) => page.evaluate((targets) => {
   });
   const de = document.documentElement;
   return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, small };
-}, TARGET_SIZE_SELECTOR);
+}, [TARGET_SIZE_SELECTOR, root]);
 
 // 履歴の折りたたみ（`details`。正は crates/web/src/history_ops.rs。#2293）。書き出し・読み込み・削除はこの中にあり、既定は閉じている。
 export const HISTORY_OPS = '[data-testid="history-ops"]';

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { withServer, openPage, waitMounted } from './harness.mjs';
+import { withServer, openPage, waitMounted, observeNarrow } from './harness.mjs';
 import { journey, ledger, install } from './ch0-3-journey.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
 import { ORDER, domObserver03, variantOf } from './author-preview.mjs';
@@ -21,7 +21,15 @@ const AXE_VERSION = '4.11.0';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const HINT_STEPS = new Set(['main/st-0-1', 'main/st-1-1', 'main/st-1-5']);
 const VIEW_BTN = '[data-testid="view-select-button"]';
+// 左の成果物エリアの取り付け点（正は crates/web/src/shell.rs の PaneMount::Left）。ART-10 の抽出はこの子孫に絞る。
+export const LEFT = '[data-testid="shell-left"]';
+// 「tablist の誤り」に数える axe の規則（tab・tablist の親子・属性・役割の検査）。PoC-12 の A5 はアプリのデモの親の role=tablist で
+// aria-required-children が出た。target-size（wcag22aa）は 24px の測り（observeNarrow）と別に数える。
+export const TABLIST_RULES = ['aria-required-children', 'aria-required-parent', 'aria-allowed-attr', 'aria-required-attr',
+  'aria-valid-attr-value', 'aria-allowed-role', 'aria-roles'];
 export const EXPECTED_SCANS = 46;
+// 左のビューの 7 種（正は crates/web/src/artifact_view.rs の ViewKind）。最後の時点と選択のボタンの 6 回で 1 回ずつ表示する。
+const VIEW_KINDS = ['app_demo', 'card_list', 'check_list', 'diff', 'document', 'file_tree', 'task_tree'];
 // 既知の違反（規則・影響度・位置）。右の入力欄（`draft-input`）は名前（label・aria-label）を持たない（hello.rs の「欄に aria は付けない」）。
 // 直すのは a11y の契約の見直しと合わせて後の PR で行う（docs/testing.md 5.555・docs/known-gaps.md）。
 export const KNOWN = [{ id: 'label', impact: 'critical', targets: ['textarea'] }];
@@ -34,13 +42,41 @@ async function injectAxe(page) {
 }
 
 // 1 回の検査。違反は規則・影響度・位置（CSS セレクタ）に、incomplete は規則の名前に縮めて返す。
-export const runAxe = (page) => page.evaluate(async (tags) => {
-  const r = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'] });
+// left は ART-10 の抽出: 同じ axe の結果のうち左のエリアの子孫のノードの違反（leftViolations）、左のエリアの 24×24 CSS ピクセル未満の
+// 操作対象（small。harness.mjs の observeNarrow。TASK-368 の測り）、いま表示しているビューの「種類:項目数」（view）。
+export async function runAxe(page) {
+  const r = await page.evaluate(async ([tags, left]) => {
+    const root = document.querySelector(left);
+    const res = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: tags }, resultTypes: ['violations', 'incomplete'], elementRef: true,
+    });
+    const shape = (v, nodes) => ({ id: v.id, impact: v.impact, targets: nodes.map((n) => n.target.join(' ')) });
+    const list = root.querySelector('[data-testid="view-list"]:not([hidden])');
+    return {
+      violations: res.violations.map((v) => shape(v, v.nodes)),
+      incomplete: res.incomplete.map((v) => v.id),
+      leftViolations: res.violations.flatMap((v) => {
+        const nodes = v.nodes.filter((n) => n.element && root.contains(n.element));
+        return nodes.length ? [shape(v, nodes)] : [];
+      }),
+      view: list ? `${list.dataset.view}:${list.children.length}` : '-',
+    };
+  }, [TAGS, LEFT]);
+  const { small } = await observeNarrow(page, LEFT);
+  const { leftViolations, view, ...rest } = r;
+  return { ...rest, left: { violations: leftViolations, small, view } };
+}
+
+// ART-10 の対応づけ。1 回の検査の左の項目を、tablist の誤り・24px 未満の操作対象・重大と深刻・その他の違反に分けて数える。
+export function art10Of(left) {
+  const vs = left.violations;
   return {
-    violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })),
-    incomplete: r.incomplete.map((v) => v.id),
+    tablist: vs.filter((v) => TABLIST_RULES.includes(v.id)),
+    small: left.small,
+    severe: vs.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
+    other: vs.filter((v) => !TABLIST_RULES.includes(v.id) && v.impact !== 'critical' && v.impact !== 'serious'),
   };
-}, TAGS);
+}
 
 // 画面を開いて fn を流し、配信元以外への通信・CSP の違反・ページ内エラーが 0 件であることを確かめる。
 export async function withDeliveryPage(browser, viewport, fn) {
@@ -65,7 +101,7 @@ export async function withDeliveryPage(browser, viewport, fn) {
   });
 }
 
-// 20 Step を通して 46 の時点で scanAt を呼び、KNOWN 以外の違反 0 件・KNOWN が毎回出ることを確かめる。
+// 20 Step を通して 46 の時点で scanAt を呼び、KNOWN 以外の違反 0 件・KNOWN が毎回出ること・左のエリアの ART-10 の 4 区分が 0 件を確かめる。
 // driver は操作のドライバ、beforeViewClick は左のビューの選択のボタンを押す前に要る準備（360px の成果物のタブの選択）。
 export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeViewClick = async () => {} }) {
   const scans = [];
@@ -100,10 +136,21 @@ export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeV
   const isKnown = (v) => KNOWN.some((k) => isDeepStrictEqual(k, v));
   const found = scans.map((s) => ({ point: s.point, violations: s.violations.filter((v) => !isKnown(v)) })).filter((s) => s.violations.length > 0);
   for (const f of found) console.log(`diagnostic ${name} violation ${f.point} ${JSON.stringify(f.violations)}`);
+  // ART-10: 左のエリアの項目。全時点で 4 区分とも 0 件で、7 種のビューがそれぞれ項目を持って検査されたこと。
+  const art10 = scans.map((s) => ({ point: s.point, view: s.left.view, ...art10Of(s.left) }));
+  const art10Bad = art10.filter((a) => a.tablist.length + a.small.length + a.severe.length + a.other.length > 0);
+  const views = [...new Set(scans.filter((s) => s.point.startsWith('view:') || s.point === 'final').map((s) => s.left.view))].sort();
+  const count = (k) => art10.reduce((n, a) => n + a[k].length, 0);
+  console.log(`diagnostic ${name} art10 scans=${art10.length} tablist=${count('tablist')} small=${count('small')} severe=${count('severe')} other=${count('other')} views=${views.join(',')}`);
+  for (const a of art10Bad) console.log(`diagnostic ${name} art10-violation ${a.point} ${JSON.stringify(a)}`);
   const knownSeen = scans.filter((s) => KNOWN.every((k) => s.violations.some((v) => isDeepStrictEqual(v, k)))).length;
   console.log(`diagnostic ${name} known=${JSON.stringify(KNOWN)} seen=${knownSeen}/${scans.length}`);
   assert.equal(scans.length, EXPECTED_SCANS, `検査の回数: ${scans.map((s) => s.point).join(' ')}`);
   assert.ok(ORDER.every((u) => scans.some((s) => s.point === `${u}/entered`)), '全 Step の入った直後を検査した');
   assert.deepEqual(found, [], '既知の違反（KNOWN）以外の違反が全影響度で 0 件');
+  assert.deepEqual(art10Bad, [], 'ART-10: 左のエリアで tablist の誤り・24px 未満の操作対象・重大と深刻・その他の違反が 0 件');
+  for (const kind of VIEW_KINDS) {
+    assert.ok(views.some((v) => v.startsWith(`${kind}:`) && Number(v.split(':')[1]) > 0), `ART-10: ${kind} のビューを項目つきで検査した: ${views}`);
+  }
   assert.equal(knownSeen, scans.length, `既知の違反が ${EXPECTED_SCANS} 回とも出る（直したら KNOWN を消す）`);
 }
