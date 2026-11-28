@@ -12,6 +12,7 @@
   混在していた。結果の側で基点を必須にして、この事故を構造的に防ぐ
 - 測るものは 3 つ。WASM の `gzip -9` の大きさ、教材を同梱しない配信する設定の最小の画面の初回表示の時間、再描画の時間である
 - CI の関門（WASM 1 MB）は `scripts/check-wasm-size.sh`（`make check-wasm-size`。CI の `browser-test`）にあり、`tools/measure/wasm-size.sh` の結果を判定する。上限は 1,048,576 bytes（DLV-27）で、CI は `SKIP_WASM_OPT=1` の基点で判定する。DLV-4（`wasm-opt` 適用後）の厳格な判定は手元で `scripts/check-wasm-size.sh --require-wasm-opt` を直接実行する（未適用の結果は終了コード 2。TASK-107 2/2。記録は `docs/testing.md` 5.356）。ジョブの追加はしていない。DLV-4 の関門が参照する値（そろえた基点の値）と旧い値の一覧は `docs/testing.md` 5.361（TASK-126）
+- 初回表示（IR つきの直接リンク）の 3 秒は、CI では必須の関門でなく目安として見る（`scripts/check-first-paint-direct.sh`。§9）
 
 ## 2. 実行
 
@@ -43,7 +44,7 @@ make measure | jq .
 - 終了コード: 0 = 成功 / 1 = ビルド・測定・基点の収集・検証の失敗（標準出力は空） / 2 = 誤用
 - 基点の 1 つでも欠けた結果は出さない（fail-closed）。出力は `tools/measure/lib.sh` の `measure_emit`（単体）と
   `measure_emit_run`（束）だけが行う。3 つのうち 1 つでも失敗するか、実行中に HEAD や作業ツリーが動けば、束は出ない
-- 遅く、ブラウザを要する。`make check`・フック・CI には入れない（`make measure` 全体について。WASM の大きさの関門 `make check-wasm-size` だけは CI で動く）
+- 遅く、ブラウザを要する。`make check`・フック・CI には入れない（`make measure` 全体について。WASM の大きさの関門 `make check-wasm-size` と、初回表示の目安 `make check-first-paint-direct`（§9）だけは CI で動く）
 - 回帰テストは `make test-measure-wasm-size`（単体の様式）と `make test-measure`（束・fail-closed・一括実行）
 
 2 周分の履歴の大きさ（TASK-216。EVT-13）は native の試験の出力を包む別の様式（§4a。`fandhe-workshop/measure-native/v1`）で、
@@ -305,7 +306,7 @@ make measure-ir-memory | jq .               # 直接: tools/measure/ir-memory.sh
 - 左のビューの CPU 4 倍は TASK-485 3/3 で扱った（§4）。制限なしの対照・Chrome の原本での測定は、記録だけの条件として後続で扱う
 - 保存の遅延（変更から保存先への書き込みまで。SAVE-7。TASK-318）はブラウザ試験 `save-latency` で測り、記録は `docs/testing.md` 5.168 にある。束（`measure-run/v1`）は `results` を 3 件に固定しているため入れていない。束へ統合するときは様式の版上げが要る。統計の定義（中央値・nearest-rank の 95 パーセンタイル）は `tools/measure/browser.mjs` と共有している
 - `log-redraw`・`log-slope`・`input-paint`・`view-redraw`・`product-redraw` は束（`results` を 3 件に固定）に入れていない。束へ統合するときは様式の版上げが要る
-- 操作できるまでの初回表示は `first-paint-direct` で扱った（§4・§8）。基準端末 A での実測は #833 で行い `docs/testing.md` 5.455 に記録した。CI の関門（目安にとどめるか失敗にするか）は人の承認点、公開サイトでの測定は DLV-6・TASK-123 で扱う。`make measure` の束への統合は様式の版上げが要る
+- 操作できるまでの初回表示は `first-paint-direct` で扱った（§4・§8）。基準端末 A での実測は #833 で行い `docs/testing.md` 5.455 に記録した。CI では目安として見る（§9。必須にするかは人の承認点）。公開サイトでの測定は DLV-6・TASK-123 で扱う。`make measure` の束への統合は様式の版上げが要る
 
 ## 8. 基準端末 A での初回表示の測定（DLV-5。#833 の手順。TASK-108 の道具）
 
@@ -348,3 +349,32 @@ FANDHE_BROWSER_CHANNEL=chrome tools/measure/first-paint-direct.sh > "$out"; echo
 | 結果の JSON | 全体（折りたたみまたはコードブロック） |
 
 値は手元のサブパス配信のもので、公開サイトの値ではない（DLV-6）。教材は CH-0〜CH-3 の形の写しで、本物の教材での値ではない。
+
+## 9. CI の初回表示の目安（DLV-5。TASK-108 2/2）
+
+CI の `browser-test` の step「Check first paint (3 s guide, warning only)」が `make check-first-paint-direct`
+（`scripts/check-first-paint-direct.sh`）を流す。`first-paint-direct`（§4）で 10 回測り、中央値・最大とも 3 秒以内（R-33 の提案値）かを
+`measure_first_paint_direct_verdict` で見る。
+
+| 結果 | ジョブ | 出るもの |
+| --- | --- | --- |
+| 3 秒以内 | 成功 | 標準エラーに要約 1 行と、結果の JSON |
+| 3 秒の超過（中央値か最大） | 成功（赤くしない） | `::warning::` の注記（run の Summary に出る）と、結果の JSON |
+| 測定の失敗・結果の形の不正 | 失敗 | `error:` の行 |
+
+目安にとどめる理由:
+
+- 共有の runner（`ubuntu-latest`）は、端末・CPU の負荷・Chromium の版が基準端末 A と違い、同じ commit でも値が揺れる。超過が変更の退行なのか
+  runner の揺れなのかを、1 回の run では区別できない
+- DLV-5 の値は基準端末 A の Chrome の原本での記録（§8。`docs/testing.md` 5.455）が正で、CI の値はそれの代わりにならない。CI は
+  `SKIP_WASM_OPT=1`（`wasm-opt` 未適用）で測るため、配信の値より遅い側に出る見込みである
+- 必須にするかは人が決める（この節を足した時点では決めていない）。必須にするなら、超過の分岐で失敗を返し、揺れの幅を
+  同じ runner で複数回測ってから閾値を決め直す
+
+警告が出たときに人が見るもの:
+
+- 注記の要約（中央値・最大・commit・`wasm-opt` の有無）と、ログの結果の JSON の `conditions.values_us`（10 件の揺れ方。1 件だけ外れたのか、
+  全体が遅いのか）
+- 同じ commit で run を流し直して再現するか。直前の main の run の値と比べる（基点の違う値は比べない。§6）
+- 再現するなら、WASM・IR の転送量（`first_paint_direct_wasm_transfer`・`first_paint_direct_ir_transfer`）の増加と、
+  その PR の初回表示の経路の変更を見て、§8 の手順で基準端末 A で測り直す

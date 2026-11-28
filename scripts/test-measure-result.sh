@@ -221,6 +221,26 @@ if measure_browser_result first-paint-direct "${COMMIT}" "${TMP}" '{}' "${TMP}/i
 if measure_browser_result first-paint-direct "${COMMIT}" "${TMP}" "${EXTRA_DIRECT}" "" >/dev/null 2>&1; then fail "(h') empty IR is rejected"; else pass "(h') empty IR is rejected"; fi
 if measure_browser_result log-redraw "${COMMIT}" "${TMP}" "${EXTRA_FULL}" "${TMP}/ir.json" >/dev/null 2>&1; then fail "(h') IR for another kind is rejected"; else pass "(h') IR for another kind is rejected"; fi
 
+# --- (i) CI の目安 scripts/check-first-paint-direct.sh（TASK-108 2/2）: 超過は 0 で終わり警告の注記を出す。形の不正は 1、誤用は 2 ---
+GATE="${ROOT_DIR}/scripts/check-first-paint-direct.sh"
+# gate_case <desc> <want-rc> <warning: yes|no> <browser-json>: 組み立てた結果を --result で渡し、終了コードと注記の有無を見る。
+gate_case() {
+  local desc="$1" want="$2" warn="$3" res="${TMP}/gate-res.json" rc=0 has=no
+  measure_result_json "${COMMIT}" "${FEATURES}" "${EXTRA_DIRECT}" "$4" >"${res}"
+  "${GATE}" --result "${res}" >/dev/null 2>"${TMP}/gate.err" || rc=$?
+  if grep -q '^::warning title=first paint over 3 s' "${TMP}/gate.err"; then has=yes; fi
+  if [ "${rc}" -eq "${want}" ] && [ "${has}" = "${warn}" ]; then pass "(i) ${desc}"; else fail "(i) ${desc} (rc ${rc}, warning ${has})"; fi
+}
+gate_case "within 3 s exits 0 without a warning" 0 no "${TMP}/d-ok.json"
+gate_case "exactly 3 s exits 0 without a warning" 0 no "${TMP}/d-exact.json"
+gate_case "median over exits 0 with a warning" 0 yes "${TMP}/d-medover.json"
+gate_case "only the max over exits 0 with a warning" 0 yes "${TMP}/d-maxover.json"
+jq '.measurements[0].value += 1' "${TMP}/d-ok.json" >"${TMP}/d-gate-bad.json"
+gate_case "inconsistent result exits 1" 1 no "${TMP}/d-gate-bad.json"
+GATE_RC=0
+"${GATE}" --unknown >/dev/null 2>&1 || GATE_RC=$?
+if [ "${GATE_RC}" -eq 2 ]; then pass "(i) unknown argument exits 2"; else fail "(i) unknown argument exits 2 (got ${GATE_RC})"; fi
+
 # --- (c) 負の対照: 使っている jq が 1.7 の文法かどうか ---
 if jq -n '{a: {} + {}}' >/dev/null 2>&1; then
   echo "note: this jq accepts a binary operator in an object value (jq 1.8 or later); (a) is not a check of the jq 1.7 grammar here" >&2
