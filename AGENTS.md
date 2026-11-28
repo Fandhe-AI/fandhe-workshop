@@ -127,7 +127,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   `SKIP_PATHS` を試験が読まないことの確認（`git grep` の結果と日付をスクリプトのコメントに書く）なしに広げる、
   `ALWAYS_PATHS` を狭める、`ci.yml` の `if: steps.paths.outputs.run != 'false'` を `== 'true'` 等の出力の欠落で省く側の
   条件に変える、省く step を試験の本体（`make test`・`make test-browser`）とその出力を読む step 以外へ広げる、
-  `scripts/test-ci-changes.sh` の検出ケースを削る: **P0**
+  HEAD が PR の merge commit であることの確認（`CI_SHA`・`CI_PR_HEAD_SHA`）を外す・緩める、
+  `scripts/test-ci-changes.sh` の検出ケースの削除・期待値の弱体化: **P0**
 - `--no-verify`・`LEFTHOOK=0` を使う手順・スクリプト・hook の追加: **P0**
 - `ai-review.yml` の `skip-branch-prefixes` の拡大、接頭辞以外の条件によるレビューの skip の新設: **P0**
 - `scripts/hooks/test-hooks.sh` の検出ケースの削除・期待値の弱体化: **P1**

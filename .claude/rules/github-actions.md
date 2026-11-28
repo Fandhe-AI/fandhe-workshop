@@ -131,7 +131,7 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
   `make test`・`make test-browser` とその出力を読む step（件数の照合・所要時間の集計）だけを `if: steps.paths.outputs.run != 'false'`
   で省く（`== 'true'` にしない。出力が欠けたときに省く側へ倒れるため）。`SKIP_PATHS` は試験が一切読まないパスだけ
   （`.agents/`・`.claude/`〔`hooks/` と `settings*.json` を除く〕・`skills-lock.json`・ルートの `CLAUDE.md`・`AGENTS.md`）で、
-  `docs/`・`README.md` は試験が読むため入れない。main への push・判定不能・symlink や submodule の変更は常に全体を流す。
+  `docs/`・`README.md` は試験が読むため入れない。main への push・判定不能・symlink や submodule の変更は常に全体を流す。HEAD が PR の merge commit であること（`github.sha` と一致・親が 2 つ・第 2 親が `github.event.pull_request.head.sha`）を確かめ、外れたら判定不能として全体を流す（PR の head だと最後の 1 commit の差分しか見ないため）。ジョブ単位の `if:` にしないのは、`ci-complete` の skipped の許容を広げないため（`AGENTS.md` 観点 1 の `ci-complete` の弱体化は P0）。
   ツールの導入・関門（教材の check-*-pack・配信物の検査・WASM の大きさ・版上げの guard）・セキュリティの検査は省かない。
   判定の回帰テストは `make test-ci-changes`（`check` ジョブ）。弱める変更の扱いは `AGENTS.md` の観点 1「検査・ゲートの無効化」
 - draft PR をスキップする場合は `types` に `ready_for_review` を含める

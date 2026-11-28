@@ -13,10 +13,14 @@
 #       special-mode（symlink・submodule の変更）・grep-failed（判定の異常）・always-run（ALWAYS_PATHS に当たる）・
 #       code（SKIP_PATHS 以外の変更がある）・skip-only（SKIP_PATHS だけ。run=false）
 #     ジョブ・ci-complete・必須チェックは変えず、step だけを省く（ジョブは success で終わり、チェックは必ず報告される）。
+#     ジョブ単位の if: にしないのは、ci-complete の skipped の許容を広げないため（AGENTS.md 観点 1 の ci-complete の弱体化は P0）。
 # fail-safe: 差分を取得できない・判定できない場合は macOS も含め、run=true にする（検査を減らす側へ倒さない）。
 # 前提: actions/checkout を fetch-depth: 2 で実行済み（pull_request では merge commit の HEAD^1 = base）。
 # pull_request 以外（main への push 等）は複数コミットを含み得るため、常に macOS も含め、run=true にする。
 # 入力: 環境変数 CI_EVENT_NAME（ci.yml が github.event_name を渡す）。未設定は pull_request 以外と同じ扱い。
+#   CI_SHA（github.sha）・CI_PR_HEAD_SHA（github.event.pull_request.head.sha）。pull_request では、HEAD が CI_SHA と一致し、
+#   親が 2 つあり、2 番目の親が CI_PR_HEAD_SHA である（HEAD が PR の merge commit である）ことを確かめてから差分を取る。
+#   外れたとき（未設定を含む）は判定不能として扱う（HEAD が PR の head だと最後の 1 commit の差分しか見ず、省く側へ倒れるため）。
 # 回帰テスト: scripts/test-ci-changes.sh（`make test-ci-changes`。CI の check ジョブが流す）。
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,7 +63,7 @@ decide_run() {
     return 0
   fi
   # symlink（120000）と submodule（160000）の変更は、指す先が変わりうるため常に流す
-  if ! git diff --raw --no-renames --no-abbrev HEAD^1 HEAD > "${raw_file}" 2>/dev/null; then
+  if ! git diff --raw --no-renames --no-abbrev --ignore-submodules=none HEAD^1 HEAD > "${raw_file}" 2>/dev/null; then
     reason="diff-failed"
     return 0
   fi
@@ -102,9 +106,25 @@ decide_run() {
   esac
 }
 
+# is_pr_merge: HEAD が PR の merge commit（CI_SHA と一致・親が 2 つ・2 番目の親が CI_PR_HEAD_SHA）なら 0
+is_pr_merge() {
+  local head parents
+  [ -n "${CI_SHA:-}" ] && [ -n "${CI_PR_HEAD_SHA:-}" ] || return 1
+  head="$(git rev-parse --verify --quiet 'HEAD^{commit}')" || return 1
+  [ "${head}" = "${CI_SHA}" ] || return 1
+  # 出力は「HEAD 親1 親2 ...」。親がちょうど 2 つ（3 語）で、2 番目の親が PR の head であること
+  parents="$(git rev-list --parents -n 1 HEAD)" || return 1
+  # shellcheck disable=SC2086 # 空白区切りの SHA の列を位置引数に分ける（SHA は 16 進だけで、glob にならない）
+  set -- ${parents}
+  [ "$#" -eq 3 ] && [ "$3" = "${CI_PR_HEAD_SHA}" ]
+}
+
 if [ "${CI_EVENT_NAME:-}" != "pull_request" ]; then
   log "event=${CI_EVENT_NAME:-unknown}; running on all OSes"
-elif git diff --name-only --no-renames HEAD^1 HEAD > "${changed_file}" 2>/dev/null; then
+elif ! is_pr_merge; then
+  log "warn: HEAD is not the pull request merge commit (github.sha / head.sha mismatch); running on all OSes"
+  reason="diff-failed"
+elif git diff --name-only --no-renames --ignore-submodules=none HEAD^1 HEAD > "${changed_file}" 2>/dev/null; then
   if [ -s "${changed_file}" ]; then
     # grep の終了状態: 0 = 一致 / 1 = 不一致 / 2 以上 = エラー（エラーは macOS 含む側へ倒す）
     rc=0

@@ -72,6 +72,9 @@ jobs:
         id: detect
         env:
           CI_EVENT_NAME: ${{ github.event_name }}
+          # HEAD が PR の merge commit（github.sha・第 2 親が PR の head）であることの確認に使う。外れたら判定不能で全体を流す
+          CI_SHA: ${{ github.sha }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci-changes.sh
 
   # editorconfig-checker + shellcheck に加え、設定の検査も流す（make check-toolchain・make check-workflow-secrets・
@@ -364,6 +367,7 @@ jobs:
   # skills-lock.json・ルートの CLAUDE.md と AGENTS.md。試験が読まないことを git grep で確かめたパス）だけの PR では、
   # 試験の本体の make test と、そのログを読む件数の照合だけを step 単位で省く。ジョブは needs を持たず常に起動し、
   # success で終わる（ci-complete・必須チェックは変わらない）。toolchain の導入・兄弟なしの確認・教材の関門（check-*-pack）は省かない。
+  # ジョブ単位の if: にしないのは、ci-complete の skipped の許容を広げないため（AGENTS.md 観点 1 の ci-complete の弱体化は P0）。
   # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
   rust-test:
     name: "rust build + test (--workspace)"
@@ -399,6 +403,9 @@ jobs:
         id: paths
         env:
           CI_EVENT_NAME: ${{ github.event_name }}
+          # HEAD が PR の merge commit（github.sha・第 2 親が PR の head）であることの確認に使う。外れたら判定不能で全体を流す
+          CI_SHA: ${{ github.sha }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci-changes.sh
 
       - name: make test
@@ -472,6 +479,7 @@ jobs:
   # make test-browser と、その出力（junit・TAP）を読む所要時間の集計・件数の照合だけを step 単位で省く。ジョブは常に起動して
   # success で終わる（ci-complete・必須チェックは変わらない）。ツールの導入・教材固有の語の検査・兄弟なしの確認・choice-journey・
   # 配信物の検査（make test-build-web。通信の手段の検査を含む）・L2 の試験・WASM の大きさと増加の関門は省かない。
+  # ジョブ単位の if: にしないのは、ci-complete の skipped の許容を広げないため（AGENTS.md 観点 1 の ci-complete の弱体化は P0）。
   # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
   browser-test:
     name: "browser test (Chromium)"
@@ -552,6 +560,9 @@ jobs:
         id: paths
         env:
           CI_EVENT_NAME: ${{ github.event_name }}
+          # HEAD が PR の merge commit（github.sha・第 2 親が PR の head）であることの確認に使う。外れたら判定不能で全体を流す
+          CI_SHA: ${{ github.sha }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci-changes.sh
 
       - name: make test-browser
