@@ -118,8 +118,22 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 - 例外: `mutations.yml`（`make check-mutations` と同じ `scripts/check-mutations.sh` の定期実行）も `schedule`（週 1 回。土曜 17:37 UTC）と `workflow_dispatch` だけで動く。1 件ごとに試験を複数回コンパイルして流すため遅く、PR の必須チェックにしない。`clean-room.yml` と同じく、`workflow_dispatch` に `inputs` を置かず、`pull_request`・`pull_request_target`・`push` を足さない。トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけで、secret を参照しない。全ジョブに `if: github.repository == 'Fandhe-AI/fandhe-workshop'` を付けて fork では動かさない。`make check-fork-ci` の C6 がこれらの規則を機械で検査する
 - 例外: `main-red-notify.yml`（main の CI が赤になったら Issue で知らせ、緑に戻ったら close する。Fandhe-AI/actions の `main-red-issue`）は `workflow_run`（`ci.yml` の `CI` の `completed`・`branches: [main]`）だけで動く。action が `workflow_run` の起点を前提とし、`ci.yml` は `Fandhe-AI/*` の参照とトップレベル・ジョブの書き込み権限を持てない（`check-fork-ci` の B3・C1）。`ci.yml` のジョブは PR の HEAD に skipped として報告されて必須チェックと `ci-complete` の skipped の許容が増え、取り消された run の結果も見届けられないため、`ci.yml` のジョブにしない。トップレベルの `permissions` は `{}`、ジョブは `actions: read`・`contents: read`・`issues: write` だけで、checkout をせず secret を参照しない。`concurrency` は付けない（完了通知を取りこぼすため）。監視する workflow の ID をジョブの `if` と `workflow-id` の両方に固定で書き、`ci.yml` の `name:` を変えたら `workflows` と `workflow-name` も同時に直す。`if` に `github.repository == 'Fandhe-AI/fandhe-workshop'` を付けて fork では動かさない（`check-fork-ci` の検査の対象外で、`if` だけで守る）。`uses` は `Fandhe-AI/actions/main-red-issue@latest`（自組織の `@latest`）
 - 配信のジョブ（`deploy.yml`）と `release.yml`・`clean-room.yml`・`mutations.yml` の全ジョブは fork では動かさない。全ジョブに `if: github.repository == 'Fandhe-AI/fandhe-workshop'` を付け、`ci.yml` が secret・private な依存・submodule の取得に依存しないことと合わせて、`make check-fork-ci` が `check` ジョブで検査する（`release.yml` は C4、`clean-room.yml` は C5、`mutations.yml` は C6（どちらも発火の起点が `schedule` と `workflow_dispatch` のちょうど 2 つで、secret の参照が 0 件であることも見る）。パーサで復号した値で判定する。検査の限界は `scripts/check-fork-ci.sh` の冒頭と README の「fork の CI」）。教材 repo の版の固定（`ENGINE_REV` の正準の形）は、同じスクリプトの D（`--pack-workflow`・`--engine-rev` の指定時のみ）が見る
-- `concurrency` は `group` は PR では workflow + ref、それ以外は `run_id` で分け、`cancel-in-progress` は PR のみ true にする
-  （`${{ github.event_name == 'pull_request' }}`。main / release の実行は cancel しない）
+- `concurrency` の `cancel-in-progress` を true にしてよいのは、次の 2 つの起点の古い実行だけ。置き換えてよい実行だけが
+  同じ `group` に入るように分ける
+  - PR（`pull_request`）: 同じ PR の古い実行を止める。`group` は PR 単位（workflow + ref、または workflow + PR 番号の `pr-<番号>`）
+  - `ci.yml`（`name: CI`。トップレベルの `permissions` は `contents: read` だけ）の `main` への `push`: 後から来た `main` への
+    `push` の実行で、古い実行を取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227））。`group` は
+    `github.ref`（`refs/heads/main`）で分ける。取り消された commit の検査は、`main` の先端の実行（squash で直列に積むため、
+    後の commit は前の commit の変更を含む）と `main-red-notify.yml`（`main` の最後の `CI` の実行が赤なら Issue で知らせる）が担う
+  - 上の 2 つ以外では `cancel-in-progress` を true にしない。`ci.yml` のそれ以外の実行は `run_id` で分け（`run-<run_id>` の形も可）、
+    待機中の実行が置き換えられないようにする。`deploy.yml`・`release.yml`・`clean-room.yml`・`mutations.yml`・
+    `update-external.yml` の実行と、`schedule`・`workflow_dispatch`・タグの push の実行は取り消さない
+  - `ci.yml` は次の式にしてよい（`group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}`・
+    `cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}`）。
+    PR だけを取り消す従来の式（`group` は PR では ref・それ以外は `run_id`、`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`）も
+    この条件の内側にある
+  - 条件を外れるもの（`ci.yml` 以外の workflow での `main` の実行の取り消し、`main` 以外への push・`schedule`・
+    `workflow_dispatch` の実行の取り消し、`main` への `push` の実行を PR や他の起点と同じ `group` に入れることなど）は従来どおり指摘する
 - 必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない
   （未実行の必須チェックが pending のままマージ不能になる）。変更検知はジョブ内で行い、対象のジョブをジョブ単位の
   `if:` でスキップして、`ci-complete` で skipped を許容する（例: `changes` ジョブが `scripts/ci-changes.sh` で出力
@@ -276,7 +290,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | `update-external.yml` | 日次の外部ソース追従（reusable） | 実績なし（未計測） |
 | `main-red-notify.yml` | notify（main の CI の赤の通知。2026-11-28 追加） | 実績なし（未計測）。timeout は 5 分 |
 
-施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。main への push 実行は cancel しない。
+施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。`ci.yml` の `main` への push の実行は、後から来た `main` への push の実行で取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227）。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。
 
 ## fork の CI（2026-10-19）
 
