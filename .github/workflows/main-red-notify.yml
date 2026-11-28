@@ -8,8 +8,14 @@
 # 「新しいワークフローを作らない」の例外）:
 # - main-red-issue は workflow_run の completed から呼ぶことが前提で、それ以外の起点では API を呼ばずに失敗する
 #   （起動元の run と最新の run を照合するため）。ci.yml のジョブからは呼べない
-# - ci.yml は uses を actions の所有者の 40 桁 SHA 固定に限り、トップレベルの permissions を読み取り専用にしている
-#   （scripts/check-fork-ci.sh の B3・C1）。Fandhe-AI/actions の参照と issues: write を ci.yml に持ち込まない
+# - ci.yml は uses を actions の所有者の 40 桁 SHA 固定に限り、トップレベルとジョブの permissions を読み取り専用に
+#   限っている（scripts/check-fork-ci.sh の B3・C1）。Fandhe-AI/actions の参照と issues: write を ci.yml に持ち込まない。
+#   action を使わず gh で起票するジョブを ci.yml に書いても、issues: write が C1 に当たり、pull_request で動く
+#   ワークフローに書き込み権限を置くことになる（ci.yml は PR の起点を持つため secret も参照しない）
+# - ci.yml のジョブは、push 以外では skip されても PR の HEAD に skipped のチェックとして報告される。必須チェックが
+#   1 件増え、ci-complete の needs に足して skipped を許容する条件を広げることになる（AGENTS.md 観点 1 の ci-complete）
+# - run の中のジョブは、その run が取り消されたとき・新しい push に置き換えられたときに結果を見届けられない。
+#   workflow_run は run の完了（cancelled を含む）の後に起動し、main の最新の run の結果で判定できる
 # - workflow_run は既定ブランチの定義だけが起動し、check-run も既定ブランチの commit に付く。PR の HEAD にチェックを
 #   報告しないため、ruleset の必須チェック（PR の HEAD に報告される全チェック）と ci-complete の needs は変わらない。
 #   品質ゲートではないため、必須チェックには入れない
