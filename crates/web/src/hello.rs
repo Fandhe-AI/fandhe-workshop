@@ -14,7 +14,7 @@
 
 use std::collections::VecDeque;
 
-use fandhe_frontend_core::{bind_text, el, text, Node};
+use fandhe_frontend_core::{bind_attr_token, bind_text, el, text, Node};
 use fandhe_frontend_interactive::{Component, DirtyTracked};
 use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
 
@@ -30,10 +30,15 @@ use crate::key_route::{
 };
 use crate::learner_text::learner_line;
 use crate::list_policy::keyed_view_or_notice;
-use crate::modifier_key::{operation_guide, os_choice_value, parse_os_choice, paste_key_hint};
+use crate::modifier_key::{
+    copy_key_hint, os_choice_value, parse_os_choice, paste_key_hint, OPERATION_KEYS,
+};
 use crate::parts::{FieldKind, PartField};
 use crate::profile::InputField;
-use crate::terminal_area::InputPort;
+use crate::terminal_area::{
+    stop_reason, InputPort, RunStatus, RUN_STATE_FIELD, STATE_ATTR, STOP_REASON_FIELD,
+    STOP_REASON_TESTID,
+};
 
 /// 案内欄が束縛される field 名。
 const FIELD_NOTICE: &str = "input_notice";
@@ -59,8 +64,8 @@ const CANDIDATES_FIELD: PartField = PartField {
 /// 修飾キーの案内（`key-hint`）が束縛される field 名（TASK-285 1/2。JUDGE-28）。
 const FIELD_KEY_HINT: &str = "key_hint";
 
-/// 操作プロファイルの説明（`op-guide`）が束縛される field 名（TASK-392 1/2。A11Y-25）。
-const FIELD_OP_GUIDE: &str = "op_guide";
+/// 操作の説明（`op-guide`）のコピーの項目が束縛される field 名（TASK-392 1/2。A11Y-25。#2295）。
+const FIELD_COPY_HINT: &str = "copy_hint";
 
 /// この入力欄が持つ field 名。ホストが、部品の field との衝突の検査に使う。
 pub(crate) const HELLO_FIELDS: [&str; 5] = [
@@ -68,7 +73,7 @@ pub(crate) const HELLO_FIELDS: [&str; 5] = [
     FIELD_LOG,
     FIELD_CANDIDATES,
     FIELD_KEY_HINT,
-    FIELD_OP_GUIDE,
+    FIELD_COPY_HINT,
 ];
 
 /// 送信済みの一覧に残す最大の件数。超えたら古い順に捨てる。
@@ -195,6 +200,159 @@ impl HelloView {
                 ],
             )],
         )
+    }
+
+    /// 右の列の「入力と送信」の群（`main`）。入力欄・候補・案内欄・送信・停止と押せない理由・操作の説明の順（#2295）。
+    /// `run` は描画の時点の処理の状態で、停止の見た目（`data-state`）と理由の文の初期値に使う。以後は束縛点が追う。
+    pub(crate) fn input_main(&self, run: RunStatus) -> Node {
+        main_of(self.input_children(run))
+    }
+
+    /// 送信済みの一覧（`log-list`）。右の列の「結果」の群に置く（#2295）。
+    /// 件数が 0 でも常に keyed_view で描く（最初の送信から差分の経路に乗せるため）。
+    /// Err は data-bind-list を保った通知の一覧に倒す（空の要素にすると全再描画になる。FEND-15）。
+    pub(crate) fn log_view(&self) -> Node {
+        let items: Vec<(String, Node)> = self
+            .entries
+            .iter()
+            .map(|(seq, body)| (format!("e{seq}"), learner_line(body)))
+            .collect();
+        let attrs = vec![("data-testid", LOG_LIST_TESTID)];
+        keyed_view_or_notice("ol", attrs, &LEARNER_LOG_FIELD, items)
+    }
+
+    /// 右の列の「設定」の群に置く OS の選択欄（TERM-38）。入力欄なしの教材では出さない（キーの案内と同じ判定）。
+    pub(crate) fn settings_view(&self) -> Option<Node> {
+        self.shows_input_area().then(|| self.os_field())
+    }
+
+    fn input_children(&self, run: RunStatus) -> Vec<Node> {
+        // 最小の画面だった頃の「Hello」の文字は置かない（#2081。受講者に意味の分からない表示のため）。
+        let mut children: Vec<Node> = Vec::new();
+        // フォーカスできる要素にするのは、上流の配線が keydown の target から closest で属性を探すため。
+        // フォーカスが無いと target は body になり、何も起きない。
+        #[cfg(feature = "test-hooks")]
+        children.push(el(
+            "button",
+            vec![
+                ("type", "button"),
+                ("data-testid", "keydown-probe"),
+                ("data-action-keydown", "keydown-probe"),
+                ("data-keys", "Escape"),
+            ],
+            vec![text("probe")],
+        ));
+        // 入力欄なしの教材（`pack.profile.input_field: hidden`）では、入力欄・候補の一覧・送信を DOM に出さない。
+        // 「0 件」を DOM の数で確かめられ、Tab 順・読み上げにも入らない。案内欄・停止・送信済みの一覧は残す。
+        let shows_input = self.shows_input_area();
+        if shows_input {
+            // maxlength は UTF-16 の単位で数えるため使わない。上限は update が掛ける。
+            // 欄に aria は付けない（a11y の契約）。案内欄は role=status で読み上げに乗せる。
+            children.push(el(
+                "textarea",
+                vec![
+                    ("data-testid", "draft-input"),
+                    ("data-action-input", "draft"),
+                ],
+                // 再描画で欄が作り直されても、状態の下書きを初期内容として復元する。
+                vec![text(&self.draft)],
+            ));
+            // 候補の一覧。閉じているときは hidden（Tab 順・読み上げから外す）。クリックで選ぶ操作は無く、
+            // ボタンに action・payload・候補の文字列の属性は付けない（TERM-42・SAFE-11）。
+            let shown = self.visible_candidates();
+            let list_id = InputPort::CandidateList.testid();
+            let btn_id = InputPort::Candidate.testid();
+            let mut list_attrs = vec![("data-testid", list_id)];
+            if shown.is_empty() {
+                list_attrs.push(("hidden", ""));
+            }
+            let cand_items: Vec<(String, Node)> = shown
+                .iter()
+                .map(|c| {
+                    let btn = el(
+                        "button",
+                        vec![
+                            ("type", "button"),
+                            ("tabindex", "-1"),
+                            ("data-testid", btn_id),
+                        ],
+                        vec![text(c)],
+                    );
+                    (format!("c{c}"), el("li", vec![], vec![btn]))
+                })
+                .collect();
+            children.push(keyed_view_or_notice(
+                "ul",
+                list_attrs,
+                &CANDIDATES_FIELD,
+                cand_items,
+            ));
+        }
+        children.push(bind_text(
+            "p",
+            vec![("data-testid", "input-notice"), ("role", "status")],
+            FIELD_NOTICE,
+            notice_for(self.over_limit),
+        ));
+        if shows_input {
+            children.push(el(
+                "button",
+                vec![
+                    ("type", "button"),
+                    ("data-testid", "submit-input"),
+                    ("data-action", "submit"),
+                ],
+                vec![text("送信")],
+            ));
+        }
+        // 停止ボタン（TERM-33）。ラベルは固定の文字だけで、payload・教材の文字列は持たない。
+        // 処理中でないときも `disabled` にしない（Tab の順から外さず、焦点の位置を変えない。#2297）。押せないことは
+        // `data-state`（状態表示と同じ field に束縛。CSS が見た目を変える）と、直後の理由の文で示す。
+        let state_bind = bind_attr_token(STATE_ATTR, RUN_STATE_FIELD);
+        children.push(el(
+            "button",
+            vec![
+                ("type", "button"),
+                ("data-testid", InputPort::Stop.testid()),
+                ("data-action", "stop"),
+                (STATE_ATTR, run.data_state()),
+                ("data-bind-attr", state_bind.as_str()),
+            ],
+            vec![text("停止")],
+        ));
+        children.push(bind_text(
+            "p",
+            vec![("data-testid", STOP_REASON_TESTID)],
+            STOP_REASON_FIELD,
+            stop_reason(run),
+        ));
+        if shows_input {
+            children.push(self.operation_guide());
+        }
+        children
+    }
+
+    /// 操作の説明（`op-guide`。A11Y-25）。キーごとに 1 項目の一覧で、貼り付けの項目が `key-hint`（JUDGE-28）。
+    /// 修飾キーを使う 2 項目だけを束縛し、OS の選び直しで項目の文字だけが替わる。role・aria は付けない。
+    /// 推定できない OS ではコピーの項目が空の文字になり、CSS が隠す（OS を選ぶ促しは貼り付けの項目の 1 か所）。
+    fn operation_guide(&self) -> Node {
+        let mut items: Vec<Node> = OPERATION_KEYS
+            .iter()
+            .map(|k| el("li", vec![], vec![text(*k)]))
+            .collect();
+        items.push(bind_text(
+            "li",
+            vec![],
+            FIELD_COPY_HINT,
+            copy_key_hint(self.learner_os),
+        ));
+        items.push(bind_text(
+            "li",
+            vec![("data-testid", "key-hint")],
+            FIELD_KEY_HINT,
+            paste_key_hint(self.learner_os),
+        ));
+        el("ul", vec![("data-testid", "op-guide")], items)
     }
 
     /// 入力欄を出すか。キーの案内（`key-hint`）もこの判定の下に置く。OS の選択欄（TERM-38。TASK-285 2/2）も同じ。
@@ -357,7 +515,7 @@ impl Component for HelloView {
                 if self.learner_os != os {
                     self.learner_os = os;
                     self.dirty.push(FIELD_KEY_HINT);
-                    self.dirty.push(FIELD_OP_GUIDE);
+                    self.dirty.push(FIELD_COPY_HINT);
                 }
             }
             HelloAction::Esc => {
@@ -372,127 +530,14 @@ impl Component for HelloView {
         }
     }
 
+    /// 単体の画面。ホストの外（単体の試験）でだけ使い、入力の群の後ろに設定（OS の選択）と送信済みの一覧を足して
+    /// `main` に包む。処理の状態を持たないので停止は待機中として描く。ホストは [`HelloView::input_main`]・
+    /// [`HelloView::log_view`]・[`HelloView::settings_view`] を右の列の 3 群へ別々に置く（#2295）。
     fn view(&self) -> Node {
-        // 最小の画面だった頃の「Hello」の文字は置かない（#2081。受講者に意味の分からない表示のため）。
-        let mut children: Vec<Node> = Vec::new();
-        // フォーカスできる要素にするのは、上流の配線が keydown の target から closest で属性を探すため。
-        // フォーカスが無いと target は body になり、何も起きない。
-        #[cfg(feature = "test-hooks")]
-        children.push(el(
-            "button",
-            vec![
-                ("type", "button"),
-                ("data-testid", "keydown-probe"),
-                ("data-action-keydown", "keydown-probe"),
-                ("data-keys", "Escape"),
-            ],
-            vec![text("probe")],
-        ));
-        // 入力欄なしの教材（`pack.profile.input_field: hidden`）では、入力欄・候補の一覧・送信を DOM に出さない。
-        // 「0 件」を DOM の数で確かめられ、Tab 順・読み上げにも入らない。案内欄・停止・送信済みの一覧は残す。
-        let shows_input = self.shows_input_area();
-        if shows_input {
-            // maxlength は UTF-16 の単位で数えるため使わない。上限は update が掛ける。
-            // 欄に aria は付けない（a11y の契約）。案内欄は role=status で読み上げに乗せる。
-            children.push(el(
-                "textarea",
-                vec![
-                    ("data-testid", "draft-input"),
-                    ("data-action-input", "draft"),
-                ],
-                // 再描画で欄が作り直されても、状態の下書きを初期内容として復元する。
-                vec![text(&self.draft)],
-            ));
-            // 候補の一覧。閉じているときは hidden（Tab 順・読み上げから外す）。クリックで選ぶ操作は無く、
-            // ボタンに action・payload・候補の文字列の属性は付けない（TERM-42・SAFE-11）。
-            let shown = self.visible_candidates();
-            let list_id = InputPort::CandidateList.testid();
-            let btn_id = InputPort::Candidate.testid();
-            let mut list_attrs = vec![("data-testid", list_id)];
-            if shown.is_empty() {
-                list_attrs.push(("hidden", ""));
-            }
-            let cand_items: Vec<(String, Node)> = shown
-                .iter()
-                .map(|c| {
-                    let btn = el(
-                        "button",
-                        vec![
-                            ("type", "button"),
-                            ("tabindex", "-1"),
-                            ("data-testid", btn_id),
-                        ],
-                        vec![text(c)],
-                    );
-                    (format!("c{c}"), el("li", vec![], vec![btn]))
-                })
-                .collect();
-            children.push(keyed_view_or_notice(
-                "ul",
-                list_attrs,
-                &CANDIDATES_FIELD,
-                cand_items,
-            ));
-        }
-        if shows_input {
-            // 貼り付けのキーの案内。推定できない OS では空の文字（修飾キーを出さない）。role・aria は付けない。
-            children.push(bind_text(
-                "p",
-                vec![("data-testid", "key-hint")],
-                FIELD_KEY_HINT,
-                paste_key_hint(self.learner_os),
-            ));
-            // 操作プロファイルの説明。修飾キーは推定・選択した OS の語（A11Y-25）。role・aria は付けない。
-            children.push(bind_text(
-                "p",
-                vec![("data-testid", "op-guide")],
-                FIELD_OP_GUIDE,
-                operation_guide(self.learner_os),
-            ));
-        }
-        children.push(bind_text(
-            "p",
-            vec![("data-testid", "input-notice"), ("role", "status")],
-            FIELD_NOTICE,
-            notice_for(self.over_limit),
-        ));
-        if shows_input {
-            children.push(el(
-                "button",
-                vec![
-                    ("type", "button"),
-                    ("data-testid", "submit-input"),
-                    ("data-action", "submit"),
-                ],
-                vec![text("送信")],
-            ));
-            // OS を選ぶ欄は送信の後ろに置く。Tab の順（入力欄、送信）を変えないため（補完・Esc の試験が前提にしている）。
-            children.push(self.os_field());
-        }
-        // 停止ボタン（TERM-33）。ラベルは固定の文字だけで、payload・教材の文字列は持たない。
-        children.push(el(
-            "button",
-            vec![
-                ("type", "button"),
-                ("data-testid", InputPort::Stop.testid()),
-                ("data-action", "stop"),
-            ],
-            vec![text("停止")],
-        ));
-        // 件数が 0 でも常に keyed_view で描く（最初の送信から差分の経路に乗せるため）。
-        // Err は data-bind-list を保った通知の一覧に倒す（空の要素にすると全再描画になる。FEND-15）。
-        let items: Vec<(String, Node)> = self
-            .entries
-            .iter()
-            .map(|(seq, body)| (format!("e{seq}"), learner_line(body)))
-            .collect();
-        let attrs = vec![("data-testid", LOG_LIST_TESTID)];
-        children.push(keyed_view_or_notice("ol", attrs, &LEARNER_LOG_FIELD, items));
-        // root の中の Esc を属性で届ける（FEND-5・D-30）。prevent-default・ignore-repeat は付けない
-        // （押しっぱなしの扱いは FEND-18・TASK-364 で決める）。変換中の除外は上流が行う。
-        let mut main_attrs = vec![("data-testid", "hello-root")];
-        main_attrs.extend(ESC_KEYDOWN_ATTRS);
-        el("main", main_attrs, children)
+        let mut children = self.input_children(RunStatus::Idle);
+        children.extend(self.settings_view());
+        children.push(self.log_view());
+        main_of(children)
     }
 
     fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
@@ -519,6 +564,14 @@ impl Component for HelloView {
     }
 }
 
+/// 入力の群を `main` に包む。root の中の Esc を属性で届ける（FEND-5・D-30）。prevent-default・ignore-repeat は付けない
+/// （押しっぱなしの扱いは FEND-18・TASK-364 で決める）。変換中の除外は上流が行う。
+fn main_of(children: Vec<Node>) -> Node {
+    let mut main_attrs = vec![("data-testid", "hello-root")];
+    main_attrs.extend(ESC_KEYDOWN_ATTRS);
+    el("main", main_attrs, children)
+}
+
 impl DirtyTracked for HelloView {
     fn dirty_fields(&self) -> &[&'static str] {
         &self.dirty
@@ -530,9 +583,7 @@ impl BindingSource for HelloView {
         match field {
             FIELD_NOTICE => Some(BoundValue::Text(notice_for(self.over_limit).to_owned())),
             FIELD_KEY_HINT => Some(BoundValue::Text(paste_key_hint(self.learner_os).to_owned())),
-            FIELD_OP_GUIDE => Some(BoundValue::Text(
-                operation_guide(self.learner_os).to_owned(),
-            )),
+            FIELD_COPY_HINT => Some(BoundValue::Text(copy_key_hint(self.learner_os).to_owned())),
             _ => None,
         }
     }
