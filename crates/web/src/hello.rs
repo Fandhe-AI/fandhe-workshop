@@ -40,6 +40,10 @@ use crate::terminal_area::{
     STOP_REASON_TESTID,
 };
 
+/// 右の入力欄の `id` と、見える名前（`<label for>`）の文字。名前は教材に依らない固定の文字（#2284）。
+const DRAFT_INPUT_ID: &str = "draft-input";
+const DRAFT_LABEL: &str = "コマンドや文の入力";
+
 /// 案内欄が束縛される field 名。
 const FIELD_NOTICE: &str = "input_notice";
 
@@ -247,10 +251,17 @@ impl HelloView {
         let shows_input = self.shows_input_area();
         if shows_input {
             // maxlength は UTF-16 の単位で数えるため使わない。上限は update が掛ける。
-            // 欄に aria は付けない（a11y の契約）。案内欄は role=status で読み上げに乗せる。
+            // 欄に aria は付けない（a11y の契約）。名前は見える `<label for>` で付ける（WCAG 4.1.2。axe の label。#2284）。
+            // 案内欄は role=status で読み上げに乗せる。
+            children.push(el(
+                "label",
+                vec![("for", DRAFT_INPUT_ID), ("data-testid", "draft-label")],
+                vec![text(DRAFT_LABEL)],
+            ));
             children.push(el(
                 "textarea",
                 vec![
+                    ("id", DRAFT_INPUT_ID),
                     ("data-testid", "draft-input"),
                     ("data-action-input", "draft"),
                 ],
@@ -1028,6 +1039,24 @@ mod tests {
         for id in ["draft-input", "candidate-list", "submit-input", "stop-btn"] {
             assert_eq!(count_of(&out, &format!("data-testid=\"{id}\"")), 1, "{out}");
         }
+    }
+
+    #[test]
+    fn 入力欄は_label_for_で名前を持ち_入力欄なしでは出さない() {
+        let out = render_component_html(&HelloView::new());
+        assert_eq!(
+            count_of(
+                &out,
+                "<label for=\"draft-input\" data-testid=\"draft-label\">コマンドや文の入力</label>"
+            ),
+            1,
+            "{out}"
+        );
+        assert_eq!(count_of(&out, "<textarea id=\"draft-input\""), 1, "{out}");
+        assert_eq!(count_of(&out, " id=\"draft-input\""), 1, "{out}");
+        let mut v = HelloView::new();
+        v.set_input_field(InputField::Hidden);
+        assert_eq!(count_of(&render_component_html(&v), "draft-label"), 0);
     }
 
     #[test]

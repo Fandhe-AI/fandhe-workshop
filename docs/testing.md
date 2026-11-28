@@ -15255,3 +15255,25 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 - 範囲外: 色のコントラスト（axe では `incomplete`。ART-20。TASK-490・TASK-491・TASK-390。計算での確認は 5.551）、
   見つけた違反の修正
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）
+
+### 5.561 右の入力欄に見える名前を付け、axe の `label` の違反を直す（#2284。A11Y-1・A11Y-2。5.555・5.559 の続き）
+
+記録日: 2026-11-28。新しい依存は足していない。
+
+- 直し方: 右の入力欄 `textarea`（`data-testid="draft-input"`）の直前に、見える `<label for="draft-input">`
+  （`data-testid="draft-label"`。文字「コマンドや文の入力」）を置き、欄に `id="draft-input"` を付けた（`crates/web/src/hello.rs`）。
+  欄に aria を付けない契約（`hello.rs` の「欄に aria は付けない」・`crates/web/src/a11y.rs`）は変えていない。
+  `label` は欄と同じく全幅の行にする（`crates/web/static/app.css`）。入力欄なしの教材では欄と同じく出さない
+- 試験: `tools/browser/axe.mjs` の `KNOWN` を消し、A1（1280px）・A2（360px）を「46 回とも違反が全影響度で 0 件」にした。
+  native は `hello.rs` の `入力欄は_label_for_で名前を持ち_入力欄なしでは出さない`（label の `for` と欄の `id` が 1 つずつ一致し、
+  入力欄なしでは label が出ない）
+- base（c8a1a9a8）での結果: A1・A2 とも不合格。両幅とも 46 回すべてで `label`（critical。`textarea`）が出た。C1〜C3 は合格
+- 直した後の結果（2026-11-28。手元の macOS・Playwright 1.63 の Chromium・`SKIP_WASM_OPT=1`）: 5 件合格（A1・C1・C3・A2・C2）。
+  両幅とも 46 回で違反 0 件。`incomplete` は `color-contrast` が 46 回（5.555 と同じ扱い）。ART-10 の 4 区分も 0 件
+- 見た目が変わる試験: 欄の上に 1 行増えるため、右の区画・幅・Tab 順・コントラストの試験を流した
+  （right-pane-order・shell-narrow・shell-narrow-ch1・top-bar-fold・contrast・left-row-layout・smoke-hello・element-identity・
+  tab-exit・tab-trap・tab-parts・shell-columns・live-attrs・draft-sync・ch1-keyboard・keyboard-only・inline-free・dev-leftovers）。
+  243 件すべて合格。スクリーンショットの比較の試験は repo に無い
+- 限界: Chromium だけ。自動の検査で、人の評価・読み上げの確認には数えない。label の文字は教材に依らない固定の文字で、
+  教材ごとの言い換えはできない。試験の作成者は AI で、人の確認は得ていない
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（5.553 と同じ理由）

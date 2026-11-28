@@ -409,6 +409,7 @@ button {
   border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
 }
 [data-testid="hello-root"] > * { margin: 0; }
+[data-testid="hello-root"] > label,
 [data-testid="hello-root"] > textarea,
 [data-testid="hello-root"] > ul,
 [data-testid="hello-root"] > ol,

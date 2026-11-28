@@ -7,7 +7,6 @@
 //   axe 自身の評価は対象外
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { withServer, openPage, waitMounted, observeNarrow } from './harness.mjs';
 import { journey, ledger, install } from './ch0-3-journey.mjs';
@@ -30,9 +29,6 @@ export const TABLIST_RULES = ['aria-required-children', 'aria-required-parent', 
 export const EXPECTED_SCANS = 46;
 // 左のビューの 7 種（正は crates/web/src/artifact_view.rs の ViewKind）。最後の時点と選択のボタンの 6 回で 1 回ずつ表示する。
 const VIEW_KINDS = ['app_demo', 'card_list', 'check_list', 'diff', 'document', 'file_tree', 'task_tree'];
-// 既知の違反（規則・影響度・位置）。右の入力欄（`draft-input`）は名前（label・aria-label）を持たない（hello.rs の「欄に aria は付けない」）。
-// 直すのは a11y の契約の見直しと合わせて後の PR で行う（docs/testing.md 5.555・docs/known-gaps.md）。
-export const KNOWN = [{ id: 'label', impact: 'critical', targets: ['textarea'] }];
 
 // axe を画面へ入れる。本文は版の固定（package-lock.json）の node_modules から読み、版が違えば止める。
 async function injectAxe(page) {
@@ -101,7 +97,7 @@ export async function withDeliveryPage(browser, viewport, fn) {
   });
 }
 
-// 20 Step を通して 46 の時点で scanAt を呼び、KNOWN 以外の違反 0 件・KNOWN が毎回出ること・左のエリアの ART-10 の 4 区分が 0 件を確かめる。
+// 20 Step を通して 46 の時点で scanAt を呼び、違反が全影響度で 0 件・左のエリアの ART-10 の 4 区分が 0 件を確かめる。
 // driver は操作のドライバ、beforeViewClick は左のビューの選択のボタンを押す前に要る準備（360px の成果物のタブの選択）。
 export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeViewClick = async () => {} }) {
   const scans = [];
@@ -133,8 +129,7 @@ export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeV
   const incomplete = {};
   for (const s of scans) for (const id of s.incomplete) incomplete[id] = (incomplete[id] ?? 0) + 1;
   console.log(`diagnostic ${name} scans=${scans.length} views=${kinds.length} incomplete=${JSON.stringify(incomplete)}`);
-  const isKnown = (v) => KNOWN.some((k) => isDeepStrictEqual(k, v));
-  const found = scans.map((s) => ({ point: s.point, violations: s.violations.filter((v) => !isKnown(v)) })).filter((s) => s.violations.length > 0);
+  const found = scans.filter((s) => s.violations.length > 0).map((s) => ({ point: s.point, violations: s.violations }));
   for (const f of found) console.log(`diagnostic ${name} violation ${f.point} ${JSON.stringify(f.violations)}`);
   // ART-10: 左のエリアの項目。全時点で 4 区分とも 0 件で、7 種のビューがそれぞれ項目を持って検査されたこと。
   const art10 = scans.map((s) => ({ point: s.point, view: s.left.view, ...art10Of(s.left) }));
@@ -143,14 +138,11 @@ export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeV
   const count = (k) => art10.reduce((n, a) => n + a[k].length, 0);
   console.log(`diagnostic ${name} art10 scans=${art10.length} tablist=${count('tablist')} small=${count('small')} severe=${count('severe')} other=${count('other')} views=${views.join(',')}`);
   for (const a of art10Bad) console.log(`diagnostic ${name} art10-violation ${a.point} ${JSON.stringify(a)}`);
-  const knownSeen = scans.filter((s) => KNOWN.every((k) => s.violations.some((v) => isDeepStrictEqual(v, k)))).length;
-  console.log(`diagnostic ${name} known=${JSON.stringify(KNOWN)} seen=${knownSeen}/${scans.length}`);
   assert.equal(scans.length, EXPECTED_SCANS, `検査の回数: ${scans.map((s) => s.point).join(' ')}`);
   assert.ok(ORDER.every((u) => scans.some((s) => s.point === `${u}/entered`)), '全 Step の入った直後を検査した');
-  assert.deepEqual(found, [], '既知の違反（KNOWN）以外の違反が全影響度で 0 件');
+  assert.deepEqual(found, [], '違反が全影響度で 0 件');
   assert.deepEqual(art10Bad, [], 'ART-10: 左のエリアで tablist の誤り・24px 未満の操作対象・重大と深刻・その他の違反が 0 件');
   for (const kind of VIEW_KINDS) {
     assert.ok(views.some((v) => v.startsWith(`${kind}:`) && Number(v.split(':')[1]) > 0), `ART-10: ${kind} のビューを項目つきで検査した: ${views}`);
   }
-  assert.equal(knownSeen, scans.length, `既知の違反が ${EXPECTED_SCANS} 回とも出る（直したら KNOWN を消す）`);
 }
