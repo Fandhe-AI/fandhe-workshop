@@ -5,7 +5,8 @@
 //     Step を進めても親（step-text）が同じ要素のまま残ること（要素の同一性。FEND-3）を確かめる。
 // (2) 最小教材 min-3step-pack を一時ディレクトリへ写して st-1.md を構造のある Markdown に置き換え、実物の `fandhe-pack compile`
 //     で IR 版 2 を作って `loadIr` で入れ、見出し・一覧・表が構造を保って出ること、外部の画像が img にならず代替の文字になること、
-//     実行・通信・CSP 違反が全区分 0 であること、幅 360px で横スクロールが無いことを確かめる。
+//     実行・通信・CSP 違反が全区分 0 であること、幅 360px で横スクロールが無いこと、引用の字下げが左 1.25em 以内・右 0 であること
+//     （既定の左右 40px にしない。#2298）を確かめる。
 // (3) 長い行の pre・列の多い表を Step の本文に置き、横にスクロールする pre・表に Tab で届き左右の矢印キーで横に動くこと、
 //     ページと section.sh-step が横にはみ出さないことを幅 1280・360px で確かめる（S1。#2096。5.480）。負の対照: 短い本文では止まらない・
 //     app.css の overflow-x の規則を外した写しでは止まらない。
@@ -49,6 +50,8 @@ const MARKDOWN = [
   '| a2 | b2 |',
   '',
   '![外部の画像](https://example.invalid/x.png)',
+  '',
+  '> 注意: 囲みの本文です。',
   '',
 ].join('\n');
 
@@ -153,7 +156,7 @@ for (const csp of [true, false]) {
             const b = document.querySelector('[data-testid="step-body"]');
             const n = (s) => b.querySelectorAll(s).length;
             return {
-              h1: n('h1'), h2: n('h2'), ul: n('ul'), ol: n('ol'), li: n('li'), th: n('th'), td: n('td'), img: n('img'),
+              h1: n('h1'), h2: n('h2'), ul: n('ul'), ol: n('ol'), li: n('li'), th: n('th'), td: n('td'), img: n('img'), blockquote: n('blockquote'),
               level: b.getAttribute('data-body-level'),
               hasAlt: b.textContent.includes('外部の画像'),
               overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -161,9 +164,21 @@ for (const csp of [true, false]) {
           });
           assert.deepEqual(
             { ...c, overflow: undefined },
-            { h1: 1, h2: 1, ul: 1, ol: 1, li: 4, th: 2, td: 4, img: 0, level: 'A', hasAlt: true, overflow: undefined },
+            { h1: 1, h2: 1, ul: 1, ol: 1, li: 4, th: 2, td: 4, img: 0, blockquote: 1, level: 'A', hasAlt: true, overflow: undefined },
             `width ${width}`,
           );
+          // 引用（「注意」の囲み。#2298）の字下げ。中身の左端は本文の左端から 1.25em 以内、右端は本文の右端と同じ（既定は左右 40px）。
+          const q = await page.evaluate(() => {
+            const b = document.querySelector('[data-testid="step-body"]').getBoundingClientRect();
+            const e = document.querySelector('[data-testid="step-body"] blockquote');
+            const r = e.getBoundingClientRect();
+            const st = getComputedStyle(e);
+            const em = parseFloat(st.fontSize);
+            const left = r.left + parseFloat(st.borderLeftWidth) + parseFloat(st.paddingLeft) - b.left;
+            return { leftEm: left / em, rightGap: b.right - r.right };
+          });
+          assert.ok(q.leftEm > 0 && q.leftEm <= 1.25, `width ${width}: blockquote left indent ${q.leftEm}em`);
+          assert.ok(Math.abs(q.rightGap) <= 1, `width ${width}: blockquote right indent ${q.rightGap}px`);
           assert.equal(c.overflow, false, `width ${width}: horizontal scroll`);
           assert.equal(await page.evaluate(visible('[data-testid="step-body"]')), true, `width ${width}: visible`);
           const counts = await collectSafety(page, rec);
