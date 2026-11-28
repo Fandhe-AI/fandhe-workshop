@@ -8,9 +8,12 @@
 //   - キーの説明が 1 つの一覧に 1 キー 1 項目で載り、「貼り付け」の語が右の区画に 1 か所だけ出る
 //   - 処理中でないとき、停止は焦点を受けたまま（disabled にしない）押せない見た目（破線・not-allowed）で、理由の文が見える。
 //     処理中は実線・pointer になり、理由の文が見えない。進行が最後まで届くと元に戻る
+//   - 見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
+//     Tab で送信に届いたとき、焦点の輪は塗りと同じ黒の実線で、白い地の上で見える
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 // 限界: 見た目は計算した style の値で確かめ、人の目で「押せない」と読めるかは確かめない。
 // 範囲外: 停止の動作そのもの（stop-redo.test.mjs）・説明の OS ごとの文言（op-guide.test.mjs）。
+// 範囲外（主の操作の見た目）: 文字と背景の比（contrast.test.mjs の P2 が測る）・選択肢や承認のボタンが出る Step の画面。
 // 待ちは固定の sleep ではなく、上限つきのポーリング（waitForFunction）で書く。
 //
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は skip にせず失敗にする。
@@ -138,6 +141,32 @@ for (const csp of [true, false]) {
       assert.equal(at[0], 0, JSON.stringify(seen));
       assert.equal(at[1], 1, JSON.stringify(seen));
       assert.ok(at[1] < at[2] && at[2] < at[3], JSON.stringify(seen));
+    });
+  });
+
+  test(`見えているボタンのうち送信だけが主の操作の見た目（塗り）になる（CSP ${label}）`, async () => {
+    await run(csp, async (page) => {
+      const r = await page.evaluate(() => {
+        const shown = [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+        const bg = (b) => getComputedStyle(b).backgroundColor;
+        const submit = document.querySelector('[data-testid="submit-input"]');
+        return {
+          total: shown.length,
+          filled: shown.filter((b) => bg(b) !== 'rgba(0, 0, 0, 0)').map((b) => b.dataset.testid ?? b.textContent),
+          submit: { bg: bg(submit), color: getComputedStyle(submit).color },
+        };
+      });
+      assert.ok(r.total >= 5, `見えているボタンが 5 個以上（空振りの防止）: ${r.total}`);
+      assert.deepEqual(r.filled, ['submit-input']);
+      assert.deepEqual(r.submit, { bg: 'rgb(0, 0, 0)', color: 'rgb(255, 255, 255)' });
+      await page.locator('[data-testid="draft-input"]').focus();
+      await page.keyboard.press('Tab');
+      const ring = await page.evaluate(() => {
+        const a = document.activeElement;
+        const st = getComputedStyle(a);
+        return { id: a.dataset.testid, style: st.outlineStyle, color: st.outlineColor, visible: a.matches(':focus-visible') };
+      });
+      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: 'rgb(0, 0, 0)', visible: true });
     });
   });
 

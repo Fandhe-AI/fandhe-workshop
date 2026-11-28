@@ -391,6 +391,13 @@ button {
 /* Step の本文の見出しは題より小さくし、入力欄までの縦の長さを詰める。 */
 [data-testid="step-body"] h1 { font-size: 1.15rem; margin: 1rem 0 0.5rem; }
 [data-testid="step-body"] h2 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+/* 本文の引用（教材の「注意」の囲み）。既定の字下げ（左右 40px）だと狭い段で 1 行の字数が減るため、右の字下げを無くし、
+  左は線と合わせて 1em 程度にする（#2298）。線は文字の色の 30% で、色は足さない。 */
+[data-testid="step-body"] blockquote {
+  margin: 1rem 0;
+  padding-left: 0.75em;
+  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+}
 
 /* 入力の部品。欄を全幅にし、送信・停止を 1 行に並べる。 */
 [data-testid="hello-root"] {
@@ -407,6 +414,11 @@ button {
 [data-testid="hello-root"] > ol,
 [data-testid="hello-root"] > p:not([data-testid="os-field"]) { flex-basis: 100%; }
 [data-testid="draft-input"] { box-sizing: border-box; width: 100%; min-height: 5em; padding: 0.5rem; font: inherit; }
+/* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は文字の色で塗り、文字を白抜きの太字にする。
+  色相は足さない（色の方向は未決。#2277 の 20 番）。組（白 on 黒）は contrast.test.mjs の PAIRS に載せる。
+  焦点の輪は既定で文字の色（ここでは白）になり白い地で消えるため、塗りと同じ黒に戻す。 */
+[data-testid="submit-input"] { background: #000; border-color: #000; color: #fff; font-weight: bold; }
+[data-testid="submit-input"]:focus-visible { outline-color: #000; }
 /* キーの説明は 1 キー 1 項目の一覧にする（#2295）。OS を選ぶ前のコピーの項目は空なので行を作らない。 */
 [data-testid="op-guide"] { font-size: 0.85em; padding-left: 1.25em; }
 [data-testid="op-guide"] > li:empty { display: none; }
