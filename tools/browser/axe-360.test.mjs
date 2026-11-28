@@ -4,7 +4,7 @@
 //   A2 axe-1280 の A1 と同じ画面・教材・46 の時点を、幅 360px・CSP ありで、操作の前に要るタブを選ぶドライバ（paneAware）で通す。
 //      960px 未満では選んでいない tabpanel が display: none で axe の対象から外れるため、1 回の検査は「いま選んでいるペインで axe を流し、
 //      もう一方のタブを押してもう一度流し、元のタブに戻す」とし、2 回の違反の和（重複を除く）を 1 回の結果とする。
-//      各回が全影響度で KNOWN（axe.mjs。1280px と同じ）だけで、KNOWN が 46 回とも出ること。
+//      各回の違反が全影響度で 0 件であること（1280px と同じ）。
 //      ART-10（#1031。docs/testing.md 5.560）の左のエリアの抽出も 2 回の和で数え、axe-1280 の A1 と同じ 4 区分が 0 件であること。
 //      あわせて、配信元以外への通信 0・CSP の違反 0・ページ内エラー 0・`window.__fandheTest` が無いこと
 //   C2 道具の自己確認。選んでいないペインに代替文の無い画像を 1 個足すと、いまのペインだけの検査では出ず、両ペインの検査では
@@ -61,7 +61,7 @@ async function scanBothPanes(page) {
   };
 }
 
-test('A2: 幅 360px で CH-0〜CH-3 の 20 Step を通し、両ペインの 46 回の axe の検査で既知の違反のほかは全影響度で 0 件', { timeout: 600000 }, async () => {
+test('A2: 幅 360px で CH-0〜CH-3 の 20 Step を通し、両ペインの 46 回の axe の検査で違反が全影響度で 0 件', { timeout: 600000 }, async () => {
   await withDeliveryPage(browser, VIEWPORT, async (page) => {
     const counter = { clicks: 0 };
     await scanJourney(page, 'axe-360', {

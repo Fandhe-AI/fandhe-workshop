@@ -822,15 +822,16 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 ### 状態
 
+- 2026-11-28: 解消した（#2284）。欄の前に見える `<label for="draft-input">`（文字「コマンドや文の入力」）を置き、欄に `id` を付けた。
+  欄に aria を付けない契約は変えていない。両幅の 46 回とも違反 0 件（`docs/testing.md` 5.561）
 - 2026-11-28: 配信する設定の画面を幅 1280px で axe-core 4.11.0 により検査すると、46 回の検査のすべてで `label`（critical）が
   右の入力欄 `textarea`（`data-testid="draft-input"`）に出る。ほかの違反は 0 件
 - 2026-11-28: 幅 360px で両ペインを同じ 46 の時点で検査しても、違反は同じ `label` の 1 件だけ（#1022）
 
 ### 限界
 
-- 入力欄は `label` 要素・`aria-label`・`aria-labelledby` のどれも持たない（`crates/web/src/hello.rs` の「欄に aria は付けない（a11y の契約）」）。
-  読み上げでは欄の名前が読まれない
-- A11Y-1 の「違反 0 件」は未達。直すかと直し方（a11y の契約の見直しを含む）は決めていない
+- 解消の前は、入力欄が `label` 要素・`aria-label`・`aria-labelledby` のどれも持たず、読み上げで欄の名前が読まれなかった
+- いまの限界: 名前の文字は教材に依らない固定の文字で、教材ごとに変えられない。人の読み上げの確認は得ていない
 
 ### 回避
 
@@ -838,5 +839,6 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 ### 根拠の試験
 
-- `tools/browser/axe-1280.test.mjs` の A1・`tools/browser/axe-360.test.mjs` の A2（`KNOWN` は `tools/browser/axe.mjs`）。
-  記録は `docs/testing.md` の 5.555・5.559
+- `tools/browser/axe-1280.test.mjs` の A1・`tools/browser/axe-360.test.mjs` の A2（違反 0 件を求める。`KNOWN` は 5.561 で消した）。
+  記録は `docs/testing.md` の 5.555・5.559・5.561。名前の付け方は `crates/web/src/hello.rs` の
+  `入力欄は_label_for_で名前を持ち_入力欄なしでは出さない`

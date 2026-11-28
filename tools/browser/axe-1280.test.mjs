@@ -2,13 +2,12 @@
 //
 // 判定の範囲（docs/testing.md 5.555）:
 //   A1 配信する設定の写しに CH-0〜CH-3 の形の 20 Step の IR（csp-runs の D3 と同じ author-preview の variantOf）を置き、幅 1280px・CSP ありで
-//      DOM だけの観察で最後まで通す。検査する時点は次の 46 回で、各回の違反（violations）が全影響度で KNOWN（既知の違反）だけであること
+//      DOM だけの観察で最後まで通す。検査する時点は次の 46 回で、各回の違反（violations）が全影響度で 0 件であること
 //        - 各 Step の入った直後 20 回と、確認待ち（受付済み）16 回
 //        - ヒントを持つ Step（main/st-0-1・main/st-1-1・main/st-1-5）の入った直後に「ヒントを開く」を押した後の 3 回
 //        - 最後の達成の後の 1 回と、そこで左のビューの選択のボタンを 1 つずつ押した後の、選ばれていなかった種類の 6 回
 //      あわせて、配信元以外への通信 0・CSP の違反 0・ページ内エラー 0・`window.__fandheTest` が無いこと
-//      KNOWN は 2026-11-28 の初回の実行で見つけ、この PR では直さずに固定した違反（A11Y-1 の 0 件は未達）。KNOWN が 46 回とも出ることも
-//      求めるので、直した時点でこの試験が落ち、KNOWN を消す変更を促す（黙って残らない）。KNOWN 以外の違反が 1 件でも出れば落ちる
+//      初回（2026-11-28）に出た右の入力欄の `label`（critical）は、見える `<label for>` を付けて直した（#2284）
 //      ART-10（#1031。docs/testing.md 5.560）: 同じ 46 回の結果から左のエリア（shell-left）の子孫のノードの違反と、左のエリアの
 //      24×24 CSS ピクセル未満の操作対象（harness.mjs の observeNarrow）を取り出し、tablist の誤り（axe.mjs の TABLIST_RULES）・
 //      24px 未満・重大と深刻・その他の 4 区分がどれも 0 件で、7 種のビュー（アプリのデモを含む）がそれぞれ項目つきで検査されたこと
@@ -50,7 +49,7 @@ after(async () => {
   if (browser) await browser.close();
 });
 
-test('A1: 幅 1280px で CH-0〜CH-3 の 20 Step を通し、46 回の axe の検査で既知の違反のほかは全影響度で 0 件', { timeout: 600000 }, async () => {
+test('A1: 幅 1280px で CH-0〜CH-3 の 20 Step を通し、46 回の axe の検査で違反が全影響度で 0 件', { timeout: 600000 }, async () => {
   await withDeliveryPage(browser, VIEWPORT, (page) => scanJourney(page, 'axe-1280', { driver: mouseDriver(page) }));
 });
 
