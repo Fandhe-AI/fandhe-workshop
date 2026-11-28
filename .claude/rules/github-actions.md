@@ -111,7 +111,7 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 
 ## 発火条件
 
-- `ci.yml`: `pull_request` と `push`（`main` のみ）。push を全ブランチにしない（PR との二重実行になる）。`ci.yml` は secret を参照しない（`scripts/check-workflow-secrets.sh` が `check` ジョブで強制する）
+- `ci.yml`: `pull_request`（`branches: [main]`。main へ向けた PR だけ）と `push`（`main` のみ）。`pull_request` を main 向けに限るのは、試験の本体を省いた PR の check-run が head commit に付き、main 以外へ向けた PR の結果が同じ commit の main 向けの必須チェックを満たさないようにするため。main へ付け替えた PR は `edited` のため CI が起動しない（push か close / reopen で起動する）。`types` に `edited` を足さない。push を全ブランチにしない（PR との二重実行になる）。`ci.yml` は secret を参照しない（`scripts/check-workflow-secrets.sh` が `check` ジョブで強制する）
 - 例外: `deploy.yml` は `workflow_dispatch` だけで動く。配信は secret・書き込み権限・`environment` を要するため、PR の起点を持たない別ワークフローに置く（ジョブ追加チェックリストの「新しいワークフローを作らない」の例外）。`pull_request`・`pull_request_target`・`push` を足さない。トップレベルとジョブの `permissions` は `{}` から始め、必要な権限だけをジョブ単位で付ける
 - 例外: `release.yml`（TASK-415。`fandhe-pack` の実行ファイルのビルドと配布）も `workflow_dispatch` だけで動く。PR に報告されず、macOS の runner の費用を PR のたびに払わないため、`ci.yml` に置かない。トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけ。Release はワークフローで作らず、成果物は workflow artifact として残す。ユーザーが公開前の確認の承認の後に手で draft の Release を作る（`docs/publish-checks.md`）。書き込み権限のジョブは足さない。`uses` は `actions` の所有者の 40 桁 SHA 固定だけにする
 - 例外: `clean-room.yml`（#2040。`make clean-room` の定期実行）は `schedule`（週 1 回）と `workflow_dispatch` だけで動く。docker と通信が要り所要時間も長いため、PR の必須チェックにしない。`workflow_dispatch` に `inputs` を置かず、`pull_request`・`pull_request_target`・`push` を足さない。トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけで、secret を参照しない。`uses` は `actions` の所有者の 40 桁 SHA 固定だけにする。`schedule` と `workflow_dispatch` は既定ブランチにあるときだけ動き、public repo で 60 日間活動が無いと `schedule` は無効になる
@@ -139,6 +139,15 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
   `if:` でスキップして、`ci-complete` で skipped を許容する（例: `changes` ジョブが `scripts/ci-changes.sh` で出力
   `test-hooks-os` を決め、`test-hooks-macos` の `if:` がそれを読む。`ci-complete` は同じ出力と突き合わせ、skip が
   正しい場合だけ許容する）
+- PR の差分による試験の本体の省略は step 単位で行い、ジョブ単位の `if:`・`needs` は使わない（ジョブは success で終わり、
+  チェックは必ず報告される。`ci-complete` の skipped の許容は広げない）。`rust-test`・`browser-test` の step「Detect changed
+  paths」が `scripts/ci-changes.sh` を呼び、出力 `run` が `false` のとき（`pull_request` で、変更が `SKIP_PATHS` だけ）に、
+  `make test`・`make test-browser` とその出力を読む step（件数の照合・所要時間の集計）だけを `if: steps.paths.outputs.run != 'false'`
+  で省く（`== 'true'` にしない。出力が欠けたときに省く側へ倒れるため）。`SKIP_PATHS` は試験が一切読まないパスだけ
+  （`.agents/`・`.claude/`〔`hooks/` と `settings*.json` を除く〕・`skills-lock.json`・ルートの `CLAUDE.md`・`AGENTS.md`）で、
+  `docs/`・`README.md` は試験が読むため入れない。main への push・判定不能・symlink や submodule の変更は常に全体を流す。HEAD が PR の merge commit であること（`github.sha` と一致・親が 2 つ・第 2 親が `github.event.pull_request.head.sha`）を確かめ、外れたら判定不能として全体を流す（PR の head だと最後の 1 commit の差分しか見ないため）。ジョブ単位の `if:` にしないのは、`ci-complete` の skipped の許容を広げないため（`AGENTS.md` 観点 1 の `ci-complete` の弱体化は P0）。
+  ツールの導入・関門（教材の check-*-pack・配信物の検査・WASM の大きさ・版上げの guard）・セキュリティの検査は省かない。
+  判定の回帰テストは `make test-ci-changes`（`check` ジョブ）。弱める変更の扱いは `AGENTS.md` の観点 1「検査・ゲートの無効化」
 - draft PR をスキップする場合は `types` に `ready_for_review` を含める
 - `schedule` は必要最小限の頻度にする（`update-external.yml` は日次 1 回、`clean-room.yml` は週 1 回、`mutations.yml` は週 1 回）
 
@@ -290,7 +299,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | `update-external.yml` | 日次の外部ソース追従（reusable） | 実績なし（未計測） |
 | `main-red-notify.yml` | notify（main の CI の赤の通知。2026-11-28 追加） | 実績なし（未計測）。timeout は 5 分 |
 
-施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。`ci.yml` の `main` への push の実行は、後から来た `main` への push の実行で取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227）。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。
+施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。`ci.yml` の `main` への push の実行は、後から来た `main` への push の実行で取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227）。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。
 
 ## fork の CI（2026-10-19）
 
