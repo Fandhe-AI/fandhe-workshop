@@ -38,14 +38,15 @@
 //! 不正になるため、`article` は `li` の内側に置く。`article` の子は次の 4 つで、数と種別は固定する。
 //!
 //! - ラベルの `span`（[`CARD_LABEL_TESTID`]）
-//! - 状態のバッジ。`headless-ui` の `marker::root`（`div`）と `marker::content`（`span`）で、文字は [`CardState::text`]
+//! - 状態のバッジ。`headless-ui` の `marker::root`（`div`）と `marker::content`（`span`）で、文字は「[`CardState::glyph`] [`CardState::text`]」
+//!   （チェックの (b) と同じ形。状態をアイコンと文字の両方で示す A11Y-22）
 //! - 補足の `p`（[`CARD_DETAIL_TESTID`]）。空でも出す
 //! - ラベルの `ul`（[`CARD_TAGS_TESTID`]）。`li` は 1 個に固定し、文字は [`TAGS_SEPARATOR`] で連結する。1 件ごとに `li` を
 //!   作ると、件数の違う前後で子孫の数が変わり、検査器の `deep`（項目の内側の保持）が違反になる。spec の「`ul` の自作」は満たす
 //!
 //! - 見出し要素は使わない。20 件で左の領域に見出しが 20 個増え、ページの見出しの構成を変えるため
 //! - `marker::icon` は呼ばない。`aria-hidden` を固定で出し、a11y の契約（版 2）の閉じた一覧に無い
-//! - 色調は [`CardState::tone`] の閉じた `match` で決める。状態は文字でも示し、色に頼らない
+//! - 色調は [`CardState::tone`] の閉じた `match` で決める。状態は記号と文字でも示し、色に頼らない
 //!
 //! # 信頼境界
 //!
@@ -64,7 +65,7 @@ use crate::artifact_fold::ArtifactRow;
 use crate::artifact_mark::{point_all, pointed_item, PointOf};
 use crate::artifact_view::{
     list_attrs, other_state_word, view_list, Cell, ItemRow, Phase, PointTarget, RowKind, Variant,
-    ViewKind,
+    ViewKind, OTHER_STATE_GLYPH,
 };
 use crate::list_policy::ListError;
 use crate::product_rows::{item_rows, path_rows, ProductCtx, ProductItems, ARTIFACT_KEY_PATH_MAX};
@@ -130,6 +131,18 @@ impl CardState {
         }
     }
 
+    /// 状態の記号。仮置きで、spec に記号の語彙の定めは無い（#2321）。語彙の外の空でない値は [`OTHER_STATE_GLYPH`] を使う。
+    #[must_use]
+    pub fn glyph(self) -> &'static str {
+        match self {
+            CardState::Draft => "✎",
+            CardState::Open => "○",
+            CardState::Merged => "●",
+            CardState::Closed => "✕",
+            CardState::Unknown => "?",
+        }
+    }
+
     /// 変種 (b) のバッジの色調。語彙の外は中立にする（既知の状態へ寄せない）。仮置きで、spec に定めは無い。
     #[must_use]
     pub fn tone(self) -> MarkerTone {
@@ -150,6 +163,16 @@ fn shown_text(state: CardState, raw: &str) -> &str {
         }
     }
     state.text()
+}
+
+/// 変種 (b) のバッジの「記号 文字」（A11Y-22。チェックの (b) と同じ形）。語彙の外の空でない値は「[`OTHER_STATE_GLYPH`] 値」。
+fn shown_label(state: CardState, raw: &str) -> String {
+    let glyph = if state == CardState::Unknown && other_state_word(raw).is_some() {
+        OTHER_STATE_GLYPH
+    } else {
+        state.glyph()
+    };
+    format!("{glyph} {}", shown_text(state, raw))
 }
 
 /// カード 1 件の中身（`card_basic` とラベルの `tag`）。
@@ -227,7 +250,7 @@ fn card_content_b(cell: &Cell) -> Vec<Node> {
         vec![],
         vec![marker::content(
             vec![],
-            vec![text(shown_text(state, cell.state.as_str()))],
+            vec![text(shown_label(state, cell.state.as_str()))],
         )],
     );
     let joined = cell.tags.join(TAGS_SEPARATOR);

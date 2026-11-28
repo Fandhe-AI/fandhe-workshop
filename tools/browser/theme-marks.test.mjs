@@ -14,9 +14,10 @@
 //   M1 製品の画面の全行（A11Y-22。TASK-376）。7 種の章の教材（product_view_pack）に、章を移ってから set_attr・remove・put する 2 章目を
 //      足した写しを compile し、承認 → 承認 → 次の章 → 承認の 3 時点 × 7 種のビューで、見えている一覧の直下の全行を数える。
 //      各行の data-mark・記号・文字が表のとおりに対応し（印なしは 3 つとも空）、印のある行は記号と文字が見えている。
-//      タスク・チェックのバッジは記号と文字の両方が空でなく見えている。記号は文字・数字でない 1 語、文字はその後の語。
+//      タスク・カード・チェックのバッジは記号と文字の両方が空でなく見えている。記号は文字・数字でない 1 語、文字はその後の語。
 //      件数（行・印の種類ごと・バッジ）は教材の効果から手で数えた表（M_EXPECTED）と一致する。最後の時点で 3 種の印が全ビューに出る
-//   M2 M1 の検査器の負の対照。文字を空にする・data-mark を外す・状態の記号を空にする・記号を隠す規則を足すと、それぞれ期待の違反が出る
+//   M2 M1 の検査器の負の対照。文字を空にする・data-mark を外す・状態の記号を空にする（タスク）・取る（チェック・カード）・記号を隠す規則を足すと、
+//      それぞれ期待の違反が出る
 // M の範囲外: 畳んだ行・上限超過の状態の行（4,096 件を超えると出る。list-fold・artifact-limit の担当）は数えない。文書の行の状態
 //   （`doc-row-state`）は要素の state の文字をそのまま出す欄で、語彙と記号を持たないため数えない。語彙の外の状態（`◇`）と空の状態（`?`）は
 //   記号の 1 つとして数える。色・コントラストは見ない（A11Y-24・TASK-390）。製品は変種 (b) だけを出すため (a) は代役の A1 が担う。
@@ -71,13 +72,13 @@ steps:
     confirm: {kind: none, reason: 承認そのものが意思表示のため、別の確認を置かない。}
 `;
 // 手で数えた期待（1 章目の a で 4 件 put、b で set_attr・remove・put、2 章目の c で上の 3 つ）。
-// 章の中の set_attr は置いた直後の要素なので「追加」のまま。状態のバッジを持つのはタスクとチェックで、全行に 1 個。
+// 章の中の set_attr は置いた直後の要素なので「追加」のまま。状態のバッジを持つのはタスク・カード・チェックで、全行に 1 個。
 const M_EXPECTED = {
   a: { rows: 4, marks: { add: 4 } },
   b: { rows: 5, marks: { add: 4, remove: 1 } },
   c: { rows: 5, marks: { '': 2, add: 1, remove: 1, change: 1 } },
 };
-const STATE_VIEWS = ['task_tree', 'check_list'];
+const STATE_VIEWS = ['task_tree', 'card_list', 'check_list'];
 const NEXT_CHAPTER = '[data-testid="shell-next-chapter"]';
 let mIr;
 
@@ -347,7 +348,7 @@ function rowsInPage([table, stateViews]) {
     if (t[0].textContent !== want[1]) out.violations.push('mark-text');
     if (mark !== '' && !(seen(g[0]) && seen(t[0]))) out.violations.push('mark-hidden');
     if (!stateViews.includes(out.view)) continue;
-    // タスクは記号と文字の 2 つの span、チェックは marker の 1 つの span に「記号 文字」。
+    // タスクは記号と文字の 2 つの span、カードとチェックは marker の 1 つの span に「記号 文字」。
     let parts;
     if (out.view === 'task_tree') {
       const b = li.querySelectorAll('[data-testid="state-badge"]');
@@ -424,6 +425,7 @@ for (const csp of [true, false]) {
       ['card_list', () => { document.querySelector('#app [data-view="card_list"] > li[data-mark="remove"]').removeAttribute('data-mark'); }, 'mark-structure'],
       ['task_tree', () => { document.querySelector('#app [data-view="task_tree"] [data-testid="state-glyph"]').textContent = ''; }, 'state-glyph'],
       ['check_list', () => { const c = document.querySelector('#app [data-view="check_list"] [data-part="content"]'); c.textContent = c.textContent.replace(/^\S+ /u, ''); }, 'state-structure'],
+      ['card_list', () => { const c = document.querySelector('#app [data-view="card_list"] [data-part="content"]'); c.textContent = c.textContent.replace(/^\S+ /u, ''); }, 'state-structure'],
       ['file_tree', () => { const s = new CSSStyleSheet(); s.replaceSync('.mk-glyph { display: none }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, 'mark-hidden'],
     ];
     for (const [kind, breakIt, expect] of BREAKS) {

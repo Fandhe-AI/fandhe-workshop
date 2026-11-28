@@ -158,14 +158,15 @@ fn 各項目は_article_marker_ul_を_1_つずつ持ち_ラベルの_li_は_1_�
 
 #[test]
 fn 状態の文字と色調は固定の語彙に対応する() {
+    // バッジは「記号 文字」の 1 つの span（A11Y-22。チェックの (b) と同じ形）。
     let want = [
-        ("draft", "下書き", "warning"),
-        ("open", "オープン", "neutral"),
-        ("merged", "マージ済み", "info"),
-        ("closed", "クローズ", "danger"),
-        ("OPEN", "OPEN", "neutral"),
-        ("", "不明", "neutral"),
-        ("  ", "不明", "neutral"),
+        ("draft", "✎ 下書き", "warning"),
+        ("open", "○ オープン", "neutral"),
+        ("merged", "● マージ済み", "info"),
+        ("closed", "✕ クローズ", "danger"),
+        ("OPEN", "◇ OPEN", "neutral"),
+        ("", "? 不明", "neutral"),
+        ("  ", "? 不明", "neutral"),
     ];
     for (state, text, tone) in want {
         let html = one(Cell {
