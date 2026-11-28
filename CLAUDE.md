@@ -62,7 +62,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── ci-rust-toolchain.sh  # CI で導入された rustc の版と docs/toolchain.md の照合
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
-│   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否の判定
+│   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否と、rust-test・browser-test の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
 │   ├── ci.yml                # changes / check / rust-lint / rust-test / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
@@ -135,6 +135,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-sibling-free` | 上の検査自体の回帰テスト（CI の `check` ジョブが流す） |
 | `make install-skills` | デザイン系のスペシャリストスキル 6 件を固定した commit から取り、`skills-lock.json` の `computedHash` と照合して `.agents/skills/` に置く（`scripts/install-skills.sh`。通信する。#2277） |
 | `make test-install-skills` | 上の取得スクリプト自体の回帰テスト（偽の取得元。通信なし。CI の `check` ジョブが流す） |
+| `make test-ci-changes` | CI の変更の判定（`scripts/ci-changes.sh`）自体の回帰テスト（見本の repo。通信なし。CI の `check` ジョブが流す） |
 | `make check-mutation-defs` | 変異の定義の `find` の一意性と `expect-fail` の名前の実在の静的検査（`make check` に含む。cargo 不要） |
 | `make test-check-mutation-defs` | 上の静的検査自体の回帰テスト |
 | `make check-ignored-tests` | clean-room の無視してよい試験の一覧（`tools/clean-room.sh` の `ALLOWED_IGNORED`）と `crates/` の `#[ignore]` の現物のずれの静的検査（`make check` に含む。cargo・docker 不要。#2045） |

@@ -34,6 +34,7 @@ cat <<'EOF'
   test-check-sibling-free      scripts/test-check-sibling-free.sh      兄弟なしの前提の検査自体の回帰テスト
   install-skills               scripts/install-skills.sh               デザイン系のスキル 6 件を固定した commit から取って .agents/skills に置く（通信する）
   test-install-skills          scripts/test-install-skills.sh          上の取得スクリプト自体の回帰テスト（通信なし）
+  test-ci-changes              scripts/test-ci-changes.sh              CI の変更の判定（ci-changes.sh）自体の回帰テスト（通信なし）
   check-mutation-defs          scripts/check-mutation-defs.sh          変異の定義の find の一意性と expect-fail の名前の実在を静的に検査する
   test-check-mutation-defs     scripts/test-check-mutation-defs.sh     変異の定義の静的検査自体の回帰テスト
   check-ignored-tests          scripts/check-ignored-tests.sh          clean-room の無視してよい試験の一覧と #[ignore] の現物のずれを静的に検査する

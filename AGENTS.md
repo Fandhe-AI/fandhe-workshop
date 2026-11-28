@@ -122,6 +122,12 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - `ci.yml` の `ci-complete` の弱体化（`needs` からのジョブの除外・`skipped` を許容する条件の拡大・`if: always()` の
   削除・`continue-on-error` の追加）: **P0**
 - ジョブを追加したのに `ci-complete` の `needs` へ追加していない（未検査のままマージ可能になる）: **P0**
+- PR の差分による試験の省略（`scripts/ci-changes.sh` の出力 `run`）の弱体化: 判定できない場合（差分の取得の失敗・
+  grep の異常・symlink や submodule の変更・`pull_request` 以外のイベント・変更なし）を `run=false` に倒す、
+  `SKIP_PATHS` を試験が読まないことの確認（`git grep` の結果と日付をスクリプトのコメントに書く）なしに広げる、
+  `ALWAYS_PATHS` を狭める、`ci.yml` の `if: steps.paths.outputs.run != 'false'` を `== 'true'` 等の出力の欠落で省く側の
+  条件に変える、省く step を試験の本体（`make test`・`make test-browser`）とその出力を読む step 以外へ広げる、
+  `scripts/test-ci-changes.sh` の検出ケースを削る: **P0**
 - `--no-verify`・`LEFTHOOK=0` を使う手順・スクリプト・hook の追加: **P0**
 - `ai-review.yml` の `skip-branch-prefixes` の拡大、接頭辞以外の条件によるレビューの skip の新設: **P0**
 - `scripts/hooks/test-hooks.sh` の検出ケースの削除・期待値の弱体化: **P1**

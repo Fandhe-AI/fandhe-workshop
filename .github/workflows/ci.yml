@@ -16,7 +16,12 @@
 name: CI
 
 on:
+  # pull_request は main へ向けた PR だけにする。rust-test・browser-test は skip の対象だけの PR で試験の本体の step を省き、
+  # その check-run は PR の head commit に付く。main 以外へ向けた PR の結果が、同じ commit の main 向けの必須チェックを
+  # 満たさないようにするため。main へ付け替えた PR は edited のため CI が起動しない（push か close / reopen で起動する）。
+  # 2026-11-28 時点で直近の PR 200 件はすべて main 向け。
   pull_request:
+    branches: [main]
   push:
     branches: [main]
 
@@ -45,6 +50,7 @@ env:
 
 jobs:
   # 変更ファイルから、フックの回帰テストを macOS でも実行するかを決める（scripts/ci-changes.sh）。
+  # 同じスクリプトが出す run・reason は本ジョブでは使わない（rust-test・browser-test が自分の step で同じスクリプトを呼んで読む）。
   # macOS ランナーは起動待ち（実測 約 2 分）が支配的で課金も高いため、フック関連の変更が無い PR では
   # ubuntu のみにする。push と判定不能時は macOS も含める。
   # 出力 test-hooks-os（OS 名の JSON 配列文字列）は、test-hooks-macos の if: と、ci-complete が
@@ -159,6 +165,12 @@ jobs:
       # 浅い checkout では流せないため CI には入れない（既定は記録した測った HEAD の再現に決めた。#2038）。既存ジョブへの step 追加で、必須チェックは変わらない。
       - name: make test-check-engine-zero-diff
         run: make test-check-engine-zero-diff
+
+      # 変更の判定（scripts/ci-changes.sh。changes ジョブと rust-test・browser-test の Detect changed paths が呼ぶ）自体の
+      # 回帰テスト。skip の対象だけの PR だけが run=false で、それ以外（判定不能・push を含む）が run=true であることを、
+      # 見本の repo で数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
+      - name: make test-ci-changes
+        run: make test-ci-changes
 
       # 変異の定義の静的検査（make check に入っている）自体の回帰テスト。cargo 不要で数秒。
       - name: make test-check-mutation-defs
@@ -348,6 +360,11 @@ jobs:
   # wasm32 のビルド（tools/build-web.sh）は TASK-27 が足す。ブラウザ試験は別ジョブ browser-test が流す。
   # secret を参照しない。配信は deploy.yml（別ワークフロー）。
   # チェック名は ruleset の必須チェックが参照する。追加・改名時は ruleset も同時に更新する。
+  # PR の差分だけの検査: 変更が skip の対象（scripts/ci-changes.sh の SKIP_PATHS。.agents/・.claude/〔hooks と settings を除く〕・
+  # skills-lock.json・ルートの CLAUDE.md と AGENTS.md。試験が読まないことを git grep で確かめたパス）だけの PR では、
+  # 試験の本体の make test と、そのログを読む件数の照合だけを step 単位で省く。ジョブは needs を持たず常に起動し、
+  # success で終わる（ci-complete・必須チェックは変わらない）。toolchain の導入・兄弟なしの確認・教材の関門（check-*-pack）は省かない。
+  # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
   rust-test:
     name: "rust build + test (--workspace)"
     runs-on: ubuntu-latest
@@ -376,7 +393,16 @@ jobs:
       - name: Check sibling-free checkout (BUILD-14)
         run: make check-sibling-free
 
+      # 試験の本体を流すかの判定（scripts/ci-changes.sh の run と reason。理由はログに出る）。changes ジョブと同じスクリプトで、
+      # needs を作らずジョブの中で判定する。後続の step は `!= 'false'` で読み、出力が欠けたときは流す側に倒れる。
+      - name: Detect changed paths
+        id: paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+        run: bash scripts/ci-changes.sh
+
       - name: make test
+        if: steps.paths.outputs.run != 'false'
         # 件数の照合（(2)）のため出力を残す。pipefail により make test の失敗はそのまま step の失敗になる。
         run: |
           set -euo pipefail
@@ -384,7 +410,10 @@ jobs:
 
       # 版上げ PR の受け入れ確認 (2)（FEND-17・D-63・TASK-101）。版上げ PR か期待値ファイルを変えた PR のときだけ、
       # scripts/expected-test-counts.txt と件数を比べる（それ以外は skip）。fetch-depth: 2 は base との比較のため。
+      # make test を省いたときはログが無いので一緒に省く。skip の対象だけの PR は版上げ（Cargo.toml・Cargo.lock の変更）にも
+      # 期待値ファイル（scripts/ 配下）の変更にも当たらないため、照合は元から skip になる。
       - name: Check Rust test counts (version bump gate)
+        if: steps.paths.outputs.run != 'false'
         env:
           CI_EVENT_NAME: ${{ github.event_name }}
         run: bash scripts/check-frontend-bump.sh counts rust "${RUNNER_TEMP}/rust-test.log"
@@ -439,6 +468,11 @@ jobs:
   # rust-test の 30 分に収まらない見込みのため別ジョブにする。needs を持たず常に実行する。
   # キャッシュは入れない。初回の実測の後に効果を測って足す（.claude/rules/github-actions.md の「入れる前に効果を測る」）。
   # secret を参照しない。チェック名は ruleset の必須チェックが参照する。追加・改名時は ruleset も同時に更新する。
+  # PR の差分だけの検査: 変更が skip の対象（rust-test と同じ scripts/ci-changes.sh の SKIP_PATHS）だけの PR では、試験の本体の
+  # make test-browser と、その出力（junit・TAP）を読む所要時間の集計・件数の照合だけを step 単位で省く。ジョブは常に起動して
+  # success で終わる（ci-complete・必須チェックは変わらない）。ツールの導入・教材固有の語の検査・兄弟なしの確認・choice-journey・
+  # 配信物の検査（make test-build-web。通信の手段の検査を含む）・L2 の試験・WASM の大きさと増加の関門は省かない。
+  # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
   browser-test:
     name: "browser test (Chromium)"
     runs-on: ubuntu-latest
@@ -513,7 +547,15 @@ jobs:
       - name: Check sibling-free checkout (BUILD-14)
         run: make check-sibling-free
 
+      # 試験の本体を流すかの判定（rust-test の同名 step と同じ。scripts/ci-changes.sh の run と reason）。
+      - name: Detect changed paths
+        id: paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+        run: bash scripts/ci-changes.sh
+
       - name: make test-browser
+        if: steps.paths.outputs.run != 'false'
         # BUILD-16（TASK-91）: 既定でない target でも前提（fandhe-pack・web）が揃うことを毎回確かめる
         # 件数の照合（(2)）のため、FANDHE_TEST_TAP_OUT で TAP も書き出す（scripts/test-browser.sh）。
         env:
@@ -522,11 +564,14 @@ jobs:
           FANDHE_TEST_JUNIT_OUT: ${{ runner.temp }}/browser-test.junit.xml
         run: make test-browser
 
-      # 試験ファイルごとの所要時間の上位 20 件をログに残す（#2037）。junit は make test-browser の FANDHE_TEST_JUNIT_OUT が書く。
+      # 試験ファイルごとの所要時間をログに残す（#2037）。junit は make test-browser の FANDHE_TEST_JUNIT_OUT が書く。
+      # --top 300 は全件（2026-11-28 時点で 232 ファイル）を出すための上限で、ジョブの分割の配分を run のログから決めるため
+      # （上位 20 件では試験の秒数の和の約 58% しか読めなかった）。ファイルが 300 を超えたら上げる。
       # 出すのはファイル名・秒・件数だけ。既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset は変わらない。
-      # secret・通信を使わない。
+      # secret・通信を使わない。make test-browser を省いたときは junit が無いので一緒に省く。
       - name: Summarize browser test durations per file (#2037)
-        run: node tools/browser-durations.mjs "${RUNNER_TEMP}/browser-test.junit.xml" --top 20
+        if: steps.paths.outputs.run != 'false'
+        run: node tools/browser-durations.mjs "${RUNNER_TEMP}/browser-test.junit.xml" --top 300
 
       # 入力欄のない教材の完走の道具を、設定ファイル（tools/browser/choice-journey/*.json）の全件で流す（TASK-748 2/2）。
       # 設定ごと・CSP あり／なしごとに完走させ、設定の期待（完走・止まる位置・達成の数・外部通信 0・ページ内エラー 0 など）と照合する。
@@ -585,7 +630,9 @@ jobs:
           L2_SERVER="${work}/${asset}" make test-l2-run
 
       # 版上げ PR の受け入れ確認 (2)（FEND-17・D-63・TASK-101）のブラウザ試験の件数。rust-test の同名 step と同じ規則。
+      # make test-browser を省いたときは TAP が無いので一緒に省く（省く理由は rust-test の同名 step と同じ）。
       - name: Check browser test counts (version bump gate)
+        if: steps.paths.outputs.run != 'false'
         env:
           CI_EVENT_NAME: ${{ github.event_name }}
         run: bash scripts/check-frontend-bump.sh counts browser "${RUNNER_TEMP}/browser-test.tap"
