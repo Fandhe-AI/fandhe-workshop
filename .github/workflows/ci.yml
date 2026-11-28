@@ -29,10 +29,11 @@ permissions:
   contents: read
 
 concurrency:
-  # PR は ref 単位で古い実行を止める。それ以外は run_id で分け、待機中の実行が置き換えられないようにする
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  # PR の古い実行だけ止める（main への push は止めない）
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PR は PR 番号の単位、main への push は ref の単位で古い実行を止める。それ以外は run_id で分け、待機中の実行が
+  # 置き換えられないようにする（条件は .claude/rules/github-actions.md の「発火条件」の concurrency）
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
+  # PR と main への push の古い実行だけ止める。置き換えられた commit の検査は main の先端の実行と main-red-notify.yml が担う
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 # 検査ツールの pin の正（単一宣言点）。SHA256 は GitHub リリース資産を実際にダウンロードして
 # 実測し、リリース API の digest と一致することを確認した値（2026-10-07）。
