@@ -824,6 +824,7 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 - 2026-11-28: 配信する設定の画面を幅 1280px で axe-core 4.11.0 により検査すると、46 回の検査のすべてで `label`（critical）が
   右の入力欄 `textarea`（`data-testid="draft-input"`）に出る。ほかの違反は 0 件
+- 2026-11-28: 幅 360px で両ペインを同じ 46 の時点で検査しても、違反は同じ `label` の 1 件だけ（#1022）
 
 ### 限界
 
@@ -837,4 +838,5 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 ### 根拠の試験
 
-- `tools/browser/axe-1280.test.mjs` の A1（`KNOWN` として固定）。記録は `docs/testing.md` の 5.555
+- `tools/browser/axe-1280.test.mjs` の A1・`tools/browser/axe-360.test.mjs` の A2（`KNOWN` は `tools/browser/axe.mjs`）。
+  記録は `docs/testing.md` の 5.555・5.559
