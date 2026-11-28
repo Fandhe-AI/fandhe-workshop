@@ -31,6 +31,7 @@ reject_args "$(basename "$0")" "$@"
 require_cmd git
 require_cmd grep
 require_cmd mktemp
+require_cmd rm
 
 cd "${ROOT_DIR}"
 
