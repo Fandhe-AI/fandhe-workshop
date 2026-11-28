@@ -71,7 +71,7 @@ for (const csp of [true, false]) {
         await page.fill(INPUT, `cmd${i}`);
         await page.click(SUBMIT);
       }
-      assert.equal(await page.locator('li').count() >= 2, true);
+      assert.equal(await page.locator('[data-testid="log-list"] li').count() >= 2, true);
     }],
     ['Shift+Tab で 2 周しても逆順に罠が無い', 'Shift+Tab', async () => {}],
   ];
@@ -83,7 +83,8 @@ for (const csp of [true, false]) {
         // 送信の後の欄の書き戻しは非同期のため、空になってから基準を読む（揺れを避ける）。
         await page.waitForFunction((sel) => {
           const el = document.querySelector(sel);
-          return el.value === '' || document.querySelectorAll('li').length === 0;
+          // 送った入力の一覧だけを数える（キーの説明の一覧も li を持つ。#2295）。
+          return el.value === '' || document.querySelectorAll('[data-testid="log-list"] li').length === 0;
         }, INPUT);
         const before0 = await page.inputValue(INPUT);
         const r = await cycle(page, key);

@@ -2,7 +2,7 @@
 //
 // 試験の設定（TEST_HOOKS=1）の既定の教材で、見えない `raw-trigger` から `/make-note`（進行 5 件）を送り、早送りの切り替えを
 // 実際のボタンの click・キーだけで押す。native の同一性・区切りの間の停止は crates/web/tests/fast_forward_host.rs の担当である。
-//   場面 A  状態の文字が「早送り: 切」（data-fast-forward=off）で、区画は shell-right の中・停止ボタンの後ろ・状態表示（run-status）の前
+//   場面 A  状態の文字が「早送り: 切」（data-fast-forward=off）で、区画は shell-right の中・停止ボタンの後ろ・状態表示（run-status）の後ろの設定の群（.sh-settings。#2295）
 //   場面 B  click と Enter・Space で入・切が替わり、ボタンの要素が同じノードのまま・押した後もフォーカスがボタンに残り、読み込み直していない
 //   場面 C  入で `/make-note` を送ると「早送り中」が出て消え、送ってから待機中に戻るまで 1000ms 未満（通常の速さは 5 × 300ms）
 //   場面 D  入と切で、最後の状態（ログを除く）・進行の記録・書き出しの ops と snapshot が一致する（SHELL-27）
@@ -179,10 +179,12 @@ async function checkPlaceAndToggle(page) {
     return {
       inRight: !!s.closest('[data-testid="shell-right"]'),
       afterStop: before(document.querySelector(stop), s),
-      beforeRun: before(s, document.querySelector(run)),
+      // 早送りは設定の群（.sh-settings）に入り、結果（状態とログ）の後に来る（#2295）。
+      afterRun: before(document.querySelector(run), s),
+      inSettings: !!s.closest('.sh-settings'),
     };
   }, [SECTION, STOP, RUN]);
-  assert.deepEqual(place, { inRight: true, afterStop: true, beforeRun: true }, 'A: 区画の位置');
+  assert.deepEqual(place, { inRight: true, afterStop: true, afterRun: true, inSettings: true }, 'A: 区画の位置');
 
   await page.evaluate((t) => { window.__ffBtn = document.querySelector(t); window.__ffNoReload = 1; }, TOGGLE);
   await page.click(TOGGLE);

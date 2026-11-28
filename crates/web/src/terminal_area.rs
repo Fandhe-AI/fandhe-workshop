@@ -99,6 +99,23 @@ pub const REVISE_TARGET_ATTR: &str = "data-revise-target";
 
 /// 状態表示の識別子。
 pub const RUN_STATUS_TESTID: &str = "run-status";
+/// 状態表示の `data-state` の束縛の field 名。停止ボタンも同じ field に束縛し、処理中かを属性で持つ（#2297）。
+pub const RUN_STATE_FIELD: &str = "run_status_state";
+/// 停止ボタンの直後に置く、押せない理由の文の識別子（#2297）。処理中は空の文字になる。
+pub const STOP_REASON_TESTID: &str = "stop-reason";
+/// 押せない理由の文の束縛の field 名（#2297）。
+pub const STOP_REASON_FIELD: &str = "stop_reason";
+
+/// 停止ボタンの押せない理由の文（#2297）。処理中だけ空で、待機中・停止の後は理由を出す。
+/// 停止ボタンは `disabled` にせず（Tab の順から外さない）、この文と見た目（`data-state`）で押せないことを示す。
+#[must_use]
+pub const fn stop_reason(status: RunStatus) -> &'static str {
+    match status {
+        RunStatus::Busy => "",
+        RunStatus::Idle | RunStatus::Stopped => "処理中ではないため、停止は使えません",
+    }
+}
+
 /// Step の状態の識別子。
 pub const STEP_STATUS_TESTID: &str = "step-status";
 /// 本文の部品。

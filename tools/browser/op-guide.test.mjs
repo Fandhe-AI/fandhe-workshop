@@ -6,7 +6,7 @@
 // 確かめること:
 //   - Windows・macOS・Linux の UA で、説明が 1 件・右のエリアの中・role／aria なし。Linux では Cmd・Ctrl を出さない
 //   - 選ぶ欄で切り替えると、説明と貼り付けの案内の両方が新しい OS の文言になり、要素は同じノードのまま
-//   - 選ぶ欄が、アクセシビリティツリー上の名前（お使いの OS）を持ち、送信ボタンから Tab 1 回で届く
+//   - 選ぶ欄が、アクセシビリティツリー上の名前（お使いの OS）を持ち、送信ボタンから Tab で停止の後に届く
 //   - 入力欄なしの教材（`?fixture=no-input`）では説明が 0 件
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 //
@@ -28,11 +28,12 @@ const GUIDE = '[data-testid="op-guide"]';
 const HINT = '[data-testid="key-hint"]';
 const SELECT = '[data-testid="os-select"]';
 const SUBMIT = '[data-testid="submit-input"]';
-const OPS = '操作: Enter で送信、Shift+Enter で改行、Tab で補完、Esc で処理中は停止・候補が開いていれば閉じる・それ以外は取り消し。';
+// 説明は 1 キー 1 項目の一覧（#2295）。textContent は項目の文字をそのままつなげたものになる。
+const OPS = 'Enter: 送信Shift+Enter: 改行Tab: 補完Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し';
 const TEXT = {
-  mac: `${OPS}コピーは Cmd+C、貼り付けは Cmd+V`,
-  windows: `${OPS}コピーは Ctrl+C、貼り付けは Ctrl+V`,
-  unknown: `${OPS}コピー・貼り付けのキーは、OS を選ぶと表示されます`,
+  mac: `${OPS}コピー: Cmd+C貼り付け: Cmd+V`,
+  windows: `${OPS}コピー: Ctrl+C貼り付け: Ctrl+V`,
+  unknown: `${OPS}OS を選ぶと、貼り付けのキーが表示されます`,
 };
 const HINT_TEXT = { mac: '貼り付け: Cmd+V', windows: '貼り付け: Ctrl+V' };
 
@@ -125,10 +126,15 @@ for (const csp of [true, false]) {
       assert.equal(await byRole.count(), 1);
       const same = await byRole.evaluate((el) => el === document.querySelector('[data-testid="os-select"]'));
       assert.equal(same, true);
+      // 選ぶ欄は設定の群にあり、結果（状態とログ）の後に置く（#2295）。送信から Tab を進め、停止の後に届く。
       await page.locator(SUBMIT).focus();
-      await page.keyboard.press('Tab');
-      const active = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
-      assert.equal(active, 'os-select');
+      const seen = [];
+      for (let i = 0; i < 30 && seen.at(-1) !== 'os-select'; i += 1) {
+        await page.keyboard.press('Tab');
+        seen.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName));
+      }
+      assert.equal(seen.at(-1), 'os-select', JSON.stringify(seen));
+      assert.equal(seen[0], 'stop-btn', JSON.stringify(seen));
     });
   });
 

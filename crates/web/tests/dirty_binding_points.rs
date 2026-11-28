@@ -285,6 +285,7 @@ const EXPECTED_SEEN: &[&str] = &[
     "engine_log_consumed",
     "run_status_word",
     "run_status_state",
+    "stop_reason",
     "artifact_consumed",
     "review_items",
     "review_consumed",
@@ -337,7 +338,7 @@ fn 描画される_field_はすべて一度は_dirty_になる_他の教材が�
     let r = run_33();
     let os = run_os();
     assert!(os.seen.contains("key_hint"), "{:?}", os.seen);
-    assert!(os.seen.contains("op_guide"), "{:?}", os.seen);
+    assert!(os.seen.contains("copy_hint"), "{:?}", os.seen);
     let pane = run_pane();
     assert!(pane.seen.contains("pane_tabs"), "{:?}", pane.seen);
     assert!(pane.seen.contains("pane_role"), "{:?}", pane.seen);
