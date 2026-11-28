@@ -21,6 +21,9 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 # 本 repo の作業ツリーで git を動かさないよう、一時ディレクトリへ移ってから見本を作る
 cd "${TMP_DIR}"
+# 利用者・システムの git の設定（core.quotePath・global な ignore 等）に結果が左右されないよう、見本の repo の設定だけで動かす
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
 
 passed=0
 failed=0
