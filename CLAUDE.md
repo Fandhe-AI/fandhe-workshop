@@ -62,6 +62,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── ci-rust-toolchain.sh  # CI で導入された rustc の版と docs/toolchain.md の照合
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
+│   ├── check-first-paint-direct.sh # 初回表示の 3 秒の目安（超過は警告だけ。回帰テストは test-measure-result.sh の (i)。TASK-108 2/2）
 │   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否と、rust-test・browser-test の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
@@ -187,6 +188,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make measure-wasm-size` | WASM の `gzip -9` の大きさを基点つきで測り JSON を出す（様式は `docs/measurement.md`） |
 | `make measure-history-size` | 2 周分の履歴（書き出しの包み）の大きさと `Changed` の割合を基点つきで測り JSON を出す（様式は `docs/measurement.md` §4a。`make measure` の束には入れない。TASK-216） |
 | `make measure-first-paint-direct` | IR つきの直接リンク（`?start=s-1-1`）で操作できるまでの初回表示を基点つきで 10 回測り JSON を出す（様式と基準端末 A での手順は `docs/measurement.md` §4・§8。3 秒超は終了コード 3。`make measure` の束には入れない。`FANDHE_BROWSER_CHANNEL=chrome` で Chrome の原本。TASK-108） |
+| `make check-first-paint-direct` | 上の測定で中央値・最大とも 3 秒以内かを見る CI の目安（超過は `::warning::` の注記だけで 0。測定の失敗・形の不正は 1。CI の `browser-test` が流す。判定の回帰テストは `make test-measure-result` の (i)。`docs/measurement.md` §9。TASK-108 2/2） |
 | `make measure-log-items` | 2 周分の通しでの右のログの項目数（最大）を基点つきで測り JSON を出す（様式は `docs/measurement.md` §4b。`make measure` の束には入れない。TASK-454 1/2） |
 | `make measure-ir-memory` | 巨大な文字列の IR（1,990 万文字の `pack.title`・ヒントの本文と普通の IR）を配信する設定で開いたときの renderer の RSS の最大値と crash の件数を基点つきで測り JSON を出す（様式は `docs/measurement.md` §4c。crash があれば JSON を出して終了コード 3。`FANDHE_BROWSER_CHANNEL=chrome` で Chrome の原本。`make measure` の束には入れない。TASK-163 1/2） |
 | `make test-measure-ir-memory` | 上の測定の様式と fail-closed の回帰テスト（速く、ビルドなし） |

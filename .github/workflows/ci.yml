@@ -675,6 +675,17 @@ jobs:
           make check-wasm-size
           make test-check-wasm-size
 
+      # 初回表示の 3 秒の目安（TASK-108 2/2。DLV-5）。IR つきの直接リンクで操作できるまでを 10 回測り、中央値・最大とも 3 秒以内かを見る。
+      # 必須の関門ではない: 超過は ::warning:: の注記だけでジョブを赤くしない（共有の runner の揺れを退行と区別できないため。
+      # 必須にするかは人が決める。docs/measurement.md §9）。測定の失敗と結果の形の不正は失敗にする（fail-closed）。
+      # 判定の回帰テストは check ジョブの make test-measure-result の (i)。wasm-opt は CI に入れない（上の step と同じ理由）。
+      # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。secret は使わない。
+      - name: Check first paint (3 s guide, warning only)
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+          SKIP_WASM_OPT: "1"
+        run: make check-first-paint-direct
+
   # squash merge では PR タイトルがそのままコミット件名になるため、commit-msg フックと
   # 同じスクリプトで Conventional Commits 形式を検証する（フックの CI 側の対）。
   # PR タイトルは任意文字列のため、${{ }} を run へ直接展開せず env 経由でファイルへ書き出す
