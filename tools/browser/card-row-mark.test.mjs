@@ -61,11 +61,20 @@ async function dispatch(page, name, payload) {
   assert.equal(r.outcome, 'applied', `${name} ${payload}`);
 }
 
-// 欄ごとの要素を引く CSS（行の li からの相対）と、印の宿主。
+// 欄ごとの要素を引く CSS（行の li からの相対）と、印の宿主。draft・open は状態の欄の文字（(b) は「記号 文字」。A11Y-22）。
 const FIELDS = {
-  a: { state: '.fw-wire-card-basic .fw-wire-tag', label: ':scope > div > .fw-wire-tag', card: '.fw-wire-card-basic', host: ':scope > div[data-mark]' },
+  a: {
+    state: '.fw-wire-card-basic .fw-wire-tag',
+    label: ':scope > div > .fw-wire-tag',
+    card: '.fw-wire-card-basic',
+    host: ':scope > div[data-mark]',
+    draft: '下書き',
+    open: 'オープン',
+  },
   b: {
     state: '[data-scope="marker"][data-part="root"]',
+    draft: '✎ 下書き',
+    open: '○ オープン',
     label: '[data-testid="card-label"]',
     detail: '[data-testid="card-detail"]',
     tags: '[data-testid="card-tags"]',
@@ -176,10 +185,10 @@ for (const variant of ['a', 'b']) {
     await withFixturePage(async (page) => {
       await dispatch(page, 'fixture_select', `card_list:${variant}`);
       await dispatch(page, 'fixture_phase', 'before');
-      assert.equal(await stateText(page, variant, 'kpr1'), '下書き');
+      assert.equal(await stateText(page, variant, 'kpr1'), FIELDS[variant].draft);
       assert.deepEqual(violationsRm1(await observeRow(page, variant, 'kpr1'), false), []);
       await dispatch(page, 'fixture_phase', 'after');
-      assert.equal(await stateText(page, variant, 'kpr1'), 'オープン');
+      assert.equal(await stateText(page, variant, 'kpr1'), FIELDS[variant].open);
       const o = await observeRow(page, variant, 'kpr1');
       assert.deepEqual(violationsRm1(o, true), [], JSON.stringify(o));
     });
@@ -191,7 +200,7 @@ for (const variant of ['a', 'b']) {
       await dispatch(page, 'fixture_phase', 'before');
       const pr1Before = await observeRow(page, variant, 'kpr1');
       const pr2Before = await observeRow(page, variant, 'kpr2');
-      assert.equal(await stateText(page, variant, 'kpr2'), 'オープン');
+      assert.equal(await stateText(page, variant, 'kpr2'), FIELDS[variant].open);
       await dispatch(page, 'fixture_phase', 'after');
       const pr1After = await observeRow(page, variant, 'kpr1');
       assert.deepEqual(violationsRm2(pr1Before, pr1After, pr2Before), [], JSON.stringify({ pr1Before, pr1After, pr2Before }));

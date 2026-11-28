@@ -62,7 +62,7 @@ export function caseKey(c) {
 
 // カード・チェックの形つきの固定データの状態のバッジの文字の分布（native の test_fixture の単体試験と同じ値）。
 export const SHAPED_STATE_TEXTS = {
-  card_list: { 下書き: 5, オープン: 5, マージ済み: 5, クローズ: 5 },
+  card_list: { '✎ 下書き': 5, '○ オープン': 5, '● マージ済み': 5, '✕ クローズ': 5 },
   check_list: { '✓ 成功': 4, '✗ 失敗': 4, '… 実行中': 4, '… 待機中': 4, '– 省略': 4 },
 };
 
