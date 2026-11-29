@@ -417,7 +417,7 @@ Linux・macOS（標準の bash 3.2 を含む）について実行します。`sc
   方針の詳細は `.claude/rules/github-actions.md` の「必須チェック」、ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従います
 - 2026-10-14 に、`rust lint (fmt + clippy + check-deps)` と `rust build + test (--workspace)` の 2 件（発行元は github-actions）を必須チェックに加え、合計 12 件にしました。`deploy.yml` の `deploy` は PR に報告されないため、必須に入れません。詳細は `.claude/rules/github-actions.md` の「必須チェック」です
 - 2026-10-18 に、`browser test (Chromium)`（発行元は github-actions）を必須チェックに加え、合計 13 件にしました
-- ブラウザ試験の分割（2026-11-30）で、`browser test (Chromium, shard 1/4)`〜`browser test (Chromium, shard 4/4)` の 4 件と `browser test results (Chromium)` の 1 件（発行元は github-actions）を足しました。必須チェックへの登録は、この変更のマージの直後に行います（マージ前に足すと、古い `ci.yml` の open PR が「Expected」のまま残るため）。登録の後は合計 18 件です。`browser test (Chromium)` の名前は変えていません
+- ブラウザ試験の分割（2026-11-30）で、`browser test (Chromium, shard 1/4)`〜`browser test (Chromium, shard 4/4)` の 4 件と `browser test results (Chromium)` の 1 件（発行元は github-actions）を足しました。必須チェックへの登録は、この変更のマージの直後の 2026-11-30 に行い、合計 18 件にしました（マージ前に足すと、古い `ci.yml` の open PR が「Expected」のまま残るため）。`browser test (Chromium)` の名前は変えていません
 - 条件付きのジョブは、ジョブ単位の `if:` で制御し、不要な場合もチェック自体は skipped として報告させます（例: `test-hooks-macos`）
 - CI のジョブを追加・改名・削除したら、`ci-complete` の `needs` と ruleset の必須チェックを同じタイミングで更新します
 

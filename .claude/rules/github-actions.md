@@ -46,7 +46,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 13 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 18 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （`codex / review` は P0・P1 の指摘で失敗する）と、レビュースレッドの解決必須で担保する
 
@@ -64,6 +64,11 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 | `rust lint (fmt + clippy + check-deps)` | github-actions（15368） |
 | `rust build + test (--workspace)` | github-actions（15368） |
 | `browser test (Chromium)` | github-actions（15368） |
+| `browser test (Chromium, shard 1/4)` | github-actions（15368） |
+| `browser test (Chromium, shard 2/4)` | github-actions（15368） |
+| `browser test (Chromium, shard 3/4)` | github-actions（15368） |
+| `browser test (Chromium, shard 4/4)` | github-actions（15368） |
+| `browser test results (Chromium)` | github-actions（15368） |
 | `Cursor Bugbot` | cursor（1210556） |
 
 - ジョブ名（`name:`）を変えると required check の参照が切れて pending のままマージ不能になる。名前を変える場合は ruleset 側も同時に更新する
@@ -117,7 +122,7 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 - 手順: GET した JSON の必須チェックに `browser test (Chromium)`（`integration_id` 15368）を足して PUT し、
   上記のコマンドで `unbound` が空（total 13）であることを確かめた
 
-### ブラウザ試験の分割で追加したチェック（ruleset への反映はマージ直後）
+### ブラウザ試験の分割で追加したチェック（2026-11-30 に ruleset へ反映済み）
 
 `browser-test` の試験の本体（`make test-browser`）を、PR の最長経路を縮めるため `browser-test-shard`（matrix 4 本）に分け、
 結果をまとめる `browser-test-results` を足した（2026-11-30。冒頭の方針）。`browser test (Chromium)` の名前は変えず、
@@ -128,7 +133,9 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 - `browser test results (Chromium)`
 
 - 3 つとも `ci-complete` の `needs` に入れた。jq の skipped の許容は広げていない（どれも skipped を許容しない）
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの直後に行う。登録の後は必須チェックが 13 件から 18 件になる
+- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2334）のマージの直後の 2026-11-30 に行った。必須チェックは
+  13 件から 18 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
+- 登録の後、上記のコマンドで 5 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 18）であることを確かめた
 - 本数を変えるときは、`scripts/test-browser.sh` の `BROWSER_SHARDS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
   （本数が食い違うと `make test-browser` が終了コード 2 で止まり、`browser-test-results` が欠けを拾う）
 
