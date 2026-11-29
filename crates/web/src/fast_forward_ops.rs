@@ -6,6 +6,7 @@
 //! `RecordedSession::fast_forward` が持ち、ここは文字とボタンを描くだけである。
 //! 状態は「早送り: 入」「早送り: 切」の文字で出す（色だけで示さない）。`aria-pressed` は a11y の閉じた一覧に無いので使わない。
 //! 欄 `normal_speed` を持つ Step（SHELL-26）ではボタンを出さず、文言 [`PINNED_LABEL`] を出して入・切を動かさない。
+//! 動きを抑える設定（`prefers-reduced-motion: reduce`）の間は入でも通常の速さで進み（SHELL-29）、ボタンは残して文言 [`REDUCED_LABEL`] を出す。
 //! 初期値（SHELL-25・SESS-3）は教材の `pack.fast_forward` からホストが決め（`host::EngineHost::with_session_at`）、ここは受けた入・切を描くだけである。
 
 use fandhe_frontend_core::{el, text, Node};
@@ -53,6 +54,12 @@ pub const PINNED_TESTID: &str = "fast-forward-pinned";
 /// 通常の速さに固定した Step で出す文言。
 pub const PINNED_LABEL: &str = "この場面は通常の速さです";
 
+/// 動きを抑える設定の間に出す文言の `data-testid`（その間だけ 1 個。固定の Step では出さない）。
+pub const REDUCED_TESTID: &str = "fast-forward-reduced";
+
+/// 動きを抑える設定の間に出す文言（SHELL-29。#1049 の決定 Q2）。
+pub const REDUCED_LABEL: &str = "動きを抑える設定のため、通常の速さです";
+
 /// 入れ物の CSS クラス。
 pub const FAST_FORWARD_CLASS: &str = "sh-fast-forward";
 
@@ -71,6 +78,8 @@ pub struct FastForwardOffer {
     pub can_toggle: bool,
     /// 通常の速さに固定した Step か（SHELL-26。文言を出す）。
     pub pinned: bool,
+    /// 動きを抑える設定で、早送りが効かないか（SHELL-29。文言を出す）。
+    pub reduced: bool,
     /// 「早送り中」を出すか（入かつ処理中）。
     pub active: bool,
 }
@@ -115,6 +124,16 @@ pub fn fast_forward_section(offer: &FastForwardOffer) -> Node {
             ),
         ));
     }
+    if offer.reduced {
+        items.push((
+            "reduced".to_owned(),
+            el(
+                "span",
+                vec![("data-testid", REDUCED_TESTID)],
+                vec![text(REDUCED_LABEL)],
+            ),
+        ));
+    }
     if offer.active {
         items.push((
             "active".to_owned(),
@@ -154,6 +173,7 @@ mod tests {
             on: false,
             can_toggle: true,
             pinned: false,
+            reduced: false,
             active: false,
         });
         assert!(t.contains(OFF_LABEL) && t.contains("\"off\""), "{t}");
@@ -167,6 +187,7 @@ mod tests {
             on: true,
             can_toggle: true,
             pinned: false,
+            reduced: false,
             active: true,
         });
         assert!(t.contains(ON_LABEL) && t.contains("\"on\""), "{t}");
@@ -179,10 +200,30 @@ mod tests {
             on: true,
             can_toggle: false,
             pinned: true,
+            reduced: false,
             active: false,
         });
         assert!(t.contains(PINNED_LABEL) && t.contains(PINNED_TESTID), "{t}");
         assert!(t.contains(ON_LABEL) && !t.contains(TOGGLE_TESTID), "{t}");
+    }
+
+    #[test]
+    fn 動きを抑える設定の間はボタンを残し文言を出す() {
+        let t = s(FastForwardOffer {
+            on: true,
+            can_toggle: true,
+            pinned: false,
+            reduced: true,
+            active: false,
+        });
+        assert!(
+            t.contains(REDUCED_LABEL) && t.contains(REDUCED_TESTID),
+            "{t}"
+        );
+        assert!(
+            t.contains(TOGGLE_TESTID) && !t.contains(ACTIVE_TESTID),
+            "{t}"
+        );
     }
 
     #[test]
@@ -191,6 +232,7 @@ mod tests {
             on: true,
             can_toggle: false,
             pinned: false,
+            reduced: false,
             active: false,
         };
         let n = fast_forward_section(&o);

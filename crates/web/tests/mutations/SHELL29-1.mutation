@@ -1,0 +1,8 @@
+id: SHELL29-1
+package: fandhe-workshop-web
+test: fast_forward_host
+target: crates/web/src/host.rs
+find:         self.fast_forward && !self.model.reduced_motion && !self.step_normal_speed()
+replace:         self.fast_forward && !self.step_normal_speed()
+expect-fail: c1_c2_reduceでは入でも通常の進み方で切と同じ結果になる
+note: `fast_now` から動きを抑える設定の除外を外す（`reduce` でも入で連続適用に回り、待たない印が真になる。SHELL-29。`docs/testing.md` 5.564）

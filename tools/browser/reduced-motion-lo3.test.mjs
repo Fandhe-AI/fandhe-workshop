@@ -7,7 +7,7 @@
 //   G. 最小教材の st-1 の本文に中立の印の段落を足して compile し、reduce と no-preference で開く。題・do・本文の文字が両文脈で
 //      一致し、印の段落が本文に 1 件あって、アクセシビリティツリーにも出る。処理中（busy）の全標本でも変わらず、本文の要素は
 //      置き換わらない。通信・違反・実行は 0 件
-//   H. 対照と余計な案内の不在: 印を入れない写しでは印が 0 件と数えられる。reduce の画面に reduce だけの部品・ボタンが無い
+//   H. 対照と余計な案内の不在: 印を入れない写しでは印が 0 件と数えられる。reduce の画面に reduce だけの部品・ボタンが無い（早送りの文言 fast-forward-reduced は除く。SHELL-29）
 //      （段階の行を除いた data-testid の集合とボタンの数が no-preference と一致する）
 //   J1. チェックポイントの保存 → 先へ進む → 復帰（ST-1.6 の場面）が reduce でも no-preference と同じ結果になる
 //   J2. 差し戻し → 再承認（ST-2.3 に当たる場面。`ch0-3-reapprove` の st-2-6）が reduce でも同じ結果になる
@@ -195,7 +195,9 @@ for (const csp of [true, false]) {
     assert.deepEqual(r.first.title, n.first.title);
     assert.deepEqual(r.first.do, n.first.do);
     assert.equal(r.tree, n.tree, 'アクセシビリティツリーの本文が一致');
-    assert.deepEqual(r.parts, n.parts, 'reduce だけの部品が無い');
+    // 早送りの区画の文言（`fast-forward-reduced`）だけは reduce にだけ出す（SHELL-29。docs/testing.md 5.564 の決定 Q2）。
+    assert.ok(r.parts.includes('fast-forward-reduced') && !n.parts.includes('fast-forward-reduced'), '早送りの reduce の文言');
+    assert.deepEqual(r.parts.filter((t) => t !== 'fast-forward-reduced'), n.parts, 'reduce だけの部品が無い');
     assert.equal(r.buttons, n.buttons, 'ボタンの数が一致');
   });
 

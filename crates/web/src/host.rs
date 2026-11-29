@@ -3127,6 +3127,8 @@ impl EngineHost {
             on: self.fast_forward,
             can_toggle: live && !pinned,
             pinned,
+            // 固定の Step では SHELL-26 の文言だけを出す（同じ場所に文言を 2 つ並べない。`docs/testing.md` 5.564）。
+            reduced: live && !pinned && self.model.reduced_motion,
             active: self.fast_now() && live && self.is_busy(),
         }
     }
@@ -3144,9 +3146,10 @@ impl EngineHost {
         })
     }
 
-    /// いま早送りで進めるか。入で、かつ今の Step が固定でないとき。予約の印（待たない）と連続適用の判断に使う。
+    /// いま早送りで進めるか。入で、動きを抑える設定でなく、今の Step が固定でないとき。予約の印（待たない）と連続適用の判断に使う。
+    /// 動きを抑える設定では入でも通常の速さで進め、入・切の値は保つ（SHELL-29。#1049 の決定 Q1。`docs/testing.md` 5.564）。
     fn fast_now(&self) -> bool {
-        self.fast_forward && !self.step_normal_speed()
+        self.fast_forward && !self.model.reduced_motion && !self.step_normal_speed()
     }
 
     /// 変換して開いた通知の表示を替える。同じ値なら何もしない。表示の状態だけで、保存・履歴は起こさない。
