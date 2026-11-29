@@ -80,10 +80,10 @@ fn 製品の行は_b_の部品で出て親に_role_が付かない() {
         assert_eq!(count(&body, pat), n, "{pat}");
     }
     assert!(body.contains("data-key=\"pnotes/draft\""), "{body}");
-    // 状態 `open` は固定の文字、語彙の外の空でない値（`todo`）は教材の語のまま（D-101）、状態の無い行だけが固定の「不明」。
-    assert!(body.contains(">オープン</span>"), "{body}");
-    assert!(body.contains(">todo</span>"), "{body}");
-    assert!(body.contains(">不明</span>"), "{body}");
+    // バッジは「記号 文字」（A11Y-22）。状態 `open` は固定の文字、語彙の外の空でない値（`todo`）は教材の語のまま（D-101）、状態の無い行だけが固定の「不明」。
+    assert!(body.contains(">○ オープン</span>"), "{body}");
+    assert!(body.contains(">◇ todo</span>"), "{body}");
+    assert!(body.contains(">? 不明</span>"), "{body}");
     assert!(a11y::check_no_undefined(&h.view()).is_ok());
 }
 
@@ -116,9 +116,9 @@ fn 長い経路のキーは位置に退き語彙の外の状態は値の文字�
     assert_eq!(count(&body, "data-path="), 2, "{body}");
     assert!(body.contains("data-key=\"pc/short\""), "{body}");
     assert!(body.contains("data-key=\"i1\""), "{body}");
-    assert!(body.contains(">マージ済み</span>"), "{body}");
+    assert!(body.contains(">● マージ済み</span>"), "{body}");
     // 語彙の外の値は文字ノードとして出る。エスケープされ、生の要素にも属性にもならない（D-101）。
-    assert!(body.contains(">&lt;b&gt;x&lt;/b&gt;</span>"), "{body}");
+    assert!(body.contains(">◇ &lt;b&gt;x&lt;/b&gt;</span>"), "{body}");
     assert!(!body.contains("<b>x</b>"), "{body}");
     assert!(!body.contains("\"<b>x</b>\""), "{body}");
     assert!(!body.contains("不明"), "{body}");

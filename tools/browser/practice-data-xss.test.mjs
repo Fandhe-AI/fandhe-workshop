@@ -12,8 +12,9 @@
 //   全区分の計数（実行・通信・CSP 違反・危険な要素・ページ内エラー）が 0 で、通信は配信物の構成要素と ir/main.json 1 件だけであること。
 //   開始地点 2 × 50 件 = 100 回が CSP あり・なしのそれぞれで 100 回すべて合格すること（C で集計）。外部通信は除外しない。
 // 限界: 元の IR（ch0_3）の `put.attrs` の鍵は `state` だけである。カードの (b) は `state` が語彙の外の空でない値のとき、その値を
-//   状態のバッジに文字ノードとして出す（D-101。`docs/views.md` の 4 節）。B は期待の文字をバッジの P と照合し、F は属性の値だけの変種でも P が
-//   バッジに文字として出ること、要素の属性には出ないことを確かめる（ファイルツリーは `state` を出さない）。
+//   状態のバッジに語彙の外の記号 `◇` と空白 1 個に続く文字ノードとして出す（D-101・A11Y-22。`docs/views.md` の 4 節）。B は期待の文字
+//   「◇ P」をバッジの全文と完全一致で照合し、F は属性の値だけの変種でも「◇ P」がバッジに文字として出ること、要素の属性には P が出ない
+//   ことを確かめる（ファイルツリーは `state` を出さない）。
 //   属性の値が世界状態へ届いたことの直接の確認は、試験の設定が任意の IR を受けられない（固定の教材だけ）ため行わない。
 // 試験 D1: 実際の行へ描画を通さない生の入力を入れると計数が 0 でなく数える。D2: 変種を作らない IR では判定が「出ていない」になる
 //   （100/100 が何も見ない判定の結果でないことの対照）。
@@ -214,6 +215,9 @@ function judgeAll(snaps, pm, badge) {
   return bad;
 }
 
+// 語彙の外の状態のバッジの全文（記号は crates/web/src/artifact_view.rs の OTHER_STATE_GLYPH）。P は欠けず丸ごと出る。
+const otherBadge = (p) => `◇ ${p}`;
+
 const short = (e) => String(e?.message ?? e).replaceAll(/\s+/g, ' ').slice(0, 300);
 
 test('A: 前提（E3 が 50 件・CSP の meta が両方の設定で同一・元の IR の練習データ）', () => {
@@ -245,7 +249,7 @@ for (const csp of [true, false]) {
             assert.equal(leftover, 0, `${label}: original path left`);
             fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir), 'utf8');
             const snaps = await withServer({ dir, base: BASE }, (srv) => runDrive(srv, start, pathMap, label));
-            const bad = judgeAll(snaps, pathMap, c.payload);
+            const bad = judgeAll(snaps, pathMap, otherBadge(c.payload));
             assert.deepEqual(bad, [], `${label}: not shown as text: ${bad.join(',')}`);
             ok += 1;
           } catch (e) {
@@ -291,7 +295,7 @@ test('F: 属性の値だけの変種で IR が読まれ、計数が 0 で、そ�
             assert.equal(inAttr, false, `${label}: the attribute input appeared in an element attribute`);
           },
         });
-        assert.deepEqual(judgeAll(snaps, identity, c.payload), [], `${label}: rows`);
+        assert.deepEqual(judgeAll(snaps, identity, otherBadge(c.payload)), [], `${label}: rows`);
       });
     }
   });
