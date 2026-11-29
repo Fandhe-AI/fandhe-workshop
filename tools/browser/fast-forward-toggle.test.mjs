@@ -431,7 +431,8 @@ const OBSERVE = () => {
       if (o.states[o.states.length - 1] !== cur) {
         o.states.push(cur);
         if (cur === 'busy' && o.tBusy === null) o.tBusy = performance.now();
-        if (cur === 'idle' && o.tBusy !== null && o.tIdle === null) o.tIdle = performance.now();
+        // 処理中から始めた観察（読み込み直しの後）では、最初の idle を処理中でなくなった時刻にする。
+        if (cur === 'idle' && (o.tBusy !== null || o.states[0] === 'busy') && o.tIdle === null) o.tIdle = performance.now();
       }
       if ([...r.addedNodes].some((n) => n.nodeType === 1 && (n.matches(STAGE_SEL) || n.querySelector(STAGE_SEL)))) o.stage += 1;
       if (hits(r, ROW_SEL)) {
@@ -668,6 +669,8 @@ test('C7: reduce で教材の初期値が入の教材を切にして処理中に
         await page.evaluate(OBSERVE);
         if (!reload) {
           await sendAndSettle(page, { ui: true });
+          const o1 = await observed(page);
+          assertNormalPace({ elapsed: o1.tIdle - o1.t0 }, 'C7 読み込み直さない');
         } else {
           await sendAndSettle(page, { settle: 'busy', ui: true });
           await reloadMounted(page);
@@ -687,6 +690,13 @@ test('C7: reduce で教材の初期値が入の教材を切にして処理中に
         const file = await exportByUi(page, tmpDir);
         const h = JSON.parse(fs.readFileSync(file, 'utf8'));
         fs.rmSync(file, { force: true });
+        if (reload) {
+          // 読み込み直した後の残りの件数は、書き出しの `ops` の最後の `reload` の後の進行の数。時刻は開き直した文書の
+          // performance.now()（起点は読み込み直しの開始で、復元の後の進行より前）で、残りが 1 件ずつ進めば 300ms × (残り − 1) 以上。
+          const rest = h.ops.slice(h.ops.lastIndexOf('reload') + 1).filter((x) => x && typeof x === 'object' && 'tick' in x).length;
+          assert.ok(rest >= 2, `C7: 読み込み直した時点の残り ${rest} 件（下限の判定に 2 件以上が要る）`);
+          assert.ok(o.tIdle >= 300 * (rest - 1), `C7: 読み込み直した後の残り ${rest} 件が ${o.tIdle}ms で終わった`);
+        }
         finals.push({ world: h.snapshot.run.world, current: h.snapshot.run.current, slices: h.snapshot.run.slices });
       }, { dir: copy, hooks: false, motion: 'reduce' });
     }
