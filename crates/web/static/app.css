@@ -410,8 +410,9 @@ button {
 }
 
 /* 左のビューの選択のボタンを小さな丸いタブにして横に並べる（#2277）。選んでいないものは枠を透明にした補いの文字で、
-  選んでいるものだけを墨の色で塗り、白抜きの文字にする（色だけでなく塗りの有無で分かる。組は contrast.test.mjs の PAIRS）。
-  透明の枠は、強制の配色（forced-colors）で枠が見えるように残す。 */
+  選んでいるものだけを墨の色で塗り、白抜きの太字にする（色だけでなく塗りの有無と太さで分かる。組は contrast.test.mjs の PAIRS）。
+  透明の枠は、強制の配色（forced-colors）で枠が見えるように残す。強制の配色では塗りと文字の色が系統色に置き換わり、
+  選んでいるものと選んでいないものが同じ色になるため、選んでいるものだけ枠を太くする（太字とあわせて形で分かる）。 */
 [data-testid="view-select"] { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
 [data-testid="view-select"] button {
   padding: 0.1rem 0.6rem;
@@ -420,7 +421,10 @@ button {
   color: var(--sub);
   font-size: 0.85em;
 }
-[data-testid="view-select"] [data-selected="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+[data-testid="view-select"] [data-selected="true"] { border-color: var(--ink); background: var(--ink); color: #fff; font-weight: bold; }
+@media (forced-colors: active) {
+  [data-testid="view-select"] [data-selected="true"] { border-width: 2px; }
+}
 [data-testid="pane-tab"][aria-selected="true"] { font-weight: bold; border-width: 2px; }
 /* 見えていない側に変化があったタブ（SHELL-5）。名前の「（変化あり）」に加え、点線の下線でも示す（色に頼らない）。 */
 [data-testid="pane-tab"].sh-tab-changed { text-decoration: underline dotted; text-underline-offset: 3px; }
