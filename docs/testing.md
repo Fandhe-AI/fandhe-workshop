@@ -14619,7 +14619,7 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 | 入力の受付（処理中でない→処理中） | 操作の前の値で作る | 控えとの差分 | `evt19_reduce_keeps_the_left_before_processing_and_draws_once_when_it_ends` |
 | 途中の進行・保存・ヒント・処理中の入力（処理中→処理中） | 保つ | — | `evt19_row_keep_saving_hints_and_input_while_processing_do_not_draw` |
 | 最後の進行（処理中→処理中でない） | 捨てて 1 回描く | 控えとの差分 | `evt19_reduce_keeps_the_left_before_processing_and_draws_once_when_it_ends` |
-| 早送りでの完了（処理中→処理中でない） | 捨てて 1 回描く | 控えとの差分 | `evt19_row_fast_forward_finishing_draws_once_with_the_difference` |
+| 早送りが入の完了（処理中→処理中でない。`reduce` では入でも早送りが効かない。SHELL-29・5.564） | 捨てて 1 回描く | 控えとの差分 | `evt19_row_fast_forward_on_still_draws_once_with_the_difference` |
 | 停止（処理中→処理中でない。巻き戻し） | 捨てて 1 回描く | その操作の分だけ（基準点なので空） | `evt19_a_stop_during_processing_shows_the_value_before_processing`・`evt19_row_stop_after_a_restore_says_nothing` |
 | 開始・移動（処理中→処理中でない） | 捨てて 1 回描く | その操作の分だけ（空） | `evt19_a_move_out_of_processing_says_nothing_about_the_held_input` |
 | 復帰（処理中→処理中でない） | 捨てて 1 回描く | その操作の分だけ（空） | `evt19_a_restore_out_of_processing_says_nothing_about_the_cancelled_input` |
@@ -15371,7 +15371,7 @@ Tab の回数の記録（2026-11-12）: 総数 174 回。内訳は st-1-1 が 49
 
 ### 5.564 早送りと動きを抑える設定の組み合わせの判定の範囲（TASK-543。SHELL-29。#1049・#2224。5.526・5.544 の続き）
 
-記録日: 2026-11-29。実装と試験はまだ無い。本節は組み合わせと判定の範囲だけを先に固定する（`.claude/rules/pr-scope.md`）。
+記録日: 2026-11-29。本節は組み合わせと判定の範囲を実装の前に固定した（`.claude/rules/pr-scope.md`）。
 組み合わせの実装と試験は #1049、`tools/browser/reduced-motion-left.test.mjs` の観察の直しは #2224 で行い、どちらも本節の
 「組み合わせと判定」「観察」「判定しないこと」に従う。判定・観察・判定しないことは本節だけに書き、試験ファイルの冒頭は
 本節を指すだけにする（同じ一覧を 2 か所に置くと、食い違いがレビューの指摘の元になるため。#2267）。
@@ -15453,3 +15453,27 @@ C1〜C9 と、#2224 の `reduced-motion-left` の直しは、次の数え方に�
 - 開いたままの `reduce` の切り替え（A11Y-12。5.307 の E が持つ）、`?speed=fast`（SHELL-28。未実装）、`normal_speed` の
   範囲を処理の区間に絞ること（5.528 の限界）
 - 本物の教材・L2・Chrome の原本・実機の OS の設定・VoiceOver。自動ブラウザの `prefers-reduced-motion` は模擬である
+
+#### 記録（#1049。2026-11-29）
+
+- 実装: `crates/web/src/host.rs` の `fast_now` が `reduce` を見るようにし、`reduce` の間は入でも通常の進み方にした。入・切の値は
+  保つ。文言「動きを抑える設定のため、通常の速さです」（`fast-forward-reduced`）は `crates/web/src/fast_forward_ops.rs` が出す
+- 試験: native は `crates/web/tests/fast_forward_host.rs` の `c1_`〜`c8_`、ブラウザは `tools/browser/fast-forward-toggle.test.mjs`
+  の C1〜C9 と観察の対照。ブラウザは試験の設定・CSP ありだけで流す（C7 は配信する設定の写し）
+- 修正の前（`fast_now` が `reduce` を見ない）で落ちた行: native は C1・C2・C3・C4・C5・C7・C8 の 6 件の試験のすべて。ブラウザは
+  C1・C2・C4・C5（停止ボタン）・C7・C8。ブラウザの C3・C6 は修正の前も通る（`normal_speed` の Step はもとから通常の速さ）。
+  ブラウザの C5 の Esc は、修正の前でも処理中に届いて通った
+- 表との違い: C3 の「結果が C1 と一致」は、教材（`normal_speed` を差した IR）が違うため、同じ IR の入と切の一致で確かめた。
+  C7 の「結果が C1 と一致」は、読み込み直しが `ops` と世代を足すため、native もブラウザも、同じ教材で読み込み直さずに
+  終えたもの（ブラウザは `snapshot` の `world`・`current`・`slices`）との一致で確かめた。ブラウザの C7 は試験用の口が無いため、
+  `reducedMotion` は `reduce` の表示と native で確かめた。通常の進み方は、読み込み直した後の残りの件数（書き出しの `ops` の
+  最後の `reload` の後の進行の数。2 件以上を要る）と、開き直した文書の `performance.now()` で観察した処理中でなくなった時刻
+  （起点は読み込み直しの開始で、復元の後の進行より前）から、300ms × (残り − 1) 以上で確かめる。読み込み直さない側も送ってから
+  処理中でなくなるまでで同じ下限を確かめる。復元の後だけ進行の間隔を 30ms にした改変で、この判定が落ち、直す前の C7 は通る
+  ことを確かめた（2026-11-29。PR #2329 の指摘）
+- 5.544 の表の「早送りでの完了」の行: `reduce` で入なら 1 回の発火で処理が終わる前提だったが、Q1 で起きなくなった。行と試験
+  （`reduced_motion_left.rs`）を、入でも 1 件ずつ進んで最後の進行で 1 回だけ描くことの確かめに直した
+- D-82 の「`reduce` だけの部品が無い」（5.307 の D・5.310 の H）: Q2 の文言（`fast-forward-reduced`）は `reduce` にだけ出る。
+  `reduced-motion-st15`・`reduced-motion-lo3` の部品の集合の比較は、この testid だけを除いて比べ、`reduce` に出ることを確かめる
+- 変異注入（2026-11-29。`scripts/check-mutations.sh crates/web/tests/mutations/SHELL29-1.mutation`・`SHELL26-3`）: 新しい
+  SHELL29-1（`fast_now` の `reduce` の除外を外す）と、書き換えた行に `find` を合わせた SHELL26-3 の 2 件がどちらも DETECTED

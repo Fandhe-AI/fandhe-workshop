@@ -6,7 +6,7 @@
 //   A. reduce で ST-1.5（`?fixture=ch0-3-links&start=s-1-5`。4 進行）を流すと、段階の行・progress 要素が全時点で 0 件。進行は 4 件届き、結果が出る
 //   B. 同じ操作を no-preference でも流し、段階の行を除いた状態・成果物・ログが一致し、進行の回数と間隔が増えない（進行を遅らせる方式を採らない）
 //   C. reduce でも Esc・停止ボタンの意味は変わらない（停止の行が 1 件・世代 +1・入口の状態へ戻る）。処理中の窓も no-preference と同じに残る
-//   D. reduce だけの部品・案内が無い（画面の部品の集合・ボタンの数が no-preference と一致する）
+//   D. reduce だけの部品・案内が無い（画面の部品の集合・ボタンの数が no-preference と一致する。早送りの文言 fast-forward-reduced は除く。SHELL-29）
 //   E. 設定は読み込み時に 1 回だけ読む。開いたままの切り替えでは方式が変わらず、保存先の鍵にも入らない。開き直すと反映される（両方向）
 // 左の成果物が処理の途中で変わること（5.307 に記録）は A11Y-11 の範囲の観察であり、ここでは数えない。
 // 自動ブラウザの prefers-reduced-motion は模擬であり、実機の OS の設定の切り替えや支援技術での確認ではない。
@@ -227,7 +227,13 @@ test('B・D: reduce と no-preference で段階の行を除いた結果・部品
     // D: reduce だけの部品が無い。部品の集合とボタンの数が一致する（段階の行は data-testid を持たない）。
     const union = (samples) => [...new Set(samples.flatMap((s) => s.testids))].sort();
     // 差は段階の行の中の部品（line-stage）だけ。reduce にだけある部品は無い。
-    assert.deepEqual(union(r.samples), union(n.samples).filter((t) => t !== 'line-stage'), 'reduce だけ・no-preference だけの部品がある');
+    // 早送りの区画の文言（`fast-forward-reduced`）だけは reduce にだけ出す（SHELL-29。docs/testing.md 5.564 の決定 Q2）。
+    assert.ok(union(r.samples).includes('fast-forward-reduced'), '早送りの reduce の文言');
+    assert.deepEqual(
+      union(r.samples).filter((t) => t !== 'fast-forward-reduced'),
+      union(n.samples).filter((t) => t !== 'line-stage'),
+      'reduce だけ・no-preference だけの部品がある',
+    );
     assert.ok(union(n.samples).includes('line-stage'), '対照の no-preference に段階の部品が出ていない');
     assert.equal(Math.max(...r.samples.map((s) => s.buttons)), Math.max(...n.samples.map((s) => s.buttons)), 'ボタンの数が違う');
     assert.ok(n.samples.some((s) => s.progressRows > 0), '対照の no-preference に段階の行が出ていない');

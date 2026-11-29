@@ -458,13 +458,18 @@ fn evt19_row_keep_saving_hints_and_input_while_processing_do_not_draw() {
 }
 
 #[test]
-fn evt19_row_fast_forward_finishing_draws_once_with_the_difference() {
-    // 表の「早送りでの完了」の行: 早送りで 1 回の操作の中で処理が終わっても、控えとの差分で 1 回だけ描く。
+fn evt19_row_fast_forward_on_still_draws_once_with_the_difference() {
+    // 表の「早送りが入の完了」の行: `reduce` では入でも早送りが効かず（SHELL-29。`docs/testing.md` 5.564）、1 件ずつ進んで
+    // 処理中の間は処理の前のまま、最後の進行で控えとの差分を 1 回だけ描く。
     let mut h = host(true);
     h.update(make_card());
     h.update(HostAction::ToggleFastForward);
     tick(&mut h);
-    assert!(!busy(&h), "早送りで終わる");
+    assert!(busy(&h), "reduce では入でも 1 件ずつ進む");
+    assert_eq!(shown_card(&h), None, "処理の前のまま");
+    while busy(&h) {
+        tick(&mut h);
+    }
     assert_eq!(shown_card(&h).as_deref(), Some("saved"));
     assert!(
         live_left(&h).ends_with("左の画面が 1 件変わりました"),

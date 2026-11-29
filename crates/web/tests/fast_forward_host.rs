@@ -3,6 +3,7 @@
 //! タイマーは試験の側で模す。ホストが通知した最後の宛先を届け、通知の第 2 引数（待たない印）と `tick_reset` の回数を記録する。
 //! 通常の速さ・入・途中の切り替えの 3 通りで、最後の状態（ログを含む）と保存する履歴が一致することを固定する。
 //! 教材の `pack.fast_forward` による初期値（SHELL-25・SESS-3）と、作り直すと初期値に戻ることも固定する。
+//! 動きを抑える設定との組み合わせ（SHELL-29。#1049）は `docs/testing.md` 5.564 の C1〜C5・C7・C8 の native の層を末尾に置く。
 //! ブラウザでの押下・間隔は `tools/browser/fast-forward-toggle.test.mjs` の担当である。試験では `unwrap` を使ってよい。
 
 use std::cell::{Cell, RefCell};
@@ -23,7 +24,8 @@ use fandhe_workshop_web::a11y;
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::fast_forward_ops::{
     ACTION_TOGGLE_FAST_FORWARD, ACTIVE_TESTID, FAST_FORWARD_FIELD, FAST_FORWARD_LIMIT, OFF_LABEL,
-    ON_LABEL, PINNED_LABEL, PINNED_TESTID, STATE_ATTR, STATUS_TESTID, TOGGLE_TESTID,
+    ON_LABEL, PINNED_LABEL, PINNED_TESTID, REDUCED_LABEL, REDUCED_TESTID, STATE_ATTR,
+    STATUS_TESTID, TOGGLE_TESTID,
 };
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
 use fandhe_workshop_web::parts::Component;
@@ -672,4 +674,198 @@ fn 設定ありでも固定のstepは通常の速さで進む() {
     assert_eq!(t.last(), (h.next_tick(), false), "待たない印は偽");
     fire(&mut h, &t);
     assert_eq!(progress_count(&h), before + 1, "1 件ずつ");
+}
+
+// ---- 動きを抑える設定との組み合わせ（SHELL-29。`docs/testing.md` 5.564 の C1〜C5・C7・C8 の native の層） ----
+
+/// 動きを抑える設定にしたホスト。`fast` なら入にしておく。
+fn reduced(bytes: &[u8], reduce: bool, fast: bool) -> (EngineHost, Timer) {
+    let (mut h, t) = host_with(bytes);
+    h.set_reduced_motion(reduce);
+    if fast {
+        toggle(&mut h);
+    }
+    (h, t)
+}
+
+/// 「`reduce` の表示」: 状態の文字 1・ボタン 1・`reduce` の文言 1（文字どおり）・「早送り中」0。
+fn assert_reduced_view(h: &EngineHost, on: bool, at: &str) {
+    let v = h.view();
+    let want = if on { ON_LABEL } else { OFF_LABEL };
+    assert_eq!(status(h).0, want, "{at}");
+    assert_eq!(count(&v, TOGGLE_TESTID), 1, "{at}");
+    assert_eq!(count(&v, ACTIVE_TESTID), 0, "{at}");
+    let mut found = Vec::new();
+    find(&v, REDUCED_TESTID, &mut found);
+    assert_eq!(found.len(), 1, "{at}");
+    assert_eq!(text_of(found[0]), REDUCED_LABEL, "{at}");
+}
+
+/// 1 回の発火で進行がちょうど 1 件ずつ進み、宛先つきの通知の待たない印がすべて偽で終わること（通常の進み方の native の層）。
+fn run_one_by_one(h: &mut EngineHost, t: &Timer) {
+    let from = t.notes.borrow().len();
+    for _ in 0..50 {
+        if h.next_tick().is_none() {
+            break;
+        }
+        let before = progress_count(h);
+        fire(h, t);
+        assert_eq!(
+            progress_count(h),
+            before + 1,
+            "1 件ずつ（連続適用に回らない）"
+        );
+    }
+    assert_eq!(h.next_tick(), None);
+    assert!(t
+        .notes
+        .borrow()
+        .iter()
+        .skip(from)
+        .filter(|n| n.0.is_some())
+        .all(|n| !n.1));
+}
+
+/// C1・C2: `reduce` で切・入を完了まで流し、各時点の表示と、最後の状態・保存する履歴を返す。
+fn reduced_run(fast: bool) -> (String, Option<String>) {
+    let (mut h, t) = reduced(&ir_json(""), true, fast);
+    assert_reduced_view(&h, fast, "送信の前");
+    h.update(make_note());
+    assert!(h.next_tick().is_some());
+    assert!(!t.last().1, "待たない印は偽");
+    assert_reduced_view(&h, fast, "処理中");
+    run_one_by_one(&mut h, &t);
+    assert_reduced_view(&h, fast, "処理の後");
+    assert_eq!(progress_count(&h), 5);
+    outcome(&h)
+}
+
+#[test]
+fn c1_c2_reduceでは入でも通常の進み方で切と同じ結果になる() {
+    let off = reduced_run(false);
+    assert!(off.1.is_some());
+    assert_eq!(reduced_run(true), off, "SHELL-29");
+}
+
+#[test]
+fn c3_reduceの固定のstepはshell26の表示だけで通常の進み方() {
+    let run = |fast: bool| {
+        let (mut h, t) = pinned_host();
+        h.set_reduced_motion(true);
+        if fast {
+            toggle(&mut h);
+        }
+        h.update(make_note());
+        run_one_by_one(&mut h, &t);
+        h.update(HostAction::Engine(Op::Input(Input::Ui {
+            view: "v-files".to_owned(),
+            path: "notes/draft".to_owned(),
+        })));
+        let v = h.view();
+        assert_eq!(count(&v, PINNED_TESTID), 1);
+        assert_eq!(count(&v, REDUCED_TESTID), 0, "文言を 2 つ並べない");
+        assert_eq!(count(&v, TOGGLE_TESTID), 0);
+        choose(&mut h);
+        assert_eq!(count(&h.view(), ACTIVE_TESTID), 0);
+        run_one_by_one(&mut h, &t);
+        outcome(&h)
+    };
+    assert_eq!(run(true), run(false));
+}
+
+#[test]
+fn c4_reduceの処理中の切り替えは表示だけを替え通常の進み方のまま() {
+    let want = reduced_run(false);
+    for first in [false, true] {
+        let (mut h, t) = reduced(&ir_json(""), true, first);
+        h.update(make_note());
+        fire(&mut h, &t);
+        let resets = t.resets.get();
+        toggle(&mut h);
+        assert_eq!(t.resets.get(), resets + 1, "予約を捨てる");
+        assert_eq!(
+            t.last(),
+            (h.next_tick(), false),
+            "切り替えの後も待たない印は偽"
+        );
+        assert_reduced_view(&h, !first, "切り替えの後");
+        run_one_by_one(&mut h, &t);
+        assert_eq!(ignored_count(&h), 0);
+        assert_eq!(outcome(&h), want, "first={first}");
+    }
+}
+
+#[test]
+fn c5_reduceで入の処理中の停止は切の停止と同じ結果になる() {
+    let stop = |fast: bool, esc: bool| {
+        let (mut h, t) = reduced(&ir_json(""), true, fast);
+        h.update(make_note());
+        fire(&mut h, &t);
+        assert_eq!(progress_count(&h), 1);
+        let generation = h.model().session().unwrap().state().run.generation.0;
+        if esc {
+            h.update(EngineHost::decode_action("esc", "Escape").unwrap());
+        } else {
+            h.update(HostAction::Engine(Op::Control(Control::Stop)));
+        }
+        assert_eq!(h.next_tick(), None);
+        assert_eq!(
+            h.model().session().unwrap().state().run.generation.0,
+            generation + 1
+        );
+        outcome(&h)
+    };
+    for esc in [false, true] {
+        assert_eq!(stop(true, esc), stop(false, esc), "esc={esc}");
+    }
+}
+
+/// C7: 教材の初期値が入の教材を `reduce` で開き、切にして処理中に読み込み直す。開き直した後を `rest_off` なら切にして終える。
+fn c7_run(rest_off: bool) -> (String, Option<String>) {
+    let bytes = ff_ir(true, false);
+    let (mut h, t) = reduced(&bytes, true, false);
+    toggle(&mut h);
+    assert_eq!(status(&h).0, OFF_LABEL, "切にした");
+    h.update(make_note());
+    fire(&mut h, &t);
+    let saved = h.history_to_save().unwrap();
+    let (mut again, t2) = host_with(&bytes);
+    again.set_reduced_motion(true);
+    assert_eq!(again.boot(Some(saved.as_bytes())), BootKind::Restored);
+    assert!(again.next_tick().is_some(), "処理中から始まる");
+    assert_reduced_view(&again, true, "開き直した後は教材の初期値の入");
+    assert_eq!(
+        t2.last(),
+        (again.next_tick(), false),
+        "起動の通知も待たない印は偽"
+    );
+    if rest_off {
+        toggle(&mut again);
+    }
+    run_one_by_one(&mut again, &t2);
+    outcome(&again)
+}
+
+#[test]
+fn c7_reduceで処理中に読み込み直すと入で開き通常の進み方で残りを終える() {
+    // 読み込み直しは `ops` に `reload` と世代を足すため、比べる基準は同じ読み込み直しの後を切で終えたもの。
+    assert_eq!(c7_run(false), c7_run(true));
+}
+
+#[test]
+fn c8_reduceを外すと入で早送りが効き切と同じ結果になる() {
+    let (mut h, t) = reduced(&ir_json(""), false, true);
+    h.update(make_note());
+    assert!(t.last().1, "待たない印が真");
+    assert_eq!(count(&h.view(), ACTIVE_TESTID), 1);
+    assert_eq!(count(&h.view(), REDUCED_TESTID), 0);
+    fire(&mut h, &t);
+    assert_eq!(progress_count(&h), FAST_FORWARD_LIMIT as usize);
+    fire_until_idle(&mut h, &t);
+    let (mut off, t2) = reduced(&ir_json(""), false, false);
+    off.update(make_note());
+    fire_until_idle(&mut off, &t2);
+    assert_eq!(count(&off.view(), REDUCED_TESTID), 0);
+    assert_eq!(outcome(&h), outcome(&off));
+    assert_eq!(outcome(&h), reduced_run(true), "reduce の入と同じ結果");
 }
