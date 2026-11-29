@@ -1,11 +1,11 @@
-# 試験の件数の期待値（FEND-17 の受け入れ確認 (2)・D-63・TASK-101）。更新日: 2026-11-18・元にしたコミット: 77bdec3c
+# 試験の件数の期待値（FEND-17 の受け入れ確認 (2)・D-63・TASK-101）。更新日: 2026-11-30・元にしたコミット: 078d9428
 # 更新は `make update-test-counts`（遅い。ブラウザ試験も流す）。版上げ PR の中では変えない（CI が失敗する）。版を上げる前に別の PR で更新する。
 # 書式: rust|<試験の束>|passed=<n>|ignored=<n>。同じ束の記述が crate をまたいで重複する場合は合算する（限界）。
 rust|doc-tests fandhe_workshop_contract|passed=0|ignored=0
 rust|doc-tests fandhe_workshop_core|passed=2|ignored=0
 rust|doc-tests fandhe_workshop_pack|passed=0|ignored=0
 rust|doc-tests fandhe_workshop_web|passed=0|ignored=0
-rust|tests/a11y_contract.rs [a11y_contract]|passed=22|ignored=0
+rust|tests/a11y_contract.rs [a11y_contract]|passed=24|ignored=0
 rust|tests/a11y_tree_contract.rs [a11y_tree_contract]|passed=3|ignored=0
 rust|tests/accept_confirm_boundary.rs [accept_confirm_boundary]|passed=7|ignored=0
 rust|tests/accept_input.rs [accept_input]|passed=21|ignored=0
@@ -53,7 +53,7 @@ rust|tests/browser_notice_host.rs [browser_notice_host]|passed=7|ignored=0
 rust|tests/browser_notice_pin.rs [browser_notice_pin]|passed=1|ignored=0
 rust|tests/busy_resend.rs [busy_resend]|passed=8|ignored=0
 rust|tests/button_burst.rs [button_burst]|passed=3|ignored=0
-rust|tests/call_step_owner.rs [call_step_owner]|passed=7|ignored=0
+rust|tests/call_step_owner.rs [call_step_owner]|passed=9|ignored=0
 rust|tests/cancel_input.rs [cancel_input]|passed=8|ignored=0
 rust|tests/candidates_contract.rs [candidates_contract]|passed=11|ignored=0
 rust|tests/card_list_product.rs [card_list_product]|passed=2|ignored=0
@@ -113,7 +113,7 @@ rust|tests/diff_product.rs [diff_product]|passed=3|ignored=0
 rust|tests/diff_view_a_contract.rs [diff_view_a_contract]|passed=10|ignored=0
 rust|tests/diff_view_contract.rs [diff_view_contract]|passed=14|ignored=0
 rust|tests/dirty_binding_points.rs [dirty_binding_points]|passed=4|ignored=0
-rust|tests/do_levels.rs [do_levels]|passed=19|ignored=0
+rust|tests/do_levels.rs [do_levels]|passed=20|ignored=0
 rust|tests/doc_body_host.rs [doc_body_host]|passed=3|ignored=0
 rust|tests/doc_depth.rs [doc_depth]|passed=17|ignored=0
 rust|tests/doc_links.rs [doc_links]|passed=12|ignored=0
@@ -139,7 +139,7 @@ rust|tests/ext9_ir_identity.rs [ext9_ir_identity]|passed=6|ignored=0
 rust|tests/extension_point_procedure_doc.rs [extension_point_procedure_doc]|passed=5|ignored=0
 rust|tests/fast_forward.rs [fast_forward]|passed=17|ignored=0
 rust|tests/fast_forward_default.rs [fast_forward_default]|passed=3|ignored=0
-rust|tests/fast_forward_host.rs [fast_forward_host]|passed=21|ignored=0
+rust|tests/fast_forward_host.rs [fast_forward_host]|passed=27|ignored=0
 rust|tests/fast_forward_on_off.rs [fast_forward_on_off]|passed=10|ignored=0
 rust|tests/fictional_mark_validate.rs [fictional_mark_validate]|passed=10|ignored=0
 rust|tests/file_tree_product.rs [file_tree_product]|passed=3|ignored=0
@@ -179,6 +179,7 @@ rust|tests/history_envelope_samples.rs [history_envelope_samples]|passed=4|ignor
 rust|tests/history_export.rs [history_export]|passed=12|ignored=0
 rust|tests/history_format_doc.rs [history_format_doc]|passed=3|ignored=0
 rust|tests/history_import.rs [history_import]|passed=9|ignored=0
+rust|tests/history_legacy.rs [history_legacy]|passed=16|ignored=0
 rust|tests/history_limit.rs [history_limit]|passed=6|ignored=0
 rust|tests/history_load.rs [history_load]|passed=53|ignored=0
 rust|tests/history_load_order_contract.rs [history_load_order_contract]|passed=11|ignored=0
@@ -186,7 +187,7 @@ rust|tests/history_load_session.rs [history_load_session]|passed=4|ignored=0
 rust|tests/history_op_binding.rs [history_op_binding]|passed=3|ignored=0
 rust|tests/history_op_contract.rs [history_op_contract]|passed=7|ignored=0
 rust|tests/history_open.rs [history_open]|passed=29|ignored=0
-rust|tests/history_ops.rs [history_ops]|passed=13|ignored=0
+rust|tests/history_ops.rs [history_ops]|passed=16|ignored=0
 rust|tests/history_replay.rs [history_replay]|passed=9|ignored=0
 rust|tests/history_size.rs [history_size]|passed=10|ignored=0
 rust|tests/history_size_all_chapters.rs [history_size_all_chapters]|passed=4|ignored=0
@@ -225,7 +226,7 @@ rust|tests/judgment_vocabulary.rs [judgment_vocabulary]|passed=10|ignored=0
 rust|tests/key_decide_contract.rs [key_decide_contract]|passed=16|ignored=0
 rust|tests/key_route_contract.rs [key_route_contract]|passed=33|ignored=0
 rust|tests/key_stability_host.rs [key_stability_host]|passed=4|ignored=0
-rust|tests/keyboard_confirm_host.rs [keyboard_confirm_host]|passed=3|ignored=0
+rust|tests/keyboard_confirm_host.rs [keyboard_confirm_host]|passed=5|ignored=0
 rust|tests/layer1_index.rs [layer1_index]|passed=9|ignored=0
 rust|tests/learner_os.rs [learner_os]|passed=6|ignored=0
 rust|tests/learner_text.rs [learner_text]|passed=3|ignored=0
@@ -277,7 +278,7 @@ rust|tests/offers_contract.rs [offers_contract]|passed=8|ignored=0
 rust|tests/old_pack_history_open.rs [old_pack_history_open]|passed=9|ignored=0
 rust|tests/op_sequence_properties.rs [op_sequence_properties]|passed=14|ignored=0
 rust|tests/op_sequence_replay.rs [op_sequence_replay]|passed=7|ignored=0
-rust|tests/operation_guide.rs [operation_guide]|passed=4|ignored=0
+rust|tests/operation_guide.rs [operation_guide]|passed=5|ignored=0
 rust|tests/ops_limit.rs [ops_limit]|passed=5|ignored=0
 rust|tests/ops_record.rs [ops_record]|passed=10|ignored=0
 rust|tests/ops_rewrites.rs [ops_rewrites]|passed=7|ignored=1
@@ -285,6 +286,7 @@ rust|tests/os_independent_ops.rs [os_independent_ops]|passed=5|ignored=0
 rust|tests/pack19_bare_step.rs [pack19_bare_step]|passed=5|ignored=0
 rust|tests/pack_dir_limits.rs [pack_dir_limits]|passed=10|ignored=0
 rust|tests/pack_size_limits.rs [pack_size_limits]|passed=7|ignored=0
+rust|tests/pane_change_mark.rs [pane_change_mark]|passed=10|ignored=0
 rust|tests/pane_isolation.rs [pane_isolation]|passed=21|ignored=0
 rust|tests/parts_contract.rs [parts_contract]|passed=8|ignored=0
 rust|tests/per_instance_guidance_gap.rs [per_instance_guidance_gap]|passed=4|ignored=0
@@ -312,6 +314,7 @@ rust|tests/receptor_enabled_safety.rs [receptor_enabled_safety]|passed=3|ignored
 rust|tests/receptor_gate.rs [receptor_gate]|passed=6|ignored=0
 rust|tests/recorded_session.rs [recorded_session]|passed=5|ignored=0
 rust|tests/reduced_motion_contract.rs [reduced_motion_contract]|passed=10|ignored=0
+rust|tests/reduced_motion_left.rs [reduced_motion_left]|passed=23|ignored=0
 rust|tests/refusal_keeps_saved.rs [refusal_keeps_saved]|passed=3|ignored=0
 rust|tests/refused_history.rs [refused_history]|passed=13|ignored=0
 rust|tests/reject_draft_select.rs [reject_draft_select]|passed=5|ignored=0
@@ -331,10 +334,12 @@ rust|tests/restore_review.rs [restore_review]|passed=7|ignored=0
 rust|tests/review_fold.rs [review_fold]|passed=2|ignored=0
 rust|tests/revise_candidates.rs [revise_candidates]|passed=16|ignored=0
 rust|tests/revise_target.rs [revise_target]|passed=17|ignored=0
+rust|tests/right_pane_order.rs [right_pane_order]|passed=3|ignored=0
 rust|tests/root_drafts.rs [root_drafts]|passed=5|ignored=0
 rust|tests/round_begin_host.rs [round_begin_host]|passed=6|ignored=1
 rust|tests/round_closed_goto.rs [round_closed_goto]|passed=5|ignored=0
 rust|tests/round_drafts.rs [round_drafts]|passed=6|ignored=0
+rust|tests/round_guidance_assignment.rs [round_guidance_assignment]|passed=6|ignored=0
 rust|tests/round_hint_counts.rs [round_hint_counts]|passed=3|ignored=0
 rust|tests/round_hints.rs [round_hints]|passed=2|ignored=0
 rust|tests/round_instance_restore.rs [round_instance_restore]|passed=4|ignored=0
@@ -344,6 +349,7 @@ rust|tests/round_restore_property.rs [round_restore_property]|passed=3|ignored=0
 rust|tests/round_slice_init.rs [round_slice_init]|passed=26|ignored=0
 rust|tests/round_three.rs [round_three]|passed=8|ignored=0
 rust|tests/row_keys_wiring.rs [row_keys_wiring]|passed=3|ignored=0
+rust|tests/row_titles.rs [row_titles]|passed=3|ignored=0
 rust|tests/run_status_contract.rs [run_status_contract]|passed=15|ignored=0
 rust|tests/run_wide_guidance.rs [run_wide_guidance]|passed=8|ignored=0
 rust|tests/run_wide_guidance_rounds.rs [run_wide_guidance_rounds]|passed=2|ignored=0
@@ -359,10 +365,11 @@ rust|tests/secret_shape_validate.rs [secret_shape_validate]|passed=13|ignored=0
 rust|tests/select_judge.rs [select_judge]|passed=23|ignored=0
 rust|tests/session_contract.rs [session_contract]|passed=14|ignored=0
 rust|tests/set_guidance.rs [set_guidance]|passed=6|ignored=0
+rust|tests/set_wide.rs [set_wide]|passed=4|ignored=0
 rust|tests/shape_mismatch.rs [shape_mismatch]|passed=3|ignored=0
 rust|tests/shell_contract.rs [shell_contract]|passed=26|ignored=0
 rust|tests/shell_contract_v2.rs [shell_contract_v2]|passed=23|ignored=0
-rust|tests/shell_frame_host.rs [shell_frame_host]|passed=20|ignored=0
+rust|tests/shell_frame_host.rs [shell_frame_host]|passed=21|ignored=0
 rust|tests/shell_notice_sample.rs [shell_notice_sample]|passed=18|ignored=0
 rust|tests/slot_contract.rs [slot_contract]|passed=7|ignored=0
 rust|tests/soft_break_join.rs [soft_break_join]|passed=7|ignored=0
@@ -377,8 +384,8 @@ rust|tests/start_skip.rs [start_skip]|passed=4|ignored=0
 rust|tests/start_unmet.rs [start_unmet]|passed=6|ignored=0
 rust|tests/state_paths.rs [state_paths]|passed=32|ignored=0
 rust|tests/static_limits.rs [static_limits]|passed=4|ignored=0
-rust|tests/step_body_host.rs [step_body_host]|passed=8|ignored=0
-rust|tests/step_status_contract.rs [step_status_contract]|passed=10|ignored=0
+rust|tests/step_body_host.rs [step_body_host]|passed=9|ignored=0
+rust|tests/step_status_contract.rs [step_status_contract]|passed=13|ignored=0
 rust|tests/stop_owner_slice.rs [stop_owner_slice]|passed=9|ignored=0
 rust|tests/stop_restore.rs [stop_restore]|passed=15|ignored=0
 rust|tests/stop_scene.rs [stop_scene]|passed=2|ignored=0
@@ -402,8 +409,9 @@ rust|tests/text_slots.rs [text_slots]|passed=22|ignored=0
 rust|tests/theme_shared.rs [theme_shared]|passed=1|ignored=0
 rust|tests/tick_interval.rs [tick_interval]|passed=6|ignored=0
 rust|tests/tick_progress.rs [tick_progress]|passed=9|ignored=0
+rust|tests/tick_rerun.rs [tick_rerun]|passed=1|ignored=0
 rust|tests/top_position_host.rs [top_position_host]|passed=6|ignored=0
-rust|tests/transition_limit.rs [transition_limit]|passed=20|ignored=0
+rust|tests/transition_limit.rs [transition_limit]|passed=24|ignored=0
 rust|tests/tree_attrs_contract.rs [tree_attrs_contract]|passed=12|ignored=0
 rust|tests/upstream_bump_procedure_doc.rs [upstream_bump_procedure_doc]|passed=5|ignored=0
 rust|tests/upstream_map_gap.rs [upstream_map_gap]|passed=6|ignored=0
@@ -429,13 +437,17 @@ rust|tests/vocab_command.rs [vocab_command]|passed=15|ignored=0
 rust|tests/vocab_declaration.rs [vocab_declaration]|passed=17|ignored=0
 rust|tests/vocabulary_extension_points.rs [vocabulary_extension_points]|passed=6|ignored=0
 rust|tests/vocabulary_terms.rs [vocabulary_terms]|passed=16|ignored=0
+rust|tests/wait_auto_cycle.rs [wait_auto_cycle]|passed=15|ignored=0
+rust|tests/wait_auto_cycle_load.rs [wait_auto_cycle_load]|passed=11|ignored=0
+rust|tests/wait_end_complete.rs [wait_end_complete]|passed=3|ignored=0
+rust|tests/wait_step.rs [wait_step]|passed=14|ignored=0
 rust|tests/wrong_answer_compare.rs [wrong_answer_compare]|passed=5|ignored=0
 rust|tests/yaml_dependency.rs [yaml_dependency]|passed=3|ignored=0
 rust|tests/yaml_features.rs [yaml_features]|passed=9|ignored=0
-rust|total|binaries=436|passed=4321|ignored=5
+rust|total|binaries=448|passed=4466|ignored=5
 rust|unittests src/lib.rs [fandhe_workshop_contract]|passed=34|ignored=0
-rust|unittests src/lib.rs [fandhe_workshop_core]|passed=55|ignored=0
-rust|unittests src/lib.rs [fandhe_workshop_pack]|passed=127|ignored=0
-rust|unittests src/lib.rs [fandhe_workshop_web]|passed=211|ignored=0
+rust|unittests src/lib.rs [fandhe_workshop_core]|passed=56|ignored=0
+rust|unittests src/lib.rs [fandhe_workshop_pack]|passed=129|ignored=0
+rust|unittests src/lib.rs [fandhe_workshop_web]|passed=218|ignored=0
 rust|unittests src/main.rs [fandhe_pack]|passed=0|ignored=0
-browser|total|tests=2318|pass=2318|skipped=0|todo=0|cancelled=0
+browser|total|tests=2452|pass=2452|skipped=0|todo=0|cancelled=0
