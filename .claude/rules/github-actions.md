@@ -2,7 +2,7 @@
 paths:
   - ".github/workflows/**"
 description: >
-  GitHub Actions ワークフローを編集する際の方針。public リポジトリの runner 方針、必須チェックと
+  GitHub Actions ワークフローを編集する際の方針。public リポジトリの runner 方針、Rust の toolchain（stable に追従）、必須チェックと
   集約ジョブ、発火条件・concurrency・paths の扱い、ジョブ追加チェックリスト、キャッシュ方針（保存は main のみ・
   キー設計・容量）、所要時間の計測方法と
   2026-10-11 時点の棚卸し結果を規定する。
@@ -21,6 +21,16 @@ description: >
   fork PR は reusable workflow 側が fail-closed で拒否する前提で受容している
 - public リポジトリで self-hosted を新規に使わない。fork PR 経由で任意コードが実行されるリスクがある。
   やむを得ない場合は fork PR の拒否を実装し、理由をワークフローのコメントに残す
+
+## Rust の toolchain
+
+- Rust の toolchain（rustc・cargo・clippy・rustfmt）は版を固定しない。`rust-toolchain.toml` の `channel = "stable"` で
+  最新に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」）。新しい stable で CI が失敗したら、そのときに直す
+- GitHub-hosted runner には古い stable が入っていることがある。引数なしの `rustup toolchain install` は既存の stable を
+  更新しないため、名前を指定した `rustup toolchain install stable` で更新してから使う
+- 依存クレートの固定（`Cargo.lock`）、サードパーティ action の SHA 固定、その他の CLI ツールの版・SHA256 固定は従来どおり
+- ビルド成果物をキャッシュするときは、キーに `rustc -vV` の `release`・`commit-hash` を入れる（「キャッシュ方針」）。
+  stable の更新で版が変わるため、版を入れないと古い成果物に exact hit し続ける
 
 ## 必須チェック
 
@@ -160,7 +170,9 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 - [ ] lefthook と同じ検査を同じ範囲で重複させない（`git-hooks.md`）
 - [ ] 不要な `needs` を作らない（独立ジョブは並列に走らせる）。逆にセットアップ時間が支配的な小ジョブは統合する
 - [ ] `actions/checkout` は `persist-credentials: false`、深さは必要最小限（既定の 1。差分が要る場合のみ 2）
-- [ ] ツール導入はバージョン固定 + SHA256 検証（`ci.yml` の `check` ジョブの方式）
+- [ ] ツール導入はバージョン固定 + SHA256 検証（`ci.yml` の `check` ジョブの方式）。Rust の toolchain（rustc・cargo・
+      clippy・rustfmt）はこの固定の対象外で、`rust-toolchain.toml` の `channel = "stable"` で最新に追従する（下の「Rust の
+      toolchain」）
 - [ ] キャッシュを使う場合は「キャッシュ方針」に従う（効果を実測し、保存は main への push のみ。`setup-*` 系 action の
       一体型キャッシュは PR でも保存するため使わない。確認結果はキャッシュの step の直前（再利用ワークフローなら
       `uses:` の直前）のコメントに書く。
