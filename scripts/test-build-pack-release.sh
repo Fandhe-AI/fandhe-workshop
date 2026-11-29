@@ -399,7 +399,7 @@ n=0
 [ ! -d "${OUT}" ] || n="$(find "${OUT}" -type f | wc -l | tr -d ' ')"
 expect "missing notice source leaves no artifact" 0 "${n}"
 
-# 名前の版が crate の版に引きずられないこと。いまの crate の版も 0.0.0 なので、上の合格だけでは crate の版から取る実装と見分けられない。
+# 名前の版が crate の版に引きずられないこと。crate の版（いまは 0.1.0）が 0.0.0 と同じときは、上の合格だけでは crate の版から取る実装と見分けられない。
 # crate の版を試験用の版 TEST_VER にした写し（Cargo.toml・Cargo.lock・crates の manifest と src）で流し、名前が 0.0.0 のままであることを確かめる。
 # 元の版によらず差し替えるため、workspace の版を上げても試験が成り立つ
 # --metadata-dir はライセンス文の生成にだけ効くため、版の取得先は写しの Cargo.toml・Cargo.lock になる
