@@ -11,9 +11,10 @@
 //      3:1 以上（1.4.11）であり、押せる印（`::after`）があること（#2290）。文字ではないので PAIRS には載せない
 //   C1 計算器の自己確認。既知の色の組（4.5:1・3:1 の境目、半透明の背景の合成、大きな文字の線引き）を計算し、期待の比と合否になる
 // 計算: 背景は要素から html までの `background-color` を、白い canvas（color-scheme を宣言しない）の上へ順に重ねる。文字色の alpha も合成する。
+//   C1 の自己確認は、紙の地（body）の上に白い箱を置いて、その中で測る（期待の比は白の上の値）。
 //   相対輝度は WCAG 2.2 の式（sRGB、閾値 0.04045）。比は小数 2 桁へ切り捨てる（丸めで合格にしない）。
 //   大きな文字は 24px 以上、または太字（font-weight 700 以上）で 18.66px 以上（WCAG の 18pt・14pt。1pt = 4/3px）
-// 範囲外: 指せる行（P3）以外の境界線・フォーカスの輪（`currentColor` とその 30%。文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
+// 範囲外: 指せる行（P3）以外の境界線・フォーカスの輪と区切りの線（墨の色と `--line`。文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
 //   視覚的にだけ隠した欄（`.a11y-live`。1px に切り抜く）、祖先でない要素との重なり（この画面に重ねる配置は無い）、画像の中の文字、
 //   人の目の評価（AI による代理の計算であり、人の評価には数えない）。背景画像・opacity・filter を持つ祖先は計算できないため違反にする（fail-closed）
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。CSP ありだけで流す（色は CSP で変わらない）。
@@ -35,19 +36,34 @@ const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100
 
 // 色の組の一覧（#1007 の成果物。docs/testing.md 5.551 の表の写し）。キーは「文字色 on 合成後の背景色」、値は出所。
 // ここに無い組が画面に出たら失敗する（一覧の更新漏れの検出）。VIEW_PAIRS は左のビューの組で、P1 で全件が現れることも確かめる。
+// P1 の代役の部品は body の直下に置くため、地は紙の色（--paper）になる。
 const VIEW_PAIRS = {
-  '#000000 on #ffffff': '既定の文字色（CanvasText）と白い canvas。枠・右・左の印なしの行・ボタン（背景 transparent）',
-  '#000000 on #e0f1e3': '既定の文字色と追加の印の背景 rgba(46, 160, 67, 0.15)',
-  '#000000 on #f9e4e6': '既定の文字色と削除の印の背景 rgba(207, 34, 46, 0.12)',
-  '#000000 on #f5edd9': '既定の文字色と変更の印の背景 rgba(191, 135, 0, 0.15)',
+  '#1d2125 on #faf8f4': '墨の文字（--ink）と紙の地（--paper）。左の印なしの行・ボタン（背景 transparent）',
+  '#1d2125 on #dbebd9': '墨の文字と、紙の地に重ねた追加の印の背景 rgba(46, 160, 67, 0.15)',
+  '#1d2125 on #f5dedc': '墨の文字と、紙の地に重ねた削除の印の背景 rgba(207, 34, 46, 0.12)',
+  '#1d2125 on #f1e7cf': '墨の文字と、紙の地に重ねた変更の印の背景 rgba(191, 135, 0, 0.15)',
   '#757575 on #ffffff': '入力欄の placeholder（ブラウザの既定の色）と白。アプリのデモの入力欄',
+  '#000000 on #ffffff': '入力欄の値（ブラウザの既定の FieldText）と白（Field）。アプリのデモの入力欄',
 };
-// 右のエリアだけに出る組。OS を選ぶ欄（select）は app.css が背景を指定せず、ブラウザの既定の背景になる。
-// Linux の Chromium は ButtonFace（#efefef）、macOS は白で、macOS の画面には現れない（P2 では現れることを求めない）。
+// 製品の画面の組。左右の領域は白い面（--surface）で、上部・通知は紙の地の上に出る。
+// OS を選ぶ欄（select）は app.css が背景を白にし、OS の既定（Linux の Chromium の ButtonFace）に任せない。
 const PAIRS = {
   ...VIEW_PAIRS,
-  '#000000 on #efefef': 'OS を選ぶ欄（os-select）の既定の文字色と、Linux の Chromium の select の既定の背景（ButtonFace）',
-  '#ffffff on #000000': '送信（submit-input）の白抜きの文字と黒の塗り（主の操作の見た目。#2296）',
+  '#1d2125 on #ffffff': '墨の文字と左右の領域の白い面。Step の文・右の部品・左の印なしの行・ボタン',
+  '#1d2125 on #e0f1e3': '墨の文字と、白い面に重ねた追加の印の背景',
+  '#1d2125 on #f9e4e6': '墨の文字と、白い面に重ねた削除の印の背景',
+  '#1d2125 on #f5edd9': '墨の文字と、白い面に重ねた変更の印の背景',
+  '#636a72 on #ffffff': '補いの文字（--sub）と白い面。停止の理由・キーの説明',
+  '#636a72 on #faf8f4': '補いの文字と紙の地。上部の位置・開いたヒントの数',
+  '#0f766e on #faf8f4': '差し色（--accent）と紙の地。上部のヒントのボタン',
+  '#0f766e on #ffffff': '差し色と白い面。本文のリンク',
+  '#0f766e on #e3f2ef': '差し色と淡い帯（--accent-soft）。「いまやること」の見出し',
+  '#1d2125 on #e3f2ef': '墨の文字と淡い帯。「いまやること」の文',
+  '#1d2125 on #f1eee7': '墨の文字とコードの粒（--code-bg）。本文のコード・キー',
+  '#b45309 on #fff7ec': '「模擬」の印（--warn）と淡い橙（--warn-soft）',
+  '#8a93a0 on #15181d': '入力欄の上の帯のラベル（--term-sub）と端末の地（--term）',
+  '#e6e9ee on #15181d': '入力欄の文字（--term-ink）と端末の地',
+  '#ffffff on #0f766e': '送信（submit-input）の白抜きの文字と差し色の塗り（主の操作の見た目。#2296）',
 };
 
 let browser;
@@ -235,8 +251,9 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
   assert.deepEqual(r.violations, [], '計算できない祖先・インラインのスタイル');
   assert.deepEqual(r.fails, [], 'AA を満たさない文字');
   assert.deepEqual(r.unknown, [], '一覧に無い組');
-  assert.ok(r.pairs.has('#000000 on #ffffff'), '既定の組が現れる');
-  assert.ok(r.pairs.has('#ffffff on #000000'), '送信の塗りの組が現れる（#2296。空振りの防止）');
+  assert.ok(r.pairs.has('#1d2125 on #ffffff'), '既定の組が現れる');
+  assert.ok(r.pairs.has('#ffffff on #0f766e'), '送信の塗りの組が現れる（#2296。空振りの防止）');
+  assert.ok(r.pairs.has('#e6e9ee on #15181d'), '暗い入力欄の文字の組が現れる（空振りの防止）');
 });
 
 // 指せる行の境界の計算器（#2290）。見えている `[data-action="ui"]` ごとに、4 辺の線が実線で 1px 以上あり、
@@ -331,7 +348,7 @@ test('C1 計算器の自己確認。既知の組が期待の比と合否にな�
       }
       document.body.append(box);
     }, PROBES.map(([id]) => id));
-    await addRule(page, [...PROBES.map(([id, rule]) => `#${id} { ${rule} }`), '#p7-wrap { background: rgba(0, 0, 0, 0.5) }'].join('\n'));
+    await addRule(page, [...PROBES.map(([id, rule]) => `#${id} { ${rule} }`), '#p7-wrap { background: rgba(0, 0, 0, 0.5) }', '#contrast-probe { background: #fff }'].join('\n'));
     const { items, violations } = await page.evaluate(measure, '#contrast-probe');
     assert.deepEqual(violations, []);
     assert.equal(items.length, PROBES.length);

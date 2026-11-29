@@ -9,7 +9,7 @@
 //   - 処理中でないとき、停止は焦点を受けたまま（disabled にしない）押せない見た目（破線・not-allowed）で、理由の文が見える。
 //     処理中は実線・pointer になり、理由の文が見えない。進行が最後まで届くと元に戻る
 //   - 見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
-//     Tab で送信に届いたとき、焦点の輪は塗りと同じ黒の実線で、白い地の上で見える
+//     Tab で送信に届いたとき、焦点の輪は墨の色（--ink）の実線で、白い地の上で見える
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 // 限界: 見た目は計算した style の値で確かめ、人の目で「押せない」と読めるかは確かめない。
 // 範囲外: 停止の動作そのもの（stop-redo.test.mjs）・説明の OS ごとの文言（op-guide.test.mjs）。
@@ -158,7 +158,7 @@ for (const csp of [true, false]) {
       });
       assert.ok(r.total >= 5, `見えているボタンが 5 個以上（空振りの防止）: ${r.total}`);
       assert.deepEqual(r.filled, ['submit-input']);
-      assert.deepEqual(r.submit, { bg: 'rgb(0, 0, 0)', color: 'rgb(255, 255, 255)' });
+      assert.deepEqual(r.submit, { bg: 'rgb(15, 118, 110)', color: 'rgb(255, 255, 255)' });
       await page.locator('[data-testid="draft-input"]').focus();
       await page.keyboard.press('Tab');
       const ring = await page.evaluate(() => {
@@ -166,7 +166,7 @@ for (const csp of [true, false]) {
         const st = getComputedStyle(a);
         return { id: a.dataset.testid, style: st.outlineStyle, color: st.outlineColor, visible: a.matches(':focus-visible') };
       });
-      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: 'rgb(0, 0, 0)', visible: true });
+      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: 'rgb(29, 33, 37)', visible: true });
     });
   });
 
