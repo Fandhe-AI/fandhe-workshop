@@ -77,6 +77,10 @@ else
       "${want_rust}"-*)
         if [ -n "${path_rustc}" ] && [ "${path_rustc}" = "${channel_rustc}" ]; then
           echo "ok   rustc ${have_rust}: ${active} (docs/toolchain.md channel ${want_rust})"
+        elif [ -z "${channel_rustc}" ]; then
+          # 自動導入を止めているため、stable が未導入だと rustup run も PATH の rustc も失敗する。
+          echo "miss rustc: cannot run rustc of the ${want_rust} toolchain via rustup (run \`rustup toolchain install ${want_rust}\` then \`rustup toolchain install\`)"
+          status=1
         else
           echo "miss rustc: PATH has '${path_rustc:-none}' but rustup ${want_rust} is '${channel_rustc:-none}' (put rustup's shims first on PATH)"
           status=1
