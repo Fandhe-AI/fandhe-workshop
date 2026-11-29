@@ -210,8 +210,11 @@
   display: inline-block;
   padding: 0 0.5rem;
   border: 1px solid currentcolor;
-  border-radius: 0.25rem;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
   font-weight: bold;
+  letter-spacing: 0.08em;
 }
 
 /* tab は操作の対象の最小寸法（24px。A11Y-3）を満たす。 */
@@ -317,17 +320,42 @@ input:not([type="hidden"]),
 .artifact-doc-body table { display: block; max-width: 100%; overflow-x: auto; }
 
 /* ==== 画面全体の最低限の見た目（#992 の人の確認の前の手入れ）==== */
-/* 区画の境目・部品のまとまり・フォーカスの位置を見分けられるようにする。色は足さず（TASK-490・ART-20 の担当）、
-  線と面は文字の色（currentColor）から作る。DOM の順番は変えない（見た目の順と Tab の順を揃えたままにする）。
-  アニメーションと transition は足さない（A11Y-11）。 */
-body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.6; }
+/* 区画の境目・部品のまとまり・フォーカスの位置を見分けられるようにする。DOM の順番は変えない（見た目の順と Tab の順を
+  揃えたままにする）。アニメーションと transition は足さない（A11Y-11）。
+  色の方向（#2277 の 20 番の 2 巡目）: 紙に近い明るい地に落ち着いた墨の文字、差し色は深い緑 1 色（送信・いまやること・
+  ヒント・リンク）、「模擬」の印だけ橙、右の入力欄だけ暗い端末風。色はここの変数だけから取り、文字と背景の組は
+  contrast.test.mjs の PAIRS に載せる。書体は手持ちの並びだけで、外部の書体は読まない。暗い表示への追従は #1250 の担当。 */
+:root {
+  --paper: #faf8f4;
+  --surface: #ffffff;
+  --ink: #1d2125;
+  --sub: #636a72;
+  --line: #e7e3da;
+  --code-bg: #f1eee7;
+  --accent: #0f766e;
+  --accent-soft: #e3f2ef;
+  --warn: #b45309;
+  --warn-soft: #fff7ec;
+  --term: #15181d;
+  --term-line: #262b33;
+  --term-ink: #e6e9ee;
+  --term-sub: #8a93a0;
+  --term-accent: #5eead4;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.6; background: var(--paper); color: var(--ink); }
 [data-testid="workshop-root"] { box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 0.5rem 0.5rem 2rem; }
 
-:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* 焦点の輪は墨の色で 1 つにそろえる（塗りの送信や暗い入力欄でも、輪の外側の明るい地の上で見える）。 */
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+a { color: var(--accent); }
+
+/* select の背景は OS の既定（Linux の Chromium は ButtonFace の灰）に任せず白にし、文字と背景の組を OS で変えない。 */
+select { background: var(--surface); color: inherit; }
 
 button {
   padding: 0.2rem 0.75rem;
-  border: 1px solid currentColor;
+  border: 1px solid var(--sub);
   border-radius: 0.25rem;
   background: transparent;
   color: inherit;
@@ -339,7 +367,10 @@ button {
 .sh-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 /* 開いたヒントの本文は上部の 1 行全体を使う（flex の項目のままだと教材名・チェックポイントの横の狭い列に折れる）。 */
 .sh-top > .sh-hint:has([data-testid="hint-stage"]) { flex-basis: 100%; }
-.sh-history { padding: 0.25rem 0 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+.sh-history { padding: 0.25rem 0 0.75rem; border-bottom: 1px solid var(--line); }
+/* 上部の位置（章・Step）は補いの色にし、教材名より一段下げる。ヒントは差し色の枠の文字にする（塗りは送信だけ）。 */
+.sh-position, [data-testid="hint-status"] { color: var(--sub); }
+[data-testid="hint-open"] { color: var(--accent); border-color: var(--accent); }
 
 /* 左右の領域を枠で囲む。左を sticky などでスクロールの入れ物にしない（中に操作対象が無い Step では
   入れ物が Tab の止まり先になる。tab-trap の C3）。 */
@@ -347,8 +378,9 @@ button {
 [data-testid="shell-right"] {
   margin-top: 0.75rem;
   padding: 0.5rem;
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
 }
 
 /* 幅 960〜1199px の 2 列では、左の列が文書の行の題・状態・補足を 1 行に収める下限に近い。枠と余白を付けず、
@@ -356,7 +388,7 @@ button {
   余白が 0 だと中の見出しの余白が領域の外へ抜けて左右の上端がずれるため（shell-columns）、flow-root で止める。 */
 @media (960px <= width < 1200px) {
   [data-testid="shell-left"],
-  [data-testid="shell-right"] { display: flow-root; padding: 0; border: 0; }
+  [data-testid="shell-right"] { display: flow-root; padding: 0; border: 0; background: transparent; }
 }
 
 /* 左のビューの選択のボタンを横に並べ、選んでいるものを太字と太い線で示す。 */
@@ -391,12 +423,30 @@ button {
 /* Step の本文の見出しは題より小さくし、入力欄までの縦の長さを詰める。 */
 [data-testid="step-body"] h1 { font-size: 1.15rem; margin: 1rem 0 0.5rem; }
 [data-testid="step-body"] h2 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+/* 本文は 1 行 34 字ほどを上限にし、行間を広げる（段が広い幅でだけ効く。1280 の 2 列では段のほうが狭い）。 */
+[data-testid="step-text"] { max-width: 34em; }
+[data-testid="step-body"] :is(p, li) { line-height: 1.9; }
+/* 「いまやること」だけを差し色の淡い帯にする。 */
+[data-testid="step-do"] { padding: 0.5rem 0.75rem; border-radius: 0.625rem; background: var(--accent-soft); }
+.sh-step .sh-do-label { color: var(--accent); }
+/* 本文のコードとキーは等幅の粒にする。 */
+.sh-step :is(code, kbd) {
+  padding: 0 0.3em;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+.sh-step pre { padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--code-bg); }
+.sh-step pre code { padding: 0; border: 0; background: none; }
 /* 本文の引用（教材の「注意」の囲み）。既定の字下げ（左右 40px）だと狭い段で 1 行の字数が減るため、右の字下げを無くし、
   左は線と合わせて 1em 程度にする（#2298）。線は文字の色の 30% で、色は足さない。 */
 [data-testid="step-body"] blockquote {
   margin: 1rem 0;
   padding-left: 0.75em;
-  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-left: 3px solid var(--line);
+  color: var(--sub);
 }
 
 /* 入力の部品。欄を全幅にし、送信・停止を 1 行に並べる。 */
@@ -406,7 +456,7 @@ button {
   align-items: center;
   gap: 0.25rem 0.5rem;
   padding-top: 0.75rem;
-  border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top: 1px solid var(--line);
 }
 [data-testid="hello-root"] > * { margin: 0; }
 [data-testid="hello-root"] > label,
@@ -414,19 +464,56 @@ button {
 [data-testid="hello-root"] > ul,
 [data-testid="hello-root"] > ol,
 [data-testid="hello-root"] > p:not([data-testid="os-field"]) { flex-basis: 100%; }
-[data-testid="draft-input"] { box-sizing: border-box; width: 100%; min-height: 5em; padding: 0.5rem; font: inherit; }
-/* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は文字の色で塗り、文字を白抜きの太字にする。
-  色相は足さない（色の方向は未決。#2277 の 20 番）。組（白 on 黒）は contrast.test.mjs の PAIRS に載せる。
-  焦点の輪は既定で文字の色（ここでは白）になり白い地で消えるため、塗りと同じ黒に戻す。 */
-[data-testid="submit-input"] { background: #000; border-color: #000; color: #fff; font-weight: bold; }
-[data-testid="submit-input"]:focus-visible { outline-color: #000; }
+/* 入力欄は暗い端末風にする。ラベルを端末の上の帯にし、欄の 1 行目の左に「›」を置く（読み上げには出さない）。
+  カーソルは欄の既定のもの（色だけ差し色）で、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
+  ラベルと欄の間の行の空き（hello-root の gap）は負の余白で打ち消し、1 つの箱に見せる。 */
+[data-testid="draft-label"] {
+  position: relative;
+  margin-bottom: -0.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--term-line);
+  border-bottom: 0;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: var(--term);
+  color: var(--term-sub);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+[data-testid="draft-label"]::after {
+  content: "›" / "";
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0.75rem;
+  z-index: 1;
+  color: var(--term-accent);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  pointer-events: none;
+}
+[data-testid="draft-input"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5em;
+  padding: 0.5rem 0.75rem 0.75rem 2rem;
+  border: 1px solid var(--term-line);
+  border-top: 0;
+  border-radius: 0 0 0.625rem 0.625rem;
+  background: var(--term);
+  color: var(--term-ink);
+  caret-color: var(--term-accent);
+  font: 0.95rem/1.6 var(--mono);
+}
+[data-testid="draft-input"]::placeholder { color: var(--term-sub); }
+/* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は差し色で塗り、文字を白抜きの太字にする。
+  組（白 on 緑）は contrast.test.mjs の PAIRS に載せる。焦点の輪は全体の規則（墨の色）のまま。 */
+[data-testid="submit-input"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: bold; }
 /* キーの説明は 1 キー 1 項目の一覧にする（#2295）。OS を選ぶ前のコピーの項目は空なので行を作らない。 */
-[data-testid="op-guide"] { font-size: 0.85em; padding-left: 1.25em; }
+[data-testid="op-guide"] { font-size: 0.85em; padding-left: 1.25em; color: var(--sub); }
 [data-testid="op-guide"] > li:empty { display: none; }
 /* 停止は処理中だけ押せる（#2297）。焦点の順を保つため disabled にせず、破線の枠と矢印でない指針で押せない見た目にし、
   理由の文を下に出す。処理中は理由の文が空になり行を作らない。 */
 [data-testid="stop-btn"]:not([data-state="busy"]) { border-style: dashed; cursor: not-allowed; }
-[data-testid="stop-reason"] { font-size: 0.85em; }
+[data-testid="stop-reason"] { font-size: 0.85em; color: var(--sub); }
 [data-testid="stop-reason"]:empty { display: none; }
 [data-testid="log-list"] { padding-left: 1.75em; font-size: 0.85em; }
 /* 復習の一覧の見出し（#2288）。本文の小見出し（step-body の h2）と同じ大きさにし、右の区画で目立ちすぎないようにする。 */
@@ -436,8 +523,11 @@ button {
 [data-testid="part-log"] {
   margin-top: 0.75rem;
   padding-top: 0.5rem;
-  border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top: 1px solid var(--line);
 }
+/* 状態の 2 語は等幅の 1 行にする（端末の状態の行に合わせる）。 */
+[data-testid="run-status"],
+[data-testid="step-status"] { font-family: var(--mono); font-size: 0.9em; }
 [data-testid="step-status"] { margin-left: 0.75em; }
 /* 確認待ちの次の一手（#2289）。状態の語の次の行に出す。空のときは行を作らない。 */
 [data-testid="part-log"] > .step-next:not(:empty) { display: block; }
@@ -447,7 +537,7 @@ button {
 .sh-settings {
   margin-top: 0.75rem;
   padding-top: 0.5rem;
-  border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top: 1px solid var(--line);
 }
 
 /* 選択肢・承認のボタンは押しやすい大きさにする。 */
