@@ -599,6 +599,8 @@ jobs:
 
       # 流した列と TAP を browser-test-results へ渡す。名前は本ごとに分ける。無ければ失敗にする（まとめ側の取りこぼしを防ぐ）。
       # 保存は 1 日（同じ run の後続のジョブが読むだけ）。make test-browser を省いたときは出力が無いので一緒に省く。
+      # overwrite: 失敗した本だけを再実行（Re-run failed jobs）すると、同じ run に前の試行の同名の artifact が残り、
+      # 上書きを許さないと upload が衝突で失敗する。上書きしても、まとめ側は最新の試行の結果だけを読む。
       - name: Upload shard results
         if: steps.paths.outputs.run != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -607,6 +609,7 @@ jobs:
           path: ${{ runner.temp }}/browser-shard/
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
   # ブラウザ試験の分割（browser-test-shard）の結果をまとめ、取りこぼしが無いことと件数を確かめる。
   # 各本の流した列が scripts/test-browser.sh の割り当てと一致し、和が全体の列と一致し、本がちょうど 1〜n そろい、TAP の集計が読めて
