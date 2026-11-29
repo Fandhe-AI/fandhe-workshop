@@ -46,7 +46,9 @@ const WATCH = () => {
   const LEFT_SEL = '[data-testid="shell-left"]';
   const LIVE_SEL = '[data-testid="live-left"]';
   const CARD_SEL = '[data-testid="shell-left"] [data-path="cards/sample"]';
-  const elems = (r) => [...r.addedNodes, ...r.removedNodes].filter((n) => n.nodeType === 1);
+  // 記録には追加・削除した全ノード（文字の節を含む）を、対象を探すには要素だけを使う。
+  const nodes = (r) => [...r.addedNodes, ...r.removedNodes];
+  const elems = (r) => nodes(r).filter((n) => n.nodeType === 1);
   const within = (r, sel) => elems(r).flatMap((n) => [...(n.matches(sel) ? [n] : []), ...n.querySelectorAll(sel)]);
   const el = (r) => (r.target.nodeType === 1 ? r.target : r.target.parentElement);
   const hits = (r, sel) => !!el(r)?.closest(sel) || within(r, sel).length > 0;
@@ -86,7 +88,7 @@ const WATCH = () => {
       if (hits(r, LIVE_SEL)) o.live.push({ state: cur, write: r.type === 'characterData' || r.addedNodes.length > 0 });
       if (hits(r, LEFT_SEL)) {
         // 同じタスクの中の複数の更新は 1 回のコールバックにまとまるため、旧値と追加・削除した節の文字・属性も控える。
-        const parts = [r.oldValue ?? '', ...elems(r).map((n) => n.outerHTML)];
+        const parts = [r.oldValue ?? '', ...nodes(r).map((n) => (n.nodeType === 1 ? n.outerHTML : (n.textContent ?? '')))];
         if (r.type === 'attributes') parts.push(`${r.attributeName}=${r.target.getAttribute(r.attributeName)}`);
         for (const path of pathOf(r)) o.left.push({ state: cur, path, batch, text: parts.join('\n') });
       }
@@ -131,6 +133,13 @@ const PROBES = {
   same: () => {
     const row = document.querySelector('[data-testid="shell-left"] [data-path="cards/sample"]');
     row.replaceWith(row.cloneNode(true));
+  },
+  // 規則 1: 既存の行の文字の節を、同じタスクの中で building に差し替えてから saved に差し替える（追加・削除した文字の節も記録する）。
+  text: () => {
+    const row = document.querySelector('[data-testid="shell-left"] [data-path="cards/sample"]');
+    const mid = document.createTextNode('building');
+    document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode().replaceWith(mid);
+    mid.replaceWith(document.createTextNode('saved'));
   },
 };
 
@@ -267,6 +276,13 @@ test('観察の対照: 規則 2〜4 を外した数え方では、差し替え�
       assert.ok(cards(o).length > 0 && cards(o).every((st) => st === 'busy'), `規則 3: 差し替えた run-status の busy の時点の行の書き換えとして数える ${JSON.stringify(cards(o))}`);
       assert.ok(o.live.length > 0 && o.live.every((x) => x.state === 'busy'), '規則 3: 親ごと差し替えた live-left も busy の時点として数える');
       assert.equal(o.naive.states[o.naive.states.length - 1], 'idle', '規則 3 を外すと busy を取り逃す');
+      // 規則 1（文字の節の差し替え）
+      await reset();
+      await page.evaluate(PROBES.text);
+      await tick();
+      o = await page.evaluate(() => window.__mo);
+      const mid = o.left.filter((r) => r.path === CARD && r.text.includes('building')).length;
+      assert.equal(mid, 2, `規則 1: 追加・削除した文字の節の途中の値 building を数える ${mid}`);
       return {};
     });
   });
