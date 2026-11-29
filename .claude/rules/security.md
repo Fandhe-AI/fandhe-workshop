@@ -33,7 +33,9 @@ description: >
 - ワークフローの `permissions` は必要最小限にする（既定は `contents: read`）
 - `actions/checkout` は `persist-credentials: false`
 - サードパーティ action はコミット SHA で固定し、版をコメントに書く
-- ツールの導入は、版の固定と SHA256 の検証を行う（`ci.yml` の `check` ジョブの方式）
+- ツールの導入は、版の固定と SHA256 の検証を行う（`ci.yml` の `check` ジョブの方式）。Rust の toolchain（rustc・cargo・
+  clippy・rustfmt）は対象外で、`rust-toolchain.toml` の `channel = "stable"` で最新に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」。
+  `AGENTS.md` の「Rust の版（stable に追従）」）
 - `npx` で実行するパッケージは exact 版で固定する（`.mcp.json` の `@playwright/mcp`、`skills` CLI）
 - public リポジトリで self-hosted runner を新規に使わない（`github-actions.md` の「runner 方針」）
 - `pull_request_target` は、fork の内容を信頼された権限で動かす経路になるため、原則使わない

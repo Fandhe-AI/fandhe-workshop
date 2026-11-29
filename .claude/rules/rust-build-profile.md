@@ -9,7 +9,7 @@ description: >
   Rust（Cargo）を導入・設定する際の方針。ルート Cargo.toml に依存クレートの debuginfo を行番号のみにする
   dev プロファイルを入れること（効く範囲・失うもの・ルートに書く理由・副作用）、README に置く
   cargo sweep による target/ の掃除手順と worktree ごとの肥大化への注意、[profile]・RUSTFLAGS・
-  CARGO_PROFILE_* 等を変えるときの CI キャッシュのキーへの影響の確認を規定する。
+  CARGO_PROFILE_* 等を変えるときの CI キャッシュのキーへの影響の確認、toolchain の版（stable に追従）を規定する。
 ---
 
 # Rust ビルド設定（Cargo）編集ルール
@@ -77,3 +77,10 @@ worktree はそれぞれ別の `target/` を持つため、不要になった wo
 方式ごとの判断と対処（版セグメントの引き上げ・`Swatinem/rust-cache` の `prefix-key`・`rust-base-ci.yml` のマージ後の削除）は
 `.claude/rules/github-actions.md` の「キャッシュ方針」→「キーの設計」に従う。
 self-hosted runner の永続 `CARGO_TARGET_DIR` を使い GitHub のキャッシュを使わないジョブは、依存を 1 回再ビルドするだけで対処は要らない。
+
+## toolchain の版
+
+- `rust-toolchain.toml` は `channel = "stable"` にし、Rust の toolchain（rustc・cargo・clippy・rustfmt）の版を固定しない
+  （2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」）。`components`・`targets`・`profile` は残してよい
+- 新しい stable で clippy・試験が失敗したら、そのときに直す。依存クレートの版（`Cargo.lock`・`=` 指定）は変えず、依存の更新を混ぜない
+- 手元の stable の更新は名前を指定した `rustup toolchain install stable`（引数なしの `rustup toolchain install` は既存の stable を更新しない）

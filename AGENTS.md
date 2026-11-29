@@ -141,7 +141,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - self-hosted runner の新規利用（`ai-review.yml` の `codex / review` は既存の例外）: **P1**
 - `permissions` の過剰な付与、ワークフローのトップレベル `permissions` の削除、`actions/checkout` の
   `persist-credentials: false` の削除: **P1**
-- サードパーティ action のコミット SHA 固定の解除、ツール導入の版固定・SHA256 検証の削除: **P1**
+- サードパーティ action のコミット SHA 固定の解除、ツール導入の版固定・SHA256 検証の削除: **P1**。Rust の toolchain
+  （rustc・cargo・clippy・rustfmt）はこの版固定の対象外（下記の「Rust の版（stable に追従）」節）
 - `npx` で実行するパッケージの版を exact で固定していない（`.mcp.json` 等）: **P1**
 
 ### シェル
@@ -167,7 +168,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - 教材データ・利用者入力を、エスケープせずに HTML・シェル・クエリへ埋め込む: **P0**
 - 教材データ中のパスで、意図した範囲の外を読み書きできる（パストラバーサル）: **P0**
 - 教材データ・利用者入力から組み立てた URL を、宛先の制限なく取得する: **P1**
-- 依存の版を固定していない・lockfile をコミットしていない: **P1**
+- 依存の版を固定していない・lockfile をコミットしていない: **P1**。Rust の toolchain は依存に含めない（下記の
+  「Rust の版（stable に追従）」節）。依存クレートの版（`Cargo.toml` の `=` 指定・`Cargo.lock`）は従来どおり対象
 
 ## 観点 2: アーキテクチャ・設計整合
 
@@ -305,3 +307,20 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 `Fandhe-AI/actions`（組織内の上流リポジトリ）の reusable workflow は、可変タグ `@latest` で参照する
 （`.claude/rules/github-actions.md` のジョブ追加チェックリスト）。本書の「コミット SHA 固定」の観点は
 **サードパーティの action にだけ**適用し、`Fandhe-AI/actions` への `@latest` 参照を指摘しない。
+
+## Rust の版（stable に追従）
+
+Rust の toolchain（rustc・cargo・clippy・rustfmt）は固定の対象外とする（2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」）。
+`rust-toolchain.toml` は `channel = "stable"` にし、具体的な版に固定せず最新の stable に追従する。新しい stable で
+CI が失敗したら、そのときにこのリポジトリ側を直す。
+
+- 本書の「ツール導入の版固定・SHA256 検証」「依存の版を固定していない」の観点は Rust の toolchain に適用しない。
+  `rust-toolchain.toml` の `channel = "stable"`、ワークフローやコンテナが `stable` を名前で導入すること
+  （`rustup toolchain install stable`）、版なしのタグ（`rust:1-<Debian の世代>`）に digest を添えたイメージ、
+  導入された toolchain が stable であることの照合（具体的な版との照合ではない）を指摘しない
+- `docs/toolchain.md` の第 1 節（値は PoC-11 で確かめたものに限る）・第 2 節の固定の表、`README.md` の「前提」の表も、
+  Rust の版についてはこの方針が優先する。表の `rust` の値が `stable` であることを、契約の変更・仕様との食い違いとして
+  指摘しない
+- 依存クレートの固定（`Cargo.toml` の `=` 指定・`Cargo.lock`）、サードパーティ action のコミット SHA 固定、その他の
+  CLI ツール（wasm-bindgen CLI・editorconfig-checker・shellcheck 等）の版・SHA256 固定、コンテナイメージの digest
+  固定は従来どおり対象とする

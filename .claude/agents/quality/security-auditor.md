@@ -14,7 +14,8 @@ tools: Read, Grep, Glob, Bash
 - **秘密情報**: トークン・鍵・パスワード・認証情報入り接続文字列・`.env` 系ファイルの追加
 - **インジェクション**: シェルでの未クォート展開・`eval`、ワークフローの `run:` への `${{ }}` 直接展開
 - **CI の権限**: `permissions` の過剰付与、`pull_request_target`、fork PR と self-hosted runner の組み合わせ
-- **供給網**: action のコミット SHA 固定、ツールの版固定 + SHA256 検証、`npx` の exact 版固定
+- **供給網**: action のコミット SHA 固定、ツールの版固定 + SHA256 検証、`npx` の exact 版固定（Rust の toolchain は
+  版固定の対象外で `channel = "stable"` に追従する。`AGENTS.md` の「Rust の版（stable に追従）」）
 - **検査の fail-open**: 検査自体の失敗が合格として扱われていないか（`.claude/rules/git-hooks.md`）
 - **OWASP Top 10**: エンジンの実装コードが対象に含まれる場合（`security.md` の一覧）
 
