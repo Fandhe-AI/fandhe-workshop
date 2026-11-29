@@ -10,8 +10,17 @@ description: >
 
 # GitHub Actions 編集ルール
 
-ワークフロー数・ジョブ数・実行時間（課金分数）を増やさないことを優先する。フックとの役割分担は
+PR の待ち時間（PR の CI の最長経路）を最優先する（オーナー判断 2026-11-23・2026-11-30 改訂。組織の CI 方針
+Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている」への対処）。フックとの役割分担は
 `.claude/rules/git-hooks.md`、Makefile・scripts は `.claude/rules/makefile.md` を参照する。
+
+- 最長経路のジョブは、必須チェックの context が増えても並列のジョブに分ける（同じ試験の列を分割して複数の runner で流す
+  matrix と、分割の結果をまとめて照合する集約のジョブを含む）。並列のジョブが待ち時間を縮めない場面で無駄に走ることも許容する
+- 待ち時間を縮めない変更では、従来どおりワークフロー数・ジョブ数・実行時間（課金分数）を増やさない。同じ検査の重複は消す
+- 分けても検査を弱めない。分割の取りこぼし（どの分割にも入らない試験）が起きない構成にし、集約のジョブで確かめる。
+  分けたジョブも `ci-complete` の `needs` と ruleset の必須チェックに入れ、`ci-complete` の skipped の許容は広げない
+- PR の macOS のジョブは、該当する変更のときだけジョブ単位の `if:` で動かす（`test-hooks-macos`）。Windows の runner は
+  不可欠なときだけ使う
 
 ## runner 方針
 
@@ -168,7 +177,8 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
       ruleset から漏れると自動マージが辞退する）。skipped を許容する場合は jq の条件も更新する
 - [ ] 実処理は `make <target>` / `scripts/*.sh` を呼ぶ（CI 独自にロジックを書かない）
 - [ ] lefthook と同じ検査を同じ範囲で重複させない（`git-hooks.md`）
-- [ ] 不要な `needs` を作らない（独立ジョブは並列に走らせる）。逆にセットアップ時間が支配的な小ジョブは統合する
+- [ ] 不要な `needs` を作らない（独立ジョブは並列に走らせる）。逆にセットアップ時間が支配的な小ジョブは統合する。
+      ただし、並列に分けたジョブの結果をまとめて照合する集約のジョブは、分けたジョブと統合しない（冒頭の方針）
 - [ ] `actions/checkout` は `persist-credentials: false`、深さは必要最小限（既定の 1。差分が要る場合のみ 2）
 - [ ] ツール導入はバージョン固定 + SHA256 検証（`ci.yml` の `check` ジョブの方式）。Rust の toolchain（rustc・cargo・
       clippy・rustfmt）はこの固定の対象外で、`rust-toolchain.toml` の `channel = "stable"` で最新に追従する（下の「Rust の
