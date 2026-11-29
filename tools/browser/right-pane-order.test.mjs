@@ -13,6 +13,9 @@
 //     Tab で送信に届いたとき、焦点の輪は墨の色（--ink）の実線で、白い地の上で見える
 //   - 強制の配色（forced-colors: active）でも、選んでいる丸いタブは太字と太い枠で、選んでいないタブと見た目が違う。
 //     強制の配色では塗りと文字の色が系統色に置き換わり、色では区別できないため、形（太さ）で確かめる
+//   - 早送りの切り替え（#2277）はボタンのまま、見た目だけスイッチになる。ボタン自身の背景は透明で（塗りは送信だけ）、
+//     名前「早送りを切り替える」は残し、溝と取っ手（::before・::after）は切で左・入で右に取っ手が来て、入は溝が差し色で塗られる。
+//     強制の配色でも取っ手が描かれ（系統色の塗り）、入の溝の枠が 2px・切が 1px で、取っ手の位置とあわせて形で見分けられる
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 // 限界: 見た目は計算した style の値で確かめ、人の目で「押せない」と読めるかは確かめない。
 // 範囲外: 停止の動作そのもの（stop-redo.test.mjs）・説明の OS ごとの文言（op-guide.test.mjs）。
@@ -198,6 +201,50 @@ for (const csp of [true, false]) {
       assert.deepEqual(r.others, r.others.map(() => ({ weight: '400', border: '1px' })));
     });
   });
+
+  for (const forced of [false, true]) {
+    test(`早送りの切り替えは入・切で取っ手の位置と溝が変わるスイッチの見た目になる（${forced ? '強制の配色・' : ''}CSP ${label}）`, async () => {
+      await run(csp, async (page) => {
+        if (forced) await page.emulateMedia({ forcedColors: 'active' });
+        const look = () => page.evaluate(() => {
+          const b = document.querySelector('[data-testid="fast-forward-toggle"]');
+          const box = b.getBoundingClientRect();
+          const track = getComputedStyle(b, '::before');
+          const knob = getComputedStyle(b, '::after');
+          const k = { left: parseFloat(knob.left), width: parseFloat(knob.width) };
+          return {
+            forced: matchMedia('(forced-colors: active)').matches,
+            state: document.querySelector('[data-testid="fast-forward-status"]')?.getAttribute('data-fast-forward'),
+            name: b.textContent,
+            bg: getComputedStyle(b).backgroundColor,
+            track: { bg: track.backgroundColor, border: track.borderTopWidth },
+            knobBg: knob.backgroundColor,
+            // 取っ手の中心がボタンの左半分にあるか右半分にあるか。
+            knobSide: k.left + k.width / 2 < box.width / 2 ? 'left' : 'right',
+          };
+        });
+        const off = await look();
+        await page.click('[data-testid="fast-forward-toggle"]');
+        await page.waitForFunction(() => document.querySelector('[data-fast-forward="on"]'), null, { timeout: 5000 });
+        const on = await look();
+        assert.equal(off.forced, forced, '強制の配色の有無が意図どおり（空振りの防止）');
+        assert.deepEqual([off.state, on.state], ['off', 'on']);
+        for (const x of [off, on]) {
+          assert.equal(x.name, '早送りを切り替える');
+          assert.equal(x.bg, forced ? x.bg : 'rgba(0, 0, 0, 0)', 'ボタン自身は塗らない（塗りの主の操作は送信だけ）');
+          assert.notEqual(x.knobBg, 'rgba(0, 0, 0, 0)', '取っ手が描かれる');
+          assert.notEqual(x.knobBg, x.track.bg, '取っ手と溝の色が違う');
+        }
+        assert.deepEqual([off.knobSide, on.knobSide], ['left', 'right']);
+        if (forced) {
+          assert.deepEqual([off.track.border, on.track.border], ['1px', '2px']);
+        } else {
+          assert.equal(on.track.bg, 'rgb(15, 118, 110)', '入の溝は差し色');
+          assert.notEqual(off.track.bg, on.track.bg);
+        }
+      });
+    });
+  }
 
   test(`停止は処理中だけ押せる見た目になり、処理中でなければ理由を出す（CSP ${label}）`, async () => {
     await run(csp, async (page) => {

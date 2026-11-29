@@ -594,6 +594,57 @@ button {
   border-top: 1px solid var(--line);
 }
 
+/* 早送りの切り替えをスイッチの見た目にする（#2277）。部品は今のボタンのまま（a11y の閉じた一覧に role="switch"・
+  aria-checked・aria-pressed が無い。fast_forward_ops.rs）で、名前「早送りを切り替える」は枠の外へ送って見た目からだけ隠す。
+  入・切は左の「早送り: 入／切」の文字が示し、スイッチは取っ手の位置（切は左・入は右）と溝の塗りでも示す。溝と取っ手は
+  疑似要素で描き、ボタン自身の背景は透明のまま（塗りの主の操作は送信だけ。right-pane-order.test.mjs）。溝の枠と取っ手は
+  背景との比 3:1 以上の色（--sub・--accent・白）だけを使う。強制の配色では疑似要素の塗りが系統色に置き換わって取っ手が
+  消えるため、系統色で描き直し、入の溝の枠を太くする（#2330 の丸いタブと同じく、色でなく形で分かる）。動きは足さない。
+  固定の Step・動きを抑える設定・早送り中の文言は次の行に補いの文字で出す。 */
+.sh-fast-forward > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; }
+.sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; font-size: 0.85em; color: var(--sub); }
+[data-testid="fast-forward-toggle"] {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 3rem;
+}
+[data-testid="fast-forward-toggle"]::before {
+  content: "" / "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--sub);
+  border-radius: inherit;
+  background: var(--line);
+}
+[data-testid="fast-forward-toggle"]::after {
+  content: "" / "";
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--sub);
+}
+[data-fast-forward="on"] ~ [data-testid="fast-forward-toggle"]::before { border-color: var(--accent); background: var(--accent); }
+[data-fast-forward="on"] ~ [data-testid="fast-forward-toggle"]::after { left: auto; right: 0.25rem; background: var(--surface); }
+@media (forced-colors: active) {
+  [data-testid="fast-forward-toggle"]::before,
+  [data-testid="fast-forward-toggle"]::after { forced-color-adjust: none; }
+  [data-testid="fast-forward-toggle"]::before { border-color: ButtonText; background: ButtonFace; }
+  [data-testid="fast-forward-toggle"]::after { background: ButtonText; }
+  [data-fast-forward="on"] ~ [data-testid="fast-forward-toggle"]::before { border: 2px solid ButtonText; background: ButtonFace; }
+  [data-fast-forward="on"] ~ [data-testid="fast-forward-toggle"]::after { background: ButtonText; }
+}
+
 /* 選択肢・承認のボタンは押しやすい大きさにする。 */
 [data-testid="choice-btn"],
 [data-testid="approval-btn"] { padding: 0.35rem 1rem; }
@@ -684,6 +735,42 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 
 /* バッジは div（ブロック）なので、直後の p の既定の上の余白 1em が 1 行分の空きになる。上を詰め下は 0 にする（#2078） */
 [data-view="card_list"] [data-testid="card-detail"] { margin: 0.25rem 0 0; }
+
+/* カードを白い面・淡い線・角の丸い柔らかい箱にする（#2277）。ラベルと補足は小さな補いの文字、状態は文字の前に点を置く。
+  面の色と枠の色は :where で詳細度を 0 にし、変化の印（data-mark）の背景と左の太線を上書きしない。指せるカード
+  （#2290）の枠は淡い線にせず補いの文字の色（--sub）にする（背景との比 3:1。contrast.test.mjs の P3）。
+  余白は指せる行の規則（view-list の data-action="ui"）より詳細度を上げて上書きし、右端の「›」の分を空ける。
+  カードは黒丸を出さないため、一覧の左の字下げ（ul の既定の padding）を無くし、左の領域の幅をカードに使う。
+  補いの色は印の無いカードだけに付ける（印の淡い背景の上では比が 4.5:1 に届かない。印のあるカードは墨の文字のまま）。
+  状態の点は飾りで、意味は「記号 文字」（◇ 未着手 など）が持つ（色だけで示さない）。強制の配色では点を出さない。 */
+:where([data-view="card_list"] > li[data-kind="card"]) { border: 1px solid var(--line); background: var(--surface); }
+:where([data-view="card_list"] > li[data-kind="card"][data-action="ui"]) { border-color: var(--sub); }
+[data-view="card_list"]:has(> li[data-kind="card"]) { padding-left: 0; }
+[data-view="card_list"] > li[data-kind="card"] {
+  position: relative;
+  margin-block: 0 0.5rem;
+  padding: 0.625rem 1.5rem 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+}
+[data-view="card_list"] [data-testid="card-label"] { display: block; }
+[data-view="card_list"] :is([data-testid="card-label"], [data-testid="card-detail"]) { font-size: 0.85em; }
+[data-view="card_list"] [data-scope="marker"][data-part="root"] { display: flex; align-items: center; gap: 0.4rem; font-weight: 500; }
+[data-view="card_list"] [data-scope="marker"][data-part="root"]::before {
+  content: "" / "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--term-sub);
+}
+[data-view="card_list"] [data-scope="marker"][data-tone="info"]::before { background: var(--accent); }
+[data-view="card_list"] [data-scope="marker"][data-tone="warning"]::before { background: var(--warn); }
+[data-view="card_list"] [data-scope="marker"][data-tone="danger"]::before { background: #c62828; }
+[data-view="card_list"] > li[data-mark=""] :is([data-testid="card-label"], [data-testid="card-detail"]) { color: var(--sub); }
+[data-view="card_list"] [data-testid="card-tags"] > li:empty { display: none; }
+@media (forced-colors: active) {
+  [data-view="card_list"] [data-scope="marker"][data-part="root"]::before { display: none; }
+}
 
 /* ==== ここまで card_list ==== */
 

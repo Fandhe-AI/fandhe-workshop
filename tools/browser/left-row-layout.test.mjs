@@ -6,7 +6,7 @@
 // - LR2: 文書（幅 800px）。題・状態・補足がどれも 1 行以下で同じ行に並ぶ（見え方を変えていない）
 // - LR3: 文書（幅 360px）。題・状態が 1 行以下、はみ出し 0
 // - LR4: 文書の属性を長い文字（空白の無い英字・日本語の繰り返し）に置き換えた IR。幅 1280px・800px ではみ出し 0
-// - LR5: カード（幅 1280px・800px）。黒丸なし、印の無い行は上の空きが小さく印の 2 つの span が出ない、印のある行は記号と文字が見える。両方の行を測る
+// - LR5: カード（幅 1280px・800px）。黒丸なし、印の無い行は中身の上端（枠と余白の内側）からの空きが小さく印の 2 つの span が出ない、印のある行は記号と文字が見える。両方の行を測る
 // - LR6: 負の対照。写しの app.css から足した規則を 1 回ずつ取り除くと、同じ測定が違反を数える
 // 各場面で完走・安全性の計数 0・配信元以外への通信 0・ページ内エラー 0 を確かめる。閾値は font-size に対する相対値。出力は件数と合否だけ。
 // 限界: 基準端末では測っていない。人の目の確認の代わりにはならない。
@@ -74,12 +74,15 @@ function probeInPage() {
     const a = li.querySelector('article');
     const g = li.querySelector('.mk-glyph');
     const x = li.querySelector('.mk-text');
-    const fs = parseFloat(getComputedStyle(li).fontSize);
+    const cs = getComputedStyle(li);
+    const fs = parseFloat(cs.fontSize);
+    // 上の空きは中身の上端（枠と余白の内側）から測る。カードの余白（#2277）は空の印の行ではない。
+    const inner = b.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop);
     const marked = (li.getAttribute('data-mark') ?? '') !== '';
     cards.push({
       marked,
-      bullet: getComputedStyle(li).listStyleType !== 'none',
-      gap: (a.getBoundingClientRect().top - b.top) / fs,
+      bullet: cs.listStyleType !== 'none',
+      gap: (a.getBoundingClientRect().top - inner) / fs,
       markShown: [g, x].every((e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0),
       markHidden: [g, x].every((e) => !e || getComputedStyle(e).display === 'none'),
     });
