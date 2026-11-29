@@ -34,7 +34,7 @@
 # 試験用クエリ 7 種（persist・store・manual・tick・os・osmode・flood）を付けて開いても配信する設定の画面・取得資源・保存先・再読み込みの後が変わらない試験（query-inert。CSP あり・なし。SHELL-35。TASK-547 2/3。記録は docs/testing.md 5.405）と、配信物の部品を CH-0〜CH-3 の 20 Step の全時点で調べ check-delivery.sh と項目ごとに突き合わせる試験（delivery-ports。SHELL-35。TASK-547 3/3。記録は docs/testing.md 5.407）を含む。
 # 開発用の残り物（「Hello」の文字と受け付けた入力の数）が配信する設定の画面で見えないことの試験（dev-leftovers。SHELL-35。#2081。記録は docs/testing.md 5.475）も含む。
 # 左エリアの文書の行の語の途中の折り返しとカードの先頭の空の行が直っていることの試験（left-row-layout。#2087。記録は docs/testing.md 5.476）も含む。
-# 操作要素の `data-payload` の書き換えの試験（data-payload-tamper。実行 0・外部通信 0・形の合わない値は状態を変えない・タブが落ちない。値の読み込みは data-payload-cases。SAFE-6。TASK-148 1/2。IR を同梱した配信する設定の場面は #1937。記録は docs/testing.md 5.369・5.431）を含む。
+# 操作要素の `data-payload` の書き換えの試験（data-payload-tamper-csp・data-payload-tamper-nocsp。CSP あり・なしで 2 ファイル。実行 0・外部通信 0・形の合わない値は状態を変えない・タブが落ちない。値の読み込みは data-payload-cases。SAFE-6。TASK-148 1/2。IR を同梱した配信する設定の場面は #1937。記録は docs/testing.md 5.369・5.431）を含む。
 # IR の大きさの上限の境界の試験（ir-size-limit。配信する設定の画面で、上限ちょうどは読め、+1 バイトと 10 倍は理由つきで断り、取得の終わりから 1 秒未満・タブが落ちない。SAFE-17・SAFE-45。TASK-154。docs/testing.md 5.373）を含む。
 # 構造の合わない巨大な入力の拒否の試験（shape-mismatch。100 万・500 万要素の配列・巨大な文字列・連想配列を含む IR と履歴が malformed・missing_version で断られタブが落ちず、100,000 要素・文字の形の合うものは開く。SAFE-24。TASK-161。docs/testing.md 5.375）を含む。
 # 起動時に壊れた履歴を検出し保存を止める試験（boot-corrupt-history。壊れた履歴 7 通りを保存先に置いて再読み込みで起動し、corrupt-history の通知が理由つきで 1 件出て新しい状態で始まり、操作でも保存先が変わらない。「捨てて始める」の押下で今の鍵だけが消えて新しく始まり保存が再開する。CSP あり・なし。SAVE-21・SHELL-17。TASK-333 1/2・2/2。docs/testing.md 5.389・5.390）。
@@ -54,9 +54,11 @@
 # （`npx playwright install chrome`）。扱いは README の「Chrome の原本と Chromium の扱い」、記録は docs/testing.md 5.128。
 # 任意: FANDHE_TEST_TAP_OUT=<ファイル> を渡すと、画面の spec 出力に加えて TAP をそのファイルへも書く。件数の照合
 # （scripts/check-frontend-bump.sh counts browser。FEND-17 (2)・TASK-101）が読む。未指定なら node --test の引数は従来のまま。
-# CI では browser-test ジョブが流す（TASK-79。Playwright とブラウザの導入はジョブ側の step が行う）。
+# CI では browser-test-shard ジョブが FANDHE_TEST_SHARD で 4 本に分けて流し、browser-test-results ジョブが結果をまとめて件数を照合する
+# （TASK-79。Playwright とブラウザの導入はジョブ側の step が行う。分割の任意の環境変数は下の FILES の後の注記）。
 #
-# 終了コード: 0 = 全試験が通過 / 1 = 失敗・前提の不足 / 2 = 誤用（引数あり・不正な channel）。
+# 終了コード: 0 = 全試験が通過（FANDHE_TEST_LIST_ONLY=1 では列を出した） / 1 = 失敗・前提の不足 / 2 = 誤用（引数あり・不正な channel・
+#   分割の指定や重みの表の不正）。
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
@@ -71,6 +73,359 @@ case "${FANDHE_BROWSER_CHANNEL:-}" in
     exit 2
     ;;
 esac
+
+# 流す試験ファイルの列（一か所の正）。CI の分割（下の FANDHE_TEST_SHARD）もこの列から割り当てる。
+# 足す・消すときはこの列だけを直す。scripts/check-right-pane-suite.sh の R3 が "${ROOT_DIR}/tools/browser/<名前>" の字面で探すため、形を変えない。
+FILES=(
+  "${ROOT_DIR}/tools/browser/harness.test.mjs"
+  "${ROOT_DIR}/tools/browser/pack-bin.test.mjs"
+  "${ROOT_DIR}/tools/browser/safety.test.mjs"
+  "${ROOT_DIR}/tools/browser/safety-control.test.mjs"
+  "${ROOT_DIR}/tools/browser/csp-placement.test.mjs"
+  "${ROOT_DIR}/tools/browser/inline-free.test.mjs"
+  "${ROOT_DIR}/tools/browser/csp-runs.test.mjs"
+  "${ROOT_DIR}/tools/browser/egress.test.mjs"
+  "${ROOT_DIR}/tools/browser/egress-count.test.mjs"
+  "${ROOT_DIR}/tools/browser/receptor-safety.test.mjs"
+  "${ROOT_DIR}/tools/browser/free-text-egress.test.mjs"
+  "${ROOT_DIR}/tools/browser/smoke-hello.test.mjs"
+  "${ROOT_DIR}/tools/browser/delivery-subpath.test.mjs"
+  "${ROOT_DIR}/tools/browser/delivery-direct-links.test.mjs"
+  "${ROOT_DIR}/tools/browser/direct-link-csp.test.mjs"
+  "${ROOT_DIR}/tools/browser/delivery-bases.test.mjs"
+  "${ROOT_DIR}/tools/browser/wasm-mime.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-columns.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-tabs.test.mjs"
+  "${ROOT_DIR}/tools/browser/set-wide.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-boundary.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-widths.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-narrow.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-narrow-ch1.test.mjs"
+  "${ROOT_DIR}/tools/browser/top-bar-fold.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-mock.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-position.test.mjs"
+  "${ROOT_DIR}/tools/browser/shell-journey.test.mjs"
+  "${ROOT_DIR}/tools/browser/step-body.test.mjs"
+  "${ROOT_DIR}/tools/browser/doc-body.test.mjs"
+  "${ROOT_DIR}/tools/browser/doc-body-limits.test.mjs"
+  "${ROOT_DIR}/tools/browser/left-pane.test.mjs"
+  "${ROOT_DIR}/tools/browser/theme-marks.test.mjs"
+  "${ROOT_DIR}/tools/browser/contrast.test.mjs"
+  "${ROOT_DIR}/tools/browser/axe-1280.test.mjs"
+  "${ROOT_DIR}/tools/browser/axe-360.test.mjs"
+  "${ROOT_DIR}/tools/browser/author-preview.test.mjs"
+  "${ROOT_DIR}/tools/browser/choice-journey.test.mjs"
+  "${ROOT_DIR}/tools/browser/choice-journey-config.test.mjs"
+  "${ROOT_DIR}/tools/browser/preview-command.test.mjs"
+  "${ROOT_DIR}/tools/browser/versioned-url.test.mjs"
+  "${ROOT_DIR}/tools/browser/keydown-action.test.mjs"
+  "${ROOT_DIR}/tools/browser/esc-attr.test.mjs"
+  "${ROOT_DIR}/tools/browser/esc-once.test.mjs"
+  "${ROOT_DIR}/tools/browser/input-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/paste.test.mjs"
+  "${ROOT_DIR}/tools/browser/paste-notice.test.mjs"
+  "${ROOT_DIR}/tools/browser/learner-text.test.mjs"
+  "${ROOT_DIR}/tools/browser/enter-submit.test.mjs"
+  "${ROOT_DIR}/tools/browser/key-invariants.test.mjs"
+  "${ROOT_DIR}/tools/browser/field-space.test.mjs"
+  "${ROOT_DIR}/tools/browser/submit-disabled.test.mjs"
+  "${ROOT_DIR}/tools/browser/submit-wiring.test.mjs"
+  "${ROOT_DIR}/tools/browser/tab-complete.test.mjs"
+  "${ROOT_DIR}/tools/browser/shift-tab.test.mjs"
+  "${ROOT_DIR}/tools/browser/tab-cycle.test.mjs"
+  "${ROOT_DIR}/tools/browser/tab-focus.test.mjs"
+  "${ROOT_DIR}/tools/browser/tab-exit.test.mjs"
+  "${ROOT_DIR}/tools/browser/tab-trap.test.mjs"
+  "${ROOT_DIR}/tools/browser/tab-parts.test.mjs"
+  "${ROOT_DIR}/tools/browser/export-draft.test.mjs"
+  "${ROOT_DIR}/tools/browser/esc-key.test.mjs"
+  "${ROOT_DIR}/tools/browser/json-depth.test.mjs"
+  "${ROOT_DIR}/tools/browser/json-load-order.test.mjs"
+  "${ROOT_DIR}/tools/browser/doc-links.test.mjs"
+  "${ROOT_DIR}/tools/browser/doc-tree.test.mjs"
+  "${ROOT_DIR}/tools/browser/tick-interval.test.mjs"
+  "${ROOT_DIR}/tools/browser/query-inert.test.mjs"
+  "${ROOT_DIR}/tools/browser/delivery-ports.test.mjs"
+  "${ROOT_DIR}/tools/browser/dev-leftovers.test.mjs"
+  "${ROOT_DIR}/tools/browser/tick-dispatch.test.mjs"
+  "${ROOT_DIR}/tools/browser/three-views.test.mjs"
+  "${ROOT_DIR}/tools/browser/xss-cases.test.mjs"
+  "${ROOT_DIR}/tools/browser/log-line-newline.test.mjs"
+  "${ROOT_DIR}/tools/browser/log-lines-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/pack-body-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/e2-ir.test.mjs"
+  "${ROOT_DIR}/tools/browser/structure-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/e3-ir.test.mjs"
+  "${ROOT_DIR}/tools/browser/practice-data-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/e4-history.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-regular.test.mjs"
+  "${ROOT_DIR}/tools/browser/data-payload-cases.test.mjs"
+  "${ROOT_DIR}/tools/browser/data-payload-tamper-csp.test.mjs"
+  "${ROOT_DIR}/tools/browser/data-payload-tamper-nocsp.test.mjs"
+  "${ROOT_DIR}/tools/browser/input-field-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/url-cases.test.mjs"
+  "${ROOT_DIR}/tools/browser/url-xss.test.mjs"
+  "${ROOT_DIR}/tools/browser/error-inputs.test.mjs"
+  "${ROOT_DIR}/tools/browser/reject-lines.test.mjs"
+  "${ROOT_DIR}/tools/browser/reject-keeps-draft.test.mjs"
+  "${ROOT_DIR}/tools/browser/clarify-draft.test.mjs"
+  "${ROOT_DIR}/tools/browser/reject-draft-select.test.mjs"
+  "${ROOT_DIR}/tools/browser/draft-no-concat-screen.test.mjs"
+  "${ROOT_DIR}/tools/browser/esc-guide-st14.test.mjs"
+  "${ROOT_DIR}/tools/browser/modifier-enter-paste-st14.test.mjs"
+  "${ROOT_DIR}/tools/browser/choice-answer.test.mjs"
+  "${ROOT_DIR}/tools/browser/choice-labels.test.mjs"
+  "${ROOT_DIR}/tools/browser/read-only-step.test.mjs"
+  "${ROOT_DIR}/tools/browser/wrong-answer-compare.test.mjs"
+  "${ROOT_DIR}/tools/browser/approval-buttons.test.mjs"
+  "${ROOT_DIR}/tools/browser/approval-revise-labels.test.mjs"
+  "${ROOT_DIR}/tools/browser/approval-reapprove.test.mjs"
+  "${ROOT_DIR}/tools/browser/approval-flow.test.mjs"
+  "${ROOT_DIR}/tools/browser/input-ports.test.mjs"
+  "${ROOT_DIR}/tools/browser/input-field-hidden.test.mjs"
+  "${ROOT_DIR}/tools/browser/modifier-key-hint.test.mjs"
+  "${ROOT_DIR}/tools/browser/modifier-key-right-pane.test.mjs"
+  "${ROOT_DIR}/tools/browser/op-guide.test.mjs"
+  "${ROOT_DIR}/tools/browser/right-pane-order.test.mjs"
+  "${ROOT_DIR}/tools/browser/browser-notice.test.mjs"
+  "${ROOT_DIR}/tools/browser/ch0-3-run.test.mjs"
+  "${ROOT_DIR}/tools/browser/l2-journey-calibrate.test.mjs"
+  "${ROOT_DIR}/tools/browser/ir-recv-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/ir-size-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/ir-unloadable.test.mjs"
+  "${ROOT_DIR}/tools/browser/ir-absent-open.test.mjs"
+  "${ROOT_DIR}/tools/browser/iframe-embed.test.mjs"
+  "${ROOT_DIR}/tools/browser/shape-mismatch.test.mjs"
+  "${ROOT_DIR}/tools/browser/refusal-keeps-saved.test.mjs"
+  "${ROOT_DIR}/tools/browser/next-chapter.test.mjs"
+  "${ROOT_DIR}/tools/browser/ch4-9-run.test.mjs"
+  "${ROOT_DIR}/tools/browser/ch1-keyboard.test.mjs"
+  "${ROOT_DIR}/tools/browser/keyboard-only.test.mjs"
+  "${ROOT_DIR}/tools/browser/keyboard-playthrough.test.mjs"
+  "${ROOT_DIR}/tools/browser/round-handoff.test.mjs"
+  "${ROOT_DIR}/tools/browser/out-of-range-chapter.test.mjs"
+  "${ROOT_DIR}/tools/browser/chapter-select-absent.test.mjs"
+  "${ROOT_DIR}/tools/browser/tree-attrs.test.mjs"
+  "${ROOT_DIR}/tools/browser/list-parent-attrs.test.mjs"
+  "${ROOT_DIR}/tools/browser/list-fold.test.mjs"
+  "${ROOT_DIR}/tools/browser/artifact-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/log-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/log-copy.test.mjs"
+  "${ROOT_DIR}/tools/browser/confirm-burst.test.mjs"
+  "${ROOT_DIR}/tools/browser/stop-move-ignore.test.mjs"
+  "${ROOT_DIR}/tools/browser/reload-ignore.test.mjs"
+  "${ROOT_DIR}/tools/browser/reload-notice.test.mjs"
+  "${ROOT_DIR}/tools/browser/restore-cancel.test.mjs"
+  "${ROOT_DIR}/tools/browser/checkpoint-restore.test.mjs"
+  "${ROOT_DIR}/tools/browser/checkpoint-list.test.mjs"
+  "${ROOT_DIR}/tools/browser/hint-open.test.mjs"
+  "${ROOT_DIR}/tools/browser/fast-forward-toggle.test.mjs"
+  "${ROOT_DIR}/tools/browser/esc-window.test.mjs"
+  "${ROOT_DIR}/tools/browser/fast-forward-journey.test.mjs"
+  "${ROOT_DIR}/tools/browser/candidates.test.mjs"
+  "${ROOT_DIR}/tools/browser/storage-select.test.mjs"
+  "${ROOT_DIR}/tools/browser/artifact-view-check.test.mjs"
+  "${ROOT_DIR}/tools/browser/artifact-view-controls.test.mjs"
+  "${ROOT_DIR}/tools/browser/view-escape.test.mjs"
+  "${ROOT_DIR}/tools/browser/artifact-mark-toggle.test.mjs"
+  "${ROOT_DIR}/tools/browser/file-tree-view.test.mjs"
+  "${ROOT_DIR}/tools/browser/task-tree.test.mjs"
+  "${ROOT_DIR}/tools/browser/diff-view.test.mjs"
+  "${ROOT_DIR}/tools/browser/doc-view.test.mjs"
+  "${ROOT_DIR}/tools/browser/card-view.test.mjs"
+  "${ROOT_DIR}/tools/browser/left-row-spacing.test.mjs"
+  "${ROOT_DIR}/tools/browser/left-row-layout.test.mjs"
+  "${ROOT_DIR}/tools/browser/card-row-mark.test.mjs"
+  "${ROOT_DIR}/tools/browser/check-view.test.mjs"
+  "${ROOT_DIR}/tools/browser/app-demo-view.test.mjs"
+  "${ROOT_DIR}/tools/browser/app-demo-login.test.mjs"
+  "${ROOT_DIR}/tools/browser/view-scale.test.mjs"
+  "${ROOT_DIR}/tools/browser/point-rows.test.mjs"
+  "${ROOT_DIR}/tools/browser/point-click.test.mjs"
+  "${ROOT_DIR}/tools/browser/point-keys.test.mjs"
+  "${ROOT_DIR}/tools/browser/keyboard-confirm.test.mjs"
+  "${ROOT_DIR}/tools/browser/view-switch.test.mjs"
+  "${ROOT_DIR}/tools/browser/live-attrs.test.mjs"
+  "${ROOT_DIR}/tools/browser/live-response.test.mjs"
+  "${ROOT_DIR}/tools/browser/product-redraw.test.mjs"
+  "${ROOT_DIR}/tools/browser/element-identity.test.mjs"
+  "${ROOT_DIR}/tools/browser/storage-leave.test.mjs"
+  "${ROOT_DIR}/tools/browser/save-latency.test.mjs"
+  "${ROOT_DIR}/tools/browser/secret-scan-time.test.mjs"
+  "${ROOT_DIR}/tools/browser/secret-warning.test.mjs"
+  "${ROOT_DIR}/tools/browser/secret-hold.test.mjs"
+  "${ROOT_DIR}/tools/browser/secret-choice.test.mjs"
+  "${ROOT_DIR}/tools/browser/save-quota.test.mjs"
+  "${ROOT_DIR}/tools/browser/stale-tab.test.mjs"
+  "${ROOT_DIR}/tools/browser/save-idb-failure.test.mjs"
+  "${ROOT_DIR}/tools/browser/storage-lost.test.mjs"
+  "${ROOT_DIR}/tools/browser/chapter-keys.test.mjs"
+  "${ROOT_DIR}/tools/browser/delete-history.test.mjs"
+  "${ROOT_DIR}/tools/browser/delete-history-scenes.test.mjs"
+  "${ROOT_DIR}/tools/browser/direct-link-start.test.mjs"
+  "${ROOT_DIR}/tools/browser/ir-location.test.mjs"
+  "${ROOT_DIR}/tools/browser/start-count-invariance.test.mjs"
+  "${ROOT_DIR}/tools/browser/direct-link-reload.test.mjs"
+  "${ROOT_DIR}/tools/browser/direct-link-roundtrip.test.mjs"
+  "${ROOT_DIR}/tools/browser/key-stability.test.mjs"
+  "${ROOT_DIR}/tools/browser/idb-versionchange.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-export.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-import.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-ops.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-continue.test.mjs"
+  "${ROOT_DIR}/tools/browser/run-status.test.mjs"
+  "${ROOT_DIR}/tools/browser/step-status.test.mjs"
+  "${ROOT_DIR}/tools/browser/confirm-status.test.mjs"
+  "${ROOT_DIR}/tools/browser/stop-redo.test.mjs"
+  "${ROOT_DIR}/tools/browser/esc-outcomes.test.mjs"
+  "${ROOT_DIR}/tools/browser/ime.test.mjs"
+  "${ROOT_DIR}/tools/browser/ime-input.test.mjs"
+  "${ROOT_DIR}/tools/browser/ime-sentences.test.mjs"
+  "${ROOT_DIR}/tools/browser/ime-screen.test.mjs"
+  "${ROOT_DIR}/tools/browser/ime-defer.test.mjs"
+  "${ROOT_DIR}/tools/browser/ime-reload-flood.test.mjs"
+  "${ROOT_DIR}/tools/browser/draft-sync.test.mjs"
+  "${ROOT_DIR}/tools/browser/draft-reload.test.mjs"
+  "${ROOT_DIR}/tools/browser/draft-reload-ime.test.mjs"
+  "${ROOT_DIR}/tools/browser/draft-keep-screen.test.mjs"
+  "${ROOT_DIR}/tools/browser/history-versions.test.mjs"
+  "${ROOT_DIR}/tools/browser/version-histories.test.mjs"
+  "${ROOT_DIR}/tools/browser/version-notice.test.mjs"
+  "${ROOT_DIR}/tools/browser/view-only.test.mjs"
+  "${ROOT_DIR}/tools/browser/view-only-storage.test.mjs"
+  "${ROOT_DIR}/tools/browser/view-only-fallback.test.mjs"
+  "${ROOT_DIR}/tools/browser/refused-history.test.mjs"
+  "${ROOT_DIR}/tools/browser/boot-corrupt-history.test.mjs"
+  "${ROOT_DIR}/tools/browser/boot-corrupt-notice.test.mjs"
+  "${ROOT_DIR}/tools/browser/delete-confirm.test.mjs"
+  "${ROOT_DIR}/tools/browser/delete-outcome.test.mjs"
+  "${ROOT_DIR}/tools/browser/broken-histories.test.mjs"
+  "${ROOT_DIR}/tools/browser/ops-rewrites.test.mjs"
+  "${ROOT_DIR}/tools/browser/ops-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/reload-fresh.test.mjs"
+  "${ROOT_DIR}/tools/browser/reload-points.test.mjs"
+  "${ROOT_DIR}/tools/browser/transition-limit.test.mjs"
+  "${ROOT_DIR}/tools/browser/safety-observe.test.mjs"
+  "${ROOT_DIR}/tools/browser/ir-refusal.test.mjs"
+  "${ROOT_DIR}/tools/browser/reduced-motion.test.mjs"
+  "${ROOT_DIR}/tools/browser/reduced-motion-st15.test.mjs"
+  "${ROOT_DIR}/tools/browser/reduced-motion-lo3.test.mjs"
+  "${ROOT_DIR}/tools/browser/reduced-motion-left.test.mjs"
+)
+
+# CI の分割（ci.yml の browser-test-shard。PR の待ち時間を縮めるため、1 本の runner の 3 並列から 4 本の runner へ分ける）。
+# 分割の数は BROWSER_SHARDS の 1 か所で、ci.yml の matrix の本数と食い違うと FANDHE_TEST_SHARD の検査で止まる。
+# 割り当ては上の列と tools/browser/shard-weights.txt（実測の秒数。釣り合わせにだけ使う）から決まる純粋な関数で、重いものから
+# 順に、そのときの合計が最も小さい分割へ入れる（同点は番号の小さい方）。重みの無いファイルは既定の秒数で数える。
+# どの分割にも入らないファイル・2 つの分割に入るファイルは構成上できない。CI の browser-test-results が scripts/merge-browser-shards.sh で
+# 各分割が流した列と、この関数の出力・全体の列を突き合わせて確かめる。回帰テストは scripts/test-browser-shards.sh。
+# 任意: FANDHE_TEST_SHARD=<k>/<n>（分割の k 番目だけを流す。n は BROWSER_SHARDS と一致すること）・
+#   FANDHE_TEST_SHARD_FILES_OUT=<ファイル>（流す列を「# shard k/n」の行と相対パスで書く。FANDHE_TEST_SHARD が必要）・
+#   FANDHE_TEST_LIST_ONLY=1（ビルドも試験もせず、流す列の相対パスを標準出力へ出して 0 で終わる）・
+#   FANDHE_TEST_SHARD_WEIGHTS=<ファイル>（重みの差し替え。回帰テスト用）。
+# 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser は従来どおり）。
+BROWSER_SHARDS=4
+SHARD_DEFAULT_WEIGHT=10
+SHARD_WEIGHTS="${FANDHE_TEST_SHARD_WEIGHTS:-${ROOT_DIR}/tools/browser/shard-weights.txt}"
+SHARD_SPEC="${FANDHE_TEST_SHARD:-}"
+LIST_ONLY="${FANDHE_TEST_LIST_ONLY:-}"
+FILES_OUT="${FANDHE_TEST_SHARD_FILES_OUT:-}"
+
+case "${LIST_ONLY}" in
+  '' | 1) ;;
+  *)
+    echo "error: FANDHE_TEST_LIST_ONLY must be 1 or unset" >&2
+    exit 2
+    ;;
+esac
+if [[ -n "${FILES_OUT}" && -z "${SHARD_SPEC}" ]]; then
+  echo "error: FANDHE_TEST_SHARD_FILES_OUT needs FANDHE_TEST_SHARD" >&2
+  exit 2
+fi
+
+# 列の重複は、分割で同じファイルを 2 回流すことになるため拒否する。
+dup="$(printf '%s\n' "${FILES[@]}" | LC_ALL=C sort | uniq -d)"
+if [[ -n "${dup}" ]]; then
+  echo "error: duplicate entries in the test file list: ${dup}" >&2
+  exit 2
+fi
+
+SELECTED=()
+SHARD_K=""
+if [[ -z "${SHARD_SPEC}" ]]; then
+  SELECTED=("${FILES[@]}")
+else
+  if [[ ! "${SHARD_SPEC}" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]]; then
+    echo "error: FANDHE_TEST_SHARD must be <k>/<n>" >&2
+    exit 2
+  fi
+  SHARD_K="${SHARD_SPEC%%/*}"
+  shard_n="${SHARD_SPEC##*/}"
+  if [[ "${shard_n}" != "${BROWSER_SHARDS}" || "${SHARD_K}" -gt "${BROWSER_SHARDS}" ]]; then
+    echo "error: FANDHE_TEST_SHARD must be <k>/${BROWSER_SHARDS} with 1 <= k <= ${BROWSER_SHARDS}" >&2
+    exit 2
+  fi
+  if [[ ! -r "${SHARD_WEIGHTS}" ]]; then
+    echo "error: cannot read the shard weights: ${SHARD_WEIGHTS}" >&2
+    exit 2
+  fi
+  # 1 段目: 重みの表（<秒> <相対パス>。# と空行は読み飛ばす）を読み、列の各ファイルに重みを付ける。表の形の不正・重複・
+  # 列に無いファイルの重みは、名前の変更の取り残しのため止める（終了コード 2）。2 段目: 重い順（同じ重みは名前の順）に並べる。
+  # 3 段目: 合計の最も小さい分割へ順に入れ、k 番目の分割の分だけを出す。
+  if ! picked="$(printf '%s\n' "${FILES[@]}" | awk -v root="${ROOT_DIR}/" -v def="${SHARD_DEFAULT_WEIGHT}" '
+      FILENAME == ARGV[1] {
+        if ($0 ~ /^[ \t]*(#|$)/) next
+        if (NF != 2 || $1 !~ /^[0-9]+$/) { print "error: malformed shard weight line " FNR > "/dev/stderr"; bad = 1; next }
+        if ($2 in w) { print "error: duplicate shard weight: " $2 > "/dev/stderr"; bad = 1; next }
+        w[$2] = $1
+        next
+      }
+      {
+        if (index($0, root) != 1) { print "error: test file outside the repository: " $0 > "/dev/stderr"; bad = 1; next }
+        rel = substr($0, length(root) + 1)
+        seen[rel] = 1
+        printf "%d\t%s\n", ((rel in w) ? w[rel] : def), rel
+      }
+      END {
+        for (f in w) if (!(f in seen)) { print "error: shard weight for a file not in the list: " f > "/dev/stderr"; bad = 1 }
+        if (bad) exit 2
+      }
+    ' "${SHARD_WEIGHTS}" - | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 | awk -F '\t' -v n="${BROWSER_SHARDS}" -v k="${SHARD_K}" '
+      BEGIN { for (i = 1; i <= n; i++) load[i] = 0 }
+      {
+        best = 1
+        for (i = 2; i <= n; i++) if (load[i] < load[best]) best = i
+        load[best] += $1
+        if (best == k) print $2
+      }
+    ')"; then
+    echo "error: cannot assign the test files to shards" >&2
+    exit 2
+  fi
+  while IFS= read -r rel; do
+    [[ -n "${rel}" ]] && SELECTED+=("${ROOT_DIR}/${rel}")
+  done <<<"${picked}"
+  if [[ "${#SELECTED[@]}" -eq 0 ]]; then
+    echo "error: shard ${SHARD_SPEC} has no test files" >&2
+    exit 2
+  fi
+fi
+
+if [[ "${LIST_ONLY}" == 1 ]]; then
+  for f in "${SELECTED[@]}"; do
+    printf '%s\n' "${f#"${ROOT_DIR}/"}"
+  done
+  exit 0
+fi
+if [[ -n "${FILES_OUT}" ]]; then
+  {
+    printf '# shard %s\n' "${SHARD_SPEC}"
+    for f in "${SELECTED[@]}"; do
+      printf '%s\n' "${f#"${ROOT_DIR}/"}"
+    done
+  } >"${FILES_OUT}"
+fi
 
 for cmd in node cargo wasm-bindgen jq mktemp rm; do
   require_cmd "${cmd}"
@@ -185,237 +540,4 @@ fi
 FANDHE_WEB_DIR="${TMP}/web" FANDHE_WEB_TEST_DIR="${TMP}/web-test" \
   FANDHE_WEB_AUTHOR_DIR="${TMP}/web-author" FANDHE_AUTHOR_IR="${TMP}/author-ir.json" \
   FANDHE_PLAYTHROUGH_JSON="${TMP}/playthrough/playthrough.json" FANDHE_PACK_PREVIEW_BIN="${TMP}/fandhe-pack-preview" node --test ${REPORTER_ARGS[@]+"${REPORTER_ARGS[@]}"} \
-  "${ROOT_DIR}/tools/browser/harness.test.mjs" \
-  "${ROOT_DIR}/tools/browser/pack-bin.test.mjs" \
-  "${ROOT_DIR}/tools/browser/safety.test.mjs" \
-  "${ROOT_DIR}/tools/browser/safety-control.test.mjs" \
-  "${ROOT_DIR}/tools/browser/csp-placement.test.mjs" \
-  "${ROOT_DIR}/tools/browser/inline-free.test.mjs" \
-  "${ROOT_DIR}/tools/browser/csp-runs.test.mjs" \
-  "${ROOT_DIR}/tools/browser/egress.test.mjs" \
-  "${ROOT_DIR}/tools/browser/egress-count.test.mjs" \
-  "${ROOT_DIR}/tools/browser/receptor-safety.test.mjs" \
-  "${ROOT_DIR}/tools/browser/free-text-egress.test.mjs" \
-  "${ROOT_DIR}/tools/browser/smoke-hello.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delivery-subpath.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delivery-direct-links.test.mjs" \
-  "${ROOT_DIR}/tools/browser/direct-link-csp.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delivery-bases.test.mjs" \
-  "${ROOT_DIR}/tools/browser/wasm-mime.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-columns.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-tabs.test.mjs" \
-  "${ROOT_DIR}/tools/browser/set-wide.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-boundary.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-widths.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-narrow.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-narrow-ch1.test.mjs" \
-  "${ROOT_DIR}/tools/browser/top-bar-fold.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-mock.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-position.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shell-journey.test.mjs" \
-  "${ROOT_DIR}/tools/browser/step-body.test.mjs" \
-  "${ROOT_DIR}/tools/browser/doc-body.test.mjs" \
-  "${ROOT_DIR}/tools/browser/doc-body-limits.test.mjs" \
-  "${ROOT_DIR}/tools/browser/left-pane.test.mjs" \
-  "${ROOT_DIR}/tools/browser/theme-marks.test.mjs" \
-  "${ROOT_DIR}/tools/browser/contrast.test.mjs" \
-  "${ROOT_DIR}/tools/browser/axe-1280.test.mjs" \
-  "${ROOT_DIR}/tools/browser/axe-360.test.mjs" \
-  "${ROOT_DIR}/tools/browser/author-preview.test.mjs" \
-  "${ROOT_DIR}/tools/browser/choice-journey.test.mjs" \
-  "${ROOT_DIR}/tools/browser/choice-journey-config.test.mjs" \
-  "${ROOT_DIR}/tools/browser/preview-command.test.mjs" \
-  "${ROOT_DIR}/tools/browser/versioned-url.test.mjs" \
-  "${ROOT_DIR}/tools/browser/keydown-action.test.mjs" \
-  "${ROOT_DIR}/tools/browser/esc-attr.test.mjs" \
-  "${ROOT_DIR}/tools/browser/esc-once.test.mjs" \
-  "${ROOT_DIR}/tools/browser/input-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/paste.test.mjs" \
-  "${ROOT_DIR}/tools/browser/paste-notice.test.mjs" \
-  "${ROOT_DIR}/tools/browser/learner-text.test.mjs" \
-  "${ROOT_DIR}/tools/browser/enter-submit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/key-invariants.test.mjs" \
-  "${ROOT_DIR}/tools/browser/field-space.test.mjs" \
-  "${ROOT_DIR}/tools/browser/submit-disabled.test.mjs" \
-  "${ROOT_DIR}/tools/browser/submit-wiring.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tab-complete.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shift-tab.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tab-cycle.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tab-focus.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tab-exit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tab-trap.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tab-parts.test.mjs" \
-  "${ROOT_DIR}/tools/browser/export-draft.test.mjs" \
-  "${ROOT_DIR}/tools/browser/esc-key.test.mjs" \
-  "${ROOT_DIR}/tools/browser/json-depth.test.mjs" \
-  "${ROOT_DIR}/tools/browser/json-load-order.test.mjs" \
-  "${ROOT_DIR}/tools/browser/doc-links.test.mjs" \
-  "${ROOT_DIR}/tools/browser/doc-tree.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tick-interval.test.mjs" \
-  "${ROOT_DIR}/tools/browser/query-inert.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delivery-ports.test.mjs" \
-  "${ROOT_DIR}/tools/browser/dev-leftovers.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tick-dispatch.test.mjs" \
-  "${ROOT_DIR}/tools/browser/three-views.test.mjs" \
-  "${ROOT_DIR}/tools/browser/xss-cases.test.mjs" \
-  "${ROOT_DIR}/tools/browser/log-line-newline.test.mjs" \
-  "${ROOT_DIR}/tools/browser/log-lines-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/pack-body-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/e2-ir.test.mjs" \
-  "${ROOT_DIR}/tools/browser/structure-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/e3-ir.test.mjs" \
-  "${ROOT_DIR}/tools/browser/practice-data-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/e4-history.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-regular.test.mjs" \
-  "${ROOT_DIR}/tools/browser/data-payload-cases.test.mjs" \
-  "${ROOT_DIR}/tools/browser/data-payload-tamper.test.mjs" \
-  "${ROOT_DIR}/tools/browser/input-field-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/url-cases.test.mjs" \
-  "${ROOT_DIR}/tools/browser/url-xss.test.mjs" \
-  "${ROOT_DIR}/tools/browser/error-inputs.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reject-lines.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reject-keeps-draft.test.mjs" \
-  "${ROOT_DIR}/tools/browser/clarify-draft.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reject-draft-select.test.mjs" \
-  "${ROOT_DIR}/tools/browser/draft-no-concat-screen.test.mjs" \
-  "${ROOT_DIR}/tools/browser/esc-guide-st14.test.mjs" \
-  "${ROOT_DIR}/tools/browser/modifier-enter-paste-st14.test.mjs" \
-  "${ROOT_DIR}/tools/browser/choice-answer.test.mjs" \
-  "${ROOT_DIR}/tools/browser/choice-labels.test.mjs" \
-  "${ROOT_DIR}/tools/browser/read-only-step.test.mjs" \
-  "${ROOT_DIR}/tools/browser/wrong-answer-compare.test.mjs" \
-  "${ROOT_DIR}/tools/browser/approval-buttons.test.mjs" \
-  "${ROOT_DIR}/tools/browser/approval-revise-labels.test.mjs" \
-  "${ROOT_DIR}/tools/browser/approval-reapprove.test.mjs" \
-  "${ROOT_DIR}/tools/browser/approval-flow.test.mjs" \
-  "${ROOT_DIR}/tools/browser/input-ports.test.mjs" \
-  "${ROOT_DIR}/tools/browser/input-field-hidden.test.mjs" \
-  "${ROOT_DIR}/tools/browser/modifier-key-hint.test.mjs" \
-  "${ROOT_DIR}/tools/browser/modifier-key-right-pane.test.mjs" \
-  "${ROOT_DIR}/tools/browser/op-guide.test.mjs" \
-  "${ROOT_DIR}/tools/browser/right-pane-order.test.mjs" \
-  "${ROOT_DIR}/tools/browser/browser-notice.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ch0-3-run.test.mjs" \
-  "${ROOT_DIR}/tools/browser/l2-journey-calibrate.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ir-recv-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ir-size-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ir-unloadable.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ir-absent-open.test.mjs" \
-  "${ROOT_DIR}/tools/browser/iframe-embed.test.mjs" \
-  "${ROOT_DIR}/tools/browser/shape-mismatch.test.mjs" \
-  "${ROOT_DIR}/tools/browser/refusal-keeps-saved.test.mjs" \
-  "${ROOT_DIR}/tools/browser/next-chapter.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ch4-9-run.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ch1-keyboard.test.mjs" \
-  "${ROOT_DIR}/tools/browser/keyboard-only.test.mjs" \
-  "${ROOT_DIR}/tools/browser/keyboard-playthrough.test.mjs" \
-  "${ROOT_DIR}/tools/browser/round-handoff.test.mjs" \
-  "${ROOT_DIR}/tools/browser/out-of-range-chapter.test.mjs" \
-  "${ROOT_DIR}/tools/browser/chapter-select-absent.test.mjs" \
-  "${ROOT_DIR}/tools/browser/tree-attrs.test.mjs" \
-  "${ROOT_DIR}/tools/browser/list-parent-attrs.test.mjs" \
-  "${ROOT_DIR}/tools/browser/list-fold.test.mjs" \
-  "${ROOT_DIR}/tools/browser/artifact-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/log-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/log-copy.test.mjs" \
-  "${ROOT_DIR}/tools/browser/confirm-burst.test.mjs" \
-  "${ROOT_DIR}/tools/browser/stop-move-ignore.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reload-ignore.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reload-notice.test.mjs" \
-  "${ROOT_DIR}/tools/browser/restore-cancel.test.mjs" \
-  "${ROOT_DIR}/tools/browser/checkpoint-restore.test.mjs" \
-  "${ROOT_DIR}/tools/browser/checkpoint-list.test.mjs" \
-  "${ROOT_DIR}/tools/browser/hint-open.test.mjs" \
-  "${ROOT_DIR}/tools/browser/fast-forward-toggle.test.mjs" \
-  "${ROOT_DIR}/tools/browser/esc-window.test.mjs" \
-  "${ROOT_DIR}/tools/browser/fast-forward-journey.test.mjs" \
-  "${ROOT_DIR}/tools/browser/candidates.test.mjs" \
-  "${ROOT_DIR}/tools/browser/storage-select.test.mjs" \
-  "${ROOT_DIR}/tools/browser/artifact-view-check.test.mjs" \
-  "${ROOT_DIR}/tools/browser/artifact-view-controls.test.mjs" \
-  "${ROOT_DIR}/tools/browser/view-escape.test.mjs" \
-  "${ROOT_DIR}/tools/browser/artifact-mark-toggle.test.mjs" \
-  "${ROOT_DIR}/tools/browser/file-tree-view.test.mjs" \
-  "${ROOT_DIR}/tools/browser/task-tree.test.mjs" \
-  "${ROOT_DIR}/tools/browser/diff-view.test.mjs" \
-  "${ROOT_DIR}/tools/browser/doc-view.test.mjs" \
-  "${ROOT_DIR}/tools/browser/card-view.test.mjs" \
-  "${ROOT_DIR}/tools/browser/left-row-spacing.test.mjs" \
-  "${ROOT_DIR}/tools/browser/left-row-layout.test.mjs" \
-  "${ROOT_DIR}/tools/browser/card-row-mark.test.mjs" \
-  "${ROOT_DIR}/tools/browser/check-view.test.mjs" \
-  "${ROOT_DIR}/tools/browser/app-demo-view.test.mjs" \
-  "${ROOT_DIR}/tools/browser/app-demo-login.test.mjs" \
-  "${ROOT_DIR}/tools/browser/view-scale.test.mjs" \
-  "${ROOT_DIR}/tools/browser/point-rows.test.mjs" \
-  "${ROOT_DIR}/tools/browser/point-click.test.mjs" \
-  "${ROOT_DIR}/tools/browser/point-keys.test.mjs" \
-  "${ROOT_DIR}/tools/browser/keyboard-confirm.test.mjs" \
-  "${ROOT_DIR}/tools/browser/view-switch.test.mjs" \
-  "${ROOT_DIR}/tools/browser/live-attrs.test.mjs" \
-  "${ROOT_DIR}/tools/browser/live-response.test.mjs" \
-  "${ROOT_DIR}/tools/browser/product-redraw.test.mjs" \
-  "${ROOT_DIR}/tools/browser/element-identity.test.mjs" \
-  "${ROOT_DIR}/tools/browser/storage-leave.test.mjs" \
-  "${ROOT_DIR}/tools/browser/save-latency.test.mjs" \
-  "${ROOT_DIR}/tools/browser/secret-scan-time.test.mjs" \
-  "${ROOT_DIR}/tools/browser/secret-warning.test.mjs" \
-  "${ROOT_DIR}/tools/browser/secret-hold.test.mjs" \
-  "${ROOT_DIR}/tools/browser/secret-choice.test.mjs" \
-  "${ROOT_DIR}/tools/browser/save-quota.test.mjs" \
-  "${ROOT_DIR}/tools/browser/stale-tab.test.mjs" \
-  "${ROOT_DIR}/tools/browser/save-idb-failure.test.mjs" \
-  "${ROOT_DIR}/tools/browser/storage-lost.test.mjs" \
-  "${ROOT_DIR}/tools/browser/chapter-keys.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delete-history.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delete-history-scenes.test.mjs" \
-  "${ROOT_DIR}/tools/browser/direct-link-start.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ir-location.test.mjs" \
-  "${ROOT_DIR}/tools/browser/start-count-invariance.test.mjs" \
-  "${ROOT_DIR}/tools/browser/direct-link-reload.test.mjs" \
-  "${ROOT_DIR}/tools/browser/direct-link-roundtrip.test.mjs" \
-  "${ROOT_DIR}/tools/browser/key-stability.test.mjs" \
-  "${ROOT_DIR}/tools/browser/idb-versionchange.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-export.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-import.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-ops.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-continue.test.mjs" \
-  "${ROOT_DIR}/tools/browser/run-status.test.mjs" \
-  "${ROOT_DIR}/tools/browser/step-status.test.mjs" \
-  "${ROOT_DIR}/tools/browser/confirm-status.test.mjs" \
-  "${ROOT_DIR}/tools/browser/stop-redo.test.mjs" \
-  "${ROOT_DIR}/tools/browser/esc-outcomes.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ime.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ime-input.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ime-sentences.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ime-screen.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ime-defer.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ime-reload-flood.test.mjs" \
-  "${ROOT_DIR}/tools/browser/draft-sync.test.mjs" \
-  "${ROOT_DIR}/tools/browser/draft-reload.test.mjs" \
-  "${ROOT_DIR}/tools/browser/draft-reload-ime.test.mjs" \
-  "${ROOT_DIR}/tools/browser/draft-keep-screen.test.mjs" \
-  "${ROOT_DIR}/tools/browser/history-versions.test.mjs" \
-  "${ROOT_DIR}/tools/browser/version-histories.test.mjs" \
-  "${ROOT_DIR}/tools/browser/version-notice.test.mjs" \
-  "${ROOT_DIR}/tools/browser/view-only.test.mjs" \
-  "${ROOT_DIR}/tools/browser/view-only-storage.test.mjs" \
-  "${ROOT_DIR}/tools/browser/view-only-fallback.test.mjs" \
-  "${ROOT_DIR}/tools/browser/refused-history.test.mjs" \
-  "${ROOT_DIR}/tools/browser/boot-corrupt-history.test.mjs" \
-  "${ROOT_DIR}/tools/browser/boot-corrupt-notice.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delete-confirm.test.mjs" \
-  "${ROOT_DIR}/tools/browser/delete-outcome.test.mjs" \
-  "${ROOT_DIR}/tools/browser/broken-histories.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ops-rewrites.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ops-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reload-fresh.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reload-points.test.mjs" \
-  "${ROOT_DIR}/tools/browser/transition-limit.test.mjs" \
-  "${ROOT_DIR}/tools/browser/safety-observe.test.mjs" \
-  "${ROOT_DIR}/tools/browser/ir-refusal.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reduced-motion.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reduced-motion-st15.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reduced-motion-lo3.test.mjs" \
-  "${ROOT_DIR}/tools/browser/reduced-motion-left.test.mjs"
+  "${SELECTED[@]}"

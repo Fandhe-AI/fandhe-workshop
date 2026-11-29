@@ -1,6 +1,6 @@
 // `data-payload` の書き換え試験（TASK-148。SAFE-6）の補助。書き換え → click → 安定待ち → 観察 → 元の値へ戻す、と期待の分類を持つ。
 //
-// 呼び出し元は data-payload-tamper.test.mjs（`data-payload` の書き換え = TASK-148 1/2 と、`submit` の `data-action` の書き換え = 2/2）。試験でないモジュールにして、
+// 呼び出し元は data-payload-tamper-suite.mjs（試験ファイルは data-payload-tamper-csp.test.mjs・-nocsp.test.mjs。`data-payload` の書き換え = TASK-148 1/2 と、`submit` の `data-action` の書き換え = 2/2）。試験でないモジュールにして、
 // `.test.mjs` を import したときの二重登録を避ける。入力した値は戻り値・失敗の文に載せず、ケースは label（XSS の ID・`raw[n]`）だけで示す。
 // 観察は試験の設定の `window.__fandheTest`（hooks）があれば状態とログも比べる。hooks の有無に関わらず、画面だけから読める `ui`
 // （Step の題・状態の語・位置・処理中の表示・ログの行の種類と Step・左の成果物）も読み、配信する設定（hooks なし）ではこれで J・I を判定する。
