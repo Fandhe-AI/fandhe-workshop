@@ -1,7 +1,9 @@
-# Rust ツールチェーンの固定。値の正は docs/toolchain.md であり、一致は `make check-toolchain` が検査する。
-# 版を上げるときは docs/toolchain.md・Cargo.lock の wasm-bindgen・CLI を同じ変更で揃える。
+# Rust ツールチェーン。版は固定せず最新の stable に追従する（2026-11-28・オーナー判断。
+# Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。新しい stable で CI が失敗したらそのときに直す。
+# 値の正は docs/toolchain.md であり、channel が stable であることと components・targets は `make check-toolchain` が検査する。
+# 手元の stable の更新は名前を指定した `rustup toolchain install stable`（引数なしの install は既存の stable を更新しない）。
 [toolchain]
-channel = "1.98.1"
+channel = "stable"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]
 profile = "minimal"

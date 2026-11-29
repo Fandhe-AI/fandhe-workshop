@@ -8,7 +8,7 @@
 # 「製品に持ち込まない」と定めるため web crate に無く、流さない。組み合わせは WASM_FEATURE_SETS の 1 か所で宣言し、
 # web crate が宣言した feature が配列に無ければ失敗させる（feature を足したとき網羅の更新漏れで関門が通らないようにする）。
 # wasm32-unknown-unknown のターゲットが無いと cargo が失敗する。黙って skip せず、そのまま失敗させる
-# （ターゲットと版は rust-toolchain.toml で固定する。docs/toolchain.md）。
+# （ターゲットは rust-toolchain.toml で指定する。Rust の版は固定せず stable に追従する。docs/toolchain.md）。
 # 整形の自動修正は `make fmt`（ここでは何も書き換えない）。CI では ci.yml の rust-lint ジョブが呼ぶ。
 #
 # 終了コード: 0 = 全検査が通過 / 1 = いずれかが失敗 / 2 = 誤用（引数あり）。

@@ -123,7 +123,7 @@ test-check-frontend-bump: ## 版上げの受け入れ確認の関門自体の回
 update-test-counts: ## 試験の件数の期待値（scripts/expected-test-counts.txt）を実測で書き直す（遅い。ブラウザ試験も流す）。直接: scripts/update-test-counts.sh
 	@scripts/update-test-counts.sh
 
-check-toolchain: ## 固定ファイルの版と docs/toolchain.md の一致を検査する。直接: scripts/check-toolchain.sh
+check-toolchain: ## 固定ファイルの版と docs/toolchain.md の一致（Rust は channel が stable であること）を検査する。直接: scripts/check-toolchain.sh
 	@scripts/check-toolchain.sh
 
 test-check-toolchain: ## ツールチェーンの一致の検査自体の回帰テスト。直接: scripts/test-check-toolchain.sh

@@ -94,7 +94,7 @@ new_repo() {
   printf 'EXC_N=1\n' >"${REPO}/tools/check-deps.sh"
   printf '# gate\n' >"${REPO}/scripts/check-frontend-bump.sh"
   printf '# build\n' >"${REPO}/tools/build-web.sh"
-  printf '[toolchain]\nchannel = "1.90.0"\n' >"${REPO}/rust-toolchain.toml"
+  printf '[toolchain]\nchannel = "stable"\n' >"${REPO}/rust-toolchain.toml"
   cp "${EXPECTED_BASE}" "${REPO}/scripts/expected-test-counts.txt"
   echo "unrelated 1" >"${REPO}/README.md"
   git -C "${REPO}" init -q
@@ -435,7 +435,7 @@ expect "wasm-gzip: wasm-bindgen differs fails closed" 2 "${RC}"
 
 new_repo
 write_lock "${REPO}/Cargo.lock" "0.4.4"
-printf '[toolchain]\nchannel = "1.91.0"\n' >"${REPO}/rust-toolchain.toml"
+printf '[toolchain]\nchannel = "stable"\ntargets = ["wasm32-unknown-unknown"]\n' >"${REPO}/rust-toolchain.toml"
 commit_head
 gz "${TMP_DIR}/h1000.log"
 expect "wasm-gzip: rust-toolchain.toml differs fails closed" 2 "${RC}"

@@ -2,6 +2,9 @@
 # 固定ファイルの版が docs/toolchain.md の表と一致することを検査する（`make check-toolchain` から呼ばれる）。
 #
 # 正は docs/toolchain.md の固定値の表。次を照合する。
+#   - Rust: 版を固定せず stable に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の docs/runner-policy.md
+#     「6. Rust の版」）。表の rust・README の写し・rust-toolchain.toml の channel が、3 つとも文字どおり stable であること
+#     （3 つが同じ具体的な版にそろっていても失敗にする。版の固定へ戻すことを一致の検査で素通りさせないため）
 #   - rust-toolchain.toml: channel・targets・components
 #   - Cargo.toml の [workspace.dependencies] と Cargo.lock の wasm-bindgen（CLI との一致の前提）
 #   - package.json・package-lock.json: Node の engines と Playwright（範囲記号なし）
@@ -76,6 +79,8 @@ for f in rust-toolchain.toml Cargo.toml Cargo.lock package.json package-lock.jso
 done
 
 RUST="$(doc_value rust)"
+# Rust の channel の期待値。表の値はこれと一致しなければならない（README と rust-toolchain.toml は表と照合する）。
+readonly RUST_CHANNEL="stable"
 RUST_TARGET="$(doc_value rust-target)"
 WASM_BINDGEN="$(doc_value wasm-bindgen)"
 NODE="$(doc_value node)"
@@ -109,11 +114,16 @@ if ! grep -qF "cargo install wasm-bindgen-cli --version ${WASM_BINDGEN} --locked
   fail "README.md must contain the line: cargo install wasm-bindgen-cli --version ${WASM_BINDGEN} --locked"
 fi
 
+# Rust の channel（表の値が stable であること。README は上の readme_check が表と照合する）
+if [ "${RUST}" != "${RUST_CHANNEL}" ]; then
+  fail "docs/toolchain.md rust is '${RUST}', must be '${RUST_CHANNEL}' (the Rust toolchain follows stable, not a pinned version)"
+fi
+
 # rust-toolchain.toml
 RT="${TARGET_ROOT}/rust-toolchain.toml"
 channel="$(awk -F'"' '/^channel[ \t]*=/ { print $2 }' "${RT}")"
-if [ "${channel}" != "${RUST}" ]; then
-  fail "rust-toolchain.toml channel is '${channel}', docs/toolchain.md says '${RUST}'"
+if [ "${channel}" != "${RUST_CHANNEL}" ]; then
+  fail "rust-toolchain.toml channel is '${channel}', must be '${RUST_CHANNEL}' (docs/toolchain.md)"
 fi
 if ! grep -E '^targets[[:space:]]*=' "${RT}" | grep -qF "\"${RUST_TARGET}\""; then
   fail "rust-toolchain.toml targets does not include ${RUST_TARGET}"

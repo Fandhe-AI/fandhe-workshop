@@ -67,7 +67,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `Cargo.toml`・`Cargo.lock` | Cargo ワークスペース（仮想 manifest。lint の設定・dev プロファイル・release プロファイルを持つ）と、固定した依存の版 |
 | `crates/` | 4 crate（`contract`・`core`・`pack`・`web`）の骨格。`default-members` は `web` を含まない |
 | `testdata/` | 試験データの置き場。spec repo の試験データを出所付きで写したもの（出所・規則は `testdata/README.md`）。整形ツールの対象外 |
-| `rust-toolchain.toml`・`package.json`・`package-lock.json`・`.npmrc` | ツールチェーンの版の固定（Rust・Node・Playwright。値の正は `docs/toolchain.md`） |
+| `rust-toolchain.toml`・`package.json`・`package-lock.json`・`.npmrc` | ツールチェーンの指定（Rust は stable に追従。Node・Playwright は版の固定。値の正は `docs/toolchain.md`） |
 | `Makefile` | `scripts/` を呼ぶだけの薄い入口（`make help` で一覧） |
 | `scripts/` | 処理の実体（`help` / `doctor` / `setup` / `check` / `lint` / `test` / `check-crate-deps` / `test-check-crate-deps` / `check-testdata-refs` / `test-check-testdata-refs` / `check-mutation-defs` / `check-ignored-tests` / `test-check-ignored-tests` / `check-right-pane-suite` / `test-check-right-pane-suite` / `test-right-pane` / `test-check-mutation-defs` / `test-check-dom-reads` / `test-check-delivery` / `check-toolchain` / `test-check-toolchain` / `check-workflow-secrets` / `test-check-workflow-secrets` / `check-fork-ci` / `test-check-fork-ci` / `build-pack-release` / `test-build-pack-release` / `build-pack-preview` / `test-build-pack-preview` / `ci-rust-toolchain` / `check-mutations` / `test-check-mutations` / `test-check-generic-words` / `check-second-pack` / `test-check-second-pack` / `test-inventory-deps`）。Make なしでも直接実行できる |
 | `tools/` | spec が置き場を指定したスクリプト（`build-web.sh`・`check-deps.sh`・`serve.mjs`・`inventory-deps.mjs`・`upstream-impact.mjs`・`build-l2.mjs`・`update-l2.mjs`・`l2/`・`measure/`）。規約と shellcheck は `scripts/` と同じ |
@@ -83,7 +83,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `docs/testing.md` | 性質テストと変異注入の手順、変異注入の記録の様式。変異の定義は `crates/*/tests/mutations/`、検査は `make check-mutations` |
 | `docs/dependency-inventory.md` | 依存の棚卸しの手順と日付つきの結果の記録（BUILD-25・D-58）。実行は `make inventory-deps` |
 | `docs/measurement.md` | 測定の結果の様式（版 1）。基点の 4 項目と、基点の違う値を比べない規則。実行は `make measure`（大きさのみは `make measure-wasm-size`） |
-| `docs/toolchain.md` | ツールチェーンの固定（版 1）。固定した版と前提の一か所の正。固定ファイルとの一致は `make check-toolchain` が検査する |
+| `docs/toolchain.md` | ツールチェーンの固定（版 7。Rust は stable に追従）。固定した版と前提の一か所の正。固定ファイルとの一致は `make check-toolchain` が検査する |
 | `docs/vocabulary/vocabulary.md` | 語彙の文書（版 9）。語彙 v1〜v1.9 の語ごとの版・名前つき拡張点 EP-1〜EP-13・版と拡張点の対応表・固有の語の一覧を固定する契約。文書と pack crate の表（`crates/pack/src/vocab.rs`）の一致は `crates/pack/tests/vocabulary_terms.rs`、汎用名の検査は `crates/pack/tests/vocabulary_extension_points.rs` |
 | `docs/l2-update-procedure.md` | L2 の配布物の更新手順（版 2）。`site/` の差し替え 1 操作・引き継ぐもの・検査・限界 |
 | `docs/upstream-bump-procedure.md` | 参照元の版を上げる手順書（版 1）。洗い出し・教材テスト・公開前の人の確認と記録・AI の生成物を無検証で公開しないことを固定する（TASK-182 2/2） |
@@ -115,7 +115,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 
 | キー | 値 | 固定するファイル | 備考 |
 |---|---|---|---|
-| `rust` | `1.98.1` | `rust-toolchain.toml` の `channel` | rustfmt・clippy も導入されます。`target/` の掃除手順は「セットアップ」に書いています |
+| `rust` | `stable` | `rust-toolchain.toml` の `channel` | 版は固定せず最新の stable に追従します（docs/toolchain.md の第 1 節）。rustfmt・clippy も導入されます。`target/` の掃除手順は「セットアップ」に書いています |
 | `rust-target` | `wasm32-unknown-unknown` | `rust-toolchain.toml` の `targets` | ブラウザ向けのビルドと、`make lint` の wasm32 向け clippy に使います |
 | `wasm-bindgen` | `0.2.128` | `Cargo.toml`・`Cargo.lock` | CLI は `Cargo.lock` の版と同じにします |
 | `node` | `>=24 <25` | `package.json` の `engines.node`・`.npmrc` の `engine-strict` | 24 系を使います |
@@ -156,7 +156,8 @@ brew install lefthook editorconfig-checker shellcheck direnv
 
 ```bash
 make doctor   # 必要なツールが揃っているか確認する
-rustup toolchain install   # rust-toolchain.toml の版・component・ターゲットを導入する
+rustup toolchain install stable --profile minimal   # 最新の stable にする（引数なしの install は既存の stable を更新しない）
+rustup toolchain install   # rust-toolchain.toml の channel・component・ターゲットを導入する
 cargo install wasm-bindgen-cli --version 0.2.128 --locked   # wasm のビルドとブラウザテストを使う場合のみ
 npm ci        # ブラウザテストを使う場合のみ。package-lock.json の版を導入する
 npx playwright install chromium   # ブラウザテストを使う場合のみ。同梱の Chromium を導入する
@@ -220,7 +221,7 @@ make test-browser                   # fandhe-pack（debug）と web（配信設�
 
 CI（`ci.yml` の `browser-test` ジョブ、チェック名 `browser test (Chromium)`）は、同じ `make test-browser` を同梱の Chromium（`FANDHE_BROWSER_CHANNEL` なし）で流します。pass／fail 型の試験（`tools/browser/*.test.mjs` の全件。PoC-1・2・6 と語彙の結線に当たる試験を含む）と、最小の画面の試験（`smoke-hello`。web は先に一度だけビルドし、試験自体はビルドし直さない）、サブパス配信の構成要素と相対パスの参照の試験（`delivery-subpath`。DLV-1・DLV-2。TASK-106 1/3）、章への直接リンク 10 件のサブパス配信の試験（`delivery-direct-links`。DLV-1。TASK-106 2/3）、配信する設定に開始点 10 件の IR を置いて直接リンク 10 件を CSP の meta の下で開く試験（`direct-link-csp`。DLV-11。TASK-111 2/2。`docs/testing.md` 5.410）、名前の違うサブパス 2 か所とルート配信の試験（`delivery-bases`。DLV-2。TASK-106 3/3）・`wasm-mime`（`.wasm` の MIME・ストリーミングの compile。DLV-3。TASK-107 1/2）・2 列の骨格の試験（`shell-columns`。SHELL-1。TASK-517 1/2）・幅 960px 未満のタブの切り替えの試験（`shell-tabs`。SHELL-1・A11Y-5。TASK-517 2/2）・4 つの幅で CH-1 の 6 Step を通す試験（`shell-narrow（幅 360px で枠の部品が欠けない）・shell-widths`。SHELL-1。TASK-517 2/2）・幅 360・959・960・1280px と動きの設定 2 通りで CH-1 を模範解答で通し操作の欠けを数える試験（`shell-narrow-ch1`。SHELL-3・A11Y-4。TASK-518 2/2・TASK-368 2/2）・上部の履歴の折りたたみと、幅 360px で Step に入っても画面が動かないことの試験（`top-bar-fold`。#2293・#2294。`docs/testing.md` 5.556）・右の区画の 3 群の並び・Tab の順・処理中でないときの停止の見た目と理由の文・送信だけが主の操作の見た目（塗り）であることの試験（`right-pane-order`。#2295・#2297・#2296。`docs/testing.md` 5.557・5.558）・配信する設定の CH-0〜CH-3 の形の 20 Step を幅 1280px で通し、46 回の axe-core の検査で違反が 0 件の試験（`axe-1280`。A11Y-1。TASK-367 1/2。`docs/testing.md` 5.555）・axe-360（同じ 46 の時点を幅 360px で通し、各時点で「操作」「成果物」の両ペインを検査して違反が全影響度で 0 件。隠れたペインを見落とさない自己確認つき。A11Y-2。TASK-367 2/2。`docs/testing.md` 5.559）・両幅の同じ 46 回の結果から左のエリアの項目を取り出し、tablist の誤り・24px 未満の操作対象・重大と深刻が 0 件であることの確かめ（`axe-1280`・`axe-360`。ART-10。TASK-483。`docs/testing.md` 5.560）・CH-0 から CH-3 の 20 Step を 1280px と 360px で最後まで通す通しの試験の骨格（`shell-journey`。SHELL-1・SHELL-7・SHELL-8・SHELL-10。TASK-548 1/2。途中にチェックポイント・再読み込み・書き出し→読み込み・保存の失敗を挟む。TASK-548 2/2）、信頼できない入力への安全性の観察の記録（`safety-observe`。観察値は assert せず CI のログに残し、完走して終了コード 0 になることが関門）が対象です。1 本でも失敗すればジョブが失敗し、`ci-complete` が CI 全体を失敗にします。ジョブの手順は次のとおりで、手元でも同じ順で再現できます。
 
-1. 固定した Rust と、SHA256 を検証した wasm-bindgen CLI（`docs/toolchain.md`）を導入する
+1. 最新の stable の Rust と、SHA256 を検証した wasm-bindgen CLI（`docs/toolchain.md`）を導入する
 2. Node.js 24 系を導入する（版は `package.json` の `engines`）
 3. `npm ci`
 4. `npx playwright install --with-deps chromium`（CI の Ubuntu では OS の依存も入れる）
@@ -285,7 +286,7 @@ CI（`ci.yml` の `browser-test` ジョブ、チェック名 `browser test (Chro
 | `make check-wasm-size` | `scripts/check-wasm-size.sh` | 配信する設定の WASM の `gzip -9` が 1,048,576 bytes（1 MB。DLV-27）以下であることの関門（TASK-78 2/2）。`tools/measure/wasm-size.sh` で測り、基点（commit・`wasm-opt` の有無・設定）つきの JSON をログに残す。CI の `browser-test` が `SKIP_WASM_OPT=1` で流す。DLV-4（`wasm-opt` 適用後）は `scripts/check-wasm-size.sh --require-wasm-opt` を手元で直接実行する（TASK-107 2/2）。遅い |
 | `make test-check-wasm-size` | `scripts/test-check-wasm-size.sh` | 上の関門自体の回帰テスト（ビルドなし） |
 | `make update-test-counts` | `scripts/update-test-counts.sh` | 試験の件数の期待値 `scripts/expected-test-counts.txt` を実測で書き直す（遅い。ブラウザ試験も流す。版を上げる前に別の PR で行う） |
-| `make check-toolchain` | `scripts/check-toolchain.sh` | 固定ファイルの版と `docs/toolchain.md` の一致、README の「前提」の表との一致を検査する |
+| `make check-toolchain` | `scripts/check-toolchain.sh` | 固定ファイルの版と `docs/toolchain.md` の一致、README の「前提」の表との一致を検査する（Rust は channel が `stable` であること） |
 | `make test-check-toolchain` | `scripts/test-check-toolchain.sh` | ツールチェーンの一致の検査自体の回帰テスト |
 | `make check-workflow-secrets` | `scripts/check-workflow-secrets.sh` | `ci.yml` が secret を参照していないことを検査する |
 | `make test-check-workflow-secrets` | `scripts/test-check-workflow-secrets.sh` | secret 参照の検査自体の回帰テスト |
@@ -390,7 +391,7 @@ Linux・macOS（標準の bash 3.2 を含む）について実行します。`sc
 
 | ワークフロー | 内容 |
 |---|---|
-| `ci.yml` | `check`: ローカル・hooks と同じ `make check` を実行する（editorconfig-checker / shellcheck はバージョン固定 + SHA256 検証で導入）。あわせて `make check-toolchain`・`make check-workflow-secrets`・`make check-fork-ci`（と各回帰テスト）も流す（`check-fork-ci` のために固定の Rust toolchain も導入する）。`rust-lint`: `make lint`・`make check-deps`・`make test-check-deps`・`make check-dom-reads`・`make test-check-dom-reads`（`rust-toolchain.toml` の版を rustup で導入し、導入された版を `scripts/ci-rust-toolchain.sh` で照合する）。`rust-test`: `make test`（`cargo test --locked --workspace`）がネイティブのビルドと試験を兼ねる。2 つの Rust ジョブはキャッシュを使わない（効果を実測してから足す）。`changes`: 変更ファイルから、フックの回帰テストを macOS でも実行するかを決める（`scripts/ci-changes.sh`。PR でフック関連の変更が無ければ ubuntu のみ、push・判定不能時は macOS も含める）。`rust-test`・`browser-test` も同じスクリプトを自分の step で呼び、変更が skip の対象（`.agents/`・`.claude/`〔`hooks/` と `settings*.json` を除く〕・`skills-lock.json`・ルートの `CLAUDE.md`・`AGENTS.md`。試験が読まないパス）だけの PR では、試験の本体（`make test`・`make test-browser`）とその出力を読む step（件数の照合・所要時間の集計）だけを省く。ジョブは success で報告され、必須チェックは変わらない。main への push・判定不能・symlink の変更は常に全体を流す（`make test-ci-changes` が判定を回帰テストする）。`pull_request` は main へ向けた PR だけで動く。`test-hooks`: フックスクリプト自体の回帰テスト（`make test-hooks`。ubuntu-latest で常に実行する）。`test-hooks-macos`: 同じテストの macOS 版（macos-latest。標準の bash 3.2 でも実行する）。`changes` の結果で不要な場合は macOS ランナーを起動せず、チェックは skipped として報告される。`browser-test`: `make test-browser`（pass／fail 型の試験と `smoke-hello`）を同梱の Chromium で流す（TASK-79。Node・Playwright の導入を含み、キャッシュは使わない）。`pr-title`: PR タイトルを commit-msg フックと同じスクリプトで検証する（squash merge でコミット件名になるため）。`ci-complete`: 全ジョブ結果の集約（`test-hooks-macos` の skipped は、`changes` の結果と一致する場合だけ許容する） |
+| `ci.yml` | `check`: ローカル・hooks と同じ `make check` を実行する（editorconfig-checker / shellcheck はバージョン固定 + SHA256 検証で導入）。あわせて `make check-toolchain`・`make check-workflow-secrets`・`make check-fork-ci`（と各回帰テスト）も流す（`check-fork-ci` のために stable の Rust toolchain も導入する）。`rust-lint`: `make lint`・`make check-deps`・`make test-check-deps`・`make check-dom-reads`・`make test-check-dom-reads`（`rust-toolchain.toml` の版を rustup で導入し、導入された版を `scripts/ci-rust-toolchain.sh` で照合する）。`rust-test`: `make test`（`cargo test --locked --workspace`）がネイティブのビルドと試験を兼ねる。2 つの Rust ジョブはキャッシュを使わない（効果を実測してから足す）。`changes`: 変更ファイルから、フックの回帰テストを macOS でも実行するかを決める（`scripts/ci-changes.sh`。PR でフック関連の変更が無ければ ubuntu のみ、push・判定不能時は macOS も含める）。`rust-test`・`browser-test` も同じスクリプトを自分の step で呼び、変更が skip の対象（`.agents/`・`.claude/`〔`hooks/` と `settings*.json` を除く〕・`skills-lock.json`・ルートの `CLAUDE.md`・`AGENTS.md`。試験が読まないパス）だけの PR では、試験の本体（`make test`・`make test-browser`）とその出力を読む step（件数の照合・所要時間の集計）だけを省く。ジョブは success で報告され、必須チェックは変わらない。main への push・判定不能・symlink の変更は常に全体を流す（`make test-ci-changes` が判定を回帰テストする）。`pull_request` は main へ向けた PR だけで動く。`test-hooks`: フックスクリプト自体の回帰テスト（`make test-hooks`。ubuntu-latest で常に実行する）。`test-hooks-macos`: 同じテストの macOS 版（macos-latest。標準の bash 3.2 でも実行する）。`changes` の結果で不要な場合は macOS ランナーを起動せず、チェックは skipped として報告される。`browser-test`: `make test-browser`（pass／fail 型の試験と `smoke-hello`）を同梱の Chromium で流す（TASK-79。Node・Playwright の導入を含み、キャッシュは使わない）。`pr-title`: PR タイトルを commit-msg フックと同じスクリプトで検証する（squash merge でコミット件名になるため）。`ci-complete`: 全ジョブ結果の集約（`test-hooks-macos` の skipped は、`changes` の結果と一致する場合だけ許容する） |
 | `clean-room.yml` | まっさらなコンテナの試験（`make clean-room`）を週 1 回（`schedule`）と手動（`workflow_dispatch`）で流す（#2040）。`ubuntu-latest`、トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけで、secret を参照しない。fork では skip される。ログを workflow artifact（保持 14 日）に残す。PR に報告されないため必須チェックには入れない |
 | `mutations.yml` | 変異注入の検査（`scripts/check-mutations.sh`。D-114）を週 1 回（`schedule`。土曜 17:37 UTC）と手動（`workflow_dispatch`）で流す。crate ごと（core・contract・pack・web）の matrix で、各ジョブの定義は `crates/<crate>/tests/mutations/*.mutation`。`ubuntu-latest`、トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけで、secret を参照しない。fork では skip される。記録の表を step summary と workflow artifact（保持 30 日）に残す。1 件の定義の誤りでその crate の実行は止まる（終了コード 2）。PR に報告されないため必須チェックには入れない |
 | `release.yml` | 作成者向けの実行ファイル（`fandhe-pack`）のビルド（TASK-415 1/2）。`workflow_dispatch` だけで動き、トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけ。fork では skip される。`macos-latest`（Apple シリコン）で `make build-pack-release` を流し、tar.gz と `.sha256` を workflow artifact（保持 14 日）に残す。Release は作らず、署名・公証もしない。署名の無い実行ファイルの起動の案内文は tar.gz に `README.txt` として同梱し（TASK-415 2/2）、Release はユーザーが公開前の確認の承認の後に手で draft として作る（`docs/publish-checks.md`）。PR に報告されないため必須チェックには入れない |
