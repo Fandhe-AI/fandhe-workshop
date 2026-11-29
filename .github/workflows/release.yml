@@ -51,9 +51,14 @@ jobs:
             echo "::error::runner architecture is ${arch}; expected arm64"
             exit 1
           fi
-      - name: Install Rust toolchain
-        run: rustup toolchain install
-      - name: Verify toolchain version
+      - name: Install stable Rust toolchain
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
+      - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh
       # 実行ファイルへ同梱する web の配信物を作るために要る（scripts/build-pack-preview.sh。TASK-429 2/3）。
       # 版は docs/toolchain.md と Cargo.lock の wasm-bindgen に揃える（ci.yml の WASM_BINDGEN_VERSION と同じ値）。

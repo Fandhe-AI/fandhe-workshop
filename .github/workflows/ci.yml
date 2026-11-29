@@ -203,11 +203,16 @@ jobs:
           make test-check-workflow-secrets
 
       # fork が secret 無しで CI を通せる構成であることの検査（TASK-96）。cargo metadata --locked を使うため、
-      # rust-lint と同じ方式で固定の toolchain を導入する（サードパーティ action は使わない）。
+      # rust-lint と同じ方式で stable の toolchain を導入する（サードパーティ action は使わない）。
       # ruby・jq は ubuntu-latest に同梱されている。既存ジョブへの step 追加のため、ジョブ名・ci-complete の needs・
       # ruleset の必須チェックは変わらない。
-      - name: Install pinned Rust toolchain
-        run: rustup toolchain install
+      - name: Install stable Rust toolchain
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
 
       - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh
@@ -304,9 +309,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Install pinned Rust toolchain
-        # rust-toolchain.toml の版・component・target を rustup が導入する（サードパーティ action は使わない）
-        run: rustup toolchain install
+      - name: Install stable Rust toolchain
+        # rust-toolchain.toml の channel（stable）・component・target を rustup が導入する（サードパーティ action は使わない）。
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
 
       - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh
@@ -385,9 +395,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Install pinned Rust toolchain
-        # rust-toolchain.toml の版・component・target を rustup が導入する（サードパーティ action は使わない）
-        run: rustup toolchain install
+      - name: Install stable Rust toolchain
+        # rust-toolchain.toml の channel（stable）・component・target を rustup が導入する（サードパーティ action は使わない）。
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
 
       - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh
@@ -500,9 +515,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Install pinned Rust toolchain
-        # rust-toolchain.toml の版・component・target（wasm32）を rustup が導入する
-        run: rustup toolchain install
+      - name: Install stable Rust toolchain
+        # rust-toolchain.toml の channel（stable）・component・target（wasm32）を rustup が導入する。
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
 
       - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh
@@ -652,7 +672,7 @@ jobs:
       # 版上げ PR の受け入れ確認 (3)（FEND-17・D-63・TASK-101 2/2）の配信用 WASM の gzip -9 の増加 +10%。
       # 版上げ PR のときだけ、base（HEAD^1）と HEAD を同じ手順でビルドして比べる（fetch-depth: 2 で足りる。判定はスクリプトの中。skip も log に残す）。
       # 基点は repo に記録せず、同じ runner の同じジョブで測る。wasm-opt は CI に入れず、両側とも SKIP_WASM_OPT=1 の基点で比べる
-      # （binaryen を足すと供給網の面と SHA256 の固定が増える）。toolchain と wasm-bindgen の版が base と違う PR は、別の PR で先に上げる。
+      # （binaryen を足すと供給網の面と SHA256 の固定が増える）。rust-toolchain.toml と wasm-bindgen の版が base と違う PR は、別の PR で先に上げる。
       # CARGO_TARGET_DIR は make test-browser と同じ値にして、依存のビルドを使い回す。
       # 限界: ci.yml 自体と Cargo.toml の [profile.release] の書き換えは防げない。ai-review とレビュースレッドの解決必須で補う。
       - name: Check WASM gzip growth (version bump gate)

@@ -1,8 +1,8 @@
 # ツールチェーンの固定
 
 ```text
-ツールチェーンの版: 6
-決定日: 2026-11-28
+ツールチェーンの版: 7
+決定日: 2026-11-29
 状態: 固定
 ```
 
@@ -11,8 +11,11 @@
 - 本文書は、第三者や CI が同じ版でビルド・試験するために固定した道具の版と前提を、一か所にまとめる
 - 固定した版の唯一の正は本文書の表（第 2 節）である。固定ファイルとの一致は `make check-toolchain`
   （`scripts/check-toolchain.sh`）が検査する
-- 版を固定するだけで、CI への組み込みは TASK-33（`ci.yml` の `rust-lint`・`rust-test`。導入後の版は `scripts/ci-rust-toolchain.sh` が照合する）、ビルドスクリプトは TASK-27、ブラウザ試験は TASK-28、その CI への組み込み（`ci.yml` の `browser-test`。wasm-bindgen CLI は SHA256 検証つきで導入し、Node は `engines.node` から読む）は TASK-79 が扱う
-- 値は PoC-11（`third-party-build`）で動作を確かめたものに限る
+- 版を固定するだけで、CI への組み込みは TASK-33（`ci.yml` の `rust-lint`・`rust-test`。導入後の toolchain が stable であることは `scripts/ci-rust-toolchain.sh` が照合する）、ビルドスクリプトは TASK-27、ブラウザ試験は TASK-28、その CI への組み込み（`ci.yml` の `browser-test`。wasm-bindgen CLI は SHA256 検証つきで導入し、Node は `engines.node` から読む）は TASK-79 が扱う
+- 値は PoC-11（`third-party-build`）で動作を確かめたものに限る。ただし Rust は除く（次の項目）
+- Rust の toolchain（rustc・cargo・clippy・rustfmt）は版を固定せず、`rust-toolchain.toml` の `channel = "stable"` で
+  最新の stable に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」）。新しい stable で CI が失敗したら、そのときに直す。
+  依存クレートの版（`Cargo.toml` の `=` 指定・`Cargo.lock`）・その他の道具の版の固定は従来どおり
 
 ## 2. 固定した版
 
@@ -21,7 +24,7 @@
 
 | キー | 値 | 固定するファイル | 確かめた記録 |
 |---|---|---|---|
-| `rust` | `1.98.1` | `rust-toolchain.toml` の `channel` | PoC-11（`rust:1.98` イメージ） |
+| `rust` | `stable` | `rust-toolchain.toml` の `channel` | 2026-11-28 から stable に追従（第 1 節）。PoC-11 は `rust:1.98` イメージで確かめた |
 | `rust-target` | `wasm32-unknown-unknown` | `rust-toolchain.toml` の `targets` | PoC-11 |
 | `wasm-bindgen` | `0.2.128` | `Cargo.toml` の `[workspace.dependencies]`・`Cargo.lock` | PoC-11 の試作の `Cargo.lock`、`_setup` F-1 |
 | `node` | `>=24 <25` | `package.json` の `engines.node`（`.npmrc` の `engine-strict`） | PoC-11（Node 24.20.0・npm 11.19.0） |
@@ -31,6 +34,8 @@
 - `Cargo.toml` では `=0.2.128` と exact で書く。`Cargo.lock` なしの解決は 0.2.129 になり、CLI と食い違うため
   （PoC-11 `_setup` F-1）
 - README の「前提」の表は、この表の写しである。`check-toolchain.sh` が値の一致を検査する
+- `rust` の値は channel 名で、`stable` でなければ `check-toolchain.sh` が失敗する（表・README・`rust-toolchain.toml` が
+  同じ具体的な版にそろっていても失敗にする）。CI で有効な toolchain が stable であることは `scripts/ci-rust-toolchain.sh` が確かめる
 - `Cargo.lock` と `package-lock.json` はコミットする。ビルドは `--locked`、Node の依存の導入は `npm ci` で行う
 
 ### 試験だけで使う npm の依存
@@ -62,19 +67,25 @@
 ## 4. 導入手順
 
 ```text
-rustup toolchain install                      # rust-toolchain.toml を読む（版・component・ターゲット）
+rustup toolchain install stable --profile minimal   # 最新の stable にする（名前の指定が要る）
+rustup toolchain install                      # rust-toolchain.toml を読む（channel・component・ターゲット）
 cargo install wasm-bindgen-cli --version 0.2.128 --locked
 npm ci                                        # package-lock.json の版を導入する
 npx playwright install chromium
 ```
 
-- 既に同じ版の toolchain がある場合は、`rustup target add wasm32-unknown-unknown --toolchain 1.98.1` で
+- 引数なしの `rustup toolchain install` は既存の stable を更新しない。手元の stable を最新にするときは、名前を指定した
+  `rustup toolchain install stable` を流す（CI・`tools/clean-room.sh` も同じ順で導入する）
+- 既に stable の toolchain がある場合は、`rustup target add wasm32-unknown-unknown --toolchain stable` で
   ターゲットを足す
-- `make doctor` は、導入した版が本文書と一致するかを読み取りだけで確かめる
+- `make doctor` は、導入した版が本文書と一致するか（Rust は有効な toolchain が stable か）を読み取りだけで確かめる
 
 ## 5. 版を上げる手順
 
-1. 固定ファイル（`rust-toolchain.toml`・`Cargo.toml`・`Cargo.lock`・`package.json`・`package-lock.json`）、
+Rust には版を上げる手順が無い（第 1 節。stable に追従する）。新しい stable で clippy・試験が失敗したら、コードを直す
+（依存クレートの版は変えない）。Rust 以外の道具は次の手順で上げる。
+
+1. 固定ファイル（`Cargo.toml`・`Cargo.lock`・`package.json`・`package-lock.json`）、
     本文書の表、README の「前提」の表とセットアップの導入行、導入する CLI を、同じ PR で上げる
 2. `make check-toolchain` を通す
 3. wasm-bindgen を上げるときは、`web-sys`・`js-sys` の版を揃える。0.2.128 に対応するのは 0.3.105 で、
@@ -96,3 +107,4 @@ npx playwright install chromium
 | 4 | 2026-10-19 | Chrome の原本と Chromium で流す扱いを第 3 節に追記。固定する版は変えない | TASK-94 |
 | 5 | 2026-10-27 | 第 3 節に jq の対応版を追記（測定の結果の組み立てが jq 1.7 で通ることの回帰検査を足した）。固定する版は変えない | #1822 |
 | 6 | 2026-11-28 | 第 2 節に試験だけで使う npm の依存（axe-core 4.11.0）と承認の記録を追記 | #1021 |
+| 7 | 2026-11-29 | Rust を版の固定から外し stable に追従する（`rust` の値を `stable` に。第 1 節・第 4 節・第 5 節を追随）。根拠は Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」（2026-11-28・オーナー判断） | — |

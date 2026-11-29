@@ -5436,7 +5436,7 @@ D-63（2026-10-20）により、(1)〜(5) は版上げ PR の CI の確認であ
 ##### 事前の PR（版上げ PR より前に、別の PR で main に入れる）
 
 1. **(2) の期待値**: `scripts/expected-test-counts.txt` の先頭の注釈（更新日・元のコミット）が古い場合は、`make update-test-counts` で更新する。遅く、ブラウザ試験も流れる（`npm ci` と `npx playwright install chromium` が前提）。期待値だけを変える PR にする（方針は 6.3.1）。この PR では CI が件数を照合する（6.6 の判定表の「いいえ／はい」）
-2. **(3) の基点**: 新しい版が新しい `wasm-bindgen` か Rust toolchain を要求する場合は、先に上げる（`docs/toolchain.md` の第 5 節。`web-sys`・`js-sys` の版も揃える。`ci.yml` の CLI の版と SHA256、`rust-toolchain.toml` も同じ PR で上げ、`make check-toolchain` を通す）。揃えないと `wasm-gzip` が終了コード 2 で止まる
+2. **(3) の基点**: 新しい版が新しい `wasm-bindgen` を要求する場合は、先に上げる（`docs/toolchain.md` の第 5 節。`web-sys`・`js-sys` の版も揃える。`ci.yml` の CLI の版と SHA256 も同じ PR で上げ、`make check-toolchain` を通す）。揃えないと `wasm-gzip` が終了コード 2 で止まる。Rust の toolchain は版を固定せず stable に追従するため（`docs/toolchain.md` の第 1 節。2026-11-28）、上げる手順は無い。`rust-toolchain.toml` を変える PR は、版上げ PR とは別にする
 3. **守るファイル**: `tools/check-deps.sh`・`tools/build-web.sh`・`scripts/check-frontend-bump.sh`・期待値ファイルを変える必要があれば、別の PR で先に入れる（`guard` が版上げ PR での変更を拒む）
 
 (3) の基点は repo に記録しない。CI が同じジョブで base（`HEAD^1`）と `HEAD` をビルドして比べるため（6.6.1）。手元の値（`wasm-opt` あり）と CI の値（`SKIP_WASM_OPT=1`）は基点が違うので、比べない。

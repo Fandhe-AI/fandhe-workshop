@@ -60,10 +60,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install pinned Rust toolchain
-        # rust-toolchain.toml の版・component・target を rustup が導入する（ci.yml の rust-test と同じ。
+      - name: Install stable Rust toolchain
+        # rust-toolchain.toml の channel（stable）・component・target を rustup が導入する（ci.yml の rust-test と同じ。
         # キャッシュは使わない。足す場合は github-actions.md の「キャッシュ方針」に従い、効果を測ってから別の変更で行う）
-        run: rustup toolchain install
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
 
       - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh

@@ -10,7 +10,7 @@
 # 同じ手順（release・TEST_HOOKS なし・SKIP_WASM_OPT=1）でビルドし、配信用 WASM の gzip -9 の大きさの増加が +10% 以内かを判定する。
 # 値を repo に記録しないのは、版上げ以外の PR で古くなるため、また手元（wasm-opt あり）と CI（なし）で基点が食い違うため
 # （docs/measurement.md の 6 章が禁じる比較）。wasm-opt は CI に入れない（供給網の面を増やさない）。
-# 基点を揃えられない場合（toolchain・wasm-bindgen の版が base と違う）は、別の PR で先に上げるよう案内して失敗する。
+# 基点を揃えられない場合（rust-toolchain.toml・wasm-bindgen の版が base と違う）は、別の PR で先に上げるよう案内して失敗する。
 #
 # 呼び出し元: ci.yml の rust-lint（guard）・rust-test（counts rust）・browser-test（counts browser・wasm-gzip）。
 # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
@@ -258,9 +258,10 @@ bindgen_version() {
   git -C "${REPO}" show "$1:Cargo.lock" | awk '/^name = "wasm-bindgen"$/ {getline; gsub(/version = |"/, ""); print}'
 }
 
-# check_same_baseline: 基点を揃えられるかを確かめる。rustc の版（rust-toolchain.toml）と wasm-bindgen の版（Cargo.lock）が
+# check_same_baseline: 基点を揃えられるかを確かめる。rust-toolchain.toml（channel・component・target）と wasm-bindgen の版（Cargo.lock）が
 # base と HEAD で違うと、大きさの差が frontend の版以外の理由で出る。tools/build-web.sh は CLI と lock の版の一致を求め、
 # CI は 1 つの版の CLI しか持たないため、2 つの版は扱わない。別の PR で先に上げることを案内して止める（fail-closed）。
+# rustc は channel = "stable" に追従するが、base と HEAD は同じジョブで同じ rustc でビルドするため、rustc の版の差は入らない。
 check_same_baseline() {
   local a b
   git -C "${REPO}" show "${BASE}:rust-toolchain.toml" >"${TMP}/tc-base.txt" || fail2 "cannot read rust-toolchain.toml at base ${BASE}"

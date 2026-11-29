@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # scripts/check-toolchain.sh 自体の回帰テスト（`make test-check-toolchain` から呼ばれる）。
 #
-# 「固定ファイルの版を docs/toolchain.md とずらすと検査が失敗する」ことを、手作業ではなくここで自動で確かめる。
+# 「固定ファイルの版を docs/toolchain.md とずらすと検査が失敗する」ことと、「Rust の channel を stable 以外
+# （具体的な版を含む）にすると、3 か所をそろえても失敗する」ことを、手作業ではなくここで自動で確かめる。
 # 作業ツリーは変えない。固定ファイルと docs/toolchain.md を mktemp -d の一時ディレクトリへ写して改変し、
 # check-toolchain.sh を --root で向ける。ネットワークは使わない。
 #
@@ -87,7 +88,8 @@ run_check "${dir}"
 expect "unmodified copy passes" 0 "${RC}"
 
 # 2. 固定ファイルをずらすと失敗する
-mutate_case "rust channel mismatch is rejected" 1 rust-toolchain.toml 'channel = "1.98.1"' 'channel = "1.98.0"'
+mutate_case "rust channel pinned to a version is rejected" 1 rust-toolchain.toml 'channel = "stable"' 'channel = "1.100.1"'
+mutate_case "rust channel beta is rejected" 1 rust-toolchain.toml 'channel = "stable"' 'channel = "beta"'
 mutate_case "missing wasm32 target is rejected" 1 rust-toolchain.toml '"wasm32-unknown-unknown"' '"x86_64-unknown-linux-gnu"'
 mutate_case "missing clippy component is rejected" 1 rust-toolchain.toml '"clippy"' '"miri"'
 mutate_case "Cargo.toml wasm-bindgen range is rejected" 1 Cargo.toml 'wasm-bindgen = "=0.2.128"' 'wasm-bindgen = "0.2.128"'
@@ -103,7 +105,16 @@ mutate_case "package-lock foreign registry is rejected" 1 package-lock.json 'htt
 mutate_case ".npmrc without engine-strict is rejected" 1 .npmrc 'engine-strict=true' 'engine-strict=false'
 
 # 3. 文書側を壊すと、検査不能として失敗する（fail-closed）
-mutate_case "docs row with a different rust version is rejected" 1 docs/toolchain.md "| ${BT}rust${BT} | ${BT}1.98.1${BT} |" "| ${BT}rust${BT} | ${BT}1.98.2${BT} |"
+mutate_case "docs row with a pinned rust version is rejected" 1 docs/toolchain.md "| ${BT}rust${BT} | ${BT}stable${BT} |" "| ${BT}rust${BT} | ${BT}1.100.1${BT} |"
+
+# 表・README・rust-toolchain.toml の 3 つを同じ具体的な版にそろえても失敗する（一致だけでは版の固定へ戻せる）
+dir="$(fresh_copy)"
+if subst "${dir}/rust-toolchain.toml" 'channel = "stable"' 'channel = "1.100.1"' &&
+  subst "${dir}/docs/toolchain.md" "| ${BT}rust${BT} | ${BT}stable${BT} |" "| ${BT}rust${BT} | ${BT}1.100.1${BT} |" &&
+  subst "${dir}/README.md" "| ${BT}rust${BT} | ${BT}stable${BT} |" "| ${BT}rust${BT} | ${BT}1.100.1${BT} |"; then
+  run_check "${dir}"
+  expect "consistently pinned rust version is rejected" 1 "${RC}"
+fi
 
 dir="$(fresh_copy)"
 rm "${dir}/Cargo.lock"
@@ -138,7 +149,7 @@ run_check "${dir}"
 expect "invalid package.json fails closed" 2 "${RC}"
 
 # 3b. README の「前提」節
-mutate_case "README rust version drift is rejected" 1 README.md "| ${BT}rust${BT} | ${BT}1.98.1${BT} |" "| ${BT}rust${BT} | ${BT}1.98.2${BT} |"
+mutate_case "README rust version drift is rejected" 1 README.md "| ${BT}rust${BT} | ${BT}stable${BT} |" "| ${BT}rust${BT} | ${BT}1.100.1${BT} |"
 mutate_case "README playwright version drift is rejected" 1 README.md "| ${BT}playwright${BT} | ${BT}1.63.0${BT} |" "| ${BT}playwright${BT} | ${BT}1.62.0${BT} |"
 mutate_case "README wasm-bindgen install line drift is rejected" 1 README.md 'cargo install wasm-bindgen-cli --version 0.2.128 --locked' 'cargo install wasm-bindgen-cli --version 0.2.129 --locked'
 mutate_case "README without the 前提 heading fails closed" 2 README.md '## 前提' '## 準備'

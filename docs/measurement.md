@@ -314,7 +314,7 @@ make measure-ir-memory | jq .               # 直接: tools/measure/ir-memory.sh
 
 ### 前提（導入するもの）
 
-- Rust（`rust-toolchain.toml` の版）・`wasm32-unknown-unknown` ターゲット・wasm-bindgen CLI・`wasm-opt`（DLV-4 の適用後の値を記録するため）・jq・Node（`docs/toolchain.md`）
+- Rust（`rust-toolchain.toml` の channel。stable に追従し、記録には `rustc -V` を残す）・`wasm32-unknown-unknown` ターゲット・wasm-bindgen CLI・`wasm-opt`（DLV-4 の適用後の値を記録するため）・jq・Node（`docs/toolchain.md`）
 - `npm ci`（Playwright は `package-lock.json` で固定）。Chrome の原本を使うため `FANDHE_BROWSER_CHANNEL=chrome` を付ける（Chromium の導入は不要）
 - 作業ツリーを clean にし、測る commit を決めてから流す（`baseline.commit.dirty` が `true` の値は記録に使わない）
 

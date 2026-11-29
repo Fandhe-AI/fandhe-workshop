@@ -12,7 +12,7 @@ status=0
 
 # check_tool <required|optional> <name> <version-command...>
 # PATH 上にあるだけでなく、版コマンドが実際に成功するかで判定する
-# （rustup のシムは、固定 toolchain が未導入だと PATH 上にあっても失敗するため）。
+# （rustup のシムは、rust-toolchain.toml が選ぶ toolchain が未導入だと PATH 上にあっても失敗するため）。
 check_tool() {
   local level="$1" name="$2" out
   shift 2
@@ -26,19 +26,19 @@ check_tool() {
   elif out="$("$@" 2>&1)"; then
     echo "ok   ${name}: $(printf '%s\n' "${out}" | head -n1)"
   elif [ "${level}" = "required" ]; then
-    echo "miss ${name}: found on PATH but not runnable (required; pinned toolchain may be missing. run \`rustup toolchain install\`)"
+    echo "miss ${name}: found on PATH but not runnable (required; the stable toolchain may be missing. run \`rustup toolchain install stable\` then \`rustup toolchain install\`)"
     status=1
   else
     echo "skip ${name}: found on PATH but not runnable (optional)"
   fi
 }
 
-# rust-toolchain.toml があると、cargo・rustc などの呼び出しが rustup 経由で固定 toolchain の
+# rust-toolchain.toml があると、cargo・rustc などの呼び出しが rustup 経由で指定の toolchain（stable）の
 # 自動導入を起動し得る。診断は何も導入しないため、Rust 系コマンドを呼ぶ前に全体で無効にする。
 export RUSTUP_AUTO_INSTALL=0
 
 # rustup は cwd から rust-toolchain.toml を探して toolchain を選ぶ。リポジトリ外から実行されても
-# 固定 toolchain を診断するため、Rust 系コマンドを呼ぶ前にルートへ移る（以降の検査はルート基準）。
+# rust-toolchain.toml が選ぶ toolchain を診断するため、Rust 系コマンドを呼ぶ前にルートへ移る（以降の検査はルート基準）。
 cd "${ROOT_DIR}"
 
 echo "environment diagnosis for ${ROOT_DIR} (read-only, no changes made)"
@@ -63,11 +63,38 @@ if ! want_rust="$(toolchain_value "${TOOLCHAIN_DOC}" rust)" ||
   echo "miss docs/toolchain.md: cannot read the pinned versions table (required)"
   status=1
 else
+  # Rust は版を固定せず stable に追従する（docs/toolchain.md の rust は channel 名）。rustup が選ぶ toolchain の名前が
+  # `<channel>-` で始まり、PATH 上の rustc が rustup の `<channel>` の rustc と同じ版か（rustup 以外の rustc が
+  # 先に見えていないか）を見る（scripts/ci-rust-toolchain.sh と同じ照合）。最新の stable かどうかは通信が要るため
+  # 見ない（更新は `rustup toolchain install stable`）。
+  # 失敗しても診断を続けるため、取得の失敗は空として扱う（下の分岐が miss にする）。
   have_rust="$(rustc --version 2>/dev/null | awk '{ print $2 }' || true)"
-  if [ "${have_rust}" = "${want_rust}" ]; then
-    echo "ok   rustc ${want_rust}: matches docs/toolchain.md"
+  if command -v rustup >/dev/null 2>&1; then
+    active="$(rustup show active-toolchain 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+    path_rustc="$(rustc --version 2>/dev/null || true)"
+    channel_rustc="$(rustup run "${want_rust}" rustc --version 2>/dev/null || true)"
+    case "${active}" in
+      "${want_rust}"-*)
+        if [ -n "${path_rustc}" ] && [ "${path_rustc}" = "${channel_rustc}" ]; then
+          echo "ok   rustc ${have_rust}: ${active} (docs/toolchain.md channel ${want_rust})"
+        elif [ -z "${channel_rustc}" ]; then
+          # 自動導入を止めているため、stable が未導入だと rustup run も PATH の rustc も失敗する。
+          echo "miss rustc: cannot run rustc of the ${want_rust} toolchain via rustup (run \`rustup toolchain install ${want_rust}\` then \`rustup toolchain install\`)"
+          status=1
+        else
+          echo "miss rustc: PATH has '${path_rustc:-none}' but rustup ${want_rust} is '${channel_rustc:-none}' (put rustup's shims first on PATH)"
+          status=1
+        fi
+        ;;
+      *)
+        echo "miss rustc: '${active:-none}' active, docs/toolchain.md says channel ${want_rust} (run \`rustup toolchain install ${want_rust}\` then \`rustup toolchain install\`)"
+        status=1
+        ;;
+    esac
+  elif [ -n "${have_rust}" ]; then
+    echo "warn rustc ${have_rust}: rustup not found, cannot confirm the ${want_rust} channel (docs/toolchain.md)"
   else
-    echo "miss rustc: '${have_rust:-none}' active, docs/toolchain.md pins ${want_rust} (run \`rustup toolchain install\`)"
+    echo "miss rustc: not runnable (required)"
     status=1
   fi
 

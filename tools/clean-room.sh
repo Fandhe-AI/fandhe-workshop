@@ -60,11 +60,14 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../scripts/lib.sh
 source "${DIR}/../scripts/lib.sh"
 
-# イメージは manifest list の digest で固定する（2026-10-28 に docker buildx imagetools inspect で確認）。
-# タグは rust-toolchain.toml の channel と一致させる（食い違えば run は 2 で止まる）。
-readonly IMAGE_VERSION="1.98.1"
-readonly IMAGE_DIGEST="sha256:a8a5f0a1e5fe7dfe1d352591e4a1c7dd2c08fd70475cae872cf3458ba0df0546"
-readonly IMAGE="docker.io/library/rust:${IMAGE_VERSION}@${IMAGE_DIGEST}"
+# イメージは版なしのタグ（Debian の世代は trixie と明示）と manifest list の digest で固定する
+# （2026-11-29 に docker buildx imagetools inspect で確認。従来の rust:1.98.1 も trixie だった）。
+# Rust の版は固定せず、コンテナの中で名前を指定した `rustup toolchain install stable` で最新の stable にする
+# （2026-11-28・オーナー判断。Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。イメージの rustc の版は使わない。
+# rust-toolchain.toml の channel が stable でなければ run は 2 で止まる。
+readonly IMAGE_TAG="1-trixie"
+readonly IMAGE_DIGEST="sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254"
+readonly IMAGE="docker.io/library/rust:${IMAGE_TAG}@${IMAGE_DIGEST}"
 readonly ALLOWED_IGNORED=(emit_histories_for_browser emit_broken_histories_for_browser emit_ops_rewrites_for_browser emit_round_handoff_for_browser emit_playthrough_for_browser)
 readonly M="### clean-room:"
 
@@ -100,6 +103,9 @@ if [ ! -f "/w/${PACK}/workshop.yaml" ]; then pre_fail "second-pack-missing"; fi
 echo "${M} precondition ok"
 cd /w
 export CARGO_TARGET_DIR=/tmp/target
+# 引数なしの install は既存の stable を更新しないため、名前を指定して最新の stable にしてから、
+# rust-toolchain.toml の components・targets を引数なしの install で揃える。
+rustup toolchain install stable --profile minimal || pre_fail "toolchain-install"
 rustup toolchain install || pre_fail "toolchain-install"
 bash scripts/ci-rust-toolchain.sh || pre_fail "toolchain-mismatch"
 echo "${M} rustc $(rustc --version)"
@@ -428,8 +434,8 @@ do_run() {
 
   local channel
   channel="$(sed -n 's/^channel *= *"\(.*\)"$/\1/p' "${ROOT_DIR}/rust-toolchain.toml" | head -n 1)"
-  if [ "${channel}" != "${IMAGE_VERSION}" ]; then
-    echo "error: rust-toolchain.toml channel '${channel}' != image version '${IMAGE_VERSION}' (update IMAGE_VERSION and IMAGE_DIGEST)" >&2
+  if [ "${channel}" != "stable" ]; then
+    echo "error: rust-toolchain.toml channel is '${channel}', expected 'stable' (docs/toolchain.md)" >&2
     exit 2
   fi
 
