@@ -64,6 +64,7 @@ const PAIRS = {
   '#8a93a0 on #15181d': '入力欄の上の帯のラベル（--term-sub）と端末の地（--term）',
   '#e6e9ee on #15181d': '入力欄の文字（--term-ink）と端末の地',
   '#ffffff on #0f766e': '送信（submit-input）の白抜きの文字と差し色の塗り（主の操作の見た目。#2296）',
+  '#ffffff on #1d2125': '左のビューの選択の選んでいる丸いタブ（白抜きの文字と墨の塗り。#2277）',
 };
 
 let browser;
@@ -254,6 +255,7 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
   assert.ok(r.pairs.has('#1d2125 on #ffffff'), '既定の組が現れる');
   assert.ok(r.pairs.has('#ffffff on #0f766e'), '送信の塗りの組が現れる（#2296。空振りの防止）');
   assert.ok(r.pairs.has('#e6e9ee on #15181d'), '暗い入力欄の文字の組が現れる（空振りの防止）');
+  assert.ok(r.pairs.has('#ffffff on #1d2125'), '選んでいるビューの丸いタブの組が現れる（空振りの防止）');
 });
 
 // 指せる行の境界の計算器（#2290）。見えている `[data-action="ui"]` ごとに、4 辺の線が実線で 1px 以上あり、

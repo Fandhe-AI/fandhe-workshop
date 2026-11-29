@@ -36,6 +36,9 @@ pub const OPERATION_KEYS: [&str; 4] = [
     "Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し",
 ];
 
+/// 操作の説明の「キー: 働き」の区切りの「:」に付けるクラス（`hello` が描き、`app.css` が見た目からだけ隠す。#2277）。
+pub const KEY_SEP_CLASS: &str = "sh-key-sep";
+
 /// コピーのキーの案内（`op-guide` の項目）。推定できない OS では空の文字（項目を出さない）で、
 /// OS を選ぶ促しは貼り付けの案内（[`paste_key_hint`]）の 1 か所だけに出す。
 #[must_use]

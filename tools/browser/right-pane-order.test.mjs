@@ -9,7 +9,10 @@
 //   - 処理中でないとき、停止は焦点を受けたまま（disabled にしない）押せない見た目（破線・not-allowed）で、理由の文が見える。
 //     処理中は実線・pointer になり、理由の文が見えない。進行が最後まで届くと元に戻る
 //   - 見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
+//     左のビューの選択の選んでいる丸いタブ（#2277）は選択の状態の印で主の操作ではないため除き、墨の塗りであることを別に確かめる。
 //     Tab で送信に届いたとき、焦点の輪は墨の色（--ink）の実線で、白い地の上で見える
+//   - 強制の配色（forced-colors: active）でも、選んでいる丸いタブは太字と太い枠で、選んでいないタブと見た目が違う。
+//     強制の配色では塗りと文字の色が系統色に置き換わり、色では区別できないため、形（太さ）で確かめる
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 // 限界: 見た目は計算した style の値で確かめ、人の目で「押せない」と読めるかは確かめない。
 // 範囲外: 停止の動作そのもの（stop-redo.test.mjs）・説明の OS ごとの文言（op-guide.test.mjs）。
@@ -147,18 +150,22 @@ for (const csp of [true, false]) {
   test(`見えているボタンのうち送信だけが主の操作の見た目（塗り）になる（CSP ${label}）`, async () => {
     await run(csp, async (page) => {
       const r = await page.evaluate(() => {
+        const TAB = '[data-testid="view-select"] [data-selected="true"]';
         const shown = [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
         const bg = (b) => getComputedStyle(b).backgroundColor;
         const submit = document.querySelector('[data-testid="submit-input"]');
+        const tabs = shown.filter((b) => b.matches(TAB));
         return {
           total: shown.length,
-          filled: shown.filter((b) => bg(b) !== 'rgba(0, 0, 0, 0)').map((b) => b.dataset.testid ?? b.textContent),
+          filled: shown.filter((b) => !b.matches(TAB) && bg(b) !== 'rgba(0, 0, 0, 0)').map((b) => b.dataset.testid ?? b.textContent),
           submit: { bg: bg(submit), color: getComputedStyle(submit).color },
+          tabs: tabs.map((b) => ({ bg: bg(b), color: getComputedStyle(b).color })),
         };
       });
       assert.ok(r.total >= 5, `見えているボタンが 5 個以上（空振りの防止）: ${r.total}`);
       assert.deepEqual(r.filled, ['submit-input']);
       assert.deepEqual(r.submit, { bg: 'rgb(15, 118, 110)', color: 'rgb(255, 255, 255)' });
+      assert.deepEqual(r.tabs, [{ bg: 'rgb(29, 33, 37)', color: 'rgb(255, 255, 255)' }]);
       await page.locator('[data-testid="draft-input"]').focus();
       await page.keyboard.press('Tab');
       const ring = await page.evaluate(() => {
@@ -167,6 +174,28 @@ for (const csp of [true, false]) {
         return { id: a.dataset.testid, style: st.outlineStyle, color: st.outlineColor, visible: a.matches(':focus-visible') };
       });
       assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: 'rgb(29, 33, 37)', visible: true });
+    });
+  });
+
+  test(`強制の配色でも、選んでいるビューの丸いタブは選んでいないものと形で見分けられる（CSP ${label}）`, async () => {
+    await run(csp, async (page) => {
+      await page.emulateMedia({ forcedColors: 'active' });
+      const r = await page.evaluate(() => {
+        const look = (b) => {
+          const st = getComputedStyle(b);
+          return { weight: st.fontWeight, border: st.borderTopWidth };
+        };
+        const tabs = [...document.querySelectorAll('[data-testid="view-select"] button')].filter((b) => b.getClientRects().length > 0);
+        return {
+          forced: matchMedia('(forced-colors: active)').matches,
+          selected: tabs.filter((b) => b.dataset.selected === 'true').map(look),
+          others: tabs.filter((b) => b.dataset.selected !== 'true').map(look),
+        };
+      });
+      assert.equal(r.forced, true, '強制の配色が効いている（空振りの防止）');
+      assert.ok(r.others.length >= 1, `選んでいないタブが 1 個以上（空振りの防止）: ${JSON.stringify(r)}`);
+      assert.deepEqual(r.selected, [{ weight: '700', border: '2px' }]);
+      assert.deepEqual(r.others, r.others.map(() => ({ weight: '400', border: '1px' })));
     });
   });
 
