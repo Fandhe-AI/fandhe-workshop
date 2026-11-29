@@ -33,7 +33,7 @@ if [ ! -d "${SHARDS_DIR}" ]; then
   echo "error: not a directory: ${SHARDS_DIR}" >&2
   exit 2
 fi
-for cmd in awk cmp find sed sort mktemp; do
+for cmd in awk basename cat cmp find mktemp mv rm sed sort; do
   require_cmd "${cmd}" || exit 2
 done
 

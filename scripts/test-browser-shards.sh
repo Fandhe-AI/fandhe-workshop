@@ -18,7 +18,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/lib.sh"
 
 reject_args "$(basename "$0")" "$@"
-for cmd in awk cmp sort uniq mktemp; do
+for cmd in awk basename cat cmp grep mkdir mktemp mv rm sort uniq; do
   require_cmd "${cmd}"
 done
 
