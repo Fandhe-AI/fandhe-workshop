@@ -15506,3 +15506,37 @@ C1〜C9 と、#2224 の `reduced-motion-left` の直しは、次の数え方に�
   `reduced-motion-st15`・`reduced-motion-lo3` の部品の集合の比較は、この testid だけを除いて比べ、`reduce` に出ることを確かめる
 - 変異注入（2026-11-29。`scripts/check-mutations.sh crates/web/tests/mutations/SHELL29-1.mutation`・`SHELL26-3`）: 新しい
   SHELL29-1（`fast_now` の `reduce` の除外を外す）と、書き換えた行に `find` を合わせた SHELL26-3 の 2 件がどちらも DETECTED
+
+### 5.565 ブラウザ試験の分割と、`data-payload-tamper` の CSP あり・なしの 2 ファイル化（PR の待ち時間の短縮。5.465 の続き）
+
+記録日: 2026-11-30。ブラウザ試験（`make test-browser`）を CI で 4 本の runner に分け、最大のファイル `data-payload-tamper` を
+CSP あり・なしの 2 ファイルに分けた。目的は PR の待ち時間の短縮で、試験の判定は変えない。
+
+- 分ける前の実測（main の run 46284672495・2026-11-29・commit 3e9fb9af）: `browser test (Chromium)` は 2,502 秒で PR の最長経路。
+  うち `make test-browser` が 2,237 秒（前段のビルドと試験の入力の書き出しが約 90 秒、`node --test` の実時間が 2,135 秒）。
+  試験ファイル 234 件の所要の和は 5,901 秒で、最大は `data-payload-tamper.test.mjs` の 939 秒（33 件）
+- 分け方: 列の正は `scripts/test-browser.sh` の `FILES` の 1 か所。`FANDHE_TEST_SHARD=<k>/<n>` で k 番目の分だけを流す。
+  割り当ては列と `tools/browser/shard-weights.txt`（上の run の各ファイルの秒）から決まる純粋な関数で、重い順に合計の最も
+  小さい分割へ入れる。本数 n は `BROWSER_SHARDS`（4）で、`ci.yml` の matrix の本数と食い違うと終了コード 2 で止まる
+- 本数を 4 にした理由: 3 並列の runner ごとの実時間を、重い順に 3 本の作業者へ入れる模擬で見積もると、4 本で各 約 500 秒、
+  5 本・6 本でも最大は約 500 秒のまま（`data-payload-tamper` の CSP ありの側の約 500 秒が下限）。本数を増やしても縮まないため 4 本にした
+- 取りこぼしの確かめ: `browser-test-results` が `scripts/merge-browser-shards.sh` で、各本の流した列が同じ k/n の割り当てと
+  順序まで一致すること・本が 1〜n をちょうど 1 回ずつそろえること・列の和が分割しないときの列と一致すること・各 TAP の集計が
+  読めて失敗が 0 件であることを確かめる。まとめた TAP の最後の集計は全分割の和で、`scripts/check-frontend-bump.sh counts browser`
+  の件数の照合は分割しないときと同じ値で行う。割り当てと合わせの回帰テストは `make test-browser-shards`（CI の `check`）
+- `data-payload-tamper` の 2 ファイル化: 場面の定義を `tools/browser/data-payload-tamper-suite.mjs` に移し、
+  `data-payload-tamper-csp.test.mjs`（CSP あり。対照 E1〜E4・EA1・EA2・EP1・EP2 を持つ）と `data-payload-tamper-nocsp.test.mjs`
+  （CSP なし）が呼ぶ。場面・値・判定は変えていない（5.369・5.372・5.431）。総数の照合は各ファイルが自分の側で行い、
+  data-action の場面 3・配信する設定の場面 5 の完了と、配信する設定の click・data-payload の click がそれぞれ PoC の 377 回以上を
+  求める。分ける前の data-payload の click の照合は両方の側の合計で 377 回以上だったため、各側で 377 回以上を求める形は弱めていない
+- 試験の件数: 分ける前は 33 件（CSP ごとの場面 14 件 × 2・対照 4 件・総数 1 件）。分けた後は CSP ありが 19 件（場面 14・対照 4・
+  総数 1）、CSP なしが 15 件（場面 14・総数 1）で、計 34 件（総数の照合が 2 つになった分の +1）。`scripts/expected-test-counts.txt`
+  （2026-11-18 の記録で、ブラウザの総数は 2,318 件。2026-11-29 の main の実数は 2,451 件で、すでに古い）は、この変更では書き換えない。
+  書き換えると Rust とブラウザの件数の照合がこの PR で動き、`make update-test-counts` の実測でない値を入れることになるため。
+  次に `make update-test-counts` を流すときに +1 が入る
+- 取得の再試行: wasm-bindgen CLI と L2 の試験の miniserve の取得を `scripts/ci-install-wasm-bindgen.sh`・`scripts/ci-fetch-miniserve.sh`
+  に移し、`curl --retry 3 --retry-all-errors --connect-timeout 20` を付けた。miniserve は試験の step より前に取得し、
+  `tools/l2/miniserve.sha256` の該当行と照合する（照合を外していない。`tools/build-l2.mjs` も同じ固定値で再照合する）
+- 範囲外・未確認: 分けた後の所要時間は未計測（見込みは各本 約 11 分、`browser test (Chromium)` は約 9 分、2026-11-30 の見積もり）。
+  重みは分けた後の各本の step「Summarize browser test durations per file」の出力で測り直す。`structure-xss`（393 秒）・
+  `practice-data-xss`（304 秒）は下限の約 500 秒より短いため分けていない

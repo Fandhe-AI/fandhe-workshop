@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# ブラウザ試験の分割（scripts/test-browser.sh の FANDHE_TEST_SHARD・FANDHE_TEST_LIST_ONLY）と、分割の結果のまとめ
+# （scripts/merge-browser-shards.sh）の回帰テスト（`make test-browser-shards` と CI の check ジョブから呼ばれる）。
+#
+# 確かめること:
+#   - 本物の列と重みで、各分割が空でなく、互いに重ならず、和が分割しないときの列と一致する（取りこぼしが無い）
+#   - 割り当てが決定的（同じ入力で 2 回とも同じ列）
+#   - 不正な分割の指定（0/n・n を超える k・本数の違う n・形の崩れ）、FANDHE_TEST_LIST_ONLY の不正な値、
+#     FANDHE_TEST_SHARD の無い FANDHE_TEST_SHARD_FILES_OUT、列に無いファイルの重み・形の崩れた重みの行・重みの重複を、
+#     終了コード 2 で拒否する
+#   - merge-browser-shards.sh が、正しい分割の結果をまとめて集計の和を最後に出し、分割の欠け・同じ k の重なり・
+#     流した列の食い違い・TAP の集計の欠け・失敗の試験・本数の違いを終了コード 1 で拒否する
+# ビルドもブラウザも使わない（test-browser.sh は FANDHE_TEST_LIST_ONLY=1 でビルドの前に終わる）。本 repo の作業ツリーは変えない。
+# 出力は TAP 風。終了コード: 0 = 全 pass / 1 = 失敗あり / 2 = 誤用（引数あり）。
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./lib.sh
+source "${DIR}/lib.sh"
+
+reject_args "$(basename "$0")" "$@"
+for cmd in awk cmp sort uniq mktemp; do
+  require_cmd "${cmd}"
+done
+
+TB="${DIR}/test-browser.sh"
+MERGE="${DIR}/merge-browser-shards.sh"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/fandhe-test-shards.XXXXXX")"
+trap 'rm -rf "${TMP}"' EXIT
+
+passed=0
+failed=0
+n=0
+ok() {
+  n=$((n + 1))
+  passed=$((passed + 1))
+  echo "ok ${n} - $1"
+}
+ng() {
+  n=$((n + 1))
+  failed=$((failed + 1))
+  echo "not ok ${n} - $1"
+}
+# expect_rc <want> <got> <name>
+expect_rc() {
+  if [ "$2" = "$1" ]; then ok "$3"; else ng "$3 (exit $2, want $1)"; fi
+}
+
+# 分割の数は test-browser.sh の BROWSER_SHARDS（1 か所の正）から読む。
+shards="$(awk -F= '/^BROWSER_SHARDS=[0-9]+$/ { print $2 }' "${TB}")"
+case "${shards}" in
+  [1-9] | [1-9][0-9]) ok "BROWSER_SHARDS is read (${shards})" ;;
+  *)
+    ng "BROWSER_SHARDS is read"
+    echo "1..${n}"
+    exit 1
+    ;;
+esac
+
+# --- 本物の列での分割 ---
+rc=0
+FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/all.txt" || rc=$?
+expect_rc 0 "${rc}" "list without a shard"
+if [ -s "${TMP}/all.txt" ] && [ -z "$(LC_ALL=C sort "${TMP}/all.txt" | uniq -d)" ]; then
+  ok "the full list is non-empty and has no duplicates"
+else
+  ng "the full list is non-empty and has no duplicates"
+fi
+: >"${TMP}/union.txt"
+k=1
+while [ "${k}" -le "${shards}" ]; do
+  rc=0
+  FANDHE_TEST_SHARD="${k}/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/s${k}.txt" || rc=$?
+  expect_rc 0 "${rc}" "list shard ${k}/${shards}"
+  if [ -s "${TMP}/s${k}.txt" ]; then ok "shard ${k}/${shards} is non-empty"; else ng "shard ${k}/${shards} is non-empty"; fi
+  FANDHE_TEST_SHARD="${k}/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/s${k}.again.txt"
+  if cmp -s "${TMP}/s${k}.txt" "${TMP}/s${k}.again.txt"; then ok "shard ${k}/${shards} is deterministic"; else ng "shard ${k}/${shards} is deterministic"; fi
+  cat "${TMP}/s${k}.txt" >>"${TMP}/union.txt"
+  k=$((k + 1))
+done
+if [ -z "$(LC_ALL=C sort "${TMP}/union.txt" | uniq -d)" ]; then ok "shards do not overlap"; else ng "shards do not overlap"; fi
+if LC_ALL=C sort "${TMP}/union.txt" | cmp -s - <(LC_ALL=C sort "${TMP}/all.txt"); then
+  ok "the union of the shards equals the full list"
+else
+  ng "the union of the shards equals the full list"
+fi
+
+# --- 誤用の拒否 ---
+for spec in "0/${shards}" "$((shards + 1))/${shards}" "1/$((shards + 1))" "1" "a/${shards}" "1/${shards}/1" "-1/${shards}"; do
+  rc=0
+  FANDHE_TEST_SHARD="${spec}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
+  expect_rc 2 "${rc}" "reject FANDHE_TEST_SHARD=${spec}"
+done
+rc=0
+FANDHE_TEST_LIST_ONLY=yes "${TB}" >/dev/null 2>&1 || rc=$?
+expect_rc 2 "${rc}" "reject FANDHE_TEST_LIST_ONLY=yes"
+rc=0
+FANDHE_TEST_SHARD_FILES_OUT="${TMP}/x.txt" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
+expect_rc 2 "${rc}" "reject FANDHE_TEST_SHARD_FILES_OUT without FANDHE_TEST_SHARD"
+
+# 重みの表の不正（列に無いファイル・形の崩れ・重複）。重みの無いファイルは既定の秒数で数え、拒否しない。
+printf '5 tools/browser/no-such-file.test.mjs\n' >"${TMP}/w-unknown.txt"
+printf 'x tools/browser/harness.test.mjs\n' >"${TMP}/w-malformed.txt"
+printf '5 tools/browser/harness.test.mjs\n6 tools/browser/harness.test.mjs\n' >"${TMP}/w-dup.txt"
+for w in unknown malformed dup; do
+  rc=0
+  FANDHE_TEST_SHARD_WEIGHTS="${TMP}/w-${w}.txt" FANDHE_TEST_SHARD="1/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
+  expect_rc 2 "${rc}" "reject shard weights (${w})"
+done
+printf '# comment only\n\n' >"${TMP}/w-empty.txt"
+: >"${TMP}/union-empty.txt"
+k=1
+rc=0
+while [ "${k}" -le "${shards}" ]; do
+  FANDHE_TEST_SHARD_WEIGHTS="${TMP}/w-empty.txt" FANDHE_TEST_SHARD="${k}/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >>"${TMP}/union-empty.txt" || rc=$?
+  k=$((k + 1))
+done
+expect_rc 0 "${rc}" "weights without entries still assign every shard"
+if LC_ALL=C sort "${TMP}/union-empty.txt" | cmp -s - <(LC_ALL=C sort "${TMP}/all.txt"); then
+  ok "without weights the union still equals the full list"
+else
+  ng "without weights the union still equals the full list"
+fi
+
+# --- merge-browser-shards.sh ---
+# make_results <dir>: 本物の割り当てで、分割ごとの files.txt と合成の TAP（各分割 tests=k+1 の全 pass）を置く。
+make_results() {
+  local out="$1" i
+  mkdir -p "${out}"
+  i=1
+  while [ "${i}" -le "${shards}" ]; do
+    mkdir -p "${out}/browser-shard-${i}"
+    {
+      printf '# shard %s\n' "${i}/${shards}"
+      cat "${TMP}/s${i}.txt"
+    } >"${out}/browser-shard-${i}/files.txt"
+    {
+      echo "TAP version 13"
+      echo "# Subtest: sample ${i}"
+      echo "    # tests 99"
+      echo "ok 1 - sample ${i}"
+      printf '1..1\n# tests %d\n# suites 0\n# pass %d\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1\n' "$((i + 1))" "$((i + 1))"
+    } >"${out}/browser-shard-${i}/browser-test.tap"
+    i=$((i + 1))
+  done
+}
+
+want_tests=0
+i=1
+while [ "${i}" -le "${shards}" ]; do
+  want_tests=$((want_tests + i + 1))
+  i=$((i + 1))
+done
+
+make_results "${TMP}/good"
+rc=0
+"${MERGE}" "${TMP}/good" "${TMP}/good.tap" 2>/dev/null || rc=$?
+expect_rc 0 "${rc}" "merge: correct shard results"
+if [ -r "${TMP}/good.tap" ] && [ "$(awk '/^# tests [0-9]+$/ { v = $3 } END { print v }' "${TMP}/good.tap")" = "${want_tests}" ] &&
+  [ "$(awk '/^# pass [0-9]+$/ { v = $3 } END { print v }' "${TMP}/good.tap")" = "${want_tests}" ]; then
+  ok "merge: the last summary is the sum (${want_tests})"
+else
+  ng "merge: the last summary is the sum (${want_tests})"
+fi
+if [ -r "${TMP}/good.tap" ] && "${DIR}/check-frontend-bump.sh" normalize browser "${TMP}/good.tap" 2>/dev/null |
+  grep -qx "browser|total|tests=${want_tests}|pass=${want_tests}|skipped=0|todo=0|cancelled=0"; then
+  ok "merge: check-frontend-bump.sh normalize browser reads the merged sum"
+else
+  ng "merge: check-frontend-bump.sh normalize browser reads the merged sum"
+fi
+
+# expect_merge_fail <name> <dir>
+expect_merge_fail() {
+  local rc=0
+  "${MERGE}" "$2" "${TMP}/bad.tap" >/dev/null 2>&1 || rc=$?
+  expect_rc 1 "${rc}" "merge: reject $1"
+}
+
+make_results "${TMP}/missing"
+rm -rf "${TMP}/missing/browser-shard-${shards}"
+expect_merge_fail "a missing shard" "${TMP}/missing"
+
+make_results "${TMP}/twice"
+sed "1s|.*|# shard 1/${shards}|" "${TMP}/twice/browser-shard-2/files.txt" >"${TMP}/twice.files"
+mv "${TMP}/twice.files" "${TMP}/twice/browser-shard-2/files.txt"
+expect_merge_fail "the same shard twice" "${TMP}/twice"
+
+make_results "${TMP}/dropped"
+sed '$d' "${TMP}/dropped/browser-shard-1/files.txt" >"${TMP}/dropped.files"
+mv "${TMP}/dropped.files" "${TMP}/dropped/browser-shard-1/files.txt"
+expect_merge_fail "a shard that ran fewer files" "${TMP}/dropped"
+
+make_results "${TMP}/count"
+sed "1s|.*|# shard 1/$((shards + 1))|" "${TMP}/count/browser-shard-1/files.txt" >"${TMP}/count.files"
+mv "${TMP}/count.files" "${TMP}/count/browser-shard-1/files.txt"
+expect_merge_fail "a different shard count" "${TMP}/count"
+
+make_results "${TMP}/nosummary"
+grep -v '^# todo ' "${TMP}/nosummary/browser-shard-1/browser-test.tap" >"${TMP}/nosummary.tap"
+mv "${TMP}/nosummary.tap" "${TMP}/nosummary/browser-shard-1/browser-test.tap"
+expect_merge_fail "a TAP without the summary" "${TMP}/nosummary"
+
+make_results "${TMP}/failing"
+sed 's/^# fail 0$/# fail 1/' "${TMP}/failing/browser-shard-1/browser-test.tap" >"${TMP}/failing.tap"
+mv "${TMP}/failing.tap" "${TMP}/failing/browser-shard-1/browser-test.tap"
+expect_merge_fail "a failing test" "${TMP}/failing"
+
+make_results "${TMP}/notap"
+rm -f "${TMP}/notap/browser-shard-1/browser-test.tap"
+expect_merge_fail "a shard without TAP" "${TMP}/notap"
+
+mkdir -p "${TMP}/empty"
+expect_merge_fail "no shard results" "${TMP}/empty"
+
+rc=0
+"${MERGE}" "${TMP}/good" >/dev/null 2>&1 || rc=$?
+expect_rc 2 "${rc}" "merge: reject a missing argument"
+
+echo "1..${n}"
+echo "# pass ${passed} / fail ${failed}"
+[ "${failed}" -eq 0 ]

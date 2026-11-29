@@ -63,10 +63,12 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
 │   ├── check-first-paint-direct.sh # 初回表示の 3 秒の目安（超過は警告だけ。回帰テストは test-measure-result.sh の (i)。TASK-108 2/2）
-│   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否と、rust-test・browser-test の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
+│   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否と、rust-test・browser-test-shard・browser-test-results の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
+│   ├── merge-browser-shards.sh # ブラウザ試験の分割（CI の browser-test-shard）の結果をまとめ、割り当てとの一致・取りこぼしの無さ・失敗 0 件を確かめて TAP をまとめる（CI の browser-test-results。回帰テストは test-browser-shards.sh）
+│   ├── ci-install-wasm-bindgen.sh / ci-fetch-miniserve.sh # CI 専用の固定版の取得（再試行つき）と SHA256 の照合（wasm-bindgen CLI・L2 の試験の miniserve）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
-│   ├── ci.yml                # changes / check / rust-lint / rust-test / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
+│   ├── ci.yml                # changes / check / rust-lint / rust-test / browser-test-shard（4 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
 │   ├── clean-room.yml        # まっさらなコンテナの試験（make clean-room）を週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。#2040）
 │   ├── mutations.yml         # 変異注入の検査（make check-mutations）を crate ごと（core・contract・pack・web）に週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。D-114。fork CI の検査は `check-fork-ci.sh` の C6。#2135）
 │   ├── release.yml           # 作成者向けの実行ファイル（fandhe-pack）のビルド（workflow_dispatch のみ・macos-latest・Apple シリコン・artifact に残す・fork では skip・Release は作らず人が承認の後に手で作る。TASK-415 1/2・2/2）
@@ -132,7 +134,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-no-egress` | 上の検査自体の回帰テスト（ビルドなし） |
 | `make check-testdata` | repo の外への相対参照が 0 件であることの検査 |
 | `make test-check-testdata` | 参照の検査自体の回帰テスト |
-| `make check-sibling-free` | 兄弟の `03-poc/`・`prototype/` と `docs/spec` の中身が無いことの検査（BUILD-14。CI の `rust-test`・`browser-test` が試験の前に流す。spec 取得済みの手元では 1 になる） |
+| `make check-sibling-free` | 兄弟の `03-poc/`・`prototype/` と `docs/spec` の中身が無いことの検査（BUILD-14。CI の `rust-test`・`browser-test-shard`・`browser-test` が試験の前に流す。spec 取得済みの手元では 1 になる） |
 | `make test-check-sibling-free` | 上の検査自体の回帰テスト（CI の `check` ジョブが流す） |
 | `make install-skills` | デザイン系のスペシャリストスキル 6 件を固定した commit から取り、`skills-lock.json` の `computedHash` と照合して `.agents/skills/` に置く（`scripts/install-skills.sh`。通信する。#2277） |
 | `make test-install-skills` | 上の取得スクリプト自体の回帰テスト（偽の取得元。通信なし。CI の `check` ジョブが流す） |
@@ -195,6 +197,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-measure-wasm-size` | 測定の様式の検証と実ビルドの回帰テスト（遅く、CI・フックには入れない） |
 | `make check-generic-words` | エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査（`tools/check-generic-words.mjs`。CI の `browser-test` が回帰テストとともに流す。#2034） |
 | `make test-check-generic-words` | 教材固有の語の検査自体の回帰テスト |
+| `make test-browser-shards` | ブラウザ試験の分割の割り当て（`scripts/test-browser.sh` の `FANDHE_TEST_SHARD`。重みは `tools/browser/shard-weights.txt`）と分割の結果のまとめ（`scripts/merge-browser-shards.sh`。CI の `browser-test-results` が呼ぶ）の回帰テスト（ビルド・ブラウザなし。CI の `check` ジョブが流す） |
 | `make test-browser-durations` | ブラウザ試験の所要時間の集計（`tools/browser-durations.mjs`。junit から試験ファイルごとの合計を出す。CI の `browser-test` が流す。#2037）の回帰テスト |
 | `make check-second-pack` | 第 2 教材の骨格（`template-workshop/examples/review-request/`）の設定値・文書のビューの 5 行・Step 8 つと模範解答 2 通りの行の変化・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）（TASK-746）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`docs/testing.md` 5.453）・基準値・AR-12 の読みの記録と設定値の一致・AR-8 の読みの記録と属性の形のままであること（ar8-reading。TASK-755）・診断の試験（`scripts/check-second-pack.sh`。TASK-745・TASK-756。`E-PROFILE-NO-INPUT` は compile で確かめる。CI の `rust-test` が流す。TASK-102。cargo が要る。TASK-743） |
 | `make test-check-second-pack` | 上の試験自体の回帰テスト（変異を入れた写し。やや遅い。診断コードつきの変異 4 件。CI の `rust-test` が流す） |

@@ -117,6 +117,21 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 - 手順: GET した JSON の必須チェックに `browser test (Chromium)`（`integration_id` 15368）を足して PUT し、
   上記のコマンドで `unbound` が空（total 13）であることを確かめた
 
+### ブラウザ試験の分割で追加したチェック（ruleset への反映はマージ直後）
+
+`browser-test` の試験の本体（`make test-browser`）を、PR の最長経路を縮めるため `browser-test-shard`（matrix 4 本）に分け、
+結果をまとめる `browser-test-results` を足した（2026-11-30。冒頭の方針）。`browser test (Chromium)` の名前は変えず、
+choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受け持つ。追加するチェック（発行元は github-actions の 15368）:
+
+- `browser test (Chromium, shard 1/4)`・`browser test (Chromium, shard 2/4)`・`browser test (Chromium, shard 3/4)`・
+  `browser test (Chromium, shard 4/4)`（`name:` は `browser test (Chromium, shard ${{ matrix.shard }}/${{ strategy.job-total }})`）
+- `browser test results (Chromium)`
+
+- 3 つとも `ci-complete` の `needs` に入れた。jq の skipped の許容は広げていない（どれも skipped を許容しない）
+- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの直後に行う。登録の後は必須チェックが 13 件から 18 件になる
+- 本数を変えるときは、`scripts/test-browser.sh` の `BROWSER_SHARDS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
+  （本数が食い違うと `make test-browser` が終了コード 2 で止まり、`browser-test-results` が欠けを拾う）
+
 ## リポジトリ設定（2026-10-11 適用）
 
 ワークフローの書き方に影響する設定。変更は `setup-repo-guards` スキルの手順に従う。
@@ -159,9 +174,9 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
   `test-hooks-os` を決め、`test-hooks-macos` の `if:` がそれを読む。`ci-complete` は同じ出力と突き合わせ、skip が
   正しい場合だけ許容する）
 - PR の差分による試験の本体の省略は step 単位で行い、ジョブ単位の `if:`・`needs` は使わない（ジョブは success で終わり、
-  チェックは必ず報告される。`ci-complete` の skipped の許容は広げない）。`rust-test`・`browser-test` の step「Detect changed
+  チェックは必ず報告される。`ci-complete` の skipped の許容は広げない）。`rust-test`・`browser-test-shard`・`browser-test-results` の step「Detect changed
   paths」が `scripts/ci-changes.sh` を呼び、出力 `run` が `false` のとき（`pull_request` で、変更が `SKIP_PATHS` だけ）に、
-  `make test`・`make test-browser` とその出力を読む step（件数の照合・所要時間の集計）だけを `if: steps.paths.outputs.run != 'false'`
+  `make test`・`make test-browser` とその出力を読む step（件数の照合・所要時間の集計・分割の結果の保存とまとめ）だけを `if: steps.paths.outputs.run != 'false'`
   で省く（`== 'true'` にしない。出力が欠けたときに省く側へ倒れるため）。`SKIP_PATHS` は試験が一切読まないパスだけ
   （`.agents/`・`.claude/`〔`hooks/` と `settings*.json` を除く〕・`skills-lock.json`・ルートの `CLAUDE.md`・`AGENTS.md`）で、
   `docs/`・`README.md` は試験が読むため入れない。main への push・判定不能・symlink や submodule の変更は常に全体を流す。HEAD が PR の merge commit であること（`github.sha` と一致・親が 2 つ・第 2 親が `github.event.pull_request.head.sha`）を確かめ、外れたら判定不能として全体を流す（PR の head だと最後の 1 commit の差分しか見ないため）。ジョブ単位の `if:` にしないのは、`ci-complete` の skipped の許容を広げないため（`AGENTS.md` 観点 1 の `ci-complete` の弱体化は P0）。
@@ -306,7 +321,7 @@ gh run list --workflow ci.yml --limit 30 --json databaseId,conclusion,createdAt,
 gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.completedAt]|@tsv'
 ```
 
-`browser-test` の試験ファイルごとの所要時間は、run のログの step「Summarize browser test durations per file」で読める（`node tools/browser-durations.mjs <junit.xml> --top N`。junit は `FANDHE_TEST_JUNIT_OUT` で書く。#2037）。timeout は所要時間の 1.5 倍以上にする。
+ブラウザ試験の試験ファイルごとの所要時間は、`browser-test-shard` の各本の run のログの step「Summarize browser test durations per file」で読める（`node tools/browser-durations.mjs <junit.xml> --top N`。junit は `FANDHE_TEST_JUNIT_OUT` で書く。#2037）。timeout は所要時間の 1.5 倍以上にする。
 
 ## 棚卸し結果（2026-10-11。ci.yml の rust-lint・rust-test・browser-test と clean-room.yml は 2026-11-04 に更新）
 
@@ -321,7 +336,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | `update-external.yml` | 日次の外部ソース追従（reusable） | 実績なし（未計測） |
 | `main-red-notify.yml` | notify（main の CI の赤の通知。2026-11-28 追加） | 実績なし（未計測）。timeout は 5 分 |
 
-施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。`ci.yml` の `main` への push の実行は、後から来た `main` への push の実行で取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227）。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。
+施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。`ci.yml` の `main` への push の実行は、後から来た `main` への push の実行で取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227）。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。2026-11-30 から、ブラウザ試験の本体を `browser-test-shard` の 4 本に分けた（上の「ブラウザ試験の分割で追加したチェック」。分ける前の `make test-browser` は 2,237 秒〔main の run 46284672495・2026-11-29〕、分けた後の見込みは各本 約 11 分で未計測）。割り当ての重みは `tools/browser/shard-weights.txt` で、各本の所要時間の集計から測り直す。
 
 ## fork の CI（2026-10-19）
 

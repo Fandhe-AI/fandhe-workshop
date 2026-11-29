@@ -3,7 +3,8 @@
 # ローカル（`make check`）・Git hooks（lefthook.yml）・CI が同じコマンド契約を共有する。
 # CI 側で独自のチェックを定義せず、scripts/ の実体を呼ぶ（make スキルの「入口は複数でも
 # 実処理の定義は一つ」）。Rust のジョブ（rust-lint / rust-test）はこの骨格に載せ、後続タスクが
-# 足す検査も本ファイルへ追加する（ブラウザ試験は browser-test ジョブ）。
+# 足す検査も本ファイルへ追加する（ブラウザ試験の本体は browser-test-shard の 4 本・まとめは browser-test-results・
+# それ以外のブラウザの関門は browser-test ジョブ）。
 # ジョブを足したら、必ず ci-complete の needs と ruleset の必須チェックにも追加すること。
 #
 # 本ファイルは pull_request で動くため、secret を一切参照しない（scripts/check-workflow-secrets.sh が
@@ -16,7 +17,7 @@
 name: CI
 
 on:
-  # pull_request は main へ向けた PR だけにする。rust-test・browser-test は skip の対象だけの PR で試験の本体の step を省き、
+  # pull_request は main へ向けた PR だけにする。rust-test・browser-test-shard・browser-test-results は skip の対象だけの PR で試験の本体の step を省き、
   # その check-run は PR の head commit に付く。main 以外へ向けた PR の結果が、同じ commit の main 向けの必須チェックを
   # 満たさないようにするため。main へ付け替えた PR は edited のため CI が起動しない（push か close / reopen で起動する）。
   # 2026-11-28 時点で直近の PR 200 件はすべて main 向け。
@@ -43,7 +44,7 @@ env:
   EDITORCONFIG_CHECKER_SHA256: "cd32084fce5f3d49ba49697f362ac3a114989715c98819303247dd54c1f368b0"
   SHELLCHECK_VERSION: "0.11.0"
   SHELLCHECK_SHA256: "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
-  # browser-test ジョブが導入する wasm-bindgen CLI。版は docs/toolchain.md と Cargo.lock の wasm-bindgen に揃える
+  # browser-test-shard・browser-test ジョブが導入する wasm-bindgen CLI（scripts/ci-install-wasm-bindgen.sh が読む）。版は docs/toolchain.md と Cargo.lock の wasm-bindgen に揃える
   # （食い違いは tools/build-web.sh が止める）。SHA256 は x86_64-unknown-linux-musl の資産を実際にダウンロードして
   # 実測し、リリース API の digest と一致することを確認した値（2026-10-18）。
   WASM_BINDGEN_VERSION: "0.2.128"
@@ -51,7 +52,7 @@ env:
 
 jobs:
   # 変更ファイルから、フックの回帰テストを macOS でも実行するかを決める（scripts/ci-changes.sh）。
-  # 同じスクリプトが出す run・reason は本ジョブでは使わない（rust-test・browser-test が自分の step で同じスクリプトを呼んで読む）。
+  # 同じスクリプトが出す run・reason は本ジョブでは使わない（rust-test・browser-test-shard・browser-test-results が自分の step で同じスクリプトを呼んで読む）。
   # macOS ランナーは起動待ち（実測 約 2 分）が支配的で課金も高いため、フック関連の変更が無い PR では
   # ubuntu のみにする。push と判定不能時は macOS も含める。
   # 出力 test-hooks-os（OS 名の JSON 配列文字列）は、test-hooks-macos の if: と、ci-complete が
@@ -170,11 +171,17 @@ jobs:
       - name: make test-check-engine-zero-diff
         run: make test-check-engine-zero-diff
 
-      # 変更の判定（scripts/ci-changes.sh。changes ジョブと rust-test・browser-test の Detect changed paths が呼ぶ）自体の
+      # 変更の判定（scripts/ci-changes.sh。changes ジョブと rust-test・browser-test-shard・browser-test-results の Detect changed paths が呼ぶ）自体の
       # 回帰テスト。skip の対象だけの PR だけが run=false で、それ以外（判定不能・push を含む）が run=true であることを、
       # 見本の repo で数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
       - name: make test-ci-changes
         run: make test-ci-changes
+
+      # ブラウザ試験の分割（scripts/test-browser.sh の FANDHE_TEST_SHARD）と、分割の結果のまとめ（scripts/merge-browser-shards.sh。
+      # browser-test-results が呼ぶ）自体の回帰テスト。各分割が空でなく重ならず和が全体の列と一致すること・誤用の拒否・
+      # まとめの欠けや食い違いの拒否を、ビルドもブラウザも使わず数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
+      - name: make test-browser-shards
+        run: make test-browser-shards
 
       # 変異の定義の静的検査（make check に入っている）自体の回帰テスト。cargo 不要で数秒。
       - name: make test-check-mutation-defs
@@ -371,7 +378,7 @@ jobs:
 
   # Rust のビルドと試験の骨格。ネイティブのビルドは make test（cargo test --locked --workspace）が兼ねる。
   # --workspace の枠は scripts/test.sh が持ち、web を含む全 crate を試験する（default-members は web を含まない）。
-  # wasm32 のビルド（tools/build-web.sh）は TASK-27 が足す。ブラウザ試験は別ジョブ browser-test が流す。
+  # wasm32 のビルド（tools/build-web.sh）は TASK-27 が足す。ブラウザ試験は別ジョブ browser-test-shard・browser-test-results・browser-test が流す。
   # secret を参照しない。配信は deploy.yml（別ワークフロー）。
   # チェック名は ruleset の必須チェックが参照する。追加・改名時は ruleset も同時に更新する。
   # PR の差分だけの検査: 変更が skip の対象（scripts/ci-changes.sh の SKIP_PATHS。.agents/・.claude/〔hooks と settings を除く〕・
@@ -481,29 +488,36 @@ jobs:
           make check-second-pack-repro
           make test-check-second-pack-repro
 
-  # ブラウザ試験の関門（TASK-79。BUILD-4）。pass／fail 型の試験（tools/browser/*.test.mjs の全件）と
-  # smoke-hello と、信頼できない入力への安全性の観察の記録（safety-observe。観察値は assert せず、完走して終了コード 0 に
-  # なることを関門にする。TASK-79 2/2）を、同梱の Chromium（FANDHE_BROWSER_CHANNEL を設定しない = channel "chrome" を外した写し）で流す。
-  # 流す中身は make test-browser（scripts/test-browser.sh）で、ここにロジックを重ねない。fandhe-pack の debug ビルドも
-  # その前段が行い、FANDHE_PACK_BIN で試験へ渡す（TASK-91）。試験の web は
-  # その中で一度だけビルドされ、smoke-hello はビルドし直さない。1 本でも失敗すれば本ジョブが失敗し、
-  # ci-complete が CI 全体を失敗にする（skipped も許容しない）。
-  # rust-test の 30 分に収まらない見込みのため別ジョブにする。needs を持たず常に実行する。
-  # キャッシュは入れない。初回の実測の後に効果を測って足す（.claude/rules/github-actions.md の「入れる前に効果を測る」）。
-  # secret を参照しない。チェック名は ruleset の必須チェックが参照する。追加・改名時は ruleset も同時に更新する。
+  # ブラウザ試験の本体（TASK-79。BUILD-4）を 4 本の runner に分けて流す（PR の待ち時間を縮めるため。2026-11-30）。
+  # pass／fail 型の試験（tools/browser/*.test.mjs の全件）と smoke-hello と、信頼できない入力への安全性の観察の記録（safety-observe。
+  # 観察値は assert せず、完走して終了コード 0 になることを関門にする。TASK-79 2/2）を、同梱の Chromium
+  # （FANDHE_BROWSER_CHANNEL を設定しない = channel "chrome" を外した写し）で流す。流す中身は make test-browser（scripts/test-browser.sh）で、
+  # ここにロジックを重ねない。各本は FANDHE_TEST_SHARD=<k>/<n> で、scripts/test-browser.sh の 1 つの列から割り当てた分だけを流す
+  # （割り当ては tools/browser/shard-weights.txt の実測の秒数で釣り合わせる。分割の数は test-browser.sh の BROWSER_SHARDS で、
+  # matrix の本数と食い違うと make test-browser が終了コード 2 で止まる）。fandhe-pack の debug ビルドと試験の web のビルドは各本の前段が行う。
+  # 分ける前は 1 本の runner で node --test が 3 並列で約 37 分（main の run 46284672495・2026-11-29 の make test-browser は 2,237 秒）。
+  # 分けた後の見込みは各本 約 11 分（前段 約 1.5 分 + 試験 約 8.5 分 + 導入。2026-11-30 の見積もりで未計測）。
+  # 1 本でも失敗すれば本ジョブが失敗し、browser-test-results が skip され、ci-complete が CI 全体を失敗にする（skipped も許容しない）。
+  # matrix のジョブには job-level の if: を付けない（付けるとチェック名の matrix が展開されない）。needs を持たず常に実行する。
+  # fail-fast: false にして、1 本が落ちても他の本の結果を残す。結果（流した列と TAP）は artifact に残し、browser-test-results がまとめる。
+  # キャッシュは入れない（.claude/rules/github-actions.md の「入れる前に効果を測る」）。secret を参照しない。
+  # チェック名（browser test (Chromium, shard <k>/<n>)）は ruleset の必須チェックに登録する。本数・改名を変えるときは ruleset も同時に更新する。
   # PR の差分だけの検査: 変更が skip の対象（rust-test と同じ scripts/ci-changes.sh の SKIP_PATHS）だけの PR では、試験の本体の
-  # make test-browser と、その出力（junit・TAP）を読む所要時間の集計・件数の照合だけを step 単位で省く。ジョブは常に起動して
-  # success で終わる（ci-complete・必須チェックは変わらない）。ツールの導入・教材固有の語の検査・兄弟なしの確認・choice-journey・
-  # 配信物の検査（make test-build-web。通信の手段の検査を含む）・L2 の試験・WASM の大きさと増加の関門は省かない。
+  # make test-browser と、その出力（junit・TAP・流した列）を読む所要時間の集計・artifact の保存だけを step 単位で省く。ジョブは常に起動して
+  # success で終わる（ci-complete・必須チェックは変わらない）。ツールの導入・兄弟なしの確認は省かない。
   # ジョブ単位の if: にしないのは、ci-complete の skipped の許容を広げないため（AGENTS.md 観点 1 の ci-complete の弱体化は P0）。
   # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
-  browser-test:
-    name: "browser test (Chromium)"
+  browser-test-shard:
+    name: "browser test (Chromium, shard ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-latest
-    # timeout は所要時間の 1.5 倍以上にする（余裕 50% 以上。#2037）。2026-11-04 の直近 10 run の最大は 2,432 秒（run 41843918677）で、
-    # 1.5 倍は約 61 分になり 60 分では足りないため 90 分にした（余裕は約 122%）。所要時間が 60 分に近づいたら見直す。
-    # 根拠と実測は docs/testing.md 5.465・.claude/rules/github-actions.md の棚卸し。
-    timeout-minutes: 90
+    # timeout は所要時間の 1.5 倍以上にする（#2037）。見込み 約 11 分（2026-11-30。未計測）に対して 30 分（余裕は約 170%）。
+    # 分けた後の実測が出たら見直す。分け方の釣り合いが崩れて 20 分に近づいたら tools/browser/shard-weights.txt を測り直す。
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 本数は scripts/test-browser.sh の BROWSER_SHARDS と同じにする（食い違うと make test-browser が 2 で止まる）
+        shard: [1, 2, 3, 4]
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -528,23 +542,8 @@ jobs:
         run: bash scripts/ci-rust-toolchain.sh
 
       - name: Install pinned wasm-bindgen CLI
-        # 版固定 + SHA256 検証済みのプリビルトバイナリを導入する（check ジョブと同じ方式）
-        run: |
-          set -euo pipefail
-          bin_dir="${RUNNER_TEMP}/wasm-bindgen/bin"
-          work_dir="${RUNNER_TEMP}/wasm-bindgen/work"
-          mkdir -p "${bin_dir}" "${work_dir}"
-          cd "${work_dir}"
-
-          wb_dir="wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl"
-          wb_archive="${wb_dir}.tar.gz"
-          curl -fsSLo "${wb_archive}" \
-            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${wb_archive}"
-          echo "${WASM_BINDGEN_SHA256}  ${wb_archive}" | sha256sum -c -
-          tar -xzf "${wb_archive}" "${wb_dir}/wasm-bindgen"
-          install -m 0755 "${wb_dir}/wasm-bindgen" "${bin_dir}/wasm-bindgen"
-
-          echo "${bin_dir}" >> "${GITHUB_PATH}"
+        # 版固定 + SHA256 検証済みのプリビルトバイナリを導入する（版と SHA256 は上の env。取得の再試行つき。scripts/ci-install-wasm-bindgen.sh）
+        run: bash scripts/ci-install-wasm-bindgen.sh
 
       - name: Setup Node.js
         # 版は package.json の engines.node（docs/toolchain.md が一か所の正）から読む。
@@ -553,17 +552,6 @@ jobs:
         with:
           node-version-file: package.json
           package-manager-cache: false
-
-      # エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査と、その回帰テスト（#2034。#2031 で既存の違反が 0 件）。
-      # node だけで動き、版が固定されているのはこのジョブの Setup Node.js なので、ここに置く。npm ci より前に置くのは、
-      # npm・ブラウザに依存せず数秒で終わり、違反を早く知らせるため。既存ジョブへの step の追加なので、ジョブの集合・名前・
-      # ci-complete の needs・ruleset の必須チェックは変わらない。secret・通信・submodule を使わないので fork でも通る。
-      - name: make check-generic-words (W-22)
-        run: |
-          set -euo pipefail
-          make check-generic-words
-          make test-check-generic-words
-          make test-browser-durations
 
       - name: Install npm dependencies
         # Playwright の版は package-lock.json で固定されている
@@ -589,79 +577,82 @@ jobs:
       - name: make test-browser
         if: steps.paths.outputs.run != 'false'
         # BUILD-16（TASK-91）: 既定でない target でも前提（fandhe-pack・web）が揃うことを毎回確かめる
-        # 件数の照合（(2)）のため、FANDHE_TEST_TAP_OUT で TAP も書き出す（scripts/test-browser.sh）。
+        # 件数の照合（(2)）のため、FANDHE_TEST_TAP_OUT で TAP も書き出す。流した列は FANDHE_TEST_SHARD_FILES_OUT に書き、
+        # browser-test-results が割り当てと突き合わせる（scripts/test-browser.sh・scripts/merge-browser-shards.sh）。
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-          FANDHE_TEST_TAP_OUT: ${{ runner.temp }}/browser-test.tap
+          FANDHE_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          FANDHE_TEST_TAP_OUT: ${{ runner.temp }}/browser-shard/browser-test.tap
+          FANDHE_TEST_SHARD_FILES_OUT: ${{ runner.temp }}/browser-shard/files.txt
           FANDHE_TEST_JUNIT_OUT: ${{ runner.temp }}/browser-test.junit.xml
-        run: make test-browser
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/browser-shard"
+          make test-browser
 
-      # 試験ファイルごとの所要時間をログに残す（#2037）。junit は make test-browser の FANDHE_TEST_JUNIT_OUT が書く。
-      # --top 300 は全件（2026-11-28 時点で 232 ファイル）を出すための上限で、ジョブの分割の配分を run のログから決めるため
-      # （上位 20 件では試験の秒数の和の約 58% しか読めなかった）。ファイルが 300 を超えたら上げる。
-      # 出すのはファイル名・秒・件数だけ。既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset は変わらない。
-      # secret・通信を使わない。make test-browser を省いたときは junit が無いので一緒に省く。
+      # この本の試験ファイルごとの所要時間をログに残す（#2037）。junit は make test-browser の FANDHE_TEST_JUNIT_OUT が書く。
+      # --top 300 は全件を出すための上限で、tools/browser/shard-weights.txt の測り直しの出所にする。ファイルが 300 を超えたら上げる。
+      # 出すのはファイル名・秒・件数だけ。secret・通信を使わない。make test-browser を省いたときは junit が無いので一緒に省く。
       - name: Summarize browser test durations per file (#2037)
         if: steps.paths.outputs.run != 'false'
         run: node tools/browser-durations.mjs "${RUNNER_TEMP}/browser-test.junit.xml" --top 300
 
-      # 入力欄のない教材の完走の道具を、設定ファイル（tools/browser/choice-journey/*.json）の全件で流す（TASK-748 2/2）。
-      # 設定ごと・CSP あり／なしごとに完走させ、設定の期待（完走・止まる位置・達成の数・外部通信 0・ページ内エラー 0 など）と照合する。
-      # CARGO_TARGET_DIR は make test-browser と同じ値にしてビルドを使い回す。wasm-opt は CI に入れない。secret は使わない（fork でも通る）。
-      # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
-      - name: make check-choice-journey (TASK-748)
+      # 流した列と TAP を browser-test-results へ渡す。名前は本ごとに分ける。無ければ失敗にする（まとめ側の取りこぼしを防ぐ）。
+      # 保存は 1 日（同じ run の後続のジョブが読むだけ）。make test-browser を省いたときは出力が無いので一緒に省く。
+      - name: Upload shard results
+        if: steps.paths.outputs.run != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/browser-shard/
+          if-no-files-found: error
+          retention-days: 1
+
+  # ブラウザ試験の分割（browser-test-shard）の結果をまとめ、取りこぼしが無いことと件数を確かめる。
+  # 各本の流した列が scripts/test-browser.sh の割り当てと一致し、和が全体の列と一致し、本がちょうど 1〜n そろい、TAP の集計が読めて
+  # 失敗が 0 であることを scripts/merge-browser-shards.sh で確かめ、まとめた TAP で版上げ PR の件数の照合を行う。
+  # needs: browser-test-shard（1 本でも失敗すれば本ジョブは skip され、ci-complete が skipped を許容しないため CI 全体が失敗する）。
+  # always() は使わない。secret を参照しない。permissions はトップレベルの contents: read のまま（artifact は同じ run の読み取りだけ）。
+  # チェック名は ruleset の必須チェックに登録する。改名時は ruleset も同時に更新する。
+  # PR の差分だけの検査: browser-test-shard と同じ判定で run=false のときは、分割の出力（artifact）が無いので、取得・まとめ・
+  # 件数の照合の step だけを省く（試験の本体の出力を読む step だけ）。ジョブは常に success で終わる。
+  # 判定は artifact の有無ではなく自分の Detect changed paths の run で行う（run が false 以外なら、artifact の欠けは失敗にする）。
+  browser-test-results:
+    name: "browser test results (Chromium)"
+    needs: browser-test-shard
+    runs-on: ubuntu-latest
+    # 見込み 約 1 分（checkout と artifact の取得。2026-11-30。未計測）。
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 件数の照合が base（HEAD^1）との差分で版上げ PR かを判定するため
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Detect changed paths
+        id: paths
         env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-          SKIP_WASM_OPT: "1"
-        run: make check-choice-journey
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_SHA: ${{ github.sha }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci-changes.sh
 
-      # 配信用・試験用の 2 設定のビルド検査（BUILD-3・TASK-78 1/2）。compile した IR が配信する設定に入ることも確かめる。
-      # 大きさの関門は次の step（TASK-78 2/2）。wasm-opt は CI に入れない（SKIP_WASM_OPT は呼び出し元の値のまま）。
-      # ジョブ・needs・ruleset は変わらない。CARGO_TARGET_DIR は make test-browser と同じにして、ビルドを使い回す。
-      - name: make test-build-web (BUILD-3)
-        env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-        run: make test-build-web
+      - name: Download shard results
+        if: steps.paths.outputs.run != 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: browser-shard-*
+          path: ${{ runner.temp }}/browser-shards
 
-      # L2 の配布物の作成スクリプトの回帰テスト（TASK-112 1/2）。合成の配信物だけを使いビルドは要らない。
-      # Windows 向け（TASK-198）は、miniserve の Windows 版を固定版で取得し、固定値と照合してから実物の照合の試験に渡す。
-      # 実行はしない（Linux の runner では動かせない）。secret は使わない。
-      - name: make test-build-l2 (TASK-112・TASK-198)
-        run: |
-          set -euo pipefail
-          asset="miniserve-0.35.0-x86_64-pc-windows-msvc.exe"
-          work="${RUNNER_TEMP}/miniserve-windows"
-          mkdir -p "${work}"
-          curl -fsSLo "${work}/${asset}" \
-            "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/${asset}"
-          grep -F "  ${asset}" tools/l2/miniserve.sha256 | (cd "${work}" && sha256sum -c -)
-          L2_SERVER_WINDOWS="${work}/${asset}" make test-build-l2
-
-      # L2 の配布物の更新スクリプトの回帰テスト（TASK-116）。合成の配信物だけを使いビルドは要らない。secret は使わない。
-      # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
-      - name: make test-update-l2 (TASK-116)
-        run: make test-update-l2
-
-      # L2 の配布物の模擬環境での完走試験（TASK-112 2/2。DLV-13）。miniserve の linux musl 版を固定版で取得し、
-      # tools/l2/miniserve.sha256 の該当行と照合してから実行する（照合できなければ実行せず失敗。build-l2.mjs も同じ固定値で再照合する）。
-      # 試験は PATH=/usr/bin:/bin だけの環境で zip を展開・起動し、Chromium で CH-0〜CH-1 を 3 回完走する（scripts/test-l2-run.sh）。
-      # 同じ試験が、待ち受けが 127.0.0.1 だけで他のアドレスから拒否されることと、起動・マウントの時間の記録も行う（TASK-113）。
-      # 続けて、update-l2 で site/ を差し替えた zip の模擬環境での起動も確かめる（TASK-116。別 IR の web を同じ target でビルドする）。
-      # web は専用の target でビルドする（名前情報の strip がこのビルドだけに必要なため）。secret は使わない（fork でも通る）。
-      # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
-      - name: make test-l2-run (TASK-112・TASK-113)
-        run: |
-          set -euo pipefail
-          asset="miniserve-0.35.0-x86_64-unknown-linux-musl"
-          work="${RUNNER_TEMP}/miniserve"
-          mkdir -p "${work}"
-          curl -fsSLo "${work}/${asset}" \
-            "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/${asset}"
-          grep -F "  ${asset}" tools/l2/miniserve.sha256 | (cd "${work}" && sha256sum -c -)
-          chmod +x "${work}/${asset}"
-          L2_SERVER="${work}/${asset}" make test-l2-run
+      # 分割の結果の欠け・重なり・割り当てとの食い違い・失敗の試験を拾い、まとめた TAP を書く（scripts/merge-browser-shards.sh）。
+      - name: Merge shard results
+        if: steps.paths.outputs.run != 'false'
+        run: bash scripts/merge-browser-shards.sh "${RUNNER_TEMP}/browser-shards" "${RUNNER_TEMP}/browser-test.tap"
 
       # 版上げ PR の受け入れ確認 (2)（FEND-17・D-63・TASK-101）のブラウザ試験の件数。rust-test の同名 step と同じ規則。
+      # まとめた TAP の最後の集計は全分割の和で、分割しないときと同じ件数になる（scripts/merge-browser-shards.sh）。
       # make test-browser を省いたときは TAP が無いので一緒に省く（省く理由は rust-test の同名 step と同じ）。
       - name: Check browser test counts (version bump gate)
         if: steps.paths.outputs.run != 'false'
@@ -669,11 +660,127 @@ jobs:
           CI_EVENT_NAME: ${{ github.event_name }}
         run: bash scripts/check-frontend-bump.sh counts browser "${RUNNER_TEMP}/browser-test.tap"
 
+  # ブラウザ試験の関門のうち、試験の本体（browser-test-shard）以外を受け持つ（TASK-79。BUILD-4）。教材固有の語の検査・
+  # choice-journey・配信物の検査（make test-build-web。通信の手段の検査を含む）・L2 の試験・WASM の大きさと増加の関門・初回表示の目安。
+  # browser-test-shard と並べて needs を持たず常に実行する（待ち時間を足さないため）。ビルドはこのジョブの中で 1 つの CARGO_TARGET_DIR に
+  # 集めて使い回す。1 本でも失敗すれば本ジョブが失敗し、ci-complete が CI 全体を失敗にする（skipped も許容しない）。
+  # キャッシュは入れない。初回の実測の後に効果を測って足す（.claude/rules/github-actions.md の「入れる前に効果を測る」）。
+  # secret を参照しない。チェック名は ruleset の必須チェックが参照する。追加・改名時は ruleset も同時に更新する。
+  # 試験の本体を持たないため、PR の差分による省略（scripts/ci-changes.sh の run）は本ジョブでは使わない（どの step も省かない）。
+  browser-test:
+    name: "browser test (Chromium)"
+    runs-on: ubuntu-latest
+    # timeout は所要時間の 1.5 倍以上にする（#2037）。試験の本体を外した後の見込みは 約 9 分（main の run 46284672495・2026-11-29 の
+    # 後段の step が 約 4 分で、そのときは make test-browser のビルドを使い回していた。使い回しの無い分の前段のビルドを足した 2026-11-30 の
+    # 見積もりで未計測）に対して 30 分（余裕は約 230%）。実測が出たら見直す。根拠と以前の実測は docs/testing.md 5.465・.claude/rules/github-actions.md の棚卸し。
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # L2 の試験が使う miniserve の資産名。固定値（SHA256）は tools/l2/miniserve.sha256 が一か所の正
+      MINISERVE_LINUX: miniserve-0.35.0-x86_64-unknown-linux-musl
+      MINISERVE_WINDOWS: miniserve-0.35.0-x86_64-pc-windows-msvc.exe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # WASM の gzip の増加の関門が base（HEAD^1）を同じ手順でビルドするため
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        # rust-toolchain.toml の channel（stable）・component・target（wasm32）を rustup が導入する。
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
+
+      - name: Verify installed toolchain
+        run: bash scripts/ci-rust-toolchain.sh
+
+      - name: Install pinned wasm-bindgen CLI
+        # 版固定 + SHA256 検証済みのプリビルトバイナリを導入する（版と SHA256 は上の env。取得の再試行つき。scripts/ci-install-wasm-bindgen.sh）
+        run: bash scripts/ci-install-wasm-bindgen.sh
+
+      # L2 の試験（make test-build-l2・make test-l2-run）が使う miniserve を、試験の step より前に固定版で取得し、
+      # tools/l2/miniserve.sha256 の該当行と照合する（照合できなければ置かずに失敗。build-l2.mjs も同じ固定値で再照合する）。
+      # 前に置くのは、通信の失敗を試験の失敗と分けて早く知らせるため。取得は再試行つき（scripts/ci-fetch-miniserve.sh）。
+      - name: Fetch pinned miniserve (TASK-112・TASK-198)
+        run: bash scripts/ci-fetch-miniserve.sh "${RUNNER_TEMP}/miniserve" "${MINISERVE_LINUX}" "${MINISERVE_WINDOWS}"
+
+      - name: Setup Node.js
+        # 版は package.json の engines.node（docs/toolchain.md が一か所の正）から読む。
+        # 一体型のキャッシュは PR からの汚染を避けるため使わない。
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      # エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査と、その回帰テスト（#2034。#2031 で既存の違反が 0 件）。
+      # node だけで動き、版が固定されているのはこのジョブの Setup Node.js なので、ここに置く。npm ci より前に置くのは、
+      # npm・ブラウザに依存せず数秒で終わり、違反を早く知らせるため。secret・通信・submodule を使わないので fork でも通る。
+      - name: make check-generic-words (W-22)
+        run: |
+          set -euo pipefail
+          make check-generic-words
+          make test-check-generic-words
+          make test-browser-durations
+
+      - name: Install npm dependencies
+        # Playwright の版は package-lock.json で固定されている
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      # 試験の設定の wasm の include_bytes! は clean-room では確かめられないため、ここでも兄弟なしを前提として確かめる（TASK-89）。
+      - name: Check sibling-free checkout (BUILD-14)
+        run: make check-sibling-free
+
+      # 入力欄のない教材の完走の道具を、設定ファイル（tools/browser/choice-journey/*.json）の全件で流す（TASK-748 2/2）。
+      # 設定ごと・CSP あり／なしごとに完走させ、設定の期待（完走・止まる位置・達成の数・外部通信 0・ページ内エラー 0 など）と照合する。
+      # CARGO_TARGET_DIR は後続の step と同じ値にしてビルドを使い回す。wasm-opt は CI に入れない。secret は使わない（fork でも通る）。
+      - name: make check-choice-journey (TASK-748)
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+          SKIP_WASM_OPT: "1"
+        run: make check-choice-journey
+
+      # 配信用・試験用の 2 設定のビルド検査（BUILD-3・TASK-78 1/2）。compile した IR が配信する設定に入ることも確かめる。
+      # 大きさの関門は後の step（TASK-78 2/2）。wasm-opt は CI に入れない（SKIP_WASM_OPT は呼び出し元の値のまま）。
+      # CARGO_TARGET_DIR は前の step と同じにして、ビルドを使い回す。
+      - name: make test-build-web (BUILD-3)
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+        run: make test-build-web
+
+      # L2 の配布物の作成スクリプトの回帰テスト（TASK-112 1/2）。合成の配信物だけを使いビルドは要らない。
+      # Windows 向け（TASK-198）は、前の step が固定版で取得し固定値と照合した miniserve の Windows 版を、実物の照合の試験に渡す。
+      # 実行はしない（Linux の runner では動かせない）。secret は使わない。
+      - name: make test-build-l2 (TASK-112・TASK-198)
+        run: L2_SERVER_WINDOWS="${RUNNER_TEMP}/miniserve/${MINISERVE_WINDOWS}" make test-build-l2
+
+      # L2 の配布物の更新スクリプトの回帰テスト（TASK-116）。合成の配信物だけを使いビルドは要らない。secret は使わない。
+      - name: make test-update-l2 (TASK-116)
+        run: make test-update-l2
+
+      # L2 の配布物の模擬環境での完走試験（TASK-112 2/2。DLV-13）。前の step が固定版で取得し tools/l2/miniserve.sha256 の該当行と
+      # 照合した miniserve の linux musl 版を使う（build-l2.mjs も同じ固定値で再照合する）。
+      # 試験は PATH=/usr/bin:/bin だけの環境で zip を展開・起動し、Chromium で CH-0〜CH-1 を 3 回完走する（scripts/test-l2-run.sh）。
+      # 同じ試験が、待ち受けが 127.0.0.1 だけで他のアドレスから拒否されることと、起動・マウントの時間の記録も行う（TASK-113）。
+      # 続けて、update-l2 で site/ を差し替えた zip の模擬環境での起動も確かめる（TASK-116。別 IR の web を同じ target でビルドする）。
+      # web は専用の target でビルドする（名前情報の strip がこのビルドだけに必要なため）。secret は使わない（fork でも通る）。
+      - name: make test-l2-run (TASK-112・TASK-113)
+        run: L2_SERVER="${RUNNER_TEMP}/miniserve/${MINISERVE_LINUX}" make test-l2-run
+
       # 版上げ PR の受け入れ確認 (3)（FEND-17・D-63・TASK-101 2/2）の配信用 WASM の gzip -9 の増加 +10%。
       # 版上げ PR のときだけ、base（HEAD^1）と HEAD を同じ手順でビルドして比べる（fetch-depth: 2 で足りる。判定はスクリプトの中。skip も log に残す）。
       # 基点は repo に記録せず、同じ runner の同じジョブで測る。wasm-opt は CI に入れず、両側とも SKIP_WASM_OPT=1 の基点で比べる
       # （binaryen を足すと供給網の面と SHA256 の固定が増える）。rust-toolchain.toml と wasm-bindgen の版が base と違う PR は、別の PR で先に上げる。
-      # CARGO_TARGET_DIR は make test-browser と同じ値にして、依存のビルドを使い回す。
+      # CARGO_TARGET_DIR は前の step と同じ値にして、依存のビルドを使い回す。
       # 限界: ci.yml 自体と Cargo.toml の [profile.release] の書き換えは防げない。ai-review とレビュースレッドの解決必須で補う。
       - name: Check WASM gzip growth (version bump gate)
         env:
@@ -684,8 +791,7 @@ jobs:
       # WASM の大きさの関門（TASK-78 2/2。BUILD-3・DLV-27）。配信する設定の WASM の gzip -9 が 1,048,576 bytes 以下であることを、
       # 版上げかどうかによらず PR と push の両方で確かめる（判定は scripts/check-wasm-size.sh。基点つきの JSON をログに残す）。
       # wasm-opt は CI に入れず（TASK-101 2/2 と同じ理由）、SKIP_WASM_OPT=1 の未適用の値で判定する。未適用の値は適用後より大きい見込みで、厳しい側の判定になる。
-      # CARGO_TARGET_DIR は make test-browser と同じ値にして、release の配信する設定のビルドを使い回す。
-      # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
+      # CARGO_TARGET_DIR は前の step と同じ値にして、release の配信する設定のビルドを使い回す。
       - name: Check WASM size (1MB gate)
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
@@ -698,8 +804,7 @@ jobs:
       # 初回表示の 3 秒の目安（TASK-108 2/2。DLV-5）。IR つきの直接リンクで操作できるまでを 10 回測り、中央値・最大とも 3 秒以内かを見る。
       # 必須の関門ではない: 超過は ::warning:: の注記だけでジョブを赤くしない（共有の runner の揺れを退行と区別できないため。
       # 必須にするかは人が決める。docs/measurement.md §9）。測定の失敗と結果の形の不正は失敗にする（fail-closed）。
-      # 判定の回帰テストは check ジョブの make test-measure-result の (i)。wasm-opt は CI に入れない（上の step と同じ理由）。
-      # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。secret は使わない。
+      # 判定の回帰テストは check ジョブの make test-measure-result の (i)。wasm-opt は CI に入れない（上の step と同じ理由）。secret は使わない。
       - name: Check first paint (3 s guide, warning only)
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
@@ -755,6 +860,8 @@ jobs:
       - check
       - rust-lint
       - rust-test
+      - browser-test-shard
+      - browser-test-results
       - browser-test
       - test-hooks
       - test-hooks-macos

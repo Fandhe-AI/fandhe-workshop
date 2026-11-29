@@ -6,8 +6,9 @@
 #     ci.yml の test-hooks-macos ジョブの実行可否（if:）と、ci-complete が test-hooks-macos の skipped を
 #     許容するかの判定が、この出力を読む。キー名・形式は ci.yml との契約のため、変える場合は同時に直す。
 #     macOS ランナーは起動待ちが長く課金も高いため、フック関連の変更が無い場合は ubuntu のみにする。
-#   run=<true|false>・reason=<理由>。ci.yml の rust-test・browser-test が、試験の本体の step（make test・make test-browser と、
-#     その出力を読む件数の照合・所要時間の集計）の `if: steps.paths.outputs.run != 'false'` で読む。false になるのは、
+#   run=<true|false>・reason=<理由>。ci.yml の rust-test・browser-test-shard・browser-test-results が、試験の本体の step
+#     （make test・make test-browser と、その出力を読む件数の照合・所要時間の集計・分割の結果の保存とまとめ）の
+#     `if: steps.paths.outputs.run != 'false'` で読む。false になるのは、
 #     pull_request で、変更が SKIP_PATHS（その step が読まないパス）だけのときに限る。理由は次のどれか:
 #       event（pull_request 以外。main への push は常に全体を検査する）・diff-failed（差分を取れない）・empty（変更なし）・
 #       special-mode（symlink・submodule の変更）・grep-failed（判定の異常）・always-run（ALWAYS_PATHS に当たる）・

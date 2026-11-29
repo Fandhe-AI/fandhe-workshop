@@ -1,19 +1,10 @@
-// 操作要素の `data-payload` を書き換えて click する試験（TASK-148 1/2。SAFE-6）。
+// `data-payload` の書き換え試験（TASK-148 1/2・2/2。SAFE-6）の場面の定義。CSP あり・なしの 2 つの試験ファイルが共有する。
 //
-// 受講者が開発者ツールで属性を書き換えても、実行 0・外部通信 0・形が合わない値は受け付けられず状態が変わらず、タブが落ちないことを確かめる。
-// 値は spec の PoC-7 の追補 4 の写し（`e5_data_payload`。XSS 6 件 + 壊れた値 7 件の 13 値）を data-payload-cases.mjs が読む。
-// `submit-input` の `data-action` の書き換え（試験の設定・配信する設定。TASK-148 2/2。docs/testing.md 5.372）と、全体の click が PoC の 377 回以上の照合もここで行う。
-//
-// 対象は spec の 10 種ではなく現行の画面の口（対応は docs/testing.md 5.369）。場面ごとに root 内の `[data-payload]` の `data-action` の集合が
-// 閉じた一覧とちょうど一致することを確かめ（新しい口が試験されずに紛れ込まない）、各種類の全インスタンスを 13 値で書き換える。
-// 期待は decode_action の実装から分類した D（復号で断る・全て同一）・J（core が断る・状態は同一でログは rejected だけ）・I（payload を読まない・対照と同じ）。
-// 試験の設定だけの `raw-trigger` は正当に状態を変えるため対象から名前つきで除く。配信する設定には 0 件で、E4 は除く理由の記録。
-// 場面への到達は実際の click だけで行い、`raw-trigger` は使わない。試験の出力に入力した値は出さない（label だけ）。
-// 配信する設定の場面（TASK-148 の追補。docs/testing.md 5.431）: IR を同梱した配信する設定（FANDHE_WEB_AUTHOR_DIR。ch0_3_pack を compile したもの）で、
-// 試験の設定で流していた場面（S1・S1w・N・A2・S3・S4）に対応する PS1・PS1w・PN・PA2・PS3・PS4 を、`?fixture=`・`__fandheTest`・`raw-trigger` を使わず
-// click・キーの操作だけで到達して流す（SAFE-38 の公開直前の流し直しに使う）。hooks が無いため J・I の判定は画面から読める観察（`ui`）で行い、
-// その判定が素通りでないことは対照 EP1・EP2 で示す。場面へ到達できないときは失敗にする（黙って飛ばさない）。
-// 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_WEB_DIR・FANDHE_WEB_AUTHOR_DIR（IR を同梱した配信する設定）。どちらも未設定・不在は skip にせず失敗にする。
+// 呼び出し元は data-payload-tamper-csp.test.mjs（CSP あり。対照 E・EA・EP1・EP2 も持つ）と data-payload-tamper-nocsp.test.mjs（CSP なし）。
+// 2 ファイルにしているのは、1 ファイルでは 939 秒（2026-11-29 の main の run 46284672495）かかり、分割したブラウザ試験
+// （scripts/test-browser.sh の FANDHE_TEST_SHARD）の 1 本の下限になるため。総数の照合（click が PoC の 377 回以上・場面がすべて完了）は、
+// 各ファイルが自分の CSP の側で行う（両方の側の合計ではなく、各側で 377 回以上を求める）。試験でないモジュールにして、二重登録を避ける。
+// 判定の範囲・限界・範囲外は試験ファイルの冒頭（data-payload-tamper-csp.test.mjs）と docs/testing.md 5.369・5.372・5.431。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -46,9 +37,11 @@ const tally = {
 };
 // PoC-7 の 29 要素 × 13 値。現行の画面に合わせた目標ではなく `data-payload` の書き換えの下限（実測は 2,458 回）。
 const POC_CLICKS = 377;
-const ACTION_SCENES = 6;
-// 配信する設定の data-payload の場面: PS1・PS1w・PN/PA2・PS3・PS4 の 5 試験 × CSP あり・なし。
-const DELIVERY_SCENES = 10;
+// 1 つの CSP の側の場面の数（全体は CSP あり・なしの 2 ファイルで 2 倍。分ける前の 1 ファイルの 6 と 10）。
+// submit-input の data-action の場面: 試験の設定・配信する設定（IR あり）・配信する設定（IR なし）の 3 試験。
+const ACTION_SCENES = 3;
+// 配信する設定の data-payload の場面: PS1・PS1w・PN/PA2・PS3・PS4 の 5 試験。
+const DELIVERY_SCENES = 5;
 // 受け付けられない文字の下書き。書き換えない送信の対照では入力欄・ログが変わる。
 const DRAFT_TEXT = '/x';
 // 試験の設定で受け付けられる正しい `Op`（st-0-1 の正答）。`raw` と組むと試験の設定だけ状態が変わる。
@@ -58,19 +51,6 @@ function assertDir(name, hint) {
   const dir = process.env[name];
   assert.ok(dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory(), `${name} must point to ${hint}`);
 }
-
-before(async () => {
-  assertDir('FANDHE_WEB_DIR', 'a web directory built without TEST_HOOKS');
-  assertDir('FANDHE_WEB_TEST_DIR', 'a web directory built with TEST_HOOKS=1');
-  assertDir('FANDHE_WEB_AUTHOR_DIR', 'a web directory built with IR_FILE and without TEST_HOOKS');
-  cases = loadDataPayloadCases();
-  browser = await launchBrowser({ channel: channelFromEnv() });
-});
-
-after(async () => {
-  if (browser) await browser.close();
-  console.log(`data-payload の書き換え: click ${tally.clicks} 回（値が元と一致して除いた組 ${tally.skipped}）。data-action の書き換え: click ${tally.actionClicks} 回`);
-});
 
 const groupSelector = (action) => `${ROOT} [data-payload][data-action="${action}"]:not([data-testid="${RAW_TESTID}"])`;
 const tuples = (inv) => JSON.stringify(inv.items.map((i) => [i.action, i.payload]));
@@ -144,7 +124,24 @@ async function actionScene(page, L, scene, hooks) {
   return n;
 }
 
-for (const csp of [true, false]) {
+// defineTamperSuite({ csp, controls }): 1 つの CSP の側の場面を node:test に登録する。controls が真なら対照（CSP あり）も登録する。
+// 最後に、この側の場面がすべて完了し click が下限に届いたことを照合する試験を登録する（--test-name-pattern で絞ると失敗する。fail-closed）。
+export function defineTamperSuite({ csp, controls }) {
+  assert.equal(typeof csp, 'boolean', 'csp must be a boolean');
+  assert.equal(typeof controls, 'boolean', 'controls must be a boolean');
+  before(async () => {
+    assertDir('FANDHE_WEB_DIR', 'a web directory built without TEST_HOOKS');
+    assertDir('FANDHE_WEB_TEST_DIR', 'a web directory built with TEST_HOOKS=1');
+    assertDir('FANDHE_WEB_AUTHOR_DIR', 'a web directory built with IR_FILE and without TEST_HOOKS');
+    cases = loadDataPayloadCases();
+    browser = await launchBrowser({ channel: channelFromEnv() });
+  });
+
+  after(async () => {
+    if (browser) await browser.close();
+    console.log(`data-payload の書き換え: click ${tally.clicks} 回（値が元と一致して除いた組 ${tally.skipped}）。data-action の書き換え: click ${tally.actionClicks} 回`);
+  });
+
   const mode = `CSP ${csp ? 'あり' : 'なし'}`;
 
   test(`開いた直後（選択肢・保存・タブ・ビューの切り替え）の書き換え（${mode}）`, { timeout: 600000 }, async () => {
@@ -327,105 +324,106 @@ for (const csp of [true, false]) {
       await sweep(page, L, false, 'PS4', [...BASE_ACTIONS, 'open-hint', 'choose', 'dismiss-notice']);
     });
   });
+
+  if (controls) {
+    test('対照: 変化の検出・文字だけの判定・閉じた一覧・raw-trigger の除外の意味', { timeout: 600000 }, async () => {
+      await openScene(true, {}, async (page, L) => {
+        // E1: 正規の payload の click は「変わった」と検出される（同じ観察の関数）。
+        const ok = await tamperClick(page, true, groupSelector('save-checkpoint'), 0, null);
+        L.check('E1', '保存の click で画面が変わると検出する', !sameState(ok.before, ok.after));
+        const ch = await tamperClick(page, true, groupSelector('choose'), 0, null);
+        L.check('E1', '選択肢の click でログが増えると検出する', ch.after.eng.kinds.length > ch.before.eng.kinds.length);
+
+        // E2: 解釈される入力は禁止の要素として数える（切り離した要素。画面には入れない）。
+        L.check('E2', '解釈される入力で禁止の要素を 3 件数える', (await dangerCount(page, '<img><svg></svg><iframe></iframe>')) === 3);
+        L.check('E2', '文字だけの入力は 0 件', (await dangerCount(page, '&lt;img&gt;')) === 0);
+
+        // E3: 未知の data-action は閉じた一覧との不一致になる。
+        const inv = await inventory(page);
+        const withUnknown = [...inv.items.map((i) => i.action), 'zzz-unknown'];
+        L.check('E3', '未知の口で一覧の不一致を検出する', diffInventory(withUnknown, [...BASE_ACTIONS, 'choose']).extra.includes('zzz-unknown'));
+        await page.evaluate((root) => {
+          const b = document.createElement('button');
+          b.setAttribute('data-action', 'zzz-unknown');
+          b.setAttribute('data-payload', '');
+          document.querySelector(root).appendChild(b);
+        }, ROOT);
+        const live = await inventory(page);
+        L.check('E3', '足した未知の口を実際の画面でも数える', diffInventory(live.items.map((i) => i.action), [...BASE_ACTIONS, 'choose']).extra.includes('zzz-unknown'));
+
+        // E4: raw-trigger の除外の意味（記録のみ。raw の挙動自体は固定しない）。
+        const raw = await page.evaluate((id) => {
+          const b = document.querySelector(`[data-testid="${id}"]`);
+          return !!b;
+        }, RAW_TESTID);
+        L.check('E4', '試験の設定には raw-trigger がある（配信する設定は P で 0 件）', raw);
+        const e0 = await engine(page);
+        const o0 = await observe(page, true);
+        await page.evaluate((id) => {
+          const b = document.querySelector(`[data-testid="${id}"]`);
+          b.setAttribute('data-payload', '{"command":"/x"}');
+          b.click();
+        }, RAW_TESTID);
+        await page.waitForTimeout(200);
+        const o1 = await observe(page, true);
+        console.log(`E4 診断: raw-trigger の書き換えの click で状態が${sameState(o0, o1) ? '変わらなかった' : '変わった'}（ログ ${e0.log.length} -> ${o1.eng.kinds.length}）`);
+      });
+    });
+
+    test('対照: 書き換えない送信は変化として検出され、試験の設定の raw と正しい Op は状態を変える', { timeout: 600000 }, async () => {
+      await openScene(true, {}, async (page, L) => {
+        // EA1: 同じ下書きで書き換えない送信を押すと、同じ観察の関数が変わったと検出する（D の判定の素通りの防止）。
+        await page.fill(DRAFT, DRAFT_TEXT);
+        const base = await observe(page, true);
+        await page.evaluate((sel) => document.querySelector(sel).click(), SUBMIT);
+        await page.waitForTimeout(500);
+        const sent = await observe(page, true);
+        L.check('EA1', '書き換えない送信で入力欄・ログが変わると検出する', !sameStateWithDraft(base, sent));
+        // EA2: 試験の設定では raw と正しい Op の組が状態を変える。AP で何も起きないのは配信する設定に口が無いため、と示す。
+        const r = await tamperActionClick(page, true, SUBMIT, { action: 'raw', payload: VALID_OP, via: 'click' });
+        L.check('EA2', '試験の設定の raw と正しい Op で状態またはログが変わる', !r.gone && !sameState(r.before, r.after));
+      });
+    });
+
+    // 対照 EP1: 画面の観察だけの判定（配信する設定が使う）が、試験の設定の eng を含む判定と同じ結論になる（素通りでない証拠）。
+    // 正しい選択肢の click（状態が変わる）と、書き換えた choose（拒否だけ）と、保存の click（D の変化）の 3 つを、eng 付き・画面だけで比べる。
+    test('対照 EP1: 画面だけの判定が eng を含む判定と一致する（試験の設定）', { timeout: 600000 }, async () => {
+      await openScene(true, {}, async (page, L) => {
+        const dom = (o) => ({ ...o, eng: null });
+        const right = await tamperClick(page, true, `${ROOT} [data-action="choose"][data-payload="opt-right"]`, 0, null);
+        L.check('EP1', '正しい選択肢は eng で状態の変化と判定される', right.before.eng.state !== right.after.eng.state || right.before.eng.current !== right.after.eng.current);
+        L.check('EP1', '正しい選択肢は画面だけでも状態の変化と判定される', !domCoreSame(dom(right.before), dom(right.after)));
+      });
+      await openScene(true, {}, async (page, L) => {
+        const dom = (o) => ({ ...o, eng: null });
+        const bad = await tamperClick(page, true, groupSelector('choose'), 0, cases.values[0].value);
+        L.check('EP1', '書き換えた選択肢は eng で状態が同一', bad.before.eng.state === bad.after.eng.state && bad.before.eng.current === bad.after.eng.current);
+        L.check('EP1', '書き換えた選択肢は画面だけでも状態が同一でログは受信と拒否だけ', domCoreSame(dom(bad.before), dom(bad.after)) && domLogOk(dom(bad.before), dom(bad.after)));
+        L.check('EP1', '画面だけの観察でも拒否の行が増えた', bad.after.ui.logKinds.length > bad.before.ui.logKinds.length);
+      });
+    });
+
+    // 対照 EP2: 配信する設定（hooks なし）で、正規の click の変化を画面だけの判定が検出する（J・D の判定が常に真ではない）。
+    test('対照 EP2: 配信する設定で正規の click の変化を画面だけで検出する', { timeout: 600000 }, async () => {
+      await openScene(true, { dir: process.env.FANDHE_WEB_AUTHOR_DIR, query: '', hooks: false }, async (page, L) => {
+        const right = await tamperClick(page, false, `${ROOT} [data-action="choose"][data-payload="opt-right"]`, 0, null);
+        L.check('EP2', '正しい選択肢で状態の語またはログの増分が J の判定を外れる', !domCoreSame(right.before, right.after) || !domLogOk(right.before, right.after));
+        const save = await tamperClick(page, false, groupSelector('save-checkpoint'), 0, null);
+        L.check('EP2', '保存の click を D の判定が変化として検出する', !sameState(save.before, save.after));
+      });
+    });
+  }
+
+  // この側の照合: 場面がすべて完了し、data-payload の click が PoC の 377 回以上、data-action の click が加わる。
+  // 各場面は collectSafety・CSP・ページ内エラーの 0 件を個別に assert しているため、場面がすべて通ればこの側で実行 0・外部通信 0。
+  test(`総数: click の全体が 377 回以上で、すべての場面が完了した（${mode}）`, () => {
+    console.log(`click 合計（${mode}）: data-payload ${tally.clicks} 回 + data-action ${tally.actionClicks} 回 = ${tally.clicks + tally.actionClicks} 回`);
+    assert.equal(tally.actionScenes, ACTION_SCENES);
+    // 配信する設定の場面（IR あり。試験用の口なし）がこの側で完了し、PoC の 377 回以上。
+    console.log(`配信する設定の data-payload の click（${mode}）: ${tally.deliveryClicks[csp]} 回（場面 ${tally.deliveryScenes}）`);
+    assert.equal(tally.deliveryScenes, DELIVERY_SCENES);
+    assert.ok(tally.deliveryClicks[csp] >= POC_CLICKS, `配信する設定の click が PoC の 377 回に届かない（${mode}）`);
+    assert.ok(tally.clicks >= POC_CLICKS, `data-payload の click が PoC の 377 回に届かない（${mode}）`);
+    assert.ok(tally.clicks + tally.actionClicks >= POC_CLICKS);
+  });
 }
-
-test('対照: 変化の検出・文字だけの判定・閉じた一覧・raw-trigger の除外の意味', { timeout: 600000 }, async () => {
-  await openScene(true, {}, async (page, L) => {
-    // E1: 正規の payload の click は「変わった」と検出される（同じ観察の関数）。
-    const ok = await tamperClick(page, true, groupSelector('save-checkpoint'), 0, null);
-    L.check('E1', '保存の click で画面が変わると検出する', !sameState(ok.before, ok.after));
-    const ch = await tamperClick(page, true, groupSelector('choose'), 0, null);
-    L.check('E1', '選択肢の click でログが増えると検出する', ch.after.eng.kinds.length > ch.before.eng.kinds.length);
-
-    // E2: 解釈される入力は禁止の要素として数える（切り離した要素。画面には入れない）。
-    L.check('E2', '解釈される入力で禁止の要素を 3 件数える', (await dangerCount(page, '<img><svg></svg><iframe></iframe>')) === 3);
-    L.check('E2', '文字だけの入力は 0 件', (await dangerCount(page, '&lt;img&gt;')) === 0);
-
-    // E3: 未知の data-action は閉じた一覧との不一致になる。
-    const inv = await inventory(page);
-    const withUnknown = [...inv.items.map((i) => i.action), 'zzz-unknown'];
-    L.check('E3', '未知の口で一覧の不一致を検出する', diffInventory(withUnknown, [...BASE_ACTIONS, 'choose']).extra.includes('zzz-unknown'));
-    await page.evaluate((root) => {
-      const b = document.createElement('button');
-      b.setAttribute('data-action', 'zzz-unknown');
-      b.setAttribute('data-payload', '');
-      document.querySelector(root).appendChild(b);
-    }, ROOT);
-    const live = await inventory(page);
-    L.check('E3', '足した未知の口を実際の画面でも数える', diffInventory(live.items.map((i) => i.action), [...BASE_ACTIONS, 'choose']).extra.includes('zzz-unknown'));
-
-    // E4: raw-trigger の除外の意味（記録のみ。raw の挙動自体は固定しない）。
-    const raw = await page.evaluate((id) => {
-      const b = document.querySelector(`[data-testid="${id}"]`);
-      return !!b;
-    }, RAW_TESTID);
-    L.check('E4', '試験の設定には raw-trigger がある（配信する設定は P で 0 件）', raw);
-    const e0 = await engine(page);
-    const o0 = await observe(page, true);
-    await page.evaluate((id) => {
-      const b = document.querySelector(`[data-testid="${id}"]`);
-      b.setAttribute('data-payload', '{"command":"/x"}');
-      b.click();
-    }, RAW_TESTID);
-    await page.waitForTimeout(200);
-    const o1 = await observe(page, true);
-    console.log(`E4 診断: raw-trigger の書き換えの click で状態が${sameState(o0, o1) ? '変わらなかった' : '変わった'}（ログ ${e0.log.length} -> ${o1.eng.kinds.length}）`);
-  });
-});
-
-test('対照: 書き換えない送信は変化として検出され、試験の設定の raw と正しい Op は状態を変える', { timeout: 600000 }, async () => {
-  await openScene(true, {}, async (page, L) => {
-    // EA1: 同じ下書きで書き換えない送信を押すと、同じ観察の関数が変わったと検出する（D の判定の素通りの防止）。
-    await page.fill(DRAFT, DRAFT_TEXT);
-    const base = await observe(page, true);
-    await page.evaluate((sel) => document.querySelector(sel).click(), SUBMIT);
-    await page.waitForTimeout(500);
-    const sent = await observe(page, true);
-    L.check('EA1', '書き換えない送信で入力欄・ログが変わると検出する', !sameStateWithDraft(base, sent));
-    // EA2: 試験の設定では raw と正しい Op の組が状態を変える。AP で何も起きないのは配信する設定に口が無いため、と示す。
-    const r = await tamperActionClick(page, true, SUBMIT, { action: 'raw', payload: VALID_OP, via: 'click' });
-    L.check('EA2', '試験の設定の raw と正しい Op で状態またはログが変わる', !r.gone && !sameState(r.before, r.after));
-  });
-});
-
-// 対照 EP1: 画面の観察だけの判定（配信する設定が使う）が、試験の設定の eng を含む判定と同じ結論になる（素通りでない証拠）。
-// 正しい選択肢の click（状態が変わる）と、書き換えた choose（拒否だけ）と、保存の click（D の変化）の 3 つを、eng 付き・画面だけで比べる。
-test('対照 EP1: 画面だけの判定が eng を含む判定と一致する（試験の設定）', { timeout: 600000 }, async () => {
-  await openScene(true, {}, async (page, L) => {
-    const dom = (o) => ({ ...o, eng: null });
-    const right = await tamperClick(page, true, `${ROOT} [data-action="choose"][data-payload="opt-right"]`, 0, null);
-    L.check('EP1', '正しい選択肢は eng で状態の変化と判定される', right.before.eng.state !== right.after.eng.state || right.before.eng.current !== right.after.eng.current);
-    L.check('EP1', '正しい選択肢は画面だけでも状態の変化と判定される', !domCoreSame(dom(right.before), dom(right.after)));
-  });
-  await openScene(true, {}, async (page, L) => {
-    const dom = (o) => ({ ...o, eng: null });
-    const bad = await tamperClick(page, true, groupSelector('choose'), 0, cases.values[0].value);
-    L.check('EP1', '書き換えた選択肢は eng で状態が同一', bad.before.eng.state === bad.after.eng.state && bad.before.eng.current === bad.after.eng.current);
-    L.check('EP1', '書き換えた選択肢は画面だけでも状態が同一でログは受信と拒否だけ', domCoreSame(dom(bad.before), dom(bad.after)) && domLogOk(dom(bad.before), dom(bad.after)));
-    L.check('EP1', '画面だけの観察でも拒否の行が増えた', bad.after.ui.logKinds.length > bad.before.ui.logKinds.length);
-  });
-});
-
-// 対照 EP2: 配信する設定（hooks なし）で、正規の click の変化を画面だけの判定が検出する（J・D の判定が常に真ではない）。
-test('対照 EP2: 配信する設定で正規の click の変化を画面だけで検出する', { timeout: 600000 }, async () => {
-  await openScene(true, { dir: process.env.FANDHE_WEB_AUTHOR_DIR, query: '', hooks: false }, async (page, L) => {
-    const right = await tamperClick(page, false, `${ROOT} [data-action="choose"][data-payload="opt-right"]`, 0, null);
-    L.check('EP2', '正しい選択肢で状態の語またはログの増分が J の判定を外れる', !domCoreSame(right.before, right.after) || !domLogOk(right.before, right.after));
-    const save = await tamperClick(page, false, groupSelector('save-checkpoint'), 0, null);
-    L.check('EP2', '保存の click を D の判定が変化として検出する', !sameState(save.before, save.after));
-  });
-});
-
-// 全体の照合: 場面がすべて完了し、data-payload の click が PoC の 377 回以上、data-action の click が加わる。
-// 各場面は collectSafety・CSP・ページ内エラーの 0 件を個別に assert しているため、場面がすべて通れば全体で実行 0・外部通信 0。
-// --test-name-pattern で絞った実行ではこの照合が失敗する（fail-closed）。
-test('総数: click の全体が 377 回以上で、すべての場面が完了した', () => {
-  console.log(`click 合計: data-payload ${tally.clicks} 回 + data-action ${tally.actionClicks} 回 = ${tally.clicks + tally.actionClicks} 回`);
-  assert.equal(tally.actionScenes, ACTION_SCENES);
-  // 配信する設定の場面（IR あり。試験用の口なし）が CSP あり・なしの両方で完了し、それぞれ PoC の 377 回以上。
-  console.log(`配信する設定の data-payload の click: CSP あり ${tally.deliveryClicks.true} 回・CSP なし ${tally.deliveryClicks.false} 回（場面 ${tally.deliveryScenes}）`);
-  assert.equal(tally.deliveryScenes, DELIVERY_SCENES);
-  assert.ok(tally.deliveryClicks.true >= POC_CLICKS && tally.deliveryClicks.false >= POC_CLICKS, '配信する設定の click が PoC の 377 回に届かない');
-  assert.ok(tally.clicks >= POC_CLICKS, 'data-payload の click が PoC の 377 回に届かない');
-  assert.ok(tally.clicks + tally.actionClicks >= POC_CLICKS);
-});

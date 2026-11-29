@@ -82,6 +82,7 @@ cat <<'EOF'
   test-inventory-deps          scripts/test-inventory-deps.sh          依存の棚卸し自体の回帰テスト（通信なし）
   test-upstream-impact         scripts/test-upstream-impact.sh         影響する Step の洗い出し道具の回帰テスト（通信なし。CI 未組み込み）
   test-browser                 scripts/test-browser.sh                 ブラウザ試験（Playwright の共通ヘルパ + 最小の画面 + keydown + 対照の自己確認。FANDHE_BROWSER_CHANNEL=chrome で原本）
+  test-browser-shards          scripts/test-browser-shards.sh          ブラウザ試験の分割の割り当てと分割の結果のまとめの回帰テスト（ビルドなし）
   test-build-pack-bin          scripts/test-build-pack-bin.sh          fandhe-pack の前提バイナリの解決が CARGO_TARGET_DIR に追従することの回帰テスト（遅い）
   build-pack-release           scripts/build-pack-release.sh           fandhe-pack の配布用の実行ファイルをビルドし、アーキテクチャの検査・動的リンク先の検査（macOS は libSystem だけ）・煙試験・梱包（依存のライセンス文 THIRD-PARTY-LICENSES 同梱）・展開した配布物での validate・test・sha256 まで行う（既定 aarch64-apple-darwin）
   test-build-pack-release      scripts/test-build-pack-release.sh      配布用の実行ファイルの作成スクリプトの回帰テスト（偽の実行ファイル。ビルドなし）
