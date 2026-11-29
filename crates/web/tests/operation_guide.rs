@@ -11,7 +11,7 @@ use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_core::learner_os::LearnerOs;
 use fandhe_workshop_web::host::EngineHost;
 use fandhe_workshop_web::modifier_key::{
-    copy_key_hint, modifier_label, operation_guide, paste_key_hint, OPERATION_KEYS,
+    copy_key_hint, modifier_label, operation_guide, paste_key_hint, KEY_SEP_CLASS, OPERATION_KEYS,
 };
 use fandhe_workshop_web::parts::Component;
 
@@ -26,6 +26,21 @@ fn choose(host: &mut EngineHost, value: &str) {
     if let Some(a) = EngineHost::decode_action("os", value) {
         host.update(a);
     }
+}
+
+/// タグを除いた文字（`textContent` の代わり）。属性値に `>` を含まない描画だけを相手にする。
+fn strip_tags(html: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// 描画の `op-guide` の一覧（`<ul ...>...</ul>`）を切り出す。
@@ -96,9 +111,22 @@ fn ホストへ渡した_os_が束縛値と描画に届き_dirty_は立たない
         assert!(guide.contains("data-bind-text=\"key_hint\""), "{guide}");
         assert!(guide.contains("data-testid=\"key-hint\""), "{guide}");
         assert_eq!(guide.matches("<li").count(), 6, "{guide}");
+        // 項目の文字（タグを除いたもの）は「キー: 働き」のまま。4 つの操作のキーは `kbd` の粒で、区切りの「:」は
+        // 見た目からだけ隠す（#2277。読み上げと textContent は変えない）。
+        let plain = strip_tags(guide);
         for item in operation_guide(os).iter().filter(|i| !i.is_empty()) {
-            assert!(guide.contains(item), "{item}\n{guide}");
+            assert!(plain.contains(item), "{item}\n{guide}");
         }
+        for (key, item) in ["Enter", "Shift+Enter", "Tab", "Esc"]
+            .iter()
+            .zip(OPERATION_KEYS)
+        {
+            let rest = &item[key.len() + 2..];
+            let li =
+                format!("<li><kbd>{key}</kbd><span class=\"{KEY_SEP_CLASS}\">:</span> {rest}</li>");
+            assert!(guide.contains(&li), "{li}\n{guide}");
+        }
+        assert_eq!(guide.matches("<kbd>").count(), 4, "{guide}");
         // 貼り付けの案内は説明の中の 1 か所だけ（入力の群に重ねて出さない。#2295）。
         assert_eq!(
             html.matches("data-testid=\"key-hint\"").count(),

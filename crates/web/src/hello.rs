@@ -31,7 +31,7 @@ use crate::key_route::{
 use crate::learner_text::learner_line;
 use crate::list_policy::keyed_view_or_notice;
 use crate::modifier_key::{
-    copy_key_hint, os_choice_value, parse_os_choice, paste_key_hint, OPERATION_KEYS,
+    copy_key_hint, os_choice_value, parse_os_choice, paste_key_hint, KEY_SEP_CLASS, OPERATION_KEYS,
 };
 use crate::parts::{FieldKind, PartField};
 use crate::profile::InputField;
@@ -70,6 +70,23 @@ const FIELD_KEY_HINT: &str = "key_hint";
 
 /// 操作の説明（`op-guide`）のコピーの項目が束縛される field 名（TASK-392 1/2。A11Y-25。#2295）。
 const FIELD_COPY_HINT: &str = "copy_hint";
+
+/// 「キー: 働き」の項目を、キーを `kbd` の粒にした `li` にする（#2277）。区切りの「:」は見た目からだけ隠し、
+/// 読み上げと `textContent` は「キー: 働き」のまま残す。区切りの無い文はそのまま 1 つの文字にする。
+fn key_item(item: &str) -> Node {
+    match item.split_once(": ") {
+        Some((key, what)) => el(
+            "li",
+            vec![],
+            vec![
+                el("kbd", vec![], vec![text(key)]),
+                el("span", vec![("class", KEY_SEP_CLASS)], vec![text(":")]),
+                text(format!(" {what}")),
+            ],
+        ),
+        None => el("li", vec![], vec![text(item)]),
+    }
+}
 
 /// この入力欄が持つ field 名。ホストが、部品の field との衝突の検査に使う。
 pub(crate) const HELLO_FIELDS: [&str; 5] = [
@@ -347,10 +364,7 @@ impl HelloView {
     /// 修飾キーを使う 2 項目だけを束縛し、OS の選び直しで項目の文字だけが替わる。role・aria は付けない。
     /// 推定できない OS ではコピーの項目が空の文字になり、CSS が隠す（OS を選ぶ促しは貼り付けの項目の 1 か所）。
     fn operation_guide(&self) -> Node {
-        let mut items: Vec<Node> = OPERATION_KEYS
-            .iter()
-            .map(|k| el("li", vec![], vec![text(*k)]))
-            .collect();
+        let mut items: Vec<Node> = OPERATION_KEYS.iter().map(|k| key_item(k)).collect();
         items.push(bind_text(
             "li",
             vec![],
