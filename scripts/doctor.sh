@@ -64,13 +64,24 @@ if ! want_rust="$(toolchain_value "${TOOLCHAIN_DOC}" rust)" ||
   status=1
 else
   # Rust は版を固定せず stable に追従する（docs/toolchain.md の rust は channel 名）。rustup が選ぶ toolchain の名前が
-  # `<channel>-` で始まるかを見る。最新の stable かどうかは通信が要るため見ない（更新は `rustup toolchain install stable`）。
+  # `<channel>-` で始まり、PATH 上の rustc が rustup の `<channel>` の rustc と同じ版か（rustup 以外の rustc が
+  # 先に見えていないか）を見る（scripts/ci-rust-toolchain.sh と同じ照合）。最新の stable かどうかは通信が要るため
+  # 見ない（更新は `rustup toolchain install stable`）。
   # 失敗しても診断を続けるため、取得の失敗は空として扱う（下の分岐が miss にする）。
   have_rust="$(rustc --version 2>/dev/null | awk '{ print $2 }' || true)"
   if command -v rustup >/dev/null 2>&1; then
     active="$(rustup show active-toolchain 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+    path_rustc="$(rustc --version 2>/dev/null || true)"
+    channel_rustc="$(rustup run "${want_rust}" rustc --version 2>/dev/null || true)"
     case "${active}" in
-      "${want_rust}"-*) echo "ok   rustc ${have_rust:-unknown}: ${active} (docs/toolchain.md channel ${want_rust})" ;;
+      "${want_rust}"-*)
+        if [ -n "${path_rustc}" ] && [ "${path_rustc}" = "${channel_rustc}" ]; then
+          echo "ok   rustc ${have_rust}: ${active} (docs/toolchain.md channel ${want_rust})"
+        else
+          echo "miss rustc: PATH has '${path_rustc:-none}' but rustup ${want_rust} is '${channel_rustc:-none}' (put rustup's shims first on PATH)"
+          status=1
+        fi
+        ;;
       *)
         echo "miss rustc: '${active:-none}' active, docs/toolchain.md says channel ${want_rust} (run \`rustup toolchain install ${want_rust}\` then \`rustup toolchain install\`)"
         status=1
