@@ -65,11 +65,11 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── check-first-paint-direct.sh # 初回表示の 3 秒の目安（超過は警告だけ。回帰テストは test-measure-result.sh の (i)。TASK-108 2/2）
 │   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否と、rust-test-part・rust-test・browser-test-shard・browser-test-results の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
 │   ├── merge-rust-test-parts.sh # Rust の試験の分割（CI の rust-test-part）の組のログをまとめ、組のそろい・crate の重なりと取りこぼしの無さ・失敗 0 件を確かめる（CI の rust-test。回帰テストは test-rust-test-parts.sh）
-│   ├── merge-browser-shards.sh # ブラウザ試験の分割（CI の browser-test-shard）の結果をまとめ、割り当てとの一致・取りこぼしの無さ・失敗 0 件を確かめて TAP をまとめる（CI の browser-test-results。回帰テストは test-browser-shards.sh）
+│   ├── merge-browser-shards.sh # ブラウザ試験の分割（CI の browser-test-shard の分割の本と単独の本）の結果をまとめ、割り当てとの一致・取りこぼしの無さ・失敗 0 件を確かめて TAP をまとめる（CI の browser-test-results。回帰テストは test-browser-shards.sh）
 │   ├── ci-install-wasm-bindgen.sh / ci-fetch-miniserve.sh # CI 専用の固定版の取得（再試行つき）と SHA256 の照合（wasm-bindgen CLI・L2 の試験の miniserve）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
-│   ├── ci.yml                # changes / check / rust-lint / rust-test-part（2 本）/ rust-test / rust-pack-checks / browser-test-shard（4 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
+│   ├── ci.yml                # changes / check / rust-lint / rust-test-part（2 本）/ rust-test / rust-pack-checks / browser-test-shard（分割 4 本と単独の 5 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
 │   ├── clean-room.yml        # まっさらなコンテナの試験（make clean-room）を週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。#2040）
 │   ├── mutations.yml         # 変異注入の検査（make check-mutations）を crate ごと（core・contract・pack・web）に週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。D-114。fork CI の検査は `check-fork-ci.sh` の C6。#2135）
 │   ├── release.yml           # 作成者向けの実行ファイル（fandhe-pack）のビルド（workflow_dispatch のみ・macos-latest・Apple シリコン・artifact に残す・fork では skip・Release は作らず人が承認の後に手で作る。TASK-415 1/2・2/2）
@@ -199,7 +199,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make check-generic-words` | エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査（`tools/check-generic-words.mjs`。CI の `browser-test` が回帰テストとともに流す。#2034） |
 | `make test-check-generic-words` | 教材固有の語の検査自体の回帰テスト |
 | `make test-rust-test-parts` | Rust の試験の分割（`scripts/test.sh` の `FANDHE_TEST_PART`）と分割の結果のまとめ（`scripts/merge-rust-test-parts.sh`。CI の `rust-test` が呼ぶ）の回帰テスト（cargo の見本。ビルドなし。CI の `check` ジョブが流す） |
-| `make test-browser-shards` | ブラウザ試験の分割の割り当て（`scripts/test-browser.sh` の `FANDHE_TEST_SHARD`。重みは `tools/browser/shard-weights.txt`）と分割の結果のまとめ（`scripts/merge-browser-shards.sh`。CI の `browser-test-results` が呼ぶ）の回帰テスト（ビルド・ブラウザなし。CI の `check` ジョブが流す） |
+| `make test-browser-shards` | ブラウザ試験の分割の割り当て（`scripts/test-browser.sh` の `FANDHE_TEST_SHARD`。重みは `tools/browser/shard-weights.txt`。単独の本は `FANDHE_TEST_SOLO`）と分割の結果のまとめ（`scripts/merge-browser-shards.sh`。CI の `browser-test-results` が呼ぶ）の回帰テスト（ビルド・ブラウザなし。CI の `check` ジョブが流す） |
 | `make test-browser-durations` | ブラウザ試験の所要時間の集計（`tools/browser-durations.mjs`。junit から試験ファイルごとの合計を出す。CI の `browser-test` が流す。#2037）の回帰テスト |
 | `make check-second-pack` | 第 2 教材の骨格（`template-workshop/examples/review-request/`）の設定値・文書のビューの 5 行・Step 8 つと模範解答 2 通りの行の変化・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）（TASK-746）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`docs/testing.md` 5.453）・基準値・AR-12 の読みの記録と設定値の一致・AR-8 の読みの記録と属性の形のままであること（ar8-reading。TASK-755）・診断の試験（`scripts/check-second-pack.sh`。TASK-745・TASK-756。`E-PROFILE-NO-INPUT` は compile で確かめる。CI の `rust-pack-checks` が流す。TASK-102。cargo が要る。TASK-743） |
 | `make test-check-second-pack` | 上の試験自体の回帰テスト（変異を入れた写し。やや遅い。診断コードつきの変異 4 件。CI の `rust-pack-checks` が流す） |

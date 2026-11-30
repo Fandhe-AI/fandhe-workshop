@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# ブラウザ試験の分割（ci.yml の browser-test-shard）の結果を 1 つにまとめ、取りこぼしが無いことを確かめる
-# （ci.yml の browser-test-results ジョブから呼ばれる）。
+# ブラウザ試験の分割（ci.yml の browser-test-shard の分割の本と、単独の本）の結果を 1 つにまとめ、取りこぼしが
+# 無いことを確かめる（ci.yml の browser-test-results ジョブから呼ばれる）。
 #
 # 使い方: scripts/merge-browser-shards.sh <分割の結果のディレクトリ> <まとめた TAP の出し先>
 #   <分割の結果のディレクトリ> の直下の各ディレクトリ（分割ごとの artifact）に、scripts/test-browser.sh が書いた
-#   files.txt（FANDHE_TEST_SHARD_FILES_OUT。「# shard k/n」の行と流した相対パス）と browser-test.tap（FANDHE_TEST_TAP_OUT）がある前提。
+#   files.txt（FANDHE_TEST_SHARD_FILES_OUT。「# shard k/n」か「# solo k/n」の行と流した相対パス）と browser-test.tap
+#   （FANDHE_TEST_TAP_OUT）がある前提。
 #
 # 確かめること（どれかが外れたら 1）:
-#   - 分割の数 n がすべての files.txt で同じで、k が 1〜n をちょうど 1 回ずつ持つ（分割の結果の欠け・重なりを拾う）
-#   - 各分割が流した列が、同じ k/n で scripts/test-browser.sh が割り当てる列（FANDHE_TEST_LIST_ONLY=1）と順序まで一致する
-#     （n が test-browser.sh の BROWSER_SHARDS と違えば、ここで割り当てを得られず失敗する）
-#   - 全分割の列の和が、分割しないときの列（FANDHE_TEST_LIST_ONLY=1）と集合として一致する（流れなかったファイルが無い）
+#   - 種類（shard・solo）ごとに、数 n がその種類のすべての files.txt で同じで、k が 1〜n をちょうど 1 回ずつ持つ
+#     （分割の結果の欠け・重なりを拾う）
+#   - 各本が流した列が、同じ種類・同じ k/n で scripts/test-browser.sh が割り当てる列（FANDHE_TEST_SHARD か FANDHE_TEST_SOLO と
+#     FANDHE_TEST_LIST_ONLY=1）と順序まで一致する（n が test-browser.sh の BROWSER_SHARDS・SOLO_FILES の本数と違えば、ここで
+#     割り当てを得られず失敗する）
+#   - 全部の本の列の和が、分割しないときの列（FANDHE_TEST_LIST_ONLY=1）と集合として一致する（流れなかったファイルが無い。
+#     片方の種類の本がまるごと欠けても、ここで拾う）
 #   - 各 TAP の末尾の集計（インデント無しの最後の # tests・# suites・# pass・# fail・# cancelled・# skipped・# todo）が
 #     そろって読め、fail の和が 0
 # 出力: <まとめた TAP の出し先> に、各分割の TAP をつないだ後へ、集計の和を同じ形の行で足したものを書く。
@@ -53,8 +57,13 @@ if [ ! -s "${TMP}/dirs.txt" ]; then
   exit 1
 fi
 
-N=""
-SEEN=" "
+# 種類ごとの数・見た k・本の数（bash 3.2 のため連想配列を使わず、種類ごとの変数に分ける）。
+N_SHARD=""
+SEEN_SHARD=" "
+COUNT_SHARD=0
+N_SOLO=""
+SEEN_SOLO=" "
+COUNT_SOLO=0
 : >"${TMP}/union.txt"
 : >"${TMP}/merged.tap"
 : >"${TMP}/summaries.txt"
@@ -70,43 +79,66 @@ while IFS= read -r d; do
   fi
   head_line="$(sed -n 1p "${files}")"
   case "${head_line}" in
-    "# shard "[1-9]*/[1-9]*) ;;
+    "# shard "[1-9]*/[1-9]*) kind=shard ;;
+    "# solo "[1-9]*/[1-9]*) kind=solo ;;
     *)
-      err "${name}: files.txt must start with '# shard <k>/<n>'"
+      err "${name}: files.txt must start with '# shard <k>/<n>' or '# solo <k>/<n>'"
       continue
       ;;
   esac
-  spec="${head_line#"# shard "}"
+  spec="${head_line#"# ${kind} "}"
   k="${spec%%/*}"
   n="${spec##*/}"
   case "${k}${n}" in
     *[!0-9]*)
-      err "${name}: malformed shard spec"
+      err "${name}: malformed ${kind} spec"
       continue
       ;;
   esac
-  if [ -z "${N}" ]; then
-    N="${n}"
-  elif [ "${n}" != "${N}" ]; then
-    err "${name}: shard count ${n} differs from ${N}"
+  if [ "${kind}" = shard ]; then
+    kn="${N_SHARD}"
+    seen="${SEEN_SHARD}"
+  else
+    kn="${N_SOLO}"
+    seen="${SEEN_SOLO}"
+  fi
+  if [ -z "${kn}" ]; then
+    kn="${n}"
+  elif [ "${n}" != "${kn}" ]; then
+    err "${name}: ${kind} count ${n} differs from ${kn}"
     continue
   fi
-  case "${SEEN}" in
+  case "${seen}" in
     *" ${k} "*)
-      err "${name}: shard ${k} appears twice"
+      err "${name}: ${kind} ${k} appears twice"
       continue
       ;;
   esac
-  SEEN="${SEEN}${k} "
+  seen="${seen}${k} "
+  if [ "${kind}" = shard ]; then
+    N_SHARD="${kn}"
+    SEEN_SHARD="${seen}"
+    COUNT_SHARD=$((COUNT_SHARD + 1))
+  else
+    N_SOLO="${kn}"
+    SEEN_SOLO="${seen}"
+    COUNT_SOLO=$((COUNT_SOLO + 1))
+  fi
 
-  # 流した列と、同じ k/n の割り当てを順序まで比べる。
+  # 流した列と、同じ種類・同じ k/n の割り当てを順序まで比べる。
   sed 1d "${files}" >"${TMP}/ran.txt"
-  if ! FANDHE_TEST_SHARD="${k}/${n}" FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" >"${TMP}/want.txt"; then
-    err "${name}: scripts/test-browser.sh cannot assign shard ${k}/${n}"
+  rc=0
+  if [ "${kind}" = shard ]; then
+    FANDHE_TEST_SHARD="${k}/${n}" FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" >"${TMP}/want.txt" || rc=$?
+  else
+    FANDHE_TEST_SOLO="${k}/${n}" FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" >"${TMP}/want.txt" || rc=$?
+  fi
+  if [ "${rc}" -ne 0 ]; then
+    err "${name}: scripts/test-browser.sh cannot assign ${kind} ${k}/${n}"
     continue
   fi
   if ! cmp -s "${TMP}/want.txt" "${TMP}/ran.txt"; then
-    err "${name}: the files run by shard ${k}/${n} differ from the assignment"
+    err "${name}: the files run by ${kind} ${k}/${n} differ from the assignment"
     continue
   fi
   cat "${TMP}/ran.txt" >>"${TMP}/union.txt"
@@ -132,21 +164,25 @@ while IFS= read -r d; do
   cat "${tap}" >>"${TMP}/merged.tap"
 done <"${TMP}/dirs.txt"
 
-if [ -n "${N}" ]; then
-  if [ "${COUNT}" != "${N}" ]; then
-    err "expected ${N} shard results, found ${COUNT}"
+# check_kind <種類> <数 n> <見た k> <本の数>: k が 1〜n をちょうど 1 回ずつ持つことを確かめる（数が空なら、その種類の本は無い）。
+check_kind() {
+  local kind="$1" kn="$2" seen="$3" cnt="$4" i=1
+  [ -n "${kn}" ] || return 0
+  if [ "${cnt}" != "${kn}" ]; then
+    err "expected ${kn} ${kind} results, found ${cnt}"
   fi
-  i=1
-  while [ "${i}" -le "${N}" ]; do
-    case "${SEEN}" in
+  while [ "${i}" -le "${kn}" ]; do
+    case "${seen}" in
       *" ${i} "*) ;;
-      *) err "shard ${i}/${N} is missing" ;;
+      *) err "${kind} ${i}/${kn} is missing" ;;
     esac
     i=$((i + 1))
   done
-fi
+}
+check_kind shard "${N_SHARD}" "${SEEN_SHARD}" "${COUNT_SHARD}"
+check_kind solo "${N_SOLO}" "${SEEN_SOLO}" "${COUNT_SOLO}"
 
-# 全分割の列の和と、分割しないときの列を集合として比べる。
+# 全部の本の列の和と、分割しないときの列を集合として比べる。
 if ! FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" | LC_ALL=C sort >"${TMP}/all.txt"; then
   err "scripts/test-browser.sh cannot list the test files"
 elif ! LC_ALL=C sort "${TMP}/union.txt" | cmp -s "${TMP}/all.txt" -; then

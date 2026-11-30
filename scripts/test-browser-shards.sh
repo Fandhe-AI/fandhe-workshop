@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# ブラウザ試験の分割（scripts/test-browser.sh の FANDHE_TEST_SHARD・FANDHE_TEST_LIST_ONLY）と、分割の結果のまとめ
+# ブラウザ試験の分割（scripts/test-browser.sh の FANDHE_TEST_SHARD・FANDHE_TEST_SOLO・FANDHE_TEST_LIST_ONLY）と、分割の結果のまとめ
 # （scripts/merge-browser-shards.sh）の回帰テスト（`make test-browser-shards` と CI の check ジョブから呼ばれる）。
 #
 # 確かめること:
-#   - 本物の列と重みで、各分割が空でなく、互いに重ならず、和が分割しないときの列と一致する（取りこぼしが無い）
+#   - 本物の列と重みで、各分割が空でなく、互いに重ならず、和が分割しないときの列と一致する（取りこぼしが無い）。単独の本
+#     （FANDHE_TEST_SOLO）はちょうど 1 ファイルずつで、どの分割にも入らず、分割と合わせた和が全体の列と一致する
 #   - 割り当てが決定的（同じ入力で 2 回とも同じ列）
 #   - 各分割の見込みの実時間（名前の順に SHARD_MODEL_WORKERS 本の作業者で流す模し。割り当ての関数とは別に書く）の最大が、
 #     名前の順で後ろの重いファイルがある表と本物の重みで、下限の決まった割合に収まる。data-payload-tamper-csp・-nocsp が
-#     別々の分割に入る（shard-weights.txt の測り直しの読み替えの前提）。docs/testing.md 5.567
-#   - 不正な分割の指定（0/n・n を超える k・本数の違う n・形の崩れ）、FANDHE_TEST_LIST_ONLY の不正な値、
-#     FANDHE_TEST_SHARD の無い FANDHE_TEST_SHARD_FILES_OUT、列に無いファイルの重み・形の崩れた重みの行・重みの重複を、
-#     終了コード 2 で拒否する
-#   - merge-browser-shards.sh が、正しい分割の結果をまとめて集計の和を最後に出し、分割の欠け・同じ k の重なり・
-#     流した列の食い違い・TAP の集計の欠け・失敗の試験・本数の違いを終了コード 1 で拒否する
+#     別々の本に入る（shard-weights.txt の測り直しの読み替えの前提）。docs/testing.md 5.567・5.573
+#   - 不正な分割の指定（0/n・n を超える k・本数の違う n・形の崩れ）と単独の本の不正な指定、FANDHE_TEST_SHARD と
+#     FANDHE_TEST_SOLO の同時の指定、FANDHE_TEST_LIST_ONLY の不正な値、FANDHE_TEST_SHARD・FANDHE_TEST_SOLO の無い
+#     FANDHE_TEST_SHARD_FILES_OUT、列に無いファイルの重み・形の崩れた重みの行・重みの重複を、終了コード 2 で拒否する。
+#     単独で流すファイルの重みの行は拒否しない（割り当てに使わないだけ）
+#   - merge-browser-shards.sh が、正しい分割と単独の本の結果をまとめて集計の和を最後に出し、分割・単独の本の
+#     欠け（1 本・種類ごと）・同じ k の重なり・流した列の食い違い・TAP の集計の欠け・失敗の試験・本数の違いを終了コード 1 で拒否する
 # ビルドもブラウザも使わない（test-browser.sh は FANDHE_TEST_LIST_ONLY=1 でビルドの前に終わる）。本 repo の作業ツリーは変えない。
 # 出力は TAP 風。終了コード: 0 = 全 pass / 1 = 失敗あり / 2 = 誤用（引数あり）。
 set -euo pipefail
@@ -59,6 +61,17 @@ case "${shards}" in
     ;;
 esac
 
+# 単独の本の数は test-browser.sh の SOLO_FILES の要素の行（1 か所の正）から数える。
+solos="$(awk '/^SOLO_FILES=\($/ { on = 1; next } on && /^\)$/ { on = 0 } on && /^  "[^"]+"$/ { c++ } END { print c + 0 }' "${TB}")"
+case "${solos}" in
+  [1-9] | [1-9][0-9]) ok "SOLO_FILES is read (${solos})" ;;
+  *)
+    ng "SOLO_FILES is read"
+    echo "1..${n}"
+    exit 1
+    ;;
+esac
+
 # --- 本物の列での分割 ---
 rc=0
 FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/all.txt" || rc=$?
@@ -81,10 +94,26 @@ while [ "${k}" -le "${shards}" ]; do
   k=$((k + 1))
 done
 if [ -z "$(LC_ALL=C sort "${TMP}/union.txt" | uniq -d)" ]; then ok "shards do not overlap"; else ng "shards do not overlap"; fi
+cp "${TMP}/union.txt" "${TMP}/union-shards.txt"
+k=1
+while [ "${k}" -le "${solos}" ]; do
+  rc=0
+  FANDHE_TEST_SOLO="${k}/${solos}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/h${k}.txt" || rc=$?
+  expect_rc 0 "${rc}" "list solo ${k}/${solos}"
+  if [ "$(awk 'END { print NR }' "${TMP}/h${k}.txt")" = 1 ]; then ok "solo ${k}/${solos} runs exactly one file"; else ng "solo ${k}/${solos} runs exactly one file"; fi
+  if grep -qxF -f "${TMP}/h${k}.txt" "${TMP}/union-shards.txt"; then
+    ng "solo ${k}/${solos} is not in any shard"
+  else
+    ok "solo ${k}/${solos} is not in any shard"
+  fi
+  cat "${TMP}/h${k}.txt" >>"${TMP}/union.txt"
+  k=$((k + 1))
+done
+if [ -z "$(LC_ALL=C sort "${TMP}/union.txt" | uniq -d)" ]; then ok "solo files and shards do not overlap"; else ng "solo files and shards do not overlap"; fi
 if LC_ALL=C sort "${TMP}/union.txt" | cmp -s - <(LC_ALL=C sort "${TMP}/all.txt"); then
-  ok "the union of the shards equals the full list"
+  ok "the union of the shards and the solo files equals the full list"
 else
-  ng "the union of the shards equals the full list"
+  ng "the union of the shards and the solo files equals the full list"
 fi
 
 # --- 誤用の拒否 ---
@@ -93,12 +122,20 @@ for spec in "0/${shards}" "$((shards + 1))/${shards}" "1/$((shards + 1))" "1" "a
   FANDHE_TEST_SHARD="${spec}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
   expect_rc 2 "${rc}" "reject FANDHE_TEST_SHARD=${spec}"
 done
+for spec in "0/${solos}" "$((solos + 1))/${solos}" "1/$((solos + 1))" "1" "a/${solos}" "1/${solos}/1"; do
+  rc=0
+  FANDHE_TEST_SOLO="${spec}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
+  expect_rc 2 "${rc}" "reject FANDHE_TEST_SOLO=${spec}"
+done
+rc=0
+FANDHE_TEST_SHARD="1/${shards}" FANDHE_TEST_SOLO="1/${solos}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
+expect_rc 2 "${rc}" "reject FANDHE_TEST_SHARD with FANDHE_TEST_SOLO"
 rc=0
 FANDHE_TEST_LIST_ONLY=yes "${TB}" >/dev/null 2>&1 || rc=$?
 expect_rc 2 "${rc}" "reject FANDHE_TEST_LIST_ONLY=yes"
 rc=0
 FANDHE_TEST_SHARD_FILES_OUT="${TMP}/x.txt" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
-expect_rc 2 "${rc}" "reject FANDHE_TEST_SHARD_FILES_OUT without FANDHE_TEST_SHARD"
+expect_rc 2 "${rc}" "reject FANDHE_TEST_SHARD_FILES_OUT without FANDHE_TEST_SHARD or FANDHE_TEST_SOLO"
 
 # 重みの表の不正（列に無いファイル・形の崩れ・重複）。重みの無いファイルは既定の秒数で数え、拒否しない。
 printf '5 tools/browser/no-such-file.test.mjs\n' >"${TMP}/w-unknown.txt"
@@ -109,6 +146,11 @@ for w in unknown malformed dup; do
   FANDHE_TEST_SHARD_WEIGHTS="${TMP}/w-${w}.txt" FANDHE_TEST_SHARD="1/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
   expect_rc 2 "${rc}" "reject shard weights (${w})"
 done
+# 単独で流すファイルの重みの行は拒否しない（割り当てに使わないだけ）。
+printf '500 %s\n' "$(sed -n 1p "${TMP}/h1.txt")" >"${TMP}/w-solo.txt"
+rc=0
+FANDHE_TEST_SHARD_WEIGHTS="${TMP}/w-solo.txt" FANDHE_TEST_SHARD="1/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >/dev/null 2>&1 || rc=$?
+expect_rc 0 "${rc}" "accept a shard weight for a solo file"
 printf '# comment only\n\n' >"${TMP}/w-empty.txt"
 : >"${TMP}/union-empty.txt"
 k=1
@@ -118,6 +160,11 @@ while [ "${k}" -le "${shards}" ]; do
   k=$((k + 1))
 done
 expect_rc 0 "${rc}" "weights without entries still assign every shard"
+k=1
+while [ "${k}" -le "${solos}" ]; do
+  cat "${TMP}/h${k}.txt" >>"${TMP}/union-empty.txt"
+  k=$((k + 1))
+done
 if LC_ALL=C sort "${TMP}/union-empty.txt" | cmp -s - <(LC_ALL=C sort "${TMP}/all.txt"); then
   ok "without weights the union still equals the full list"
 else
@@ -181,13 +228,14 @@ esac
 
 # shard-weights.txt の測り直しは、junit が data-payload-tamper-suite.mjs の名前で数える秒を、その本で流れた
 # data-payload-tamper-csp・-nocsp のどちらかに読み替える。2 つが同じ本に入ると読み替えられないため、別々の本であることを確かめる。
+# 分割の本（s<k>）と単独の本（h<k>）を区別して数える。
 csp_in=""
 nocsp_in=""
-k=1
-while [ "${k}" -le "${shards}" ]; do
-  if grep -qx 'tools/browser/data-payload-tamper-csp.test.mjs' "${TMP}/s${k}.txt"; then csp_in="${csp_in}${k} "; fi
-  if grep -qx 'tools/browser/data-payload-tamper-nocsp.test.mjs' "${TMP}/s${k}.txt"; then nocsp_in="${nocsp_in}${k} "; fi
-  k=$((k + 1))
+for f in "${TMP}"/s[0-9]*.txt "${TMP}"/h[0-9]*.txt; do
+  case "${f}" in *.again.txt) continue ;; esac
+  part="$(basename "${f}" .txt)"
+  if grep -qx 'tools/browser/data-payload-tamper-csp.test.mjs' "${f}"; then csp_in="${csp_in}${part} "; fi
+  if grep -qx 'tools/browser/data-payload-tamper-nocsp.test.mjs' "${f}"; then nocsp_in="${nocsp_in}${part} "; fi
 done
 if [ -n "${csp_in}" ] && [ -n "${nocsp_in}" ] && [ "${csp_in}" != "${nocsp_in}" ]; then
   ok "data-payload-tamper-csp and -nocsp run in different shards"
@@ -196,10 +244,31 @@ else
 fi
 
 # --- merge-browser-shards.sh ---
-# make_results <dir>: 本物の割り当てで、分割ごとの files.txt と合成の TAP（各分割 tests=k+1 の全 pass）を置く。
+# write_tap <path> <label> <tests>: 合成の TAP（全 pass）を書く。
+write_tap() {
+  {
+    echo "TAP version 13"
+    echo "# Subtest: sample $2"
+    echo "    # tests 99"
+    echo "ok 1 - sample $2"
+    printf '1..1\n# tests %d\n# suites 0\n# pass %d\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1\n' "$3" "$3"
+  } >"$1"
+}
+# make_results <dir>: 本物の割り当てで、分割ごとの files.txt と合成の TAP（各分割 tests=k+1 の全 pass）を置き、
+# 単独の本（artifact の名前は ci.yml と同じ browser-shard-solo-<k>）に files.txt と合成の TAP（tests=10+k）を置く。
 make_results() {
   local out="$1" i
   mkdir -p "${out}"
+  i=1
+  while [ "${i}" -le "${solos}" ]; do
+    mkdir -p "${out}/browser-shard-solo-${i}"
+    {
+      printf '# solo %s\n' "${i}/${solos}"
+      cat "${TMP}/h${i}.txt"
+    } >"${out}/browser-shard-solo-${i}/files.txt"
+    write_tap "${out}/browser-shard-solo-${i}/browser-test.tap" "solo ${i}" "$((10 + i))"
+    i=$((i + 1))
+  done
   i=1
   while [ "${i}" -le "${shards}" ]; do
     mkdir -p "${out}/browser-shard-${i}"
@@ -207,13 +276,7 @@ make_results() {
       printf '# shard %s\n' "${i}/${shards}"
       cat "${TMP}/s${i}.txt"
     } >"${out}/browser-shard-${i}/files.txt"
-    {
-      echo "TAP version 13"
-      echo "# Subtest: sample ${i}"
-      echo "    # tests 99"
-      echo "ok 1 - sample ${i}"
-      printf '1..1\n# tests %d\n# suites 0\n# pass %d\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1\n' "$((i + 1))" "$((i + 1))"
-    } >"${out}/browser-shard-${i}/browser-test.tap"
+    write_tap "${out}/browser-shard-${i}/browser-test.tap" "${i}" "$((i + 1))"
     i=$((i + 1))
   done
 }
@@ -222,6 +285,11 @@ want_tests=0
 i=1
 while [ "${i}" -le "${shards}" ]; do
   want_tests=$((want_tests + i + 1))
+  i=$((i + 1))
+done
+i=1
+while [ "${i}" -le "${solos}" ]; do
+  want_tests=$((want_tests + 10 + i))
   i=$((i + 1))
 done
 
@@ -281,6 +349,41 @@ expect_merge_fail "a failing test" "${TMP}/failing"
 make_results "${TMP}/notap"
 rm -f "${TMP}/notap/browser-shard-1/browser-test.tap"
 expect_merge_fail "a shard without TAP" "${TMP}/notap"
+
+make_results "${TMP}/solomissing"
+rm -rf "${TMP}/solomissing/browser-shard-solo-${solos}"
+expect_merge_fail "a missing solo run" "${TMP}/solomissing"
+
+make_results "${TMP}/solonone"
+rm -rf "${TMP}/solonone"/browser-shard-solo-*
+expect_merge_fail "no solo runs at all" "${TMP}/solonone"
+
+make_results "${TMP}/solotwice"
+sed "1s|.*|# solo 1/${solos}|" "${TMP}/solotwice/browser-shard-solo-2/files.txt" >"${TMP}/solotwice.files"
+mv "${TMP}/solotwice.files" "${TMP}/solotwice/browser-shard-solo-2/files.txt"
+expect_merge_fail "the same solo run twice" "${TMP}/solotwice"
+
+make_results "${TMP}/solowrong"
+{
+  printf '# solo 1/%s\n' "${solos}"
+  cat "${TMP}/h2.txt"
+} >"${TMP}/solowrong/browser-shard-solo-1/files.txt"
+expect_merge_fail "a solo run with a different file" "${TMP}/solowrong"
+
+make_results "${TMP}/solocount"
+sed "1s|.*|# solo 1/$((solos + 1))|" "${TMP}/solocount/browser-shard-solo-1/files.txt" >"${TMP}/solocount.files"
+mv "${TMP}/solocount.files" "${TMP}/solocount/browser-shard-solo-1/files.txt"
+expect_merge_fail "a different solo count" "${TMP}/solocount"
+
+make_results "${TMP}/solofailing"
+sed 's/^# fail 0$/# fail 1/' "${TMP}/solofailing/browser-shard-solo-1/browser-test.tap" >"${TMP}/solofailing.tap"
+mv "${TMP}/solofailing.tap" "${TMP}/solofailing/browser-shard-solo-1/browser-test.tap"
+expect_merge_fail "a failing test in a solo run" "${TMP}/solofailing"
+
+make_results "${TMP}/badkind"
+sed "1s|.*|# other 1/${solos}|" "${TMP}/badkind/browser-shard-solo-1/files.txt" >"${TMP}/badkind.files"
+mv "${TMP}/badkind.files" "${TMP}/badkind/browser-shard-solo-1/files.txt"
+expect_merge_fail "an unknown kind in files.txt" "${TMP}/badkind"
 
 mkdir -p "${TMP}/empty"
 expect_merge_fail "no shard results" "${TMP}/empty"
