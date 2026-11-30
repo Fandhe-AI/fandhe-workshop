@@ -133,8 +133,8 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 
 - `browser test (Chromium, shard 1/4)`・`browser test (Chromium, shard 2/4)`・`browser test (Chromium, shard 3/4)`・
   `browser test (Chromium, shard 4/4)`（`name:` は当時 `browser test (Chromium, shard ${{ matrix.shard }}/${{ strategy.job-total }})`。
-  重いファイルの本を足した後は `browser test (Chromium, ${{ matrix.label }})` で、名前は matrix の `include` の `label` に固定で書く。
-  下の「ブラウザ試験の重いファイルの本で追加するチェック」）
+  単独の本を足した後は `browser test (Chromium, ${{ matrix.label }})` で、名前は matrix の `include` の `label` に固定で書く。
+  下の「ブラウザ試験の単独の本で追加するチェック」）
 - `browser test results (Chromium)`
 
 - 3 つとも `ci-complete` の `needs` に入れた。jq の skipped の許容は広げていない（どれも skipped を許容しない）
@@ -183,24 +183,27 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 - 組を足す・改名するときは、`scripts/test.sh` の `RUST_TEST_PARTS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
   （食い違うと `rust-test` のまとめが組の欠け・不明な組で失敗する）
 
-### ブラウザ試験の重いファイルの本で追加するチェック（登録は main の run で成功の後）
+### ブラウザ試験の単独の本で追加するチェック（登録は main の run で成功の後）
 
 `browser-test-shard` の分割の 4 本は、割り当てを直した後も 611〜763 秒（PR と main の run 7 本。2026-11-30）で、PR の最長経路だった。
 長い本は、中の試験が直列で 1 ファイルが数百秒かかる重いファイル（`data-payload-tamper-csp`・`-nocsp` 456〜502 秒、`structure-xss`
-417〜427 秒、`practice-data-xss` 299〜307 秒。ファイルの秒は run 4 本）が実時間の下限を決めていた。そこで、この 4 ファイル（`scripts/test-browser.sh` の
-`HEAVY_FILES`）を分割から外し、同じ `browser-test-shard` の matrix に 1 ファイルずつの本を 4 本足した（2026-11-30。冒頭の方針。
-`docs/testing.md` 5.573）。分割の 4 本の名前（`browser test (Chromium, shard <k>/4)`）は変えない。追加するチェック（発行元は
-github-actions の 15368）:
+417〜427 秒、`practice-data-xss` 299〜307 秒。ファイルの秒は run 4 本）が実時間の下限を決めていた。そこで、この 4 ファイルを
+分割から外し、同じ `browser-test-shard` の matrix に 1 ファイルずつ単独で流す本を足した（2026-11-30。冒頭の方針。`docs/testing.md` 5.573）。
+重いファイルを外した後の分割では短いファイルが 3 並列で次々に起動して負荷が上がり、1 秒の時間の判定（SAFE-19）を持つ `ops-limit` が
+落ちた（マウントまで 972ms・1,077ms。前は 565〜813ms）ため、`ops-limit` も単独の本にした。基準は変えていない。
+対象は `scripts/test-browser.sh` の `SOLO_FILES`（5 本）。分割の 4 本の名前（`browser test (Chromium, shard <k>/4)`）は変えない。
+追加するチェック（発行元は github-actions の 15368）:
 
-- `browser test (Chromium, heavy 1)`・`browser test (Chromium, heavy 2)`・`browser test (Chromium, heavy 3)`・`browser test (Chromium, heavy 4)`
+- `browser test (Chromium, solo 1)`・`browser test (Chromium, solo 2)`・`browser test (Chromium, solo 3)`・`browser test (Chromium, solo 4)`・
+  `browser test (Chromium, solo 5)`
 
 - 同じジョブ（`browser-test-shard`）の matrix の行なので、`ci-complete` の `needs` は変わらない。jq の skipped の許容は広げていない
-- 名前に本数を入れないのは、重いファイルを足しても既存の名前（必須チェック）を変えずに済ませるため（`rust test (<組>)` と同じ）
-- 取りこぼしの確かめは分割と同じ `browser-test-results`（`scripts/merge-browser-shards.sh`）が行う。重いファイルの本は `files.txt` の先頭が
-  `# heavy <k>/<n>` で、種類ごとに 1〜n がそろい、分割と合わせた和が全体の列と一致することを確かめる（回帰テストは `make test-browser-shards`）
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの後、main の run で 4 件とも成功してから行う。必須チェックは
-  21 件から 25 件になる。strict は false、bypass は無しのまま、他の rule は変えない
-- 重いファイルを足す・外すときは、`scripts/test-browser.sh` の `HEAVY_FILES`・`ci.yml` の matrix の `heavy` の行・ruleset のチェック名を
+- 名前に本数を入れないのは、単独の本を足しても既存の名前（必須チェック）を変えずに済ませるため（`rust test (<組>)` と同じ）
+- 取りこぼしの確かめは分割と同じ `browser-test-results`（`scripts/merge-browser-shards.sh`）が行う。単独の本は `files.txt` の先頭が
+  `# solo <k>/<n>` で、種類ごとに 1〜n がそろい、分割と合わせた和が全体の列と一致することを確かめる（回帰テストは `make test-browser-shards`）
+- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの後、main の run で 5 件とも成功してから行う。必須チェックは
+  21 件から 26 件になる。strict は false、bypass は無しのまま、他の rule は変えない
+- 単独で流すファイルを足す・外すときは、`scripts/test-browser.sh` の `SOLO_FILES`・`ci.yml` の matrix の `solo` の行・ruleset のチェック名を
   同時に直す（本数が食い違うと `make test-browser` が終了コード 2 で止まる）
 
 ## リポジトリ設定（2026-10-11 適用）

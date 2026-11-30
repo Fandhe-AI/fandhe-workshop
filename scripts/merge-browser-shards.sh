@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# ブラウザ試験の分割（ci.yml の browser-test-shard の分割の本と、重いファイルの専用の本）の結果を 1 つにまとめ、取りこぼしが
+# ブラウザ試験の分割（ci.yml の browser-test-shard の分割の本と、単独の本）の結果を 1 つにまとめ、取りこぼしが
 # 無いことを確かめる（ci.yml の browser-test-results ジョブから呼ばれる）。
 #
 # 使い方: scripts/merge-browser-shards.sh <分割の結果のディレクトリ> <まとめた TAP の出し先>
 #   <分割の結果のディレクトリ> の直下の各ディレクトリ（分割ごとの artifact）に、scripts/test-browser.sh が書いた
-#   files.txt（FANDHE_TEST_SHARD_FILES_OUT。「# shard k/n」か「# heavy k/n」の行と流した相対パス）と browser-test.tap
+#   files.txt（FANDHE_TEST_SHARD_FILES_OUT。「# shard k/n」か「# solo k/n」の行と流した相対パス）と browser-test.tap
 #   （FANDHE_TEST_TAP_OUT）がある前提。
 #
 # 確かめること（どれかが外れたら 1）:
-#   - 種類（shard・heavy）ごとに、数 n がその種類のすべての files.txt で同じで、k が 1〜n をちょうど 1 回ずつ持つ
+#   - 種類（shard・solo）ごとに、数 n がその種類のすべての files.txt で同じで、k が 1〜n をちょうど 1 回ずつ持つ
 #     （分割の結果の欠け・重なりを拾う）
-#   - 各本が流した列が、同じ種類・同じ k/n で scripts/test-browser.sh が割り当てる列（FANDHE_TEST_SHARD か FANDHE_TEST_HEAVY と
-#     FANDHE_TEST_LIST_ONLY=1）と順序まで一致する（n が test-browser.sh の BROWSER_SHARDS・HEAVY_FILES の本数と違えば、ここで
+#   - 各本が流した列が、同じ種類・同じ k/n で scripts/test-browser.sh が割り当てる列（FANDHE_TEST_SHARD か FANDHE_TEST_SOLO と
+#     FANDHE_TEST_LIST_ONLY=1）と順序まで一致する（n が test-browser.sh の BROWSER_SHARDS・SOLO_FILES の本数と違えば、ここで
 #     割り当てを得られず失敗する）
 #   - 全部の本の列の和が、分割しないときの列（FANDHE_TEST_LIST_ONLY=1）と集合として一致する（流れなかったファイルが無い。
 #     片方の種類の本がまるごと欠けても、ここで拾う）
@@ -61,9 +61,9 @@ fi
 N_SHARD=""
 SEEN_SHARD=" "
 COUNT_SHARD=0
-N_HEAVY=""
-SEEN_HEAVY=" "
-COUNT_HEAVY=0
+N_SOLO=""
+SEEN_SOLO=" "
+COUNT_SOLO=0
 : >"${TMP}/union.txt"
 : >"${TMP}/merged.tap"
 : >"${TMP}/summaries.txt"
@@ -80,9 +80,9 @@ while IFS= read -r d; do
   head_line="$(sed -n 1p "${files}")"
   case "${head_line}" in
     "# shard "[1-9]*/[1-9]*) kind=shard ;;
-    "# heavy "[1-9]*/[1-9]*) kind=heavy ;;
+    "# solo "[1-9]*/[1-9]*) kind=solo ;;
     *)
-      err "${name}: files.txt must start with '# shard <k>/<n>' or '# heavy <k>/<n>'"
+      err "${name}: files.txt must start with '# shard <k>/<n>' or '# solo <k>/<n>'"
       continue
       ;;
   esac
@@ -99,8 +99,8 @@ while IFS= read -r d; do
     kn="${N_SHARD}"
     seen="${SEEN_SHARD}"
   else
-    kn="${N_HEAVY}"
-    seen="${SEEN_HEAVY}"
+    kn="${N_SOLO}"
+    seen="${SEEN_SOLO}"
   fi
   if [ -z "${kn}" ]; then
     kn="${n}"
@@ -120,9 +120,9 @@ while IFS= read -r d; do
     SEEN_SHARD="${seen}"
     COUNT_SHARD=$((COUNT_SHARD + 1))
   else
-    N_HEAVY="${kn}"
-    SEEN_HEAVY="${seen}"
-    COUNT_HEAVY=$((COUNT_HEAVY + 1))
+    N_SOLO="${kn}"
+    SEEN_SOLO="${seen}"
+    COUNT_SOLO=$((COUNT_SOLO + 1))
   fi
 
   # 流した列と、同じ種類・同じ k/n の割り当てを順序まで比べる。
@@ -131,7 +131,7 @@ while IFS= read -r d; do
   if [ "${kind}" = shard ]; then
     FANDHE_TEST_SHARD="${k}/${n}" FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" >"${TMP}/want.txt" || rc=$?
   else
-    FANDHE_TEST_HEAVY="${k}/${n}" FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" >"${TMP}/want.txt" || rc=$?
+    FANDHE_TEST_SOLO="${k}/${n}" FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" >"${TMP}/want.txt" || rc=$?
   fi
   if [ "${rc}" -ne 0 ]; then
     err "${name}: scripts/test-browser.sh cannot assign ${kind} ${k}/${n}"
@@ -180,7 +180,7 @@ check_kind() {
   done
 }
 check_kind shard "${N_SHARD}" "${SEEN_SHARD}" "${COUNT_SHARD}"
-check_kind heavy "${N_HEAVY}" "${SEEN_HEAVY}" "${COUNT_HEAVY}"
+check_kind solo "${N_SOLO}" "${SEEN_SOLO}" "${COUNT_SOLO}"
 
 # 全部の本の列の和と、分割しないときの列を集合として比べる。
 if ! FANDHE_TEST_LIST_ONLY=1 "${DIR}/test-browser.sh" | LC_ALL=C sort >"${TMP}/all.txt"; then
