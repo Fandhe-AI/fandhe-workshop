@@ -232,6 +232,8 @@ CI（`ci.yml` の `browser-test-shard` ジョブ、チェック名 `browser test
 CI での分割（2026-11-30）: 1 本の runner で流すと約 37 分かかり（2026-11-29 の main の run 46284672495）、PR の待ち時間の最長経路だったため、
 `browser-test-shard` の 4 本に分けています。流す試験ファイルの列は `scripts/test-browser.sh` の `FILES` の 1 か所だけで、各本への割り当ては
 その列と `tools/browser/shard-weights.txt`（ファイルごとの実測の秒数。釣り合わせにだけ使います）から決まります。
+`node --test` は試験ファイルを名前の順に起動するため、割り当ては各本をその順に 3 並列で流したときの見込みの実時間で
+釣り合わせます（`scripts/test-browser.sh` の `SHARD_MODEL_WORKERS`。`docs/testing.md` 5.567）。
 `browser-test-results`（チェック名 `browser test results (Chromium)`）が、各本の流した列が割り当てと一致し、和が全体の列と一致すること・
 試験の失敗が 0 件であることを `scripts/merge-browser-shards.sh` で確かめ、まとめた TAP で版上げ PR の件数の照合を行います。
 choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門・初回表示の目安は `browser-test`（チェック名 `browser test (Chromium)`）が並べて流します。
