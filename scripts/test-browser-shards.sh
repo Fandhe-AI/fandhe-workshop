@@ -179,7 +179,7 @@ workers="$(awk -F= '/^SHARD_MODEL_WORKERS=[0-9]+$/ { print $2 }' "${TB}")"
 default_weight="$(awk -F= '/^SHARD_DEFAULT_WEIGHT=[0-9]+$/ { print $2 }' "${TB}")"
 # check_span <名前> <重みの表> <上限の割合（%）>
 check_span() {
-  local name="$1" wfile="$2" pct="$3" k=1 rc=0 line sp su bg worst=0 total=0 solost=0 bound
+  local name="$1" wfile="$2" pct="$3" k=1 rc=0 line sp su bg worst=0 total=0 heaviest=0 bound
   while [ "${k}" -le "${shards}" ]; do
     FANDHE_TEST_SHARD_WEIGHTS="${wfile}" FANDHE_TEST_SHARD="${k}/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/span-${k}.txt" || rc=$?
     # 出力: <見込みの実時間> <重みの合計> <最も重いファイルの重み>
@@ -201,11 +201,11 @@ check_span() {
     read -r sp su bg <<<"${line:-0 0 0}"
     if [ "${sp}" -gt "${worst}" ]; then worst="${sp}"; fi
     total=$((total + su))
-    if [ "${bg}" -gt "${solost}" ]; then solost="${bg}"; fi
+    if [ "${bg}" -gt "${heaviest}" ]; then heaviest="${bg}"; fi
     k=$((k + 1))
   done
   bound=$(((total + shards * workers - 1) / (shards * workers)))
-  if [ "${solost}" -gt "${bound}" ]; then bound="${solost}"; fi
+  if [ "${heaviest}" -gt "${bound}" ]; then bound="${heaviest}"; fi
   if [ "${rc}" -eq 0 ] && [ $((worst * 100)) -le $((bound * pct)) ]; then
     ok "${name}: the longest modelled shard (${worst}s) is within ${pct}% of the bound (${bound}s)"
   else
