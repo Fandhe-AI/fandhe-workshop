@@ -46,7 +46,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 19 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 21 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （`codex / review` は P0・P1 の指摘で失敗する）と、レビュースレッドの解決必須で担保する
 
@@ -64,6 +64,8 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 | `rust lint (fmt + clippy + check-deps)` | github-actions（15368） |
 | `rust build + test (--workspace)` | github-actions（15368） |
 | `rust pack checks (check-*-pack)` | github-actions（15368） |
+| `rust test (core)` | github-actions（15368） |
+| `rust test (others)` | github-actions（15368） |
 | `browser test (Chromium)` | github-actions（15368） |
 | `browser test (Chromium, shard 1/4)` | github-actions（15368） |
 | `browser test (Chromium, shard 2/4)` | github-actions（15368） |
@@ -155,7 +157,7 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
   行った。必須チェックは 18 件から 19 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
 - 登録の後、上記のコマンドで `integration_id` 15368 に束縛され、`unbound` が空（total 19）であることを確かめた
 
-### Rust の試験の分割で追加したチェック（ruleset への反映はマージ直後）
+### Rust の試験の分割で追加したチェック（2026-11-30 に ruleset へ反映済み）
 
 `rust-test` の試験の本体（`make test`）を、PR の最長経路を縮めるため `rust-test-part`（matrix 2 本）に分け、`rust-test` を
 結果をまとめるジョブにした（2026-11-30。冒頭の方針）。分ける前の `make test` は 526〜812 秒で、試験の実行の約 7 割が
@@ -172,8 +174,10 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
   2026-11-30 の時点の差は serde の `alloc`・memchr の `default` だけで、試験の対象のコードは変わらない）
 - `rust-test` は `needs: rust-test-part` を持つ。1 本でも失敗すると `rust-test` は skipped になり、必須チェックとしては通るが、
   `ci-complete` が skipped を許容しないため CI 全体が失敗する（`browser-test-results` と同じ）。jq の skipped の許容は広げていない
-- `rust-test-part` を `ci-complete` の `needs` に入れた。ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの
-  直後に行う。登録の後は必須チェックが 19 件から 21 件になる
+- `rust-test-part` を `ci-complete` の `needs` に入れた。ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2348）のマージの
+  後、main の run で 2 本とも成功してから 2026-11-30 に行った。必須チェックは 19 件から 21 件になった。strict は false、bypass は
+  無しのまま、他の rule は変えていない
+- 登録の後、上記のコマンドで 2 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 21）であることを確かめた
 - 組を足す・改名するときは、`scripts/test.sh` の `RUST_TEST_PARTS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
   （食い違うと `rust-test` のまとめが組の欠け・不明な組で失敗する）
 
