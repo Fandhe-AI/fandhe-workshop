@@ -11,6 +11,8 @@
 #   - 各ログの 3 行がちょうど 1 回ずつある。workspace の crate（members）がすべてのログで同じ
 #   - 組の crate（packages）が互いに重ならず、和が workspace の crate と一致する（どの組にも入らない crate が無い）
 #   - 各ログに cargo の「test result:」の行が 1 行以上あり、ok でない行が 0（ANSI の色を除いて読む）
+#   - 各ログの「Doc-tests <crate>」の行の crate が、その組の packages（- を _ にしたもの）とちょうど一致する
+#     （見出しの宣言だけでなく、cargo が実際に流した crate を確かめる）
 # 出力: <まとめたログの出し先> に、組の順（test.sh の順）に各ログをつないだものを書く。
 #   scripts/check-frontend-bump.sh の counts rust は記述子ごとに合算するため、分けないときと同じ件数の照合を行える。
 #
@@ -109,6 +111,13 @@ while IFS= read -r d; do
   fi
   if [ "${not_ok}" != "0" ]; then
     err "${log_file}: ${not_ok} 'test result:' line(s) are not ok"
+  fi
+  # 見出しの宣言と、cargo が実際に流した crate の突き合わせ。workspace の crate はどれも lib を持ち doc test が流れるため、
+  # 「Doc-tests <crate>」の行の集合が packages（- を _ にしたもの）と一致することを見る。lib の無い crate を足したら、ここを見直す。
+  printf '%s\n' "${packages}" | tr ' ' '\n' | tr '-' '_' | LC_ALL=C sort -u >"${TMP}/want-doc.txt"
+  awk '/^[ ]*Doc-tests / { print $2 }' "${TMP}/plain.txt" | LC_ALL=C sort -u >"${TMP}/got-doc.txt"
+  if ! cmp -s "${TMP}/want-doc.txt" "${TMP}/got-doc.txt"; then
+    err "${log_file}: the crates that ran doc tests differ from the declared packages"
   fi
   cp "${log_file}" "${TMP}/part-${part}.log"
 done <"${TMP}/dirs.txt"

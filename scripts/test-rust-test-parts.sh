@@ -8,7 +8,8 @@
 #     crate のうち core 以外のすべて（workspace の外の package は入らない）を -p で渡し、3 行の見出しを書く。
 #     分けないときは従来どおり --workspace。cargo metadata の失敗・core が workspace に無いときは 2 で止まる
 #   - merge-rust-test-parts.sh が、正しい組の結果を組の順にまとめ、組の欠け・重なり・不明な組・見出しの欠け・
-#     ログの欠け・crate の重なり・和の不足・members の食い違い・ok でない test result・test result の無いログを
+#     ログの欠け・crate の重なり・和の不足・members の食い違い・Doc-tests の crate と見出しの食い違い・
+#     ok でない test result・test result の無いログを
 #     終了コード 1 で、引数の誤り・ディレクトリでない入力を 2 で拒否する
 # 範囲外: 本物の cargo test は流さない（CI の rust-test-part が流す）。限界: 見本の cargo は引数を記録するだけで、
 #   cargo が -p の組み合わせをどう解決するかは確かめない。
@@ -130,6 +131,7 @@ expect_rc 2 "core missing from the workspace" env PATH="${STUB}:${PATH}" STUB_ME
 MEMBERS="fandhe-workshop-contract fandhe-workshop-core fandhe-workshop-pack fandhe-workshop-web"
 ESC="$(printf '\033')"
 # write_part <dir> <part> <members> <packages> <test result の行の中身>: 組の結果のディレクトリを作る（色つきの行を含む）。
+# Doc-tests の行は packages の crate ごとに書く。呼び出し側が doc_crates を設定すれば、その crate で書く（食い違いの見本）。
 write_part() {
   local d="$1" part="$2" members="$3" packages="$4" result="$5"
   mkdir -p "${d}"
@@ -139,6 +141,10 @@ write_part() {
     echo "# rust test packages: ${packages}"
     echo "     Running tests/${part}_a.rs (target/debug/deps/${part}_a-0123456789abcdef)"
     echo "test result: ${result}. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+    for pkg in ${doc_crates:-${packages}}; do
+      echo "   Doc-tests $(printf '%s' "${pkg}" | tr '-' '_')"
+      echo "test result: ${result}. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    done
   } >"${d}/rust-test.log"
 }
 OK_RESULT="${ESC}[32mok${ESC}[0m"
@@ -186,6 +192,11 @@ C="${TMP}/m-members"
 good_set "${C}"
 write_part "${C}/rust-test-part-others" others "fandhe-workshop-contract fandhe-workshop-core fandhe-workshop-pack" "fandhe-workshop-contract fandhe-workshop-pack" "${OK_RESULT}"
 expect_rc 1 "members differ between parts" "${MERGE}" "${C}" "${TMP}/x.log"
+
+C="${TMP}/m-doc"
+good_set "${C}"
+doc_crates="fandhe-workshop-contract fandhe-workshop-pack" write_part "${C}/rust-test-part-others" others "${MEMBERS}" "fandhe-workshop-contract fandhe-workshop-pack fandhe-workshop-web" "${OK_RESULT}"
+expect_rc 1 "crates that ran differ from the declared packages" "${MERGE}" "${C}" "${TMP}/x.log"
 
 C="${TMP}/m-failed"
 good_set "${C}"
