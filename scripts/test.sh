@@ -54,13 +54,17 @@ if [ -z "${PART}" ]; then
   exit 0
 fi
 
-case " ${RUST_TEST_PARTS} " in
-  *" ${PART} "*) ;;
-  *)
-    echo "error: FANDHE_TEST_PART must be one of: ${RUST_TEST_PARTS}" >&2
-    exit 2
-    ;;
-esac
+# 組の名前は一覧の要素と完全一致で比べる（空白を含む値・部分一致を受け付けない）。
+known=""
+for p in ${RUST_TEST_PARTS}; do
+  if [ "${PART}" = "${p}" ]; then
+    known="yes"
+  fi
+done
+if [ -z "${known}" ]; then
+  echo "error: FANDHE_TEST_PART must be one of: ${RUST_TEST_PARTS}" >&2
+  exit 2
+fi
 for cmd in grep jq mktemp rm sort tr; do
   require_cmd "${cmd}" || exit 2
 done

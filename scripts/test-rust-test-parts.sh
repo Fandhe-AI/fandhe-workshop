@@ -124,6 +124,8 @@ else
 fi
 
 expect_rc 2 "unknown part" run_stub env FANDHE_TEST_PART=web "${TEST_SH}"
+expect_rc 2 "two part names in one value" run_stub env "FANDHE_TEST_PART=core others" "${TEST_SH}"
+expect_rc 2 "part name with surrounding spaces" run_stub env "FANDHE_TEST_PART= core " "${TEST_SH}"
 expect_rc 2 "cargo metadata failure" run_stub env STUB_METADATA_FAIL=1 FANDHE_TEST_PART=core "${TEST_SH}"
 expect_rc 2 "core missing from the workspace" env PATH="${STUB}:${PATH}" STUB_METADATA="${META_NO_CORE}" STUB_ARGS="${TMP}/args" FANDHE_TEST_PART=others "${TEST_SH}"
 
