@@ -339,7 +339,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-keydown-control` | `scripts/test-keydown-control.sh` | `action-keydown` を外した写しで keydown の試験が「キーが届かない」理由で失敗することの対照。依存を冷えた状態からビルドするため遅く、CI・フックには入れません |
 | `make build-web` | `tools/build-web.sh` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定、`IR_FILE` で IR を同梱） |
 | `make test-build-web` | `scripts/test-build-web.sh` | `build-web` の受入基準（compile した IR が配信する設定に入ることを含む）を実ビルドで検査する |
-| `make build-l2` | `tools/build-l2.mjs` | L2 の配布物（`fandhe-workshop-l2/{start.sh, miniserve, site/, LICENSE-miniserve.txt, THIRD-PARTY-NOTICES.txt}` の zip）を `dist/l2` に作る。`L2_SERVER` に miniserve 0.35.0 の実行ファイルが要り、`tools/l2/miniserve.sha256` の固定値と照合する。`L2_SITE`（既定 `dist/web`）・`L2_OUT`・`L2_PLATFORM`（`macos-arm64` 既定・`linux-x64`・`windows-x64`。Windows 向けは `start.cmd`・`miniserve.exe`。手順は `docs/l2-windows.md`） |
+| `make build-l2` | `tools/build-l2.mjs` | L2 の配布物（`fandhe-workshop-l2/{start.sh, miniserve, site/, README.txt, LICENSE-miniserve.txt, THIRD-PARTY-NOTICES.txt}` の zip）を `dist/l2` に作る。`L2_SERVER` に miniserve 0.35.0 の実行ファイルが要り、`tools/l2/miniserve.sha256` の固定値と照合する。`L2_SITE`（既定 `dist/web`）・`L2_OUT`・`L2_PLATFORM`（`macos-arm64` 既定・`linux-x64`・`windows-x64`。Windows 向けは `start.cmd`・`miniserve.exe`。手順は `docs/l2-windows.md`） |
 | `make test-build-l2` | `scripts/test-build-l2.sh` | `build-l2` の回帰テスト（合成の配信物。`unzip` と node が要る） |
 | `make update-l2` | `tools/update-l2.mjs` | 既存の L2 の配布物（`L2_ZIP`）の `site/` だけを新しい配信物に差し替えた zip を `dist/l2` に作る（`site/` 以外は旧 zip から引き継ぐ。Windows 向けの zip（`start.cmd`・`miniserve.exe`）も扱う。`L2_SERVER` は要らない）。手順は [`docs/l2-update-procedure.md`](docs/l2-update-procedure.md) |
 | `make test-update-l2` | `scripts/test-update-l2.sh` | `update-l2` の回帰テスト（合成の配信物。`unzip` と node が要る） |
