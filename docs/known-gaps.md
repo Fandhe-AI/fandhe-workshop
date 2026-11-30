@@ -576,6 +576,28 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 回避: 測定の試験を足した時点で、結果を 5.377 に記録する。
 
+## SAFE-26: 巨大な文字列は読み込みで断り、表示の打ち切りは足さない（TASK-163 2/2）
+
+状態:
+
+- 表示の打ち切りなどの対策は採らない（2026-11-30。利用者の判断。#861）。1 つの文字列が 100,000 文字
+  （`MAX_STRING_CHARS`。SAFE-25・D-45）を超える IR は、画面に出す前に `string_too_long` で断る。巨大な文字列が
+  画面に届く経路が無いため、打ち切る対象が無い
+- 基準端末 A（Apple M4・16GB・Chrome 155）の測定（2026-11-03。`docs/testing.md` 5.456）: 1,990 万文字の `pack.title`・
+  `hints.text` は 3 試行とも crash 0 件で、通知 1 件の `string_too_long` で断った。renderer の RSS の最大は、普通の IR が
+  465,056 KiB、断った後が 558,272 KiB（`pack_title`）・560,368 KiB（`hint_text`）
+
+限界:
+
+- 低メモリ端末は未確認（5.456 の「低メモリ端末」の欄）。この記録は、低メモリ端末で問題が無いことを意味しない
+- 断った後でも普通の IR より約 92〜94MiB 多い理由は調べていない（5.456）
+- 理由コード `string_too_long` と文面は【推論】の仮置きで、spec には未反映（上の SAFE-25 の節）
+
+根拠の試験:
+
+- 測定は `make measure-ir-memory`（`tools/measure/ir-memory.sh`）。記録は `docs/testing.md` の 5.456。完了条件との照合は 5.571
+- 断ることは `crates/core/tests/ir_value_limits.rs`・`crates/web/tests/ir_value_limit_host.rs`（5.377）
+
 ## EXT-1〜EXT-3: 持たない機能の静的な検査の範囲
 
 - 名前の照合は、機能が無いことの証明ではない。`js_sys::Reflect` による動的な API の参照、難読化した名前、一覧に無い crate は静的には排除できない。通信を伴うものは実行時の計数（`egress-count.test.mjs`）と CSP が受け持つ。
@@ -726,6 +748,56 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 ### 根拠の試験
 
 - `tools/browser/draft-sync.test.mjs`。記録は `docs/testing.md` の 5.489・5.490
+
+## FEND-12: textarea の現在値の同期は glue の反映のまま（TASK-357）
+
+状態:
+
+- glue の反映（`crates/web/src/glue.rs` の `sync_draft`。spec の TASK-357 が `sync_draft_to_dom` と呼ぶもの）と、
+  `tools/check-deps.sh` の例外 `field.value()`（1 件）を維持する（2026-11-30。利用者の判断。#969）
+- 上流からの応答は無い。応答を求める依頼を出していないため。TASK-2（#483）は、D-42（2026-10-12。glue を維持し、上流への
+  追加要望を出さない）により行わなかった
+- 使う上流は `fandhe-frontend-wasm-full` 0.46.0（`Cargo.toml`）。spec の TASK-357 は、0.46.0 も同期しないと書く。
+  それより新しい版に同期が入ったかは、この記録では調べていない
+
+限界:
+
+- 初期の公開（#924）の前の記録である。TASK-357 の完了条件は、応答を待たずにこの記録で完了とする
+- 見直すのは、上流の版を上げる PR（BUILD-28）で同期が入ったと分かったとき。反映を外した写しで `draft-sync` を流し、
+  同じ結果で通ることを確かめてから、反映と例外を外す
+
+根拠の試験:
+
+- `tools/browser/draft-sync.test.mjs`（`docs/testing.md` の 5.489・5.490）。例外の件数は `make check-dom-reads`
+- 完了条件との照合は `docs/testing.md` の 5.571
+
+## FEND-9: 変換中の root の中の Esc に、新しい除外を足さない（TASK-354）
+
+状態:
+
+- glue に除外を足さない（2026-11-30。利用者の判断。#994）。TASK-93 の人の確認（2026-11-18〜2026-11-19。
+  `docs/manual-checks/ime-sentences.md`）で、変換中の Esc での停止は 0 件だった（待機中の S-26〜S-28・処理中の I-2）。
+  `isComposing` も 229 も持たない keydown が、Esc を停止・取り消しとして届けた観察は無い
+- 今の経路は 2 段である。root の中の Esc は、上流（0.46.0）の `action_from_keydown` が `is_composing_keydown` で
+  変換中の keydown を先に除く（`docs/testing.md` 5.503）。届いた Esc には、ホストが自前の変換中の印
+  （`compositionstart`〜`compositionend`。TASK-276・JUDGE-16）を当て、印が立っていれば停止も取り消しもしない
+  （`crates/web/src/host.rs` の `HostAction::Input(HelloAction::Esc)`）
+- spec の TASK-354 は、補わない場合を「上流の判定だけにする（現状）」と書く。実装では、TASK-354 が補うとする自前の印の
+  除外が TASK-276 で既に入っており、現状は上流の判定だけではない。spec の文言の直しは spec repo 側で行う
+
+限界:
+
+- 人の確認は、macOS 標準の「日本語 - ローマ字入力」（ライブ変換 入）と Chrome 157 の 1 通りだけ。Google 日本語入力・
+  Windows の Microsoft IME では確かめていない
+- 人の確認は keydown の欄（`isComposing`・`keyCode`）を記録していない。停止 0 件は、2 段のどちらが除いたかを区別しない
+- I-2 は、後から思い出して答えた結果である。利用者自身の確認で、人の評価には数えない（記録の「区分」）
+- 自動の試験は CDP の模擬で、人の評価には数えない（D-34）
+
+根拠の試験:
+
+- `crates/web/tests/composing_marker_host.rs` の c1〜c4（変異 `JUDGE16-2`・`JUDGE16-3`）、
+  `crates/contract/tests/key_decide_contract.rs`（変異 `JUDGE16-1`）、`tools/browser/ime-sentences.test.mjs`（5.503）
+- 完了条件との照合は `docs/testing.md` の 5.571
 
 ## SAVE-18: 消した下書きの残り（TASK-329）
 
