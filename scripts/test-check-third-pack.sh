@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/check-third-pack.sh の回帰テスト（`make test-check-third-pack`。CI の rust-test が流す。本物の fandhe-pack を
+# scripts/check-third-pack.sh の回帰テスト（`make test-check-third-pack`。CI の rust-pack-checks が流す。本物の fandhe-pack を
 # 使うため cargo が要る。TASK-797）。
 #
 # 確かめること: 誤用の拒否（終了コード 2）・変えていない教材の合格・教材の写しを 1 か所ずつ壊すと対応する項目が

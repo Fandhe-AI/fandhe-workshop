@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 別の作者が公開の資料だけで書いた第 2 教材の写し（docs/second-pack-repro/pack）の再現検査（`make check-second-pack-repro`。
-# CI の rust-test ジョブが test-check-second-pack-repro とともに流す（#2034）。TASK-413 1/2。AUTHOR-12）。
+# CI の rust-pack-checks ジョブが test-check-second-pack-repro とともに流す（#2034）。TASK-413 1/2。AUTHOR-12）。
 #
 # 目的: エンジンのソースを見ない作者が、公開の資料と fandhe-pack だけで第 2 教材を書き、validate・test を通せたことの
 # 記録（docs/testing.md 5.449）を、写しに対して再実行できるようにする。製品の第 2 教材の検査

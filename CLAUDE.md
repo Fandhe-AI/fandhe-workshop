@@ -49,8 +49,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── check-mutations.sh    # 変異注入の検査（回帰テストは test-check-mutations.sh）
 │   ├── check-choice-journey.sh # 入力欄のない教材の完走の道具を設定ファイルで流す入口（回帰テストは test-check-choice-journey.sh。TASK-748）
 │   ├── check-keyboard-playthrough.sh # 教材パックの通し 1 本をキーボードだけで配信する設定の画面に流す入口（回帰テストは test-check-keyboard-playthrough.sh。TASK-92 2/2）
-│   ├── check-second-pack.sh  # 第 2 教材の骨格・validate・test の検査（CI の rust-test が流す。回帰テストは test-check-second-pack.sh。TASK-102）
-│   ├── check-third-pack.sh   # 3 本目の教材の validate・test の検査（CI の rust-test が流す。回帰テストは test-check-third-pack.sh。TASK-797）
+│   ├── check-second-pack.sh  # 第 2 教材の骨格・validate・test の検査（CI の rust-pack-checks が流す。回帰テストは test-check-second-pack.sh。TASK-102）
+│   ├── check-third-pack.sh   # 3 本目の教材の validate・test の検査（CI の rust-pack-checks が流す。回帰テストは test-check-third-pack.sh。TASK-797）
 │   ├── install-skills.sh     # デザイン系のスキル 6 件を固定した commit から取って .agents/skills/ に置く（回帰テストは test-install-skills.sh。#2277）
 │   ├── check-sibling-free.sh # 兄弟の 03-poc/prototype と docs/spec の中身が無いことの検査（回帰テストは test-check-sibling-free.sh）
 │   ├── check-toolchain.sh    # 固定ファイルと docs/toolchain.md の版の一致（Rust は channel が stable であること）の検査（回帰テストは test-check-toolchain.sh）
@@ -68,7 +68,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── ci-install-wasm-bindgen.sh / ci-fetch-miniserve.sh # CI 専用の固定版の取得（再試行つき）と SHA256 の照合（wasm-bindgen CLI・L2 の試験の miniserve）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
-│   ├── ci.yml                # changes / check / rust-lint / rust-test / browser-test-shard（4 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
+│   ├── ci.yml                # changes / check / rust-lint / rust-test / rust-pack-checks / browser-test-shard（4 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
 │   ├── clean-room.yml        # まっさらなコンテナの試験（make clean-room）を週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。#2040）
 │   ├── mutations.yml         # 変異注入の検査（make check-mutations）を crate ごと（core・contract・pack・web）に週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。D-114。fork CI の検査は `check-fork-ci.sh` の C6。#2135）
 │   ├── release.yml           # 作成者向けの実行ファイル（fandhe-pack）のビルド（workflow_dispatch のみ・macos-latest・Apple シリコン・artifact に残す・fork では skip・Release は作らず人が承認の後に手で作る。TASK-415 1/2・2/2）
@@ -199,12 +199,12 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-generic-words` | 教材固有の語の検査自体の回帰テスト |
 | `make test-browser-shards` | ブラウザ試験の分割の割り当て（`scripts/test-browser.sh` の `FANDHE_TEST_SHARD`。重みは `tools/browser/shard-weights.txt`）と分割の結果のまとめ（`scripts/merge-browser-shards.sh`。CI の `browser-test-results` が呼ぶ）の回帰テスト（ビルド・ブラウザなし。CI の `check` ジョブが流す） |
 | `make test-browser-durations` | ブラウザ試験の所要時間の集計（`tools/browser-durations.mjs`。junit から試験ファイルごとの合計を出す。CI の `browser-test` が流す。#2037）の回帰テスト |
-| `make check-second-pack` | 第 2 教材の骨格（`template-workshop/examples/review-request/`）の設定値・文書のビューの 5 行・Step 8 つと模範解答 2 通りの行の変化・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）（TASK-746）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`docs/testing.md` 5.453）・基準値・AR-12 の読みの記録と設定値の一致・AR-8 の読みの記録と属性の形のままであること（ar8-reading。TASK-755）・診断の試験（`scripts/check-second-pack.sh`。TASK-745・TASK-756。`E-PROFILE-NO-INPUT` は compile で確かめる。CI の `rust-test` が流す。TASK-102。cargo が要る。TASK-743） |
-| `make test-check-second-pack` | 上の試験自体の回帰テスト（変異を入れた写し。やや遅い。診断コードつきの変異 4 件。CI の `rust-test` が流す） |
-| `make check-second-pack-repro` | 公開の資料だけで別の作者が書いた第 2 教材の写し（`docs/second-pack-repro/`）の validate・test・設定値・件数の検査（`scripts/check-second-pack-repro.sh`。TASK-413 1/2。記録は `docs/testing.md` 5.449・5.451・5.464。CI の `rust-test` が回帰テストとともに流す（#2034）。cargo が要る） |
+| `make check-second-pack` | 第 2 教材の骨格（`template-workshop/examples/review-request/`）の設定値・文書のビューの 5 行・Step 8 つと模範解答 2 通りの行の変化・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）（TASK-746）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`docs/testing.md` 5.453）・基準値・AR-12 の読みの記録と設定値の一致・AR-8 の読みの記録と属性の形のままであること（ar8-reading。TASK-755）・診断の試験（`scripts/check-second-pack.sh`。TASK-745・TASK-756。`E-PROFILE-NO-INPUT` は compile で確かめる。CI の `rust-pack-checks` が流す。TASK-102。cargo が要る。TASK-743） |
+| `make test-check-second-pack` | 上の試験自体の回帰テスト（変異を入れた写し。やや遅い。診断コードつきの変異 4 件。CI の `rust-pack-checks` が流す） |
+| `make check-second-pack-repro` | 公開の資料だけで別の作者が書いた第 2 教材の写し（`docs/second-pack-repro/`）の validate・test・設定値・件数の検査（`scripts/check-second-pack-repro.sh`。TASK-413 1/2。記録は `docs/testing.md` 5.449・5.451・5.464。CI の `rust-pack-checks` が回帰テストとともに流す（#2034）。cargo が要る） |
 | `make test-check-second-pack-repro` | 上の検査自体の回帰テスト（変異を入れた写し。やや遅い） |
-| `make check-third-pack` | 3 本目の教材（`template-workshop/examples/task-breakdown/`）の validate の診断 0 件・test の全件合格・R-22／R-21 の 0 の検査（`scripts/check-third-pack.sh`。TASK-797・D-98。CI の `rust-test` が流す。cargo が要る。記録は `docs/testing.md` 5.460） |
-| `make test-check-third-pack` | 上の検査自体の回帰テスト（壊した写し 6 通り。CI の `rust-test` が流す） |
+| `make check-third-pack` | 3 本目の教材（`template-workshop/examples/task-breakdown/`）の validate の診断 0 件・test の全件合格・R-22／R-21 の 0 の検査（`scripts/check-third-pack.sh`。TASK-797・D-98。CI の `rust-pack-checks` が流す。cargo が要る。記録は `docs/testing.md` 5.460） |
+| `make test-check-third-pack` | 上の検査自体の回帰テスト（壊した写し 6 通り。CI の `rust-pack-checks` が流す） |
 | `make check-engine-zero-diff` | 第 2・第 3 教材の追加でエンジン（`crates/`・`Cargo.toml`・`Cargo.lock`）の差分が 0 行であることを、`docs/engine-zero-diff/*/record.txt`（`base`・`head`・`pack`）の再現で確かめる（`scripts/check-engine-zero-diff.sh`。既定の head は記録の測った HEAD。`--head <rev>` でいまの rev を測る。`--record <dir>` で 1 件に絞る。README の表との食い違いは `record-readme` が FAIL。cargo・通信なし。CI 未組み込み。記録は `docs/engine-zero-diff/review-request/`・`task-breakdown/`、`docs/testing.md` 5.450・5.459・5.467。TASK-752・#2038） |
 | `make test-check-engine-zero-diff` | 上の検査自体の回帰テスト（見本の repo。CI の `check` ジョブが流す） |
 | `make check-internal-info WORDS=<一覧のパス>` | 社内固有の語（private の spec repo の一覧。`tools/check-internal-info.mjs`）と認証情報の形の公開前の照合（CI 未組み込み。語の一覧は本 repo に置かない。記録は `docs/publish-checks.md`） |
