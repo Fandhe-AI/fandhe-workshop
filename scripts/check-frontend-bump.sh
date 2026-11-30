@@ -12,7 +12,7 @@
 # （docs/measurement.md の 6 章が禁じる比較）。wasm-opt は CI に入れない（供給網の面を増やさない）。
 # 基点を揃えられない場合（rust-toolchain.toml・wasm-bindgen の版が base と違う）は、別の PR で先に上げるよう案内して失敗する。
 #
-# 呼び出し元: ci.yml の rust-lint（guard）・rust-test（counts rust）・browser-test（counts browser・wasm-gzip）。
+# 呼び出し元: ci.yml の rust-lint（guard）・rust-test（counts rust。rust-test-part の組のログをまとめたもの）・browser-test（counts browser・wasm-gzip）。
 # 既存ジョブへの step 追加のため、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
 # 件数の照合は版上げ PR か期待値ファイルを変えた PR に限る。試験を足す PR のすべてが同じファイルを書き換える運用を避けるため。
 #

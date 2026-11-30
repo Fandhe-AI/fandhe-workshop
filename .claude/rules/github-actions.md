@@ -46,7 +46,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 18 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 19 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （`codex / review` は P0・P1 の指摘で失敗する）と、レビュースレッドの解決必須で担保する
 
@@ -63,6 +63,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 | `codex / post_feedback` | github-actions（15368） |
 | `rust lint (fmt + clippy + check-deps)` | github-actions（15368） |
 | `rust build + test (--workspace)` | github-actions（15368） |
+| `rust pack checks (check-*-pack)` | github-actions（15368） |
 | `browser test (Chromium)` | github-actions（15368） |
 | `browser test (Chromium, shard 1/4)` | github-actions（15368） |
 | `browser test (Chromium, shard 2/4)` | github-actions（15368） |
@@ -139,7 +140,7 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 - 本数を変えるときは、`scripts/test-browser.sh` の `BROWSER_SHARDS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
   （本数が食い違うと `make test-browser` が終了コード 2 で止まり、`browser-test-results` が欠けを拾う）
 
-### 教材の関門の分離で追加したチェック（ruleset への反映はマージ直後）
+### 教材の関門の分離で追加したチェック（2026-11-30 に ruleset へ反映済み）
 
 `rust-test` の `make test` の後に続けて流していた教材の関門（`make check-third-pack`・`make check-second-pack`・
 `make check-second-pack-repro` と各回帰テスト）を、PR の最長経路を縮めるため別ジョブ `rust-pack-checks` に分けた（2026-11-30。
@@ -150,7 +151,31 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 
 - `ci-complete` の `needs` に入れた。jq の skipped の許容は広げていない（skipped を許容しない）
 - PR の差分による省略（`scripts/ci-changes.sh` の `run`）は使わない。分ける前と同じく、どの step も省かない
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの直後に行う。登録の後は必須チェックが 18 件から 19 件になる
+- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2347）のマージの後、main の run で成功してから 2026-11-30 に
+  行った。必須チェックは 18 件から 19 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
+- 登録の後、上記のコマンドで `integration_id` 15368 に束縛され、`unbound` が空（total 19）であることを確かめた
+
+### Rust の試験の分割で追加したチェック（ruleset への反映はマージ直後）
+
+`rust-test` の試験の本体（`make test`）を、PR の最長経路を縮めるため `rust-test-part`（matrix 2 本）に分け、`rust-test` を
+結果をまとめるジョブにした（2026-11-30。冒頭の方針）。分ける前の `make test` は 526〜812 秒で、試験の実行の約 7 割が
+`fandhe-workshop-core` だった（PR と main の run 8 本）。`rust build + test (--workspace)` の名前は変えず、組のログのまとめ
+（`scripts/merge-rust-test-parts.sh`）と版上げ PR の件数の照合を受け持つ。追加するチェック（発行元は github-actions の 15368）:
+
+- `rust test (core)`・`rust test (others)`（`name:` は `rust test (${{ matrix.part }})`）
+
+- 組は `scripts/test.sh` の `RUST_TEST_PARTS`（`core` = `fandhe-workshop-core`、`others` = それ以外の workspace の crate すべて）。
+  crate を足しても `others` に入るため、どの組にも入らない crate は構成上できない。`rust-test` がまとめのときに、組がそろい、
+  組の crate が重ならず、和が workspace の crate と一致することを確かめる（回帰テストは `make test-rust-test-parts`）
+- チェック名に `k/n` を入れないのは、組の釣り合いを見直しても名前（必須チェック）を変えずに済ませるため
+- 限界: 組ごとに依存の feature を解決するため、`core` の組は workspace 全体と依存の feature が少し違う（`scripts/test.sh` の冒頭。
+  2026-11-30 の時点の差は serde の `alloc`・memchr の `default` だけで、試験の対象のコードは変わらない）
+- `rust-test` は `needs: rust-test-part` を持つ。1 本でも失敗すると `rust-test` は skipped になり、必須チェックとしては通るが、
+  `ci-complete` が skipped を許容しないため CI 全体が失敗する（`browser-test-results` と同じ）。jq の skipped の許容は広げていない
+- `rust-test-part` を `ci-complete` の `needs` に入れた。ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの
+  直後に行う。登録の後は必須チェックが 19 件から 21 件になる
+- 組を足す・改名するときは、`scripts/test.sh` の `RUST_TEST_PARTS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
+  （食い違うと `rust-test` のまとめが組の欠け・不明な組で失敗する）
 
 ## リポジトリ設定（2026-10-11 適用）
 
@@ -194,7 +219,7 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
   `test-hooks-os` を決め、`test-hooks-macos` の `if:` がそれを読む。`ci-complete` は同じ出力と突き合わせ、skip が
   正しい場合だけ許容する）
 - PR の差分による試験の本体の省略は step 単位で行い、ジョブ単位の `if:`・`needs` は使わない（ジョブは success で終わり、
-  チェックは必ず報告される。`ci-complete` の skipped の許容は広げない）。`rust-test`・`browser-test-shard`・`browser-test-results` の step「Detect changed
+  チェックは必ず報告される。`ci-complete` の skipped の許容は広げない）。`rust-test-part`・`rust-test`・`browser-test-shard`・`browser-test-results` の step「Detect changed
   paths」が `scripts/ci-changes.sh` を呼び、出力 `run` が `false` のとき（`pull_request` で、変更が `SKIP_PATHS` だけ）に、
   `make test`・`make test-browser` とその出力を読む step（件数の照合・所要時間の集計・分割の結果の保存とまとめ）だけを `if: steps.paths.outputs.run != 'false'`
   で省く（`== 'true'` にしない。出力が欠けたときに省く側へ倒れるため）。`SKIP_PATHS` は試験が一切読まないパスだけ
@@ -350,7 +375,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | ワークフロー | ジョブ | 実測（直近の実行） |
 | --- | --- | --- |
 | `ci.yml` | check・test-hooks（ubuntu / macOS）・pr-title・ci-complete | wall-clock 約 2〜3 分。各ジョブの実処理は 5〜15 秒で、大半は macOS ランナーの起動待ち（約 2 分） |
-| `ci.yml` | rust-lint・rust-test | rust-lint 約 3 分（192 秒）、rust-test 約 17 分（1,002 秒）（main の run 41831522092・2026-11-04）。rust-test のうち `make test` は 642 秒、`make check-second-pack` は 271 秒、2026-11-04 に足した `check-second-pack-repro` と回帰テストは合わせて 3 秒（PR の run 41825483180）。2026-11-30 の run 8 本は 735〜1,116 秒（`make test` 526〜812 秒・教材の関門の 3 step 181〜285 秒）で、教材の関門を `rust-pack-checks` に分けた（上の「教材の関門の分離で追加したチェック」。分けた後は未計測） |
+| `ci.yml` | rust-lint・rust-test | rust-lint 約 3 分（192 秒）、rust-test 約 17 分（1,002 秒）（main の run 41831522092・2026-11-04）。rust-test のうち `make test` は 642 秒、`make check-second-pack` は 271 秒、2026-11-04 に足した `check-second-pack-repro` と回帰テストは合わせて 3 秒（PR の run 41825483180）。2026-11-30 の run 8 本は 735〜1,116 秒（`make test` 526〜812 秒・教材の関門の 3 step 181〜285 秒）で、教材の関門を `rust-pack-checks` に分け、`make test` を `rust-test-part` の 2 本に分けた（上の「教材の関門の分離で追加したチェック」「Rust の試験の分割で追加したチェック」。分けた後は未計測） |
 | `ci.yml` | browser-test | 約 40 分（2,393 秒。main の run 41831522092・2026-11-04）。うち `make test-browser` が 2,118 秒、`make test-l2-run` が 135 秒、2026-11-04 に足した `check-generic-words` と回帰テストは合わせて 11 秒（PR の run 41825483180）。直近 10 run は 2,175〜2,432 秒。timeout は 90 分（#2037。最大 2,432 秒に対する余裕は約 122%）。変えた後の main の run は 2,205 秒（41891141515）と 2,431 秒（41908143064） |
 | `ai-review.yml` | codex の preflight・review・post_feedback | 約 1〜2 分 |
 | `clean-room.yml` | clean-room（まっさらなコンテナの試験） | 約 22 分（1,336 秒。main の手動実行の run 41908467901・2026-11-04）。うち cargo の `[default]` が 610 秒、`[workspace]` が 678 秒、`[pack]` は 1 秒未満。timeout は 60 分（余裕は約 169%）。初回の run 41891672614（1,222 秒）は、無視してよい試験の一覧が古く失敗した（#2045 で修正） |

@@ -17,7 +17,7 @@
 name: CI
 
 on:
-  # pull_request は main へ向けた PR だけにする。rust-test・browser-test-shard・browser-test-results は skip の対象だけの PR で試験の本体の step を省き、
+  # pull_request は main へ向けた PR だけにする。rust-test-part・rust-test・browser-test-shard・browser-test-results は skip の対象だけの PR で試験の本体の step を省き、
   # その check-run は PR の head commit に付く。main 以外へ向けた PR の結果が、同じ commit の main 向けの必須チェックを
   # 満たさないようにするため。main へ付け替えた PR は edited のため CI が起動しない（push か close / reopen で起動する）。
   # 2026-11-28 時点で直近の PR 200 件はすべて main 向け。
@@ -52,7 +52,7 @@ env:
 
 jobs:
   # 変更ファイルから、フックの回帰テストを macOS でも実行するかを決める（scripts/ci-changes.sh）。
-  # 同じスクリプトが出す run・reason は本ジョブでは使わない（rust-test・browser-test-shard・browser-test-results が自分の step で同じスクリプトを呼んで読む）。
+  # 同じスクリプトが出す run・reason は本ジョブでは使わない（rust-test-part・rust-test・browser-test-shard・browser-test-results が自分の step で同じスクリプトを呼んで読む）。
   # macOS ランナーは起動待ち（実測 約 2 分）が支配的で課金も高いため、フック関連の変更が無い PR では
   # ubuntu のみにする。push と判定不能時は macOS も含める。
   # 出力 test-hooks-os（OS 名の JSON 配列文字列）は、test-hooks-macos の if: と、ci-complete が
@@ -171,7 +171,7 @@ jobs:
       - name: make test-check-engine-zero-diff
         run: make test-check-engine-zero-diff
 
-      # 変更の判定（scripts/ci-changes.sh。changes ジョブと rust-test・browser-test-shard・browser-test-results の Detect changed paths が呼ぶ）自体の
+      # 変更の判定（scripts/ci-changes.sh。changes ジョブと rust-test-part・rust-test・browser-test-shard・browser-test-results の Detect changed paths が呼ぶ）自体の
       # 回帰テスト。skip の対象だけの PR だけが run=false で、それ以外（判定不能・push を含む）が run=true であることを、
       # 見本の repo で数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
       - name: make test-ci-changes
@@ -182,6 +182,12 @@ jobs:
       # まとめの欠けや食い違いの拒否を、ビルドもブラウザも使わず数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
       - name: make test-browser-shards
         run: make test-browser-shards
+
+      # Rust の試験の分割（scripts/test.sh の FANDHE_TEST_PART。ci.yml の rust-test-part）と分割の結果のまとめ（scripts/merge-rust-test-parts.sh。
+      # rust-test が呼ぶ）自体の回帰テスト。組の中身・見出し・誤用の拒否と、まとめの欠け・重なり・取りこぼしの拒否を、cargo の見本で
+      # ビルドせず数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
+      - name: make test-rust-test-parts
+        run: make test-rust-test-parts
 
       # 変異の定義の静的検査（make check に入っている）自体の回帰テスト。cargo 不要で数秒。
       - name: make test-check-mutation-defs
@@ -376,22 +382,37 @@ jobs:
           make check-frontend-bump
           make test-check-frontend-bump
 
-  # Rust のビルドと試験の骨格。ネイティブのビルドは make test（cargo test --locked --workspace）が兼ねる。
-  # --workspace の枠は scripts/test.sh が持ち、web を含む全 crate を試験する（default-members は web を含まない）。
+  # Rust のビルドと試験の本体（make test。scripts/test.sh）を、workspace の crate の組ごとに 2 本の runner で流す（PR の待ち時間を
+  # 縮めるため。2026-11-30。.claude/rules/github-actions.md の冒頭の方針）。組は scripts/test.sh の RUST_TEST_PARTS（core = fandhe-workshop-core、
+  # others = それ以外の workspace の crate すべて）で、各本は FANDHE_TEST_PART=<組> で cargo test --locked -p <crate>... を流す。
+  # 分ける前は 1 本で make test が 526〜812 秒（ビルド 79〜112 秒・試験の実行 約 450〜690 秒。うち core の試験が約 7 割。PR と main の
+  # run 8 本。2026-11-30）。限界: 組ごとに依存の feature を解決するため、core の組は workspace 全体と依存の feature が少し違う
+  # （scripts/test.sh の冒頭。試験の対象のコードは変わらない）。web を含む全 crate を流すことは変わらない（default-members は web を含まない）。
+  # 1 本でも失敗すれば本ジョブが失敗し、rust-test が skip され、ci-complete が CI 全体を失敗にする（skipped も許容しない）。
+  # matrix のジョブには job-level の if: を付けない（付けるとチェック名の matrix が展開されない）。needs を持たず常に実行する。
+  # fail-fast: false にして、1 本が落ちても他の本の結果を残す。ログは artifact に残し、rust-test がまとめて照合する。
+  # チェック名（rust test (<組>)）は ruleset の必須チェックに登録する（このジョブを足した変更のマージの後）。組の名前は分け方の見直しで
+  # 変えない前提で選んだ。組を足す・改名するときは、scripts/test.sh の RUST_TEST_PARTS・この matrix・ruleset のチェック名を同時に直す
+  # （食い違うと rust-test の scripts/merge-rust-test-parts.sh が組の欠け・不明な組で失敗する）。
   # wasm32 のビルド（tools/build-web.sh）は TASK-27 が足す。ブラウザ試験は別ジョブ browser-test-shard・browser-test-results・browser-test が流す。
-  # secret を参照しない。配信は deploy.yml（別ワークフロー）。
-  # チェック名は ruleset の必須チェックが参照する。追加・改名時は ruleset も同時に更新する。
+  # secret を参照しない。配信は deploy.yml（別ワークフロー）。キャッシュは入れない（.claude/rules/github-actions.md の「入れる前に効果を測る」）。
   # PR の差分だけの検査: 変更が skip の対象（scripts/ci-changes.sh の SKIP_PATHS。.agents/・.claude/〔hooks と settings を除く〕・
   # skills-lock.json・ルートの CLAUDE.md と AGENTS.md。試験が読まないことを git grep で確かめたパス）だけの PR では、
-  # 試験の本体の make test と、そのログを読む件数の照合だけを step 単位で省く。ジョブは needs を持たず常に起動し、
+  # 試験の本体の make test と、そのログの artifact の保存だけを step 単位で省く。ジョブは needs を持たず常に起動し、
   # success で終わる（ci-complete・必須チェックは変わらない）。toolchain の導入・兄弟なしの確認は省かない。
   # ジョブ単位の if: にしないのは、ci-complete の skipped の許容を広げないため（AGENTS.md 観点 1 の ci-complete の弱体化は P0）。
   # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
-  # 教材の関門（check-*-pack）は、PR の待ち時間を縮めるため別ジョブ rust-pack-checks に分けて並べて流す（2026-11-30）。
-  rust-test:
-    name: "rust build + test (--workspace)"
+  # 教材の関門（check-*-pack）は別ジョブ rust-pack-checks が並べて流す。
+  rust-test-part:
+    name: "rust test (${{ matrix.part }})"
     runs-on: ubuntu-latest
+    # timeout は所要時間の 1.5 倍以上にする。分ける前の rust-test の最長 1,116 秒（2026-11-30）に対して 30 分（約 1.6 倍）。
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 組は scripts/test.sh の RUST_TEST_PARTS と同じにする（食い違うと rust-test のまとめが失敗する）
+        part: [core, others]
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -400,6 +421,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Detect changed paths が HEAD の親（PR の merge commit の 2 つの親）を読むため
           fetch-depth: 2
           persist-credentials: false
 
@@ -416,8 +438,6 @@ jobs:
         run: bash scripts/ci-rust-toolchain.sh
 
       # 兄弟の 03-poc/・prototype/ と docs/spec の中身が無いことを前提として確かめてから試験を流す（TASK-89・BUILD-14）。
-      # 既存ジョブへの step 追加で、必須チェックと ruleset は変わらない。CI の関門として加えることは spec の人間の承認点で、
-      # PR のレビューで判断する。
       - name: Check sibling-free checkout (BUILD-14)
         run: make check-sibling-free
 
@@ -434,15 +454,76 @@ jobs:
 
       - name: make test
         if: steps.paths.outputs.run != 'false'
-        # 件数の照合（(2)）のため出力を残す。pipefail により make test の失敗はそのまま step の失敗になる。
+        # 件数の照合（rust-test の (2)）と組の照合のため出力を残す。pipefail により make test の失敗はそのまま step の失敗になる。
+        env:
+          FANDHE_TEST_PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
-          make test 2>&1 | tee "${RUNNER_TEMP}/rust-test.log"
+          mkdir -p "${RUNNER_TEMP}/rust-part"
+          make test 2>&1 | tee "${RUNNER_TEMP}/rust-part/rust-test.log"
+
+      # 組のログを rust-test へ渡す。名前は組ごとに分け、browser-shard-* と重ならない接頭辞にする。無ければ失敗にする（まとめ側の
+      # 取りこぼしを防ぐ）。保存は 1 日（同じ run の後続のジョブが読むだけ）。make test を省いたときはログが無いので一緒に省く。
+      # overwrite: 失敗した本だけを再実行（Re-run failed jobs）すると同じ run に前の試行の同名の artifact が残るため。
+      - name: Upload part log
+        if: steps.paths.outputs.run != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-test-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/rust-part/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Rust の試験の分割（rust-test-part）の結果をまとめ、取りこぼしが無いことと件数を確かめる。チェック名は分ける前の
+  # 「rust build + test (--workspace)」のまま（ruleset の必須チェックが参照する。改名時は ruleset も同時に更新する）。
+  # 組がちょうど scripts/test.sh の組の分そろい、組の crate が重ならず和が workspace の crate と一致し、失敗が 0 であることを
+  # scripts/merge-rust-test-parts.sh で確かめ、まとめたログで版上げ PR の件数の照合を行う。
+  # needs: rust-test-part（1 本でも失敗すれば本ジョブは skip される。skipped は ruleset の必須チェックとしては通るが、
+  # ci-complete が skipped を許容しないため CI 全体が失敗する。browser-test-results と同じ）。always() は使わない。
+  # secret を参照しない。permissions はトップレベルの contents: read のまま（artifact は同じ run の読み取りだけ）。toolchain は使わない。
+  # PR の差分だけの検査: rust-test-part と同じ判定で run=false のときは、分割の出力（artifact）が無いので、取得・まとめ・
+  # 件数の照合の step だけを省く（試験の本体の出力を読む step だけ）。ジョブは常に success で終わる。
+  # 判定は artifact の有無ではなく自分の Detect changed paths の run で行う（run が false 以外なら、artifact の欠けは失敗にする）。
+  rust-test:
+    name: "rust build + test (--workspace)"
+    needs: rust-test-part
+    runs-on: ubuntu-latest
+    # 見込み 約 1 分（checkout と artifact の取得。2026-11-30。未計測）。
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 件数の照合が base（HEAD^1）との差分で版上げ PR かを判定するため
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Detect changed paths
+        id: paths
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_SHA: ${{ github.sha }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci-changes.sh
+
+      - name: Download part logs
+        if: steps.paths.outputs.run != 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-test-part-*
+          path: ${{ runner.temp }}/rust-parts
+
+      # 組の欠け・重なり・不明な組・crate の取りこぼし・失敗の試験を拾い、まとめたログを書く（scripts/merge-rust-test-parts.sh）。
+      - name: Merge part logs
+        if: steps.paths.outputs.run != 'false'
+        run: bash scripts/merge-rust-test-parts.sh "${RUNNER_TEMP}/rust-parts" "${RUNNER_TEMP}/rust-test.log"
 
       # 版上げ PR の受け入れ確認 (2)（FEND-17・D-63・TASK-101）。版上げ PR か期待値ファイルを変えた PR のときだけ、
       # scripts/expected-test-counts.txt と件数を比べる（それ以外は skip）。fetch-depth: 2 は base との比較のため。
-      # make test を省いたときはログが無いので一緒に省く。skip の対象だけの PR は版上げ（Cargo.toml・Cargo.lock の変更）にも
-      # 期待値ファイル（scripts/ 配下）の変更にも当たらないため、照合は元から skip になる。
+      # まとめたログは記述子ごとに合算されるため、分けないときと同じ件数になる。make test を省いたときはログが無いので一緒に省く。
+      # skip の対象だけの PR は版上げ（Cargo.toml・Cargo.lock の変更）にも期待値ファイル（scripts/ 配下）の変更にも当たらないため、
+      # 照合は元から skip になる。
       - name: Check Rust test counts (version bump gate)
         if: steps.paths.outputs.run != 'false'
         env:
@@ -452,9 +533,9 @@ jobs:
   # 教材の関門（3 本目の教材・第 2 教材・第 2 教材の写しの validate・test と、壊した写しが落ちることの回帰テスト）。
   # 以前は rust-test の make test の後に続けて流していたが、PR の最長経路を縮めるため別ジョブに分けた（2026-11-30。
   # .claude/rules/github-actions.md の冒頭の方針）。分ける前の rust-test は 735〜1,116 秒で、うちこの 3 step が 181〜285 秒
-  # （PR と main の run 8 本。2026-11-30）。needs を持たず rust-test と並べて常に実行する。
+  # （PR と main の run 8 本。2026-11-30）。needs を持たず rust-test-part と並べて常に実行する。
   # 中身は make の各ターゲット（scripts/check-*-pack.sh と回帰テスト）で、ここにロジックを重ねない。fandhe-pack の debug ビルドは
-  # 各スクリプトが scripts/build-pack-bin.sh で行う（rust-test のビルドは使い回さない）。
+  # 各スクリプトが scripts/build-pack-bin.sh で行う（rust-test-part のビルドは使い回さない）。
   # PR の差分による省略（scripts/ci-changes.sh の run）は使わない（分ける前と同じく、どの step も省かない）。
   # secret・通信・submodule を使わない。キャッシュは入れない（.claude/rules/github-actions.md の「入れる前に効果を測る」）。
   # チェック名は ruleset の必須チェックに登録する（このジョブを足した変更のマージの後。改名時は ruleset も同時に更新する）。
@@ -487,7 +568,7 @@ jobs:
       - name: Verify installed toolchain
         run: bash scripts/ci-rust-toolchain.sh
 
-      # 兄弟の 03-poc/・prototype/ と docs/spec の中身が無いことを前提として確かめてから流す（TASK-89・BUILD-14。rust-test と同じ）。
+      # 兄弟の 03-poc/・prototype/ と docs/spec の中身が無いことを前提として確かめてから流す（TASK-89・BUILD-14。rust-test-part と同じ）。
       - name: Check sibling-free checkout (BUILD-14)
         run: make check-sibling-free
 
@@ -903,6 +984,7 @@ jobs:
       - changes
       - check
       - rust-lint
+      - rust-test-part
       - rust-test
       - rust-pack-checks
       - browser-test-shard
