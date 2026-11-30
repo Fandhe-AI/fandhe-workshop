@@ -5,6 +5,9 @@
 # 確かめること:
 #   - 本物の列と重みで、各分割が空でなく、互いに重ならず、和が分割しないときの列と一致する（取りこぼしが無い）
 #   - 割り当てが決定的（同じ入力で 2 回とも同じ列）
+#   - 各分割の見込みの実時間（名前の順に SHARD_MODEL_WORKERS 本の作業者で流す模し。割り当ての関数とは別に書く）の最大が、
+#     名前の順で後ろの重いファイルがある表と本物の重みで、下限の決まった割合に収まる。data-payload-tamper-csp・-nocsp が
+#     別々の分割に入る（shard-weights.txt の測り直しの読み替えの前提）。docs/testing.md 5.567
 #   - 不正な分割の指定（0/n・n を超える k・本数の違う n・形の崩れ）、FANDHE_TEST_LIST_ONLY の不正な値、
 #     FANDHE_TEST_SHARD の無い FANDHE_TEST_SHARD_FILES_OUT、列に無いファイルの重み・形の崩れた重みの行・重みの重複を、
 #     終了コード 2 で拒否する
@@ -18,7 +21,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/lib.sh"
 
 reject_args "$(basename "$0")" "$@"
-for cmd in awk basename cat cmp grep mkdir mktemp mv rm sort uniq; do
+for cmd in awk basename cat cmp grep mkdir mktemp mv rm sed sort uniq; do
   require_cmd "${cmd}"
 done
 
@@ -119,6 +122,77 @@ if LC_ALL=C sort "${TMP}/union-empty.txt" | cmp -s - <(LC_ALL=C sort "${TMP}/all
   ok "without weights the union still equals the full list"
 else
   ng "without weights the union still equals the full list"
+fi
+
+# --- 見込みの実時間の釣り合い（docs/testing.md 5.567） ---
+# node --test は試験ファイルを名前の順に起動するため、重みの合計だけを揃えると、名前の順で後ろにある重いファイルの分割が
+# 長くなる。割り当ての関数とは別に書いた模し（各分割の列を名前の順に、最も早く空く作業者へ重みを足す）で各分割の
+# 見込みの実時間を数え、最大が下限 max(最も重いファイル, 合計 / (本数 × 作業者)) の決まった割合に収まることを確かめる。
+workers="$(awk -F= '/^SHARD_MODEL_WORKERS=[0-9]+$/ { print $2 }' "${TB}")"
+default_weight="$(awk -F= '/^SHARD_DEFAULT_WEIGHT=[0-9]+$/ { print $2 }' "${TB}")"
+# check_span <名前> <重みの表> <上限の割合（%）>
+check_span() {
+  local name="$1" wfile="$2" pct="$3" k=1 rc=0 line sp su bg worst=0 total=0 heaviest=0 bound
+  while [ "${k}" -le "${shards}" ]; do
+    FANDHE_TEST_SHARD_WEIGHTS="${wfile}" FANDHE_TEST_SHARD="${k}/${shards}" FANDHE_TEST_LIST_ONLY=1 "${TB}" >"${TMP}/span-${k}.txt" || rc=$?
+    # 出力: <見込みの実時間> <重みの合計> <最も重いファイルの重み>
+    line="$(LC_ALL=C sort "${TMP}/span-${k}.txt" | awk -v p="${workers}" -v def="${default_weight}" '
+      FILENAME == ARGV[1] { if ($0 !~ /^[ \t]*(#|$)/) w[$2] = $1; next }
+      {
+        x = ($0 in w) ? w[$0] : def
+        b = 1
+        for (j = 2; j <= p; j++) if (wk[j] < wk[b]) b = j
+        wk[b] += x
+        sum += x
+        if (x > big) big = x
+      }
+      END {
+        for (j = 1; j <= p; j++) if (wk[j] > mx) mx = wk[j]
+        printf "%d %d %d\n", mx, sum, big
+      }
+    ' "${wfile}" -)" || rc=$?
+    read -r sp su bg <<<"${line:-0 0 0}"
+    if [ "${sp}" -gt "${worst}" ]; then worst="${sp}"; fi
+    total=$((total + su))
+    if [ "${bg}" -gt "${heaviest}" ]; then heaviest="${bg}"; fi
+    k=$((k + 1))
+  done
+  bound=$(((total + shards * workers - 1) / (shards * workers)))
+  if [ "${heaviest}" -gt "${bound}" ]; then bound="${heaviest}"; fi
+  if [ "${rc}" -eq 0 ] && [ $((worst * 100)) -le $((bound * pct)) ]; then
+    ok "${name}: the longest modelled shard (${worst}s) is within ${pct}% of the bound (${bound}s)"
+  else
+    ng "${name}: the longest modelled shard (${worst}s) is within ${pct}% of the bound (${bound}s)"
+  fi
+}
+case "${workers}:${default_weight}" in
+  [1-9]:[1-9] | [1-9]:[1-9][0-9] | [1-9]:[1-9][0-9][0-9])
+    ok "SHARD_MODEL_WORKERS and SHARD_DEFAULT_WEIGHT are read (${workers}, ${default_weight})"
+    # 名前の順で最初と最後のファイルだけを重くした表。重みの合計だけで揃えると、最後のファイルの分割は先に軽いファイルを
+    # 多く受け、そのファイルが遅れて始まる（下限 300 秒に対して約 440 秒）。
+    first="$(LC_ALL=C sort "${TMP}/all.txt" | sed -n '1p')"
+    last="$(LC_ALL=C sort "${TMP}/all.txt" | sed -n '$p')"
+    printf '300 %s\n300 %s\n' "${first}" "${last}" >"${TMP}/w-late.txt"
+    check_span "a heavy file late in name order" "${TMP}/w-late.txt" 110
+    check_span "the real weights" "${DIR}/../tools/browser/shard-weights.txt" 115
+    ;;
+  *) ng "SHARD_MODEL_WORKERS and SHARD_DEFAULT_WEIGHT are read" ;;
+esac
+
+# shard-weights.txt の測り直しは、junit が data-payload-tamper-suite.mjs の名前で数える秒を、その本で流れた
+# data-payload-tamper-csp・-nocsp のどちらかに読み替える。2 つが同じ本に入ると読み替えられないため、別々の本であることを確かめる。
+csp_in=""
+nocsp_in=""
+k=1
+while [ "${k}" -le "${shards}" ]; do
+  if grep -qx 'tools/browser/data-payload-tamper-csp.test.mjs' "${TMP}/s${k}.txt"; then csp_in="${csp_in}${k} "; fi
+  if grep -qx 'tools/browser/data-payload-tamper-nocsp.test.mjs' "${TMP}/s${k}.txt"; then nocsp_in="${nocsp_in}${k} "; fi
+  k=$((k + 1))
+done
+if [ -n "${csp_in}" ] && [ -n "${nocsp_in}" ] && [ "${csp_in}" != "${nocsp_in}" ]; then
+  ok "data-payload-tamper-csp and -nocsp run in different shards"
+else
+  ng "data-payload-tamper-csp and -nocsp run in different shards"
 fi
 
 # --- merge-browser-shards.sh ---

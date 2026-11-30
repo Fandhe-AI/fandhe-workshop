@@ -496,7 +496,8 @@ jobs:
   # （割り当ては tools/browser/shard-weights.txt の実測の秒数で釣り合わせる。分割の数は test-browser.sh の BROWSER_SHARDS で、
   # matrix の本数と食い違うと make test-browser が終了コード 2 で止まる）。fandhe-pack の debug ビルドと試験の web のビルドは各本の前段が行う。
   # 分ける前は 1 本の runner で node --test が 3 並列で約 37 分（main の run 46284672495・2026-11-29 の make test-browser は 2,237 秒）。
-  # 分けた後の見込みは各本 約 11 分（前段 約 1.5 分 + 試験 約 8.5 分 + 導入。2026-11-30 の見積もりで未計測）。
+  # 分けた後の実測は各本 602〜923 秒（run 7 本。2026-11-29〜11-30）で、node --test が試験ファイルを名前の順に起動するため
+  # shard 3/4 だけが長かった。割り当てはその起動の順で見積もる（docs/testing.md 5.567。見込みは各本 約 11 分）。
   # 1 本でも失敗すれば本ジョブが失敗し、browser-test-results が skip され、ci-complete が CI 全体を失敗にする（skipped も許容しない）。
   # matrix のジョブには job-level の if: を付けない（付けるとチェック名の matrix が展開されない）。needs を持たず常に実行する。
   # fail-fast: false にして、1 本が落ちても他の本の結果を残す。結果（流した列と TAP）は artifact に残し、browser-test-results がまとめる。
@@ -510,8 +511,8 @@ jobs:
   browser-test-shard:
     name: "browser test (Chromium, shard ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-latest
-    # timeout は所要時間の 1.5 倍以上にする（#2037）。見込み 約 11 分（2026-11-30。未計測）に対して 30 分（余裕は約 170%）。
-    # 分けた後の実測が出たら見直す。分け方の釣り合いが崩れて 20 分に近づいたら tools/browser/shard-weights.txt を測り直す。
+    # timeout は所要時間の 1.5 倍以上にする（#2037）。実測の最長 923 秒（約 15.4 分。2026-11-29。割り当てを直す前の shard 3/4）に
+    # 対して 30 分（約 1.9 倍）。分け方の釣り合いが崩れて 20 分に近づいたら tools/browser/shard-weights.txt を測り直す。
     timeout-minutes: 30
     strategy:
       fail-fast: false

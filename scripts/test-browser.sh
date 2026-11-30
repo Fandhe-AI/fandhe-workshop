@@ -317,7 +317,12 @@ FILES=(
 # CI の分割（ci.yml の browser-test-shard。PR の待ち時間を縮めるため、1 本の runner の 3 並列から 4 本の runner へ分ける）。
 # 分割の数は BROWSER_SHARDS の 1 か所で、ci.yml の matrix の本数と食い違うと FANDHE_TEST_SHARD の検査で止まる。
 # 割り当ては上の列と tools/browser/shard-weights.txt（実測の秒数。釣り合わせにだけ使う）から決まる純粋な関数で、重いものから
-# 順に、そのときの合計が最も小さい分割へ入れる（同点は番号の小さい方）。重みの無いファイルは既定の秒数で数える。
+# 順に、入れた後の見込みの実時間が最も短い分割へ入れる（同点は重みの合計の小さい方、それも同じなら番号の小さい方）。
+# 重みの無いファイルは既定の秒数で数える。見込みの実時間は、node --test が渡した順によらず試験ファイルをパスの名前の順に
+# 起動し（Node 24.13.0 で確かめた。2026-11-30）、空いた作業者から次のファイルを始めることを、SHARD_MODEL_WORKERS 本の
+# 作業者で模したもの。重みの合計だけで釣り合わせると、名前の順で後ろにある重いファイル（structure-xss など）が遅れて始まり、
+# その分割だけが長くなる（4 本に分けた後の run 7 本で、shard 3/4 の node --test の実時間が他の本の最長より 80〜196 秒長かった。docs/testing.md 5.567）。
+# この見積もりは割り当ての釣り合いにだけ効き、外れても偏るのは所要時間だけで、どのファイルも必ずちょうど 1 つの分割で流れる。
 # どの分割にも入らないファイル・2 つの分割に入るファイルは構成上できない。CI の browser-test-results が scripts/merge-browser-shards.sh で
 # 各分割が流した列と、この関数の出力・全体の列を突き合わせて確かめる。回帰テストは scripts/test-browser-shards.sh。
 # 任意: FANDHE_TEST_SHARD=<k>/<n>（分割の k 番目だけを流す。n は BROWSER_SHARDS と一致すること）・
@@ -326,6 +331,9 @@ FILES=(
 #   FANDHE_TEST_SHARD_WEIGHTS=<ファイル>（重みの差し替え。回帰テスト用）。
 # 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser は従来どおり）。
 BROWSER_SHARDS=4
+# 見込みの実時間の作業者の数。node --test の既定の並列数（os.availableParallelism() - 1）を、CI の ubuntu-latest（4 vCPU）で
+# 数えた値。重みもこの並列数のときの実測で、runner の CPU の数が変わったら重みと一緒に測り直す。
+SHARD_MODEL_WORKERS=3
 SHARD_DEFAULT_WEIGHT=10
 SHARD_WEIGHTS="${FANDHE_TEST_SHARD_WEIGHTS:-${ROOT_DIR}/tools/browser/shard-weights.txt}"
 SHARD_SPEC="${FANDHE_TEST_SHARD:-}"
@@ -371,8 +379,10 @@ else
     exit 2
   fi
   # 1 段目: 重みの表（<秒> <相対パス>。# と空行は読み飛ばす）を読み、列の各ファイルに重みを付ける。表の形の不正・重複・
-  # 列に無いファイルの重みは、名前の変更の取り残しのため止める（終了コード 2）。2 段目: 重い順（同じ重みは名前の順）に並べる。
-  # 3 段目: 合計の最も小さい分割へ順に入れ、k 番目の分割の分だけを出す。
+  # 列に無いファイルの重みは、名前の変更の取り残しのため止める（終了コード 2）。2 段目: 名前の順（LC_ALL=C。node --test の起動の順）
+  # の番号を付ける。名前の比較は sort だけで行い、awk では文字列を比べない（awk の文字列の比較はロケールに左右されうるため）。
+  # 3 段目: 重い順（同じ重みは名前の順）に並べる。4 段目: 1 本ずつ、各分割に入れた場合の見込みの実時間（名前の順に、最も早く
+  # 空く作業者へ重みを足していった最大値）を求め、最も短い分割へ入れる。k 番目の分割の分だけを、入れた順に出す。
   if ! picked="$(printf '%s\n' "${FILES[@]}" | awk -v root="${ROOT_DIR}/" -v def="${SHARD_DEFAULT_WEIGHT}" '
       FILENAME == ARGV[1] {
         if ($0 ~ /^[ \t]*(#|$)/) next
@@ -391,13 +401,36 @@ else
         for (f in w) if (!(f in seen)) { print "error: shard weight for a file not in the list: " f > "/dev/stderr"; bad = 1 }
         if (bad) exit 2
       }
-    ' "${SHARD_WEIGHTS}" - | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 | awk -F '\t' -v n="${BROWSER_SHARDS}" -v k="${SHARD_K}" '
-      BEGIN { for (i = 1; i <= n; i++) load[i] = 0 }
-      {
-        best = 1
-        for (i = 2; i <= n; i++) if (load[i] < load[best]) best = i
-        load[best] += $1
-        if (best == k) print $2
+    ' "${SHARD_WEIGHTS}" - | LC_ALL=C sort -t "$(printf '\t')" -k2,2 | awk -F '\t' '{ printf "%d\t%d\t%s\n", $1, NR, $2 }' |
+    LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k3,3 | awk -F '\t' -v n="${BROWSER_SHARDS}" -v k="${SHARD_K}" -v p="${SHARD_MODEL_WORKERS}" '
+      # span(i): 分割 i（mem[i, 名前の順の番号] が立っているもの）を名前の順に p 本の作業者で流したときの見込みの実時間。
+      function span(i,   r, j, b, mx) {
+        for (j = 1; j <= p; j++) wk[j] = 0
+        for (r = 1; r <= m; r++) {
+          if (!((i, r) in mem)) continue
+          b = 1
+          for (j = 2; j <= p; j++) if (wk[j] < wk[b]) b = j
+          wk[b] += wr[r]
+        }
+        mx = 0
+        for (j = 1; j <= p; j++) if (wk[j] > mx) mx = wk[j]
+        return mx
+      }
+      { m = NR; w[NR] = $1; rk[NR] = $2; nm[NR] = $3; wr[$2] = $1 }
+      END {
+        for (i = 1; i <= n; i++) load[i] = 0
+        for (f = 1; f <= m; f++) {
+          best = 0
+          for (i = 1; i <= n; i++) {
+            mem[i, rk[f]] = 1
+            s = span(i)
+            delete mem[i, rk[f]]
+            if (best == 0 || s < bs || (s == bs && load[i] < load[best])) { best = i; bs = s }
+          }
+          mem[best, rk[f]] = 1
+          load[best] += w[f]
+          if (best == k) print nm[f]
+        }
       }
     ')"; then
     echo "error: cannot assign the test files to shards" >&2
