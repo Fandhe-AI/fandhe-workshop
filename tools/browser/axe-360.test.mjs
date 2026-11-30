@@ -6,6 +6,7 @@
 //      もう一方のタブを押してもう一度流し、元のタブに戻す」とし、2 回の違反の和（重複を除く）を 1 回の結果とする。
 //      各回の違反が全影響度で 0 件であること（1280px と同じ）。
 //      ART-10（#1031。docs/testing.md 5.560）の左のエリアの抽出も 2 回の和で数え、axe-1280 の A1 と同じ 4 区分が 0 件であること。
+//      チェックポイントの 3 時点（#2342。docs/testing.md 5.570）も axe-1280 の A1 と同じ時点を両ペインで検査する。
 //      あわせて、配信元以外への通信 0・CSP の違反 0・ページ内エラー 0・`window.__fandheTest` が無いこと
 //   C2 道具の自己確認。選んでいないペインに代替文の無い画像を 1 個足すと、いまのペインだけの検査では出ず、両ペインの検査では
 //      `image-alt` が critical で出る（隠れたペインを見落とさないことの確認）
@@ -46,7 +47,7 @@ async function selectPane(page, pane) {
 }
 
 // 両ペインの検査。いまのペイン → もう一方 → 元に戻す。違反・incomplete と左の項目（ART-10）は重複を除いた和。
-// 左のビューの種類と項目数は DOM から読むのでペインによらず同じ値になる。
+// 左のビューの種類と項目数・チェックポイントの一覧の項目数は DOM から読むのでペインによらず同じ値になる。
 async function scanBothPanes(page) {
   const cur = await page.getAttribute(TABS, 'data-pane');
   const a = await runAxe(page);
@@ -57,11 +58,12 @@ async function scanBothPanes(page) {
   return {
     violations: uniq([...a.violations, ...b.violations]),
     incomplete: uniq([...a.incomplete, ...b.incomplete]),
+    checkpoints: a.checkpoints,
     left: { violations: uniq([...a.left.violations, ...b.left.violations]), small: uniq([...a.left.small, ...b.left.small]), view: a.left.view },
   };
 }
 
-test('A2: 幅 360px で CH-0〜CH-3 の 20 Step を通し、両ペインの 46 回の axe の検査で違反が全影響度で 0 件', { timeout: 600000 }, async () => {
+test('A2: 幅 360px で CH-0〜CH-3 の 20 Step を通し、両ペインの 46 回とチェックポイントの 3 回の axe の検査で違反が全影響度で 0 件', { timeout: 600000 }, async () => {
   await withDeliveryPage(browser, VIEWPORT, async (page) => {
     const counter = { clicks: 0 };
     await scanJourney(page, 'axe-360', {
