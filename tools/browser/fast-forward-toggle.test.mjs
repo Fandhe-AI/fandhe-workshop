@@ -399,7 +399,9 @@ const OBSERVE = () => {
     pinned: document.querySelectorAll('[data-testid="fast-forward-pinned"]').length,
     active: document.querySelectorAll('[data-testid="fast-forward-active"]').length,
   });
-  const elems = (r) => [...r.addedNodes, ...r.removedNodes].filter((n) => n.nodeType === 1);
+  // 記録には追加・削除した全ノード（文字の節を含む）を、対象を探すには要素だけを使う。
+  const nodes = (r) => [...r.addedNodes, ...r.removedNodes];
+  const elems = (r) => nodes(r).filter((n) => n.nodeType === 1);
   const within = (r, sel) => elems(r).flatMap((n) => [...(n.matches(sel) ? [n] : []), ...n.querySelectorAll(sel)]);
   const hits = (r, sel) => {
     const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
@@ -436,7 +438,7 @@ const OBSERVE = () => {
       }
       if ([...r.addedNodes].some((n) => n.nodeType === 1 && (n.matches(STAGE_SEL) || n.querySelector(STAGE_SEL)))) o.stage += 1;
       if (hits(r, ROW_SEL)) {
-        const parts = [r.oldValue ?? '', ...elems(r).map((n) => n.outerHTML), r.target.textContent ?? ''];
+        const parts = [r.oldValue ?? '', ...nodes(r).map((n) => (n.nodeType === 1 ? n.outerHTML : (n.textContent ?? ''))), r.target.textContent ?? ''];
         if (r.type === 'attributes') parts.push(r.target.getAttribute(r.attributeName) ?? '');
         if (parts.some((x) => x.includes('building'))) o.mid += 1;
         o.left.push(cur);
