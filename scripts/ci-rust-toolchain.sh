@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI で有効な Rust toolchain が docs/toolchain.md の channel（stable）であることを確かめる
-# （.github/workflows/ci.yml の check・rust-lint・rust-test・browser-test、release.yml、mutations.yml、
+# （.github/workflows/ci.yml の check・rust-lint・rust-test-part・rust-pack-checks・browser-test、release.yml、mutations.yml、
 # tools/clean-room.sh のコンテナの中から呼ばれる）。
 #
 # 理由: runner の rustup の版によっては rust-toolchain.toml を読まない、または自動導入しない場合がある。

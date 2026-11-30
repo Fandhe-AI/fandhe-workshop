@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 兄弟の 03-poc/・prototype/ と private の docs/spec が無い「まっさらな」配置であることを検査する
-# （`make check-sibling-free`・CI の rust-test／browser-test から呼ばれる。BUILD-14・TASK-89）。
+# （`make check-sibling-free`・CI の rust-test-part／rust-pack-checks／browser-test から呼ばれる。BUILD-14・TASK-89）。
 #
 # 目的: 試験が兄弟の PoC に黙って依存していても、手元に兄弟があると通ってしまう。CI と clean-room では
 # 兄弟が無いことを前提として明示し、前提が崩れた環境で合格を出さない。
