@@ -13,6 +13,8 @@
   - `--granularity 1h` を常に明示する。省くと既存のマーカーか既定の `2h` が使われる
   - `create-issue-tree` は新しいルートでも既存のルート（`--root <番号>`）でも付ける。`update-issue-tree` はルートの
     番号を位置引数で渡す（`update-issue-tree <番号> --granularity 1h`）
+  - 既存のルートに `--granularity` を渡すと、ルートの本文の `<!-- granularity: -->` のマーカーもその値に書き直され、
+    以後の `update-issue-tree` が引き継ぐ値も変わる（`create-issue-tree` の SKILL.md の「マーカーは常に書き直す」）
 - 目安を大きく超えそうな issue は、着手の前に sub-issue に割ることを考える
 
 ## 分け方
