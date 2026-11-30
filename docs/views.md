@@ -2,9 +2,9 @@
 
 画面の左エリアは、教材の世界状態（ファイル・文書・カードなど）が操作に応じて変わる様子を見せます。この文書は、教材の作成者が、ビューを宣言し、左エリアの見え方を絞り、画面上の要素を「指す」入力の宛先を書くために知っておくことをまとめます（AUTHOR-12）。
 
-- 文書の版: 7
-- 確認した日: 2026-11-07
-- 仕様は private のため、本文を転記せず ID（ART-2・ART-3・ART-5・ART-11・ART-12・PACK-22・PACK-38・PACK-48・D-49・D-50・D-51・D-64・D-100・D-101）で参照します
+- 文書の版: 8
+- 確認した日: 2026-11-30
+- 仕様は private のため、本文を転記せず ID（ART-2・ART-3・ART-5・ART-11・ART-12・PACK-22・PACK-38・PACK-48・D-49・D-50・D-51・D-64・D-100・D-101・D-108）で参照します
 - 書き方の詳細は `docs/pack-authoring.md`（「左エリア」「文書のビューの本文」）が正です。この文書は、ビューの種類と、画面の実装の進み具合を加えて整理します
 
 ## 1. 先に知っておくこと（2026-11-05 時点の実装の状態）
@@ -17,6 +17,7 @@
 | 綴りの検査（`E-VIEW-KIND-UNKNOWN`） | 実装済み（2026-11-03） | `crates/pack/src/view_kind.rs`・`crates/contract/src/view_kind.rs`・`crates/pack/tests/view_kind.rs` |
 | 7 種ごとの描画部品（ファイルツリー・文書・差分・タスクツリー・カード・チェック・アプリのデモ） | 結線済み（2026-11-05。#2062〜#2068）。製品は後の状態（`Phase::After`）の変種 (b) だけを出す | `engine_parts.rs` の `ArtifactPart::view`（種類の `match`）、`crates/web/src/product_rows.rs`（振り分け）、各 `*_view.rs` の `product_items`、`crates/web/tests/product_rows.rs` と `tests/data/product_view_html/*.html`、`tools/browser/choice-journey/review-request-*.json`・`task-breakdown*.json` |
 | 製品の画面が見せる左エリア | 種類ごとの行（読み方は 4 節の仮置き）。ファイルツリーは `dir`・`file` のラベルと補足、文書は題・状態・補足の 3 つの文字（`body: shown` のときは練習データの本文の区画も）、差分は行番号・記号つきの `pre`、タスクツリーはラベル・補足・状態のバッジ、カードはラベル・状態のバッジ・補足、チェックは記号つきの状態、アプリのデモは `kind` ごとのワイヤー。木の種類（ファイルツリー・タスクツリー）は入れ子の属性も付く。行の検査に通らない行は、経路だけの行（`path_rows`）に退く（fail-closed）。前後の切り替え（ART-2）の口は無く、変種 (a) は製品から呼ばれない。変化の印は行単位のまま（ART-17） | `engine_parts.rs`・`product_rows.rs`・`document_element_rows.rs`・`task_tree_product.rs`・`card_list_product.rs`・`file_tree_product.rs`・`diff_product.rs`・`check_list_product.rs`・`app_demo_product.rs`（いずれも `crates/web/tests/`） |
+| 変種の使い分けの規則 | 7 種すべてが変種 (b)（D-108。2026-11-08。暫定）。製品の 7 種の `product_items` は (b) の関数だけを呼び、変種を選ぶ口（`VariantPolicy`）を製品は持たない。変種 (a) は代役の部品（`view_fixture`）の対照としてだけ残る。規則の下での ART-1〜ART-10 の再通しは 2026-11-30 に通った（`docs/testing.md` 5.566） | `artifact_view.rs` の `Variant::DEFAULT`・`crates/web/tests/artifact_view_binding_contract.rs`・各 `*_view.rs` の `product_items` |
 | 選択のボタン（ビューの切り替え） | `view_tabs` に従う（5 節）。既定の `all` は 7 種すべてを出して選べる | `view_select.rs`・`engine_parts.rs`（2026-10-25。TASK-481 1/2） |
 | `pack.left_pane` の画面への結線 | 結線済み（2026-10-25）。ホストが設定を読み、読めない設定は既定（`shown`・`all`）で動く | `host.rs`・`crates/web/tests/left_pane_view.rs`・`tools/browser/left-pane.test.mjs` |
 | 人が画面で見て確かめた件数 | 2 件（2026-11-06。1 件目は承認せず、2 件目で承認） | 第 2・第 3 教材の左エリアを #2060 で確かめた。タスクツリーの行の余白とカードの補足の上の空きの不具合のため承認しなかった。#2078・#2079（と左エリアの外の表示を見えなくした #2081）を直した後に、#2080 で同じ手順で確かめ直して承認した（main 51464280）。気になった見え方 2 件（カードの先頭の、変化の印が無いと黒丸だけに見える行。幅 1280px で文書の行の題と状態が語の途中で折り返すこと）は #2087 で直した（文書の行は 1 行に入らないときだけ補足などを次の行へ送り、カードは印の無い行に印の行を出さず黒丸も付けない。人の確かめ直しはしていない） |
@@ -41,7 +42,8 @@
 
 - アプリのデモのワイヤー (b) の欄は常に `type=text` の読み取り専用で、パスワードの欄を出す経路がありません（TASK-492。ART-24）
 - `kind` の綴りは、画面側が完全一致で読みます。大文字小文字の違いなど、一覧にない綴りは黙って飛ばします（fail-closed）。綴りを間違えると、`validate`・`compile` が `E-VIEW-KIND-UNKNOWN` で止めます（ビューの ID を示し、書いた値は写しません。2026-11-03、TASK-796、D-97）。`kind` の欠けや文字列でない値は `E-PARSE` です。画面側が一覧にない綴りを描かない動作は変わりません
-- 文書と差分は、変種 (a) を使えません（画面側の規則）。作成者が選ぶ欄ではありません
+- 文書と差分は、変種 (a) を使えません（画面側の規則）。ほかの 5 種も、製品の画面は変種 (b) だけで描きます（D-108）。
+  作成者が選ぶ欄ではありません
 - Step がビューを宣言するときは `views: [ビューの ID, ...]` と書きます。`workshop.yaml` に無い ID は `E-REF-VIEW` です。画面に出るビューは、宣言した順に、種類ごとの最初の 1 つです
 
 ```yaml

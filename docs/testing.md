@@ -15570,6 +15570,71 @@ CSP あり・なしの 2 ファイルに分けた。目的は PR の待ち時間
   重みは分けた後の各本の step「Summarize browser test durations per file」の出力で測り直す。`structure-xss`（393 秒）・
   `practice-data-xss`（304 秒）は下限の約 500 秒より短いため分けていない
 
+### 5.566 変種の使い分けの規則に従う全ビューでの ART-1〜ART-10 の再通し（TASK-486。ART-16。#1032）
+
+記録日: 2026-11-30。新しい試験・依存・CI のジョブは足していない。既存の試験を今の main で流し直した記録である。
+
+- 規則: spec の D-108（TASK-465。2026-11-08。暫定）。7 種すべての既定を変種 (b) にし、変種 (a) は製品に出さず試験の
+  対照としてだけ保つ
+- 基点: main 75ae6ac9（見た目の作り直し #2328・#2330・#2332 の後）。手元の macOS・Playwright 1.63.0 の Chromium・
+  `SKIP_WASM_OPT=1`。試験の設定と配信する設定の web は `scripts/test-right-pane.sh` と同じ組み立てで一時ディレクトリに作った
+- 既定の変種の確かめ: 変える差分は無かった。根拠は次の 3 つ
+  - `crates/web/src/artifact_view.rs` の `Variant::DEFAULT` が `B` で、`VariantPolicy::default()` はどの種類も `B` を返す
+    （`crates/web/tests/artifact_view_binding_contract.rs` が固定）
+  - 製品の 7 種の `product_items`（`document_view.rs`・`file_tree_view.rs`・`task_tree.rs`・`diff_view.rs`・`card_view.rs`・
+    `check_view.rs`・`app_demo_view.rs`）は (b) の関数だけを呼び、`engine_parts.rs`・`host.rs` に変種を選ぶ口は無い
+    （コードの読み。2026-11-30）
+  - 変種 (a) を描く経路は代役の部品（`view_fixture`）の選択と対照の口（`fixture_contrast`）だけで、試験の設定にだけある
+
+流した試験と結果（2026-11-30。ブラウザ 17 ファイル 172 件、追加の 1 ファイル 10 件。すべて合格）:
+
+| ART | 試験（件数） | 規則に従う変種 (b) で確かめたこと | 変種 (a)（対照） |
+|---|---|---|---|
+| ART-1 | `artifact-view-check`（23）・`app-demo-view`（10）・`card-view`（11）・`check-view`（11）・`diff-view`（7）・`doc-view`（8）・`file-tree-view`（7）・`task-tree`（6） | 7 種の (b) を前後 2 往復し違反 0。外部への要求・ページのエラー・ダイアログ 0 | 5 種の (a) も同じ検査で合格。文書 (a)・差分 (a) は拒否され、対照の口からだけ描く |
+| ART-2 | `artifact-mark-toggle`（17）・`artifact-view-controls`（12） | 項目数と印の数が JSON から数えた期待と一致。未変更の行と変更のあった行の要素が保たれる。印を消す負の対照で差を検出 | 同上 |
+| ART-3 | `artifact-mark-toggle`・`artifact-view-controls`・`theme-marks`（10） | 記号・文字・`data-mark` の 3 手段が対応し、印の無い行は 3 つとも空。製品の画面の全行でも同じ（`theme-marks` の M1・M2。5.563） | 代役の部品の (a) で同じ検査 |
+| ART-4 | `view-scale`（4）と `tools/measure/view-redraw.sh` | 下の測定の表 | 下の測定の表 |
+| ART-5 | `view-switch`（7）・`element-identity`（2）・`artifact-view-controls` | 製品の画面（試験の設定）で、ビューの切り替え・更新・Step の移動の後も根と保持した要素が同一で、フォーカスが残る。部品を項目の外に置く負の対照で根の置換を検出 | — |
+| ART-6 | `view-escape`（37） | 文書を除く 6 ビュー × 2 変種 × 前後の 24 通りを CSP あり・なしで流し、違反 0・計数 0。`innerHTML` の負の対照で差を検出 | 24 通りに (a) の 12 通りを含む |
+| ART-7 | `doc-view` | 見出し・一覧・表・引用・コードの構造が保たれ、変更のブロックが `-` と `+` の組で出る | (a) は平文に落ちる対照として固定 |
+| ART-8 | `diff-view` | `pre` が空白を保ち、行番号 2 列と記号の列があり、行の印と差分の記号が別の要素に出る | 契約が拒否し、対照の口でだけ描く（5.103） |
+| ART-9 | `tree-attrs`（5）・`file-tree-view`・`task-tree` | 親が `role=tree`、全項目が `treeitem` で `aria-level`・`aria-posinset`・`aria-setsize` を持つ | (a) は `role` を出さない（対照） |
+| ART-10 | `axe-1280`（3）・`axe-360`（2） | 配信する設定の製品の画面で 46 回ずつ違反 0。左のエリアの tablist の誤り・24px 未満・重大と深刻が 0 件で、7 種のビューが項目つきで検査された（5.560） | 製品に (a) が無いため対象外 |
+
+native: `cargo test --locked -p fandhe-workshop-web` は 162 本の試験の実行ファイルで 1,661 件合格・失敗 0・無視 1
+（ブラウザ試験の入力を書き出す `round_begin_host.rs` の 1 件。`#[ignore]` は既存）。
+
+ART-4 の測定（`SKIP_WASM_OPT=1 tools/measure/view-redraw.sh`。代役の部品の画面。p95 を us で示す。`toggle` / `switch`）:
+
+| ビュー（判定） | 変種 (b)（製品の規則） | 変種 (a)（対照） | 判定（(b) の p95） |
+|---|---|---|---|
+| 文書 200 行（対象） | 2,600 / 3,300 | 契約が拒否（測らない） | 閾値内 |
+| 差分 500 行（対象） | 5,900 / 10,500 | 契約が拒否（測らない） | 閾値内 |
+| タスク 50 件（対象） | 2,800 / 3,800 | 2,700 / 3,200 | 閾値内 |
+| ファイルツリー 200 件（参考） | 4,700 / 5,300 | 4,400 / 5,600 | 閾値内 |
+| カード 20 件（参考） | 2,600 / 2,200 | 2,900 / 2,300 | 閾値内 |
+| チェック 20 件（参考） | 4,100 / 1,900 | 4,000 / 2,000 | 閾値内 |
+| アプリのデモ 9 行（参考） | 1,300 / 2,000 | 1,300 / 1,800 | 閾値内 |
+
+- 規則の下での判定: 5.316 の「(b) か (a) のどちらかが閾値内」ではなく、製品が使う (b) だけで 7 種とも p95 が 16,000 us 以内。
+  最大値は差分 (b) の `switch` の 24,500 us だけが 16,000 を超える（判定は p95。5.316 と同じ傾向）
+- 測定の基点: 開発機（Apple M5・macOS 25.6.0・arm64）。Chromium 153.0.8010.12・rustc 1.100.0・wasm-bindgen 0.2.128。
+  試験の設定（profile release）・`wasm-opt` 未適用。固定データの SHA-256 は 5.316 と同じ
+  （`984abda52932fbe1a6765bd5fcd5cbdbaa9c2b08afb9cce48c0759f104a5614e`）。`dirty: true` は、この記録の文書の変更中に測ったため
+  （`crates/` は 75ae6ac9 のまま）
+
+- 製品の画面と代役の部品の差:
+  - ART-1・ART-2・ART-4・ART-6〜ART-9 の試験は、代役の部品（`view_fixture`）で 7 種を描いて確かめる。製品の画面は後の状態
+    （`Phase::After`）の (b) だけを出し、前後の切り替え（ART-2）の口が無い。そのため ART-1 の「製品の構成で前と後の両方」と
+    ART-2 は、製品と同じ (b) の部品を代役の部品で前後に切り替えて確かめた形で、製品の画面での切り替えは確かめていない
+  - 製品の画面で確かめたのは、ART-3（全行の印）・ART-5（同一性とフォーカス）・ART-10（axe）である。製品の画面の再描画の
+    速さは ART-26（5.318）で、ここでは流していない
+- 範囲外（#1032 の 2026-11-10 のコメント。この記録では作らない）: 変種 (a) を製品で選ぶ口、製品の画面の前後の切り替え（ART-2）、
+  ファイルツリーの途中のディレクトリの行の合成（`docs/views.md` の 4 節）
+- 限界: Chromium だけ。自動の検査で、人の評価・読み上げの確認（TASK-381）には数えない（D-34）。ART-4 の値は開発機の測定で、
+  基準端末 A の Chrome の原本での測定は人の作業として残る（5.316 と同じ）。試験の作成者と実行者は AI で、人の確認は得ていない
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（試験を足していないため）
+
 ### 5.567 ブラウザ試験の分割の割り当てを、node --test の起動の順で見積もる（PR の待ち時間の短縮。5.565 の続き）
 
 記録日: 2026-11-30。5.565 で 4 本に分けた後、`browser test (Chromium, shard 3/4)` だけが長く、PR の待ち時間を延ばしていた。
