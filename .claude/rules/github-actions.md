@@ -190,7 +190,7 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 417〜427 秒、`practice-data-xss` 299〜307 秒。ファイルの秒は run 4 本）が実時間の下限を決めていた。そこで、この 4 ファイルを
 分割から外し、同じ `browser-test-shard` の matrix に 1 ファイルずつ単独で流す本を足した（2026-11-30。冒頭の方針。`docs/testing.md` 5.573）。
 重いファイルを外した後の分割では短いファイルが 3 並列で次々に起動して負荷が上がり、1 秒の時間の判定（SAFE-19）を持つ `ops-limit` が
-落ちた（マウントまで 972ms・1,077ms。前は 565〜813ms）ため、`ops-limit` も単独の本にした。基準は変えていない。
+落ちた（マウントまで 972ms・1,077ms、流し直しで 991ms・877ms。前は 565〜813ms）ため、`ops-limit` も単独の本にした。基準は変えていない。
 対象は `scripts/test-browser.sh` の `SOLO_FILES`（5 本）。分割の 4 本の名前（`browser test (Chromium, shard <k>/4)`）は変えない。
 追加するチェック（発行元は github-actions の 15368）:
 
