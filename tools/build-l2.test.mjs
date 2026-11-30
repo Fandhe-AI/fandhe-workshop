@@ -93,6 +93,7 @@ describe('正常系', () => {
     assert.deepEqual(listZip(zip), [
       'fandhe-workshop-l2/',
       'fandhe-workshop-l2/LICENSE-miniserve.txt',
+      'fandhe-workshop-l2/README.txt',
       'fandhe-workshop-l2/THIRD-PARTY-NOTICES.txt',
       'fandhe-workshop-l2/miniserve',
       'fandhe-workshop-l2/site/',
@@ -160,7 +161,7 @@ describe('ライセンス文と告知（TASK-137。LIC-10）', () => {
 
   function l2Copy(mutate) {
     const d = mk('l2');
-    for (const f of ['start.sh', 'start.cmd', 'LICENSE-miniserve.txt', 'THIRD-PARTY-NOTICES.txt']) fs.copyFileSync(path.join(L2, f), path.join(d, f));
+    for (const f of ['start.sh', 'start.cmd', 'README.txt', 'LICENSE-miniserve.txt', 'THIRD-PARTY-NOTICES.txt']) fs.copyFileSync(path.join(L2, f), path.join(d, f));
     mutate(d);
     return d;
   }
@@ -170,6 +171,7 @@ describe('ライセンス文と告知（TASK-137。LIC-10）', () => {
       改変: (d) => fs.appendFileSync(path.join(d, 'LICENSE-miniserve.txt'), ' '),
       ライセンス無し: (d) => fs.rmSync(path.join(d, 'LICENSE-miniserve.txt')),
       告知無し: (d) => fs.rmSync(path.join(d, 'THIRD-PARTY-NOTICES.txt')),
+      案内文無し: (d) => fs.rmSync(path.join(d, 'README.txt')),
       告知がリンク: (d) => {
         fs.rmSync(path.join(d, 'THIRD-PARTY-NOTICES.txt'));
         fs.symlinkSync(path.join(L2, 'THIRD-PARTY-NOTICES.txt'), path.join(d, 'THIRD-PARTY-NOTICES.txt'));
@@ -183,6 +185,38 @@ describe('ライセンス文と告知（TASK-137。LIC-10）', () => {
         label,
       );
       noZip(out);
+    }
+  });
+});
+
+describe('案内文（TASK-117。DLV-17）', () => {
+  const src = () => fs.readFileSync(path.join(HERE, 'l2', 'README.txt'));
+
+  test('3 platform の zip の最上位に同じバイト列で入る（mode 0644・LF）', () => {
+    for (const platform of Object.keys(PLATFORMS)) {
+      const pins = { [PLATFORMS[platform]]: sha(FAKE_SERVER) };
+      const top = unzipTo(buildL2({ server: makeServer(), site: makeSite(), out: mk('out'), platform, pins }).zip);
+      const got = fs.readFileSync(path.join(top, 'README.txt'));
+      assert.ok(got.equals(src()), platform);
+      assert.ok(!got.includes(0x0d), 'LF のみ');
+      assert.equal(fs.statSync(path.join(top, 'README.txt')).mode & 0o777, 0o644, platform);
+    }
+  });
+
+  test('DLV-17 の (1)〜(3) と、起動スクリプトが出す URL を含む', () => {
+    const text = src().toString('utf8');
+    // (1) quarantine の解除（D-71 の xattr）。(2) Chrome で開き直す。(3) localhost と 127.0.0.1 を混ぜない。
+    for (const w of ['xattr -dr com.apple.quarantine', 'Chrome に貼って開き直して', 'http://localhost:8787/', 'http://127.0.0.1:8787/']) {
+      assert.ok(text.includes(w), w);
+    }
+    // 案内文の URL は、起動スクリプトが既定の PORT で出す URL と同じであること。
+    const launchers = {
+      'start.sh': ['PORT="${PORT:-8787}"', 'URL="http://127.0.0.1:${PORT}/"'],
+      'start.cmd': ['set "PORT=8787"', 'set "URL=http://127.0.0.1:!PORT!/"'],
+    };
+    for (const [f, lines] of Object.entries(launchers)) {
+      const body = fs.readFileSync(path.join(HERE, 'l2', f), 'utf8');
+      for (const l of lines) assert.ok(body.includes(l), `${f}: ${l}`);
     }
   });
 });

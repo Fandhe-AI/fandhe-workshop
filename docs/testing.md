@@ -15670,3 +15670,26 @@ ART-4 の測定（`SKIP_WASM_OPT=1 tools/measure/view-redraw.sh`。代役の部�
   前の 2 つが落ちる（440 秒・736 秒）
 - 範囲外・未確認: マージの後の run での実測は、この記録の時点では無い。試験の外の時間（ファイルごとの起動）は模しに入れて
   いない。runner の CPU の数が変わると並列数が変わり、重みと `SHARD_MODEL_WORKERS` の測り直しが要る
+
+### 5.568 L2 の配布物の案内文（TASK-117。DLV-17・D-71。#935）
+
+L2 の zip の最上位に、受講者向けの案内文 `README.txt` を全 platform で入れる。元は `tools/l2/README.txt` に置く。
+`site/` の外なので配信されず、L1 との木の比較にも入らない（5.364 と同じ）。
+
+- 案内文の中身（仕様の DLV-17 の (1)〜(3) と照合した）: (1) macOS で起動しないときの quarantine の解除
+  （`xattr -dr com.apple.quarantine .`。D-71 の `xattr -dr com.apple.quarantine <展開先>` を、展開先のフォルダの中で
+  実行する形に書いた）。(2) 既定のブラウザが Chrome でないときは、表示された URL を Chrome で開き直す（D-9）。
+  (3) `localhost` と `127.0.0.1` を混ぜず、表示された URL をそのまま使う（別オリジンで保存が見えなくなる。DLV-16）
+- 書かなかった手順: Finder の「このまま開く」（D-71 で主の案内にしないと決めた）。警告の画面の文面・選択肢と
+  ファイアウォールの許可の確認（人が見ていない。TASK-118・TASK-119）
+- 出典: `xattr` の `-d`・`-r` は macOS 26.6.2 の `man xattr` で確かめた（2026-11-30）。属性が無いときに `-dr` が
+  何も出さず終了コード 0 であることも同じ端末で確かめた。quarantine が付いたままの起動の観察は PoC-10 の発見事項 F-4
+- 試験（`tools/build-l2.test.mjs`。通信なし）: 3 platform の zip に元と同じバイト列で入り mode 0644・LF／(1)〜(3) の
+  語（`xattr -dr com.apple.quarantine`・`Chrome に貼って開き直して`・`http://localhost:8787/`・`http://127.0.0.1:8787/`）を
+  含む／案内文の URL が `start.sh`・`start.cmd` の既定の PORT の URL と同じ／案内文が無いと zip を作らない／既存の木の
+  完全一致に 1 件を追加。base（`999a9824`）では、追加した 3 件（木の一致・fail-closed・同梱）が落ちることを確かめた
+- 限界: 語の有無だけを見る机上の照合で、案内文で足りるか（受講者が読んで起動できるか）は確かめていない。
+  足りるかは人の確認（TASK-118・TASK-119。#936・#937）の後に判断する。Windows の SmartScreen などの警告は扱っていない
+- 範囲外: 既存の zip を `make update-l2` で更新したときに案内文を足すこと（`site/` 以外は引き継ぐ。DLV-17 の範囲外）、
+  仕様の DLV-17 の状態の更新（spec repo 側）
+- 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（`tools/build-l2.test.mjs` は数える束の外）
