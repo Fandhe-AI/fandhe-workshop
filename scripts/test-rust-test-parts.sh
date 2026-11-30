@@ -20,7 +20,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/lib.sh"
 
 reject_args "$(basename "$0")" "$@"
-for cmd in awk cat chmod grep jq mkdir mktemp rm sed; do
+for cmd in awk cat chmod env grep jq mkdir mktemp rm sed tr; do
   require_cmd "${cmd}"
 done
 

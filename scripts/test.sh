@@ -61,7 +61,9 @@ case " ${RUST_TEST_PARTS} " in
     exit 2
     ;;
 esac
-require_cmd jq || exit 2
+for cmd in grep jq mktemp rm sort tr; do
+  require_cmd "${cmd}" || exit 2
+done
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/fandhe-test-part.XXXXXX")"
 trap 'rm -rf "${TMP}"' EXIT
