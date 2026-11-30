@@ -1,11 +1,11 @@
-// 幅 360px・959px・960px・1280px で CH-1 の 6 Step を開始点 s-1-1 から模範解答で通し、操作の欠けを数える試験
-// （SHELL-3・A11Y-4。TASK-518 2/2・TASK-368 2/2。#1019・#1025）。ファイル名は 360px だけだった版（TASK-518）のまま。
+// 幅 320px・360px・959px・960px・1280px で CH-1 の 6 Step を開始点 s-1-1 から模範解答で通し、操作の欠けを数える試験
+// （SHELL-3・SHELL-4・A11Y-4。TASK-518 2/2・TASK-368 2/2・TASK-521。#1019・#1025・#1035）。ファイル名は 360px だけだった版（TASK-518）のまま。
 //
 // 呼び出し元は `make test-browser`（scripts/test-browser.sh）である。試験の設定（TEST_HOOKS=1）の `?fixture=ch0-3-chapters&start=s-1-1` を
-// 4 つの幅（高さ 900px）× 動きの設定 2 通り（`prefers-reduced-motion` の no-preference・reduce。ページを開く前に emulateMedia で決める）で開き、
+// 5 つの幅（高さ 900px）× 動きの設定 2 通り（`prefers-reduced-motion` の no-preference・reduce。ページを開く前に emulateMedia で決める）で開き、
 // ch0-3-journey.mjs の journey（from: 'main/st-1-1'）を実クリックで流し、st-1-6 の達成の後に
 // 「次の章へ進む」を押して main/st-2-1 に入るまで進める。操作の前のタブは paneAware が要るときだけ選ぶ（タブの契約は shell-tabs が持つ）。
-// 加えて (2)(3) の 11 時点で、tablist が見えている幅（959px・360px）では測るために成果物・操作の順に両方のタブを押し、操作のタブを選んだ状態で
+// 加えて (2)(3) の 11 時点で、tablist が見えている幅（959px・360px・320px）では測るために成果物・操作の順に両方のタブを押し、操作のタブを選んだ状態で
 // 通しを再開する。tablist が隠れる幅（960px・1280px）は両方の面が並んでいるので、タブを押さずに 1 回測る。
 // 確かめること:
 //   (1) 操作の欠け: 模範解答の操作の対象（選択肢・指す行・入力欄・送信ボタン・「次の章へ進む」）を、Playwright のクリック
@@ -25,7 +25,7 @@
 // 送信は入力を済ませた後に送信ボタンを実クリックで押す（Enter は glue がボタンの click() を呼び、ポインターで押せなくても通るため）。
 // 負の対照: 送信ボタンを覆う要素を足すと、(1) が st-1-1 の送信ボタンを欠けに数えて止まる。
 // 限界（docs/testing.md 5.532）: 判定は Playwright の actionability に任せる。opacity: 0 の要素は Playwright が見えるとみなすため欠けにならない。
-// 幅 320px（#1033）は判定にせず記録だけ（下の 320px の試験）。範囲外: 模範解答の対象でない要素の押せる・見える（枠の部品は shell-narrow）、24px 未満の通しの全時点（shell-widths）、
+// 幅 320px は 2026-11-30 の決定（#1034。docs/testing.md 5.572）で対応範囲に入り、ほかの幅と同じ判定にする。範囲外: 模範解答の対象でない要素の押せる・見える（枠の部品は shell-narrow）、24px 未満の通しの全時点（shell-widths）、
 // 縦の長さ・読みやすさ（TASK-387）。
 // 出力には Step・selector・件数・合否だけを出す（入力した値は出さない）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。
@@ -41,7 +41,7 @@ import {
 
 const BASE = '/fandhe-shell-narrow-ch1/';
 const QUERY = '?fixture=ch0-3-chapters&start=s-1-1';
-const WIDTHS = [1280, 960, 959, 360];
+const WIDTHS = [1280, 960, 959, 360, 320];
 const MOTIONS = ['no-preference', 'reduce'];
 const HEIGHT = 900;
 const TRIAL = 3000;
@@ -239,29 +239,6 @@ for (const width of WIDTHS) {
       });
     });
   }
-}
-
-// 幅 320px（SHELL-4。TASK-519。#1033）: 360px 未満は欠けが出うる範囲なので、欠けを判定にせず diagnostic で一覧を出す（docs/testing.md 5.554）。
-// 落ちるのは道具が壊れたとき（動きの設定・tablist の文脈が違う、欠けでない理由で止まる、止まらなかったのに流れの確認・判定した対象・測った時点の数が合わない）だけ。
-// 限界: (1) の欠けは最初の 1 件で通しを止めるので、その先の Step の欠けと (2)(3) は数えない。
-for (const motion of MOTIONS) {
-  test(`幅 320px（${motion}）で CH-1 を s-1-1 から模範解答で通し、操作の欠けの件数と箇所を記録する`, { timeout: 300000 }, async () => {
-    await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
-      const r = await run(srv, { width: 320, motion });
-      console.log(`diagnostic 320px ${motion} CH-1: flow=${r.L.summary()} probes=${r.probes} points=${r.points} faults=${r.faults.length} screen=${r.screen.length}`);
-      for (const f of r.faults) console.log(`diagnostic 320px ${motion} fault ${f}: ${r.stopped.split('\n')[0]}`);
-      for (const s of r.screen) console.log(`diagnostic 320px ${motion} screen ${s}`);
-      assert.equal(r.reduce, motion === 'reduce', 'prefers-reduced-motion context');
-      assert.equal(r.tabbed, true, 'tablist shown at 320px');
-      // 止まらなかったときは、判定が素通りで減っていないこと（数は上の 4 幅と同じ）。
-      if (r.stopped === null) {
-        assert.deepEqual(r.L.failed(), [], 'flow checks');
-        assert.equal(r.L.items.length, 23, 'flow checks count');
-        assert.equal(r.probes, 21, 'probed targets');
-        assert.equal(r.points, 11, 'measured screen states');
-      }
-    });
-  });
 }
 
 // 負の対照: (1) が素通りでないこと。送信ボタンと同じ位置・大きさの覆いを置くと、表示はされていてもポインターを受けないため、
