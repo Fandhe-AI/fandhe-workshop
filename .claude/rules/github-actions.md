@@ -46,7 +46,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 21 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 26 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （`codex / review` は P0・P1 の指摘で失敗する）と、レビュースレッドの解決必須で担保する
 
@@ -72,6 +72,11 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 | `browser test (Chromium, shard 3/4)` | github-actions（15368） |
 | `browser test (Chromium, shard 4/4)` | github-actions（15368） |
 | `browser test results (Chromium)` | github-actions（15368） |
+| `browser test (Chromium, solo 1)` | github-actions（15368） |
+| `browser test (Chromium, solo 2)` | github-actions（15368） |
+| `browser test (Chromium, solo 3)` | github-actions（15368） |
+| `browser test (Chromium, solo 4)` | github-actions（15368） |
+| `browser test (Chromium, solo 5)` | github-actions（15368） |
 | `Cursor Bugbot` | cursor（1210556） |
 
 - ジョブ名（`name:`）を変えると required check の参照が切れて pending のままマージ不能になる。名前を変える場合は ruleset 側も同時に更新する
@@ -183,7 +188,7 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 - 組を足す・改名するときは、`scripts/test.sh` の `RUST_TEST_PARTS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
   （食い違うと `rust-test` のまとめが組の欠け・不明な組で失敗する）
 
-### ブラウザ試験の単独の本で追加するチェック（登録は main の run で成功の後）
+### ブラウザ試験の単独の本で追加したチェック（2026-11-30 に ruleset へ反映済み）
 
 `browser-test-shard` の分割の 4 本は、割り当てを直した後も 611〜763 秒（PR と main の run 7 本。2026-11-30）で、PR の最長経路だった。
 長い本は、中の試験が直列で 1 ファイルが数百秒かかる重いファイル（`data-payload-tamper-csp`・`-nocsp` 456〜502 秒、`structure-xss`
@@ -192,7 +197,7 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 重いファイルを外した後の分割では短いファイルが 3 並列で次々に起動して負荷が上がり、1 秒の時間の判定（SAFE-19）を持つ `ops-limit` が
 落ちた（マウントまで 972ms・1,077ms、流し直しで 991ms・877ms。前は 565〜813ms）ため、`ops-limit` も単独の本にした。基準は変えていない。
 対象は `scripts/test-browser.sh` の `SOLO_FILES`（5 本）。分割の 4 本の名前（`browser test (Chromium, shard <k>/4)`）は変えない。
-追加するチェック（発行元は github-actions の 15368）:
+追加したチェック（発行元は github-actions の 15368）:
 
 - `browser test (Chromium, solo 1)`・`browser test (Chromium, solo 2)`・`browser test (Chromium, solo 3)`・`browser test (Chromium, solo 4)`・
   `browser test (Chromium, solo 5)`
@@ -201,8 +206,12 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 - 名前に本数を入れないのは、単独の本を足しても既存の名前（必須チェック）を変えずに済ませるため（`rust test (<組>)` と同じ）
 - 取りこぼしの確かめは分割と同じ `browser-test-results`（`scripts/merge-browser-shards.sh`）が行う。単独の本は `files.txt` の先頭が
   `# solo <k>/<n>` で、種類ごとに 1〜n がそろい、分割と合わせた和が全体の列と一致することを確かめる（回帰テストは `make test-browser-shards`）
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更のマージの後、main の run で 5 件とも成功してから行う。必須チェックは
-  21 件から 26 件になる。strict は false、bypass は無しのまま、他の rule は変えない
+- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2351）のマージの後、main の run（46442769613）で 5 件とも成功してから
+  2026-11-30 に行った。必須チェックは 21 件から 26 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
+- 登録の後、上記のコマンドで 5 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 26）であることを確かめた
+- 分けた後の実測（2026-11-30）: PR の run 46440653470 は `ci-complete` まで run の作成から 646 秒（分割の本 493〜626 秒・単独の本
+  212〜622 秒）、main の run 46442769613 は 631 秒（分割の本 487〜578 秒・単独の本 155〜613 秒）。分ける前は PR 745〜803 秒・main 776〜830 秒
+  （run 7 本）。単独の本の `ops-limit` の 19,990 件のマウントまでは 565・571ms（PR の run）
 - 単独で流すファイルを足す・外すときは、`scripts/test-browser.sh` の `SOLO_FILES`・`ci.yml` の matrix の `solo` の行・ruleset のチェック名を
   同時に直す（本数が食い違うと `make test-browser` が終了コード 2 で止まる）
 
