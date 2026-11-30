@@ -11,6 +11,9 @@
 //      ART-10（#1031。docs/testing.md 5.560）: 同じ 46 回の結果から左のエリア（shell-left）の子孫のノードの違反と、左のエリアの
 //      24×24 CSS ピクセル未満の操作対象（harness.mjs の observeNarrow）を取り出し、tablist の誤り（axe.mjs の TABLIST_RULES）・
 //      24px 未満・重大と深刻・その他の 4 区分がどれも 0 件で、7 種のビュー（アプリのデモを含む）がそれぞれ項目つきで検査されたこと
+//      チェックポイントの 3 時点（#2342。docs/testing.md 5.570）: 46 回とは別に、`main/st-1-6` に入った直後に上部の
+//      「チェックポイントを保存」を押した後・次の Step（`main/st-2-1`）に入った直後・最後の検査の後にその保存へ復帰した後の 3 回を
+//      検査し、違反が全影響度で 0 件・ART-10 の 4 区分が 0 件で、3 回とも一覧に 1 件以上あること。各回の一覧の件数は diagnostic に残す
 //   C1 道具の自己確認。同じ画面に代替文の無い画像を 1 個足すと、足す前に無かった `image-alt` が critical で検出される
 //   C3 ART-10 の抽出の自己確認。右のエリアに親の無い role=tab を足すとページ全体では出るが左の抽出には入らず、左のエリアに同じものと
 //      高さ 20px のボタンを足すと、tablist の誤り（aria-required-parent）・重大と深刻・24px 未満の各 1 件として出る
@@ -49,7 +52,7 @@ after(async () => {
   if (browser) await browser.close();
 });
 
-test('A1: 幅 1280px で CH-0〜CH-3 の 20 Step を通し、46 回の axe の検査で違反が全影響度で 0 件', { timeout: 600000 }, async () => {
+test('A1: 幅 1280px で CH-0〜CH-3 の 20 Step を通し、46 回とチェックポイントの 3 回の axe の検査で違反が全影響度で 0 件', { timeout: 600000 }, async () => {
   await withDeliveryPage(browser, VIEWPORT, (page) => scanJourney(page, 'axe-1280', { driver: mouseDriver(page) }));
 });
 
