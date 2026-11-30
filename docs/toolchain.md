@@ -11,7 +11,7 @@
 - 本文書は、第三者や CI が同じ版でビルド・試験するために固定した道具の版と前提を、一か所にまとめる
 - 固定した版の唯一の正は本文書の表（第 2 節）である。固定ファイルとの一致は `make check-toolchain`
   （`scripts/check-toolchain.sh`）が検査する
-- 版を固定するだけで、CI への組み込みは TASK-33（`ci.yml` の `rust-lint`・`rust-test`。導入後の toolchain が stable であることは `scripts/ci-rust-toolchain.sh` が照合する）、ビルドスクリプトは TASK-27、ブラウザ試験は TASK-28、その CI への組み込み（`ci.yml` の `browser-test`。wasm-bindgen CLI は SHA256 検証つきで導入し、Node は `engines.node` から読む）は TASK-79 が扱う
+- 版を固定するだけで、CI への組み込みは TASK-33（`ci.yml` の `rust-lint`・`rust-test`。2026-11-30 から試験の本体は `rust-test-part` が流す。導入後の toolchain が stable であることは `scripts/ci-rust-toolchain.sh` が照合する）、ビルドスクリプトは TASK-27、ブラウザ試験は TASK-28、その CI への組み込み（`ci.yml` の `browser-test`。2026-11-30 から試験の本体は `browser-test-shard` が流す。wasm-bindgen CLI は SHA256 検証つきで導入し、Node は `engines.node` から読む）は TASK-79 が扱う
 - 値は PoC-11（`third-party-build`）で動作を確かめたものに限る。ただし Rust は除く（次の項目）
 - Rust の toolchain（rustc・cargo・clippy・rustfmt）は版を固定せず、`rust-toolchain.toml` の `channel = "stable"` で
   最新の stable に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」）。新しい stable で CI が失敗したら、そのときに直す。

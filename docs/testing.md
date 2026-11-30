@@ -11,7 +11,7 @@
 - 具体の試験は後続タスクで育てる。変異の入れ方と記録の様式は本文書に従う（TASK-83・TASK-220・TASK-244）
 - 性質テストのヘルパは `crates/core/tests/common/property.rs`、使い方の見本は `crates/core/tests/property_sample.rs`
   にある。見本の `Model` は試験の中で閉じており、エンジンの実装ではない
-- 性質テストは `ci.yml` の `rust-test`（`make test`）が流す。変異注入の検査は PR の CI には含めず、別のワークフロー `.github/workflows/mutations.yml` が週 1 回と手動で流す（D-114。5.501）。手元でも本文書の手順で流せる
+- 性質テストは `ci.yml` の `rust-test-part`（`make test` を crate の 2 組に分けて流す。`rust-test` が組のログをまとめて確かめる）が流す。変異注入の検査は PR の CI には含めず、別のワークフロー `.github/workflows/mutations.yml` が週 1 回と手動で流す（D-114。5.501）。手元でも本文書の手順で流せる
 
 ### 1.1 層 1 の試験の構成（BUILD-7。TASK-83）
 
@@ -5378,11 +5378,11 @@ PoC-1 の追試の 214 件は上流のリポジトリの値で、数える対象
 
 | 確認 | 守る場所 | 備考 |
 |---|---|---|
-| (1) ビルド・clippy・fmt | `rust-lint`（`make lint`）・`rust-test`（`make test`）・`browser-test`（`make test-browser` が wasm32 の配信設定と `test-hooks` をビルド） | 全 PR で流れる |
-| (2) 既存の試験の件数 | `rust-test` の `counts rust`・`browser-test` の `counts browser`（`scripts/check-frontend-bump.sh`）。期待値は `scripts/expected-test-counts.txt` | 下の判定表。TASK-101 1/2 |
+| (1) ビルド・clippy・fmt | `rust-lint`（`make lint`）・`rust-test-part`（`make test` を crate の組に分けて流す）・`browser-test-shard`（`make test-browser` を分けて流す。各本が wasm32 の配信設定と `test-hooks` をビルド） | 全 PR で流れる |
+| (2) 既存の試験の件数 | `rust-test` の `counts rust`（`rust-test-part` の組のログをまとめて数える）・`browser-test-results` の `counts browser`（`browser-test-shard` の各本の TAP をまとめて数える）（`scripts/check-frontend-bump.sh`）。期待値は `scripts/expected-test-counts.txt` | 下の判定表。TASK-101 1/2 |
 | (3) WASM の gzip +10% | `browser-test` の `wasm-gzip`（`scripts/check-frontend-bump.sh`）。版上げ PR のときだけ base と HEAD をビルドして比べる | 下の 6.6.1。TASK-101 2/2 |
 | (4) `check-deps.sh` の例外の数 | `rust-lint` の `make check-dom-reads`（`EXC_N=1`。増減とも失敗）と、`guard` による `tools/check-deps.sh` の固定 | 版上げ PR で例外の定義を緩めて通すことを禁じる |
-| (5) `wasm-full` の feature の明示 | `crates/web/tests/frontend_features.rs`（`rust-test`）と、`guard` の `cargo metadata` の確認 | `guard` は版上げ PR かどうかに関係なく毎回流す |
+| (5) `wasm-full` の feature の明示 | `crates/web/tests/frontend_features.rs`（`rust-test-part`）と、`guard` の `cargo metadata` の確認 | `guard` は版上げ PR かどうかに関係なく毎回流す |
 
 版上げ PR の見分け方: base（`HEAD^1`。PR の merge commit の第 1 親）と `HEAD` で、`Cargo.lock` の `fandhe-frontend-*` の `name`・`version`・`source`・`checksum`、ルートと `crates/web` の `Cargo.toml` の `fandhe-frontend-*` の行のどれかが違えば版上げ PR とする。
 
@@ -5487,6 +5487,8 @@ D-63（2026-10-20）により、(1)〜(5) は版上げ PR の CI の確認であ
 | (3) | 配信用 WASM の gzip の増加が +10% 以内 | `browser-test` の `Check WASM gzip growth (version bump gate)` | (3) | 「(3)」の 2 行 |
 | (4) | `check-deps.sh` の例外の数が増えない | `rust-lint` の `make check-dom-reads` と `make check-frontend-bump`（`guard`） | (4) | 「(4)」の行と `guard` の行 |
 | (5) | `wasm-full` の feature の明示 | `rust-test` の `frontend_features.rs` と `rust-lint` の `make check-frontend-bump`（`guard`） | (5) | 「(5)」の行 |
+
+注（2026-11-30）: この表は元にしたコミットの時点のジョブで書いた。試験の本体をジョブに分けた後（2026-11-30）は、(1) の `make test` は `rust-test-part`、`make test-browser` は `browser-test-shard` が流し、(2) のブラウザの件数は `browser-test-results` の同名の step、(5) の `frontend_features.rs` は `rust-test-part` が流す。現行の対応は 6.6 の表を正とする。
 
 ### 5.172 章ごとの保存先の鍵で別の章の履歴が混ざらない（TASK-326 1/2。SAVE-14・DLV-8）
 
