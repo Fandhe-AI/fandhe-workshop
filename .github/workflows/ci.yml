@@ -384,9 +384,10 @@ jobs:
   # PR の差分だけの検査: 変更が skip の対象（scripts/ci-changes.sh の SKIP_PATHS。.agents/・.claude/〔hooks と settings を除く〕・
   # skills-lock.json・ルートの CLAUDE.md と AGENTS.md。試験が読まないことを git grep で確かめたパス）だけの PR では、
   # 試験の本体の make test と、そのログを読む件数の照合だけを step 単位で省く。ジョブは needs を持たず常に起動し、
-  # success で終わる（ci-complete・必須チェックは変わらない）。toolchain の導入・兄弟なしの確認・教材の関門（check-*-pack）は省かない。
+  # success で終わる（ci-complete・必須チェックは変わらない）。toolchain の導入・兄弟なしの確認は省かない。
   # ジョブ単位の if: にしないのは、ci-complete の skipped の許容を広げないため（AGENTS.md 観点 1 の ci-complete の弱体化は P0）。
   # main への push・判定不能・symlink の変更は常に全体を流す（run=true）。
+  # 教材の関門（check-*-pack）は、PR の待ち時間を縮めるため別ジョブ rust-pack-checks に分けて並べて流す（2026-11-30）。
   rust-test:
     name: "rust build + test (--workspace)"
     runs-on: ubuntu-latest
@@ -448,11 +449,52 @@ jobs:
           CI_EVENT_NAME: ${{ github.event_name }}
         run: bash scripts/check-frontend-bump.sh counts rust "${RUNNER_TEMP}/rust-test.log"
 
+  # 教材の関門（3 本目の教材・第 2 教材・第 2 教材の写しの validate・test と、壊した写しが落ちることの回帰テスト）。
+  # 以前は rust-test の make test の後に続けて流していたが、PR の最長経路を縮めるため別ジョブに分けた（2026-11-30。
+  # .claude/rules/github-actions.md の冒頭の方針）。分ける前の rust-test は 735〜1,116 秒で、うちこの 3 step が 181〜285 秒
+  # （PR と main の run 8 本。2026-11-30）。needs を持たず rust-test と並べて常に実行する。
+  # 中身は make の各ターゲット（scripts/check-*-pack.sh と回帰テスト）で、ここにロジックを重ねない。fandhe-pack の debug ビルドは
+  # 各スクリプトが scripts/build-pack-bin.sh で行う（rust-test のビルドは使い回さない）。
+  # PR の差分による省略（scripts/ci-changes.sh の run）は使わない（分ける前と同じく、どの step も省かない）。
+  # secret・通信・submodule を使わない。キャッシュは入れない（.claude/rules/github-actions.md の「入れる前に効果を測る」）。
+  # チェック名は ruleset の必須チェックに登録する（このジョブを足した変更のマージの後。改名時は ruleset も同時に更新する）。
+  # 1 本でも失敗すれば本ジョブが失敗し、ci-complete が CI 全体を失敗にする（skipped も許容しない）。
+  rust-pack-checks:
+    name: "rust pack checks (check-*-pack)"
+    runs-on: ubuntu-latest
+    # timeout は所要時間の 1.5 倍以上にする。見込みは 約 6 分（3 step の 181〜285 秒に fandhe-pack の初回ビルドを足す。未計測）に
+    # 対して 20 分。
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        # rust-toolchain.toml の channel（stable）・component・target を rustup が導入する（サードパーティ action は使わない）。
+        # 版は固定せず最新の stable に追従する（docs/toolchain.md の第 1 節）。runner の stable は古いことがあり、引数なしの
+        # install は既存の stable を更新しないため、名前を指定して更新してから rust-toolchain.toml の component・target を揃える
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install
+
+      - name: Verify installed toolchain
+        run: bash scripts/ci-rust-toolchain.sh
+
+      # 兄弟の 03-poc/・prototype/ と docs/spec の中身が無いことを前提として確かめてから流す（TASK-89・BUILD-14。rust-test と同じ）。
+      - name: Check sibling-free checkout (BUILD-14)
+        run: make check-sibling-free
+
       # 3 本目の教材（template-workshop/examples/task-breakdown）の教材テスト（TASK-797。BUILD-9・D-98）。validate の診断 0 件と
       # test の全件合格を確かめ、2 つ目の make で壊した写しが実際に落ちること（負の対照）を毎回確かめる。
-      # 既存ジョブへの step の追加なので、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
       # 失敗で止める関門を加えることは spec の人間の承認点で、PR のレビューで判断する。
-      # secret・通信・submodule を使わないので fork でも通る。make test の直後で fandhe-pack はビルド済み。
+      # secret・通信・submodule を使わないので fork でも通る。fandhe-pack の debug ビルドは最初の make が scripts/build-pack-bin.sh で行う。
       - name: make check-third-pack (TASK-797)
         run: |
           set -euo pipefail
@@ -462,8 +504,7 @@ jobs:
       # 第 2 教材（template-workshop/examples/review-request）の教材テスト（TASK-102。BUILD-9 の (b)・D-91。#2025）。
       # check-second-pack は validate の診断 0 件（参照切れ・到達不能・行き止まりなし）と test の全件合格（模範解答の完走）を
       # 確かめ、2 つ目の make は壊した写しが診断コードつきで落ちること（負の対照）を確かめる。
-      # 既存ジョブへの step の追加なので、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
-      # secret・通信・submodule を使わないので fork でも通る。make test の直後で fandhe-pack はビルド済み。
+      # secret・通信・submodule を使わないので fork でも通る。fandhe-pack は前の step でビルド済み（差分ビルドで数秒）。
       # ir-match と baseline が入るため、compile の出力を変えるエンジンの PR はここで落ちる。意図した関門で、直すときは
       # fandhe-pack compile template-workshop/examples/review-request -o template-workshop/examples/review-request/tests/ir.json
       # と tests/baseline.txt の該当値を書き直す（docs/testing.md 5.463）。
@@ -475,8 +516,7 @@ jobs:
 
       # 公開の資料だけで別の作者が書いた第 2 教材の写し（docs/second-pack-repro）の検査（TASK-413。#2034）。
       # validate・test・設定値・基準値・ir-match の 5 項目と、壊した写しが落ちること（負の対照）を確かめる。
-      # 既存ジョブへの step の追加なので、ジョブの集合・名前・ci-complete の needs・ruleset の必須チェックは変わらない。
-      # secret・通信・submodule を使わないので fork でも通る。make test の直後で fandhe-pack はビルド済みで、
+      # secret・通信・submodule を使わないので fork でも通る。fandhe-pack は前の step でビルド済みで、
       # build-pack-bin.sh が解決する（差分ビルドで数秒）。
       # ir-match が落ちたとき（compile の出力を変えるエンジンの PR）は、その PR で基準を書き直す。教材の本文
       # （pack/** の YAML・brief.md・public.sha256）は凍結のまま直さず、
@@ -864,6 +904,7 @@ jobs:
       - check
       - rust-lint
       - rust-test
+      - rust-pack-checks
       - browser-test-shard
       - browser-test-results
       - browser-test

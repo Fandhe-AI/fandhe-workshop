@@ -177,10 +177,10 @@ test-serve: ## 配信サーバ（tools/serve.mjs）の試験（node:test）。�
 check-generic-words: ## エンジンの crate のコードに教材固有の語（付録 A）が無いことを検査する（CI の browser-test が流す）。直接: node tools/check-generic-words.mjs
 	@node tools/check-generic-words.mjs
 
-check-second-pack: ## 第 2 教材の骨格の設定値・Step 群と模範解答・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753）・基準値・診断の試験（CI の rust-test が流す。cargo が要る）。直接: scripts/check-second-pack.sh [--pack <dir>] [--board-pack <dir>] [--vocab-doc <path>]
+check-second-pack: ## 第 2 教材の骨格の設定値・Step 群と模範解答・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753）・基準値・診断の試験（CI の rust-pack-checks が流す。cargo が要る）。直接: scripts/check-second-pack.sh [--pack <dir>] [--board-pack <dir>] [--vocab-doc <path>]
 	@scripts/check-second-pack.sh
 
-test-check-second-pack: ## 上の試験自体の回帰テスト（変異を入れた写し。本物の fandhe-pack を使うためやや遅い。CI の rust-test が流す）。直接: scripts/test-check-second-pack.sh
+test-check-second-pack: ## 上の試験自体の回帰テスト（変異を入れた写し。本物の fandhe-pack を使うためやや遅い。CI の rust-pack-checks が流す）。直接: scripts/test-check-second-pack.sh
 	@scripts/test-check-second-pack.sh
 
 check-engine-zero-diff: ## 第 2・第 3 教材の記録（docs/engine-zero-diff/*/record.txt の固定した commit と測った HEAD）を再現し、エンジン（crates/・Cargo.toml・Cargo.lock）の差分が 0 行であることを確かめる（TASK-752・#2038。CI 未組み込み。通信・cargo なし）。いまの rev は --head <rev> で明示。直接: scripts/check-engine-zero-diff.sh [--record <dir>] [--head <rev>]
@@ -189,16 +189,16 @@ check-engine-zero-diff: ## 第 2・第 3 教材の記録（docs/engine-zero-diff
 test-check-engine-zero-diff: ## 上の検査自体の回帰テスト（見本の repo。CI の check）。直接: scripts/test-check-engine-zero-diff.sh
 	@scripts/test-check-engine-zero-diff.sh
 
-check-second-pack-repro: ## 公開の資料だけで作者が書いた第 2 教材の写し（docs/second-pack-repro）の validate・test・設定値・件数・IR のバイト一致の検査（TASK-413 1/2・2/2。CI の rust-test が流す。cargo が要る）。直接: scripts/check-second-pack-repro.sh [--pack <dir>]
+check-second-pack-repro: ## 公開の資料だけで作者が書いた第 2 教材の写し（docs/second-pack-repro）の validate・test・設定値・件数・IR のバイト一致の検査（TASK-413 1/2・2/2。CI の rust-pack-checks が流す。cargo が要る）。直接: scripts/check-second-pack-repro.sh [--pack <dir>]
 	@scripts/check-second-pack-repro.sh
 
 test-check-second-pack-repro: ## 上の検査自体の回帰テスト（変異を入れた写し。本物の fandhe-pack を使うためやや遅い）。直接: scripts/test-check-second-pack-repro.sh
 	@scripts/test-check-second-pack-repro.sh
 
-check-third-pack: ## 3 本目の教材（template-workshop/examples/task-breakdown）の validate の診断 0 件・test の全件合格・R-22／R-21 の 0 の検査（TASK-797。CI の rust-test。cargo が要る）。直接: scripts/check-third-pack.sh [--pack <dir>]
+check-third-pack: ## 3 本目の教材（template-workshop/examples/task-breakdown）の validate の診断 0 件・test の全件合格・R-22／R-21 の 0 の検査（TASK-797。CI の rust-pack-checks。cargo が要る）。直接: scripts/check-third-pack.sh [--pack <dir>]
 	@scripts/check-third-pack.sh
 
-test-check-third-pack: ## 上の検査自体の回帰テスト（壊した写し。本物の fandhe-pack を使う。CI の rust-test）。直接: scripts/test-check-third-pack.sh
+test-check-third-pack: ## 上の検査自体の回帰テスト（壊した写し。本物の fandhe-pack を使う。CI の rust-pack-checks）。直接: scripts/test-check-third-pack.sh
 	@scripts/test-check-third-pack.sh
 
 test-check-generic-words: ## 教材固有の語の検査自体の回帰テスト（node:test）。直接: scripts/test-check-generic-words.sh

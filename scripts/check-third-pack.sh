@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 3 本目の教材（template-workshop/examples/task-breakdown）の教材テストの検査（`make check-third-pack`。
-# CI の rust-test が流す。TASK-797。D-98。BUILD-9）。
+# CI の rust-pack-checks が流す。TASK-797。D-98。BUILD-9）。
 #
 # 目的: 3 本目の教材も BUILD-9 の教材テストの対象に数える（D-98）。参照切れ 0・到達できない Step 0・行き止まり 0 は
 # validate の診断 0 件が、模範解答での完走は test が覆う。どちらかが外れたら CI を失敗させる。手元の記録
