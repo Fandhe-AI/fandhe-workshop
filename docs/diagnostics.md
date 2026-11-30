@@ -14,7 +14,7 @@
 - 区分の「語彙の文書」は、PoC の語彙の文書（v1 の 13 節、v1.1、v1.3）を指す。repo の `docs/vocabulary/vocabulary.md` ではない（同文書の 10 節が診断コードを本一覧に委ねている）
 - 条件は要旨である。検査の中身の正は、04 の各 PACK と各実装タスク（TASK-46・TASK-47・TASK-49〜TASK-55 など）とする
 - 診断コードの一覧の正は本文書である。語彙の文書（PoC の v1・v1.1・v1.3）は書き換えない（D-21・D-64。TASK-398）
-- 一覧と実装（`crates/pack/src/diag.rs` の `DiagCode`）の一致は、`crates/pack/tests/diagnostics_doc.rs`（TASK-400）が検査する。2 節・4 節・5 節の 3 区分の和集合が `DiagCode::ALL` と一致し、区分が重ならず、記録した件数が合うことを確かめる。CI の `rust-test`（`cargo test --workspace`）で流れ、記録は `docs/testing.md` の 5.152 にある
+- 一覧と実装（`crates/pack/src/diag.rs` の `DiagCode`）の一致は、`crates/pack/tests/diagnostics_doc.rs`（TASK-400）が検査する。2 節・4 節・5 節の 3 区分の和集合が `DiagCode::ALL` と一致し、区分が重ならず、記録した件数が合うことを確かめる。CI の `rust-test-part`（`make test` を crate の 2 組に分けて流す。`fandhe-workshop-pack` は `others` の組）で流れ、記録は `docs/testing.md` の 5.152 にある
 - 試験は節の番号（`## 2.`・`## 4.`・`## 5.`）で区分を取り出す。節の番号を変えるときは、試験も同じ変更で直す
 - 仕様は private のため、本文を転記せず ID で参照する
 

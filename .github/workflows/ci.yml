@@ -407,6 +407,7 @@ jobs:
     name: "rust test (${{ matrix.part }})"
     runs-on: ubuntu-latest
     # timeout は所要時間の 1.5 倍以上にする。分ける前の rust-test の最長 1,116 秒（2026-11-30）に対して 30 分（約 1.6 倍）。
+    # 分けた後の実測は core 303〜546 秒・others 196〜315 秒（PR と main の run 5 本。2026-11-30）で、30 分は最長の約 3.3 倍。
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -489,7 +490,7 @@ jobs:
     name: "rust build + test (--workspace)"
     needs: rust-test-part
     runs-on: ubuntu-latest
-    # 見込み 約 1 分（checkout と artifact の取得。2026-11-30。未計測）。
+    # 実測 6〜10 秒（checkout と artifact の取得とまとめ。PR と main の run 5 本。2026-11-30）。
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -543,8 +544,7 @@ jobs:
   rust-pack-checks:
     name: "rust pack checks (check-*-pack)"
     runs-on: ubuntu-latest
-    # timeout は所要時間の 1.5 倍以上にする。見込みは 約 6 分（3 step の 181〜285 秒に fandhe-pack の初回ビルドを足す。未計測）に
-    # 対して 20 分。
+    # timeout は所要時間の 1.5 倍以上にする。実測 202〜311 秒（PR と main の run 7 本。2026-11-30）に対して 20 分（最長の約 3.9 倍）。
     timeout-minutes: 20
     env:
       CARGO_TERM_COLOR: always
@@ -746,7 +746,7 @@ jobs:
     name: "browser test results (Chromium)"
     needs: browser-test-shard
     runs-on: ubuntu-latest
-    # 見込み 約 1 分（checkout と artifact の取得。2026-11-30。未計測）。
+    # 実測 7〜12 秒（checkout と artifact の取得とまとめ。PR と main の run 7 本。2026-11-30）。
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -795,9 +795,8 @@ jobs:
   browser-test:
     name: "browser test (Chromium)"
     runs-on: ubuntu-latest
-    # timeout は所要時間の 1.5 倍以上にする（#2037）。試験の本体を外した後の見込みは 約 9 分（main の run 46284672495・2026-11-29 の
-    # 後段の step が 約 4 分で、そのときは make test-browser のビルドを使い回していた。使い回しの無い分の前段のビルドを足した 2026-11-30 の
-    # 見積もりで未計測）に対して 30 分（余裕は約 230%）。実測が出たら見直す。根拠と以前の実測は docs/testing.md 5.465・.claude/rules/github-actions.md の棚卸し。
+    # timeout は所要時間の 1.5 倍以上にする（#2037）。試験の本体を外した後の実測は 297〜366 秒（PR と main の run 7 本。2026-11-30）に
+    # 対して 30 分（最長の約 4.9 倍）。以前の実測は docs/testing.md 5.465・.claude/rules/github-actions.md の棚卸し。
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always

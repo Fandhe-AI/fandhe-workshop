@@ -176,7 +176,7 @@
 
 実行コマンド:
 
-- 通常: `make test`（CI の `rust-test` が流す）
+- 通常: `make test`（CI の `rust-test-part` が crate の 2 組に分けて流す）
 - 全件の連鎖の確認: `cargo test --locked -p fandhe-workshop-core --test contract_conformance`（`#[ignore]` は無い）
 
 `sample_replay_matches_apply` の `#[ignore]` は、全件が通ることを確かめて外した（2026-10-16、TASK-214 1/3）。以後、契約の挙動を変える変更は、この試験を通す。
