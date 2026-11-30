@@ -54,7 +54,8 @@
 # （`npx playwright install chrome`）。扱いは README の「Chrome の原本と Chromium の扱い」、記録は docs/testing.md 5.128。
 # 任意: FANDHE_TEST_TAP_OUT=<ファイル> を渡すと、画面の spec 出力に加えて TAP をそのファイルへも書く。件数の照合
 # （scripts/check-frontend-bump.sh counts browser。FEND-17 (2)・TASK-101）が読む。未指定なら node --test の引数は従来のまま。
-# CI では browser-test-shard ジョブが FANDHE_TEST_SHARD で 4 本に分けて流し、browser-test-results ジョブが結果をまとめて件数を照合する
+# CI では browser-test-shard ジョブが FANDHE_TEST_SHARD で 4 本に分け、重いファイル（HEAVY_FILES）を FANDHE_TEST_HEAVY で 1 本ずつ専用の runner で
+# 流し、browser-test-results ジョブが結果をまとめて件数を照合する
 # （TASK-79。Playwright とブラウザの導入はジョブ側の step が行う。分割の任意の環境変数は下の FILES の後の注記）。
 #
 # 終了コード: 0 = 全試験が通過（FANDHE_TEST_LIST_ONLY=1 では列を出した） / 1 = 失敗・前提の不足 / 2 = 誤用（引数あり・不正な channel・
@@ -325,8 +326,11 @@ FILES=(
 # この見積もりは割り当ての釣り合いにだけ効き、外れても偏るのは所要時間だけで、どのファイルも必ずちょうど 1 つの分割で流れる。
 # どの分割にも入らないファイル・2 つの分割に入るファイルは構成上できない。CI の browser-test-results が scripts/merge-browser-shards.sh で
 # 各分割が流した列と、この関数の出力・全体の列を突き合わせて確かめる。回帰テストは scripts/test-browser-shards.sh。
+# 重いファイル（HEAVY_FILES）は分割の割り当てに入れず、FANDHE_TEST_HEAVY=<k>/<n> で 1 本ずつ専用の runner で流す（下の注記）。
 # 任意: FANDHE_TEST_SHARD=<k>/<n>（分割の k 番目だけを流す。n は BROWSER_SHARDS と一致すること）・
-#   FANDHE_TEST_SHARD_FILES_OUT=<ファイル>（流す列を「# shard k/n」の行と相対パスで書く。FANDHE_TEST_SHARD が必要）・
+#   FANDHE_TEST_HEAVY=<k>/<n>（HEAVY_FILES の k 番目の 1 本だけを流す。n は HEAVY_FILES の本数と一致すること。FANDHE_TEST_SHARD と同時に付けない）・
+#   FANDHE_TEST_SHARD_FILES_OUT=<ファイル>（流す列を「# shard k/n」か「# heavy k/n」の行と相対パスで書く。FANDHE_TEST_SHARD か
+#   FANDHE_TEST_HEAVY が必要）・
 #   FANDHE_TEST_LIST_ONLY=1（ビルドも試験もせず、流す列の相対パスを標準出力へ出して 0 で終わる）・
 #   FANDHE_TEST_SHARD_WEIGHTS=<ファイル>（重みの差し替え。回帰テスト用）。
 # 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser は従来どおり）。
@@ -335,8 +339,20 @@ BROWSER_SHARDS=4
 # 数えた値。重みもこの並列数のときの実測で、runner の CPU の数が変わったら重みと一緒に測り直す。
 SHARD_MODEL_WORKERS=3
 SHARD_DEFAULT_WEIGHT=10
+# 専用の runner で 1 本ずつ流す重いファイル（repo からの相対パス。順番が FANDHE_TEST_HEAVY の k）。どれも FILES に含まれ、分割の
+# 割り当て（FANDHE_TEST_SHARD）からは外す。分割に入れると、ファイルの中の試験が直列のため、そのファイルの秒（約 300〜500 秒）が
+# 分割の実時間の下限になり、本数を増やしても縮まない（docs/testing.md 5.573）。ここに足す・外すときは、ci.yml の
+# browser-test-shard の matrix の heavy の行と ruleset の必須チェックを同時に直す（本数が食い違うと FANDHE_TEST_HEAVY の検査で止まる）。
+# data-payload-tamper-csp・-nocsp は別々の本にする（shard-weights.txt の測り直しの読み替えの前提。scripts/test-browser-shards.sh が確かめる）。
+HEAVY_FILES=(
+  "tools/browser/data-payload-tamper-csp.test.mjs"
+  "tools/browser/data-payload-tamper-nocsp.test.mjs"
+  "tools/browser/structure-xss.test.mjs"
+  "tools/browser/practice-data-xss.test.mjs"
+)
 SHARD_WEIGHTS="${FANDHE_TEST_SHARD_WEIGHTS:-${ROOT_DIR}/tools/browser/shard-weights.txt}"
 SHARD_SPEC="${FANDHE_TEST_SHARD:-}"
+HEAVY_SPEC="${FANDHE_TEST_HEAVY:-}"
 LIST_ONLY="${FANDHE_TEST_LIST_ONLY:-}"
 FILES_OUT="${FANDHE_TEST_SHARD_FILES_OUT:-}"
 
@@ -347,8 +363,12 @@ case "${LIST_ONLY}" in
     exit 2
     ;;
 esac
-if [[ -n "${FILES_OUT}" && -z "${SHARD_SPEC}" ]]; then
-  echo "error: FANDHE_TEST_SHARD_FILES_OUT needs FANDHE_TEST_SHARD" >&2
+if [[ -n "${SHARD_SPEC}" && -n "${HEAVY_SPEC}" ]]; then
+  echo "error: FANDHE_TEST_SHARD and FANDHE_TEST_HEAVY must not be set together" >&2
+  exit 2
+fi
+if [[ -n "${FILES_OUT}" && -z "${SHARD_SPEC}" && -z "${HEAVY_SPEC}" ]]; then
+  echo "error: FANDHE_TEST_SHARD_FILES_OUT needs FANDHE_TEST_SHARD or FANDHE_TEST_HEAVY" >&2
   exit 2
 fi
 
@@ -359,9 +379,41 @@ if [[ -n "${dup}" ]]; then
   exit 2
 fi
 
+# 重いファイルの一覧の検査: 重複と、FILES に無いファイル（名前の変更の取り残し）は止める（終了コード 2）。
+dup="$(printf '%s\n' "${HEAVY_FILES[@]}" | LC_ALL=C sort | uniq -d)"
+if [[ -n "${dup}" ]]; then
+  echo "error: duplicate entries in HEAVY_FILES: ${dup}" >&2
+  exit 2
+fi
+for h in "${HEAVY_FILES[@]}"; do
+  found=""
+  for f in "${FILES[@]}"; do
+    if [[ "${f}" == "${ROOT_DIR}/${h}" ]]; then
+      found=1
+      break
+    fi
+  done
+  if [[ -z "${found}" ]]; then
+    echo "error: HEAVY_FILES entry is not in the test file list: ${h}" >&2
+    exit 2
+  fi
+done
+
 SELECTED=()
 SHARD_K=""
-if [[ -z "${SHARD_SPEC}" ]]; then
+if [[ -n "${HEAVY_SPEC}" ]]; then
+  if [[ ! "${HEAVY_SPEC}" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]]; then
+    echo "error: FANDHE_TEST_HEAVY must be <k>/<n>" >&2
+    exit 2
+  fi
+  heavy_k="${HEAVY_SPEC%%/*}"
+  heavy_n="${HEAVY_SPEC##*/}"
+  if [[ "${heavy_n}" != "${#HEAVY_FILES[@]}" || "${heavy_k}" -gt "${#HEAVY_FILES[@]}" ]]; then
+    echo "error: FANDHE_TEST_HEAVY must be <k>/${#HEAVY_FILES[@]} with 1 <= k <= ${#HEAVY_FILES[@]}" >&2
+    exit 2
+  fi
+  SELECTED=("${ROOT_DIR}/${HEAVY_FILES[$((heavy_k - 1))]}")
+elif [[ -z "${SHARD_SPEC}" ]]; then
   SELECTED=("${FILES[@]}")
 else
   if [[ ! "${SHARD_SPEC}" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]]; then
@@ -383,7 +435,23 @@ else
   # の番号を付ける。名前の比較は sort だけで行い、awk では文字列を比べない（awk の文字列の比較はロケールに左右されうるため）。
   # 3 段目: 重い順（同じ重みは名前の順）に並べる。4 段目: 1 本ずつ、各分割に入れた場合の見込みの実時間（名前の順に、最も早く
   # 空く作業者へ重みを足していった最大値）を求め、最も短い分割へ入れる。k 番目の分割の分だけを、入れた順に出す。
-  if ! picked="$(printf '%s\n' "${FILES[@]}" | awk -v root="${ROOT_DIR}/" -v def="${SHARD_DEFAULT_WEIGHT}" '
+  # 分割に入れる列（FILES から HEAVY_FILES を除いたもの。順序は FILES のまま）。
+  SHARD_INPUT=()
+  for f in "${FILES[@]}"; do
+    is_heavy=""
+    for h in "${HEAVY_FILES[@]}"; do
+      if [[ "${f}" == "${ROOT_DIR}/${h}" ]]; then
+        is_heavy=1
+        break
+      fi
+    done
+    if [[ -z "${is_heavy}" ]]; then
+      SHARD_INPUT+=("${f}")
+    fi
+  done
+  # 重みの表に重いファイルの行があっても止めない（割り当てには使わない。測り直しで全ファイルの秒を書けるようにするため）。
+  if ! picked="$(printf '%s\n' "${SHARD_INPUT[@]}" | awk -v root="${ROOT_DIR}/" -v def="${SHARD_DEFAULT_WEIGHT}" -v heavy="$(printf '%s ' "${HEAVY_FILES[@]}")" '
+      BEGIN { nh = split(heavy, hv, " "); for (i = 1; i <= nh; i++) skip[hv[i]] = 1 }
       FILENAME == ARGV[1] {
         if ($0 ~ /^[ \t]*(#|$)/) next
         if (NF != 2 || $1 !~ /^[0-9]+$/) { print "error: malformed shard weight line " FNR > "/dev/stderr"; bad = 1; next }
@@ -398,7 +466,7 @@ else
         printf "%d\t%s\n", ((rel in w) ? w[rel] : def), rel
       }
       END {
-        for (f in w) if (!(f in seen)) { print "error: shard weight for a file not in the list: " f > "/dev/stderr"; bad = 1 }
+        for (f in w) if (!(f in seen) && !(f in skip)) { print "error: shard weight for a file not in the list: " f > "/dev/stderr"; bad = 1 }
         if (bad) exit 2
       }
     ' "${SHARD_WEIGHTS}" - | LC_ALL=C sort -t "$(printf '\t')" -k2,2 | awk -F '\t' '{ printf "%d\t%d\t%s\n", $1, NR, $2 }' |
@@ -453,7 +521,11 @@ if [[ "${LIST_ONLY}" == 1 ]]; then
 fi
 if [[ -n "${FILES_OUT}" ]]; then
   {
-    printf '# shard %s\n' "${SHARD_SPEC}"
+    if [[ -n "${HEAVY_SPEC}" ]]; then
+      printf '# heavy %s\n' "${HEAVY_SPEC}"
+    else
+      printf '# shard %s\n' "${SHARD_SPEC}"
+    fi
     for f in "${SELECTED[@]}"; do
       printf '%s\n' "${f#"${ROOT_DIR}/"}"
     done
