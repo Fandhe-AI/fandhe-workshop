@@ -429,6 +429,7 @@ Linux・macOS（標準の bash 3.2 を含む）について実行します。`sc
 - 教材の関門の分離（2026-11-30）で、`rust pack checks (check-*-pack)` の 1 件（発行元は github-actions）を足しました。必須チェックへの登録は、この変更のマージの直後の 2026-11-30 に行い、合計 19 件にしました（マージ前に足すと、古い `ci.yml` の open PR が「Expected」のまま残るため）。`rust build + test (--workspace)` の名前は変えていません
 - Rust の試験の分割（2026-11-30）で、`rust test (core)`・`rust test (others)` の 2 件（発行元は github-actions）を足しました。必須チェックへの登録は、この変更のマージの直後の 2026-11-30 に行い、合計 21 件にしました。`rust build + test (--workspace)` の名前は変えず、2 組の結果のまとめと件数の照合を受け持ちます
 - ブラウザ試験の単独の本（2026-11-30）で、`browser test (Chromium, solo 1)`〜`browser test (Chromium, solo 5)` の 5 件（発行元は github-actions）を足しました。同じ `browser-test-shard` ジョブの matrix の行で、`ci-complete` の `needs` は変わりません。必須チェックへの登録は、この変更のマージの後、main の run で 5 件とも成功してから 2026-11-30 に行い、合計 26 件にしました（マージ前に足すと、古い `ci.yml` の open PR が「Expected」のまま残るため）。`browser test (Chromium, shard <k>/4)` の名前は変えていません
+- `data-payload-tamper` の場面の 2 組への分割（2026-12-01。#2353）で、`browser test (Chromium, solo 6)`・`browser test (Chromium, solo 7)` の 2 件（発行元は github-actions）を足しました。同じ `browser-test-shard` ジョブの matrix の行で、`ci-complete` の `needs` は変わりません。必須チェックへの登録は、この変更のマージの後、main の run で 2 件とも成功してから 2026-12-01 に行い、合計 28 件にしました。既存の `solo 1`〜`solo 5` の名前は変えていません
 - 条件付きのジョブは、ジョブ単位の `if:` で制御し、不要な場合もチェック自体は skipped として報告させます（例: `test-hooks-macos`）
 - CI のジョブを追加・改名・削除したら、`ci-complete` の `needs` と ruleset の必須チェックを同じタイミングで更新します
 
