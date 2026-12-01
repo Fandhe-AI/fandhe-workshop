@@ -19,7 +19,7 @@
 // （2026-11-29 の main の run 46284672495）かかり、分割したブラウザ試験（scripts/test-browser.sh の FANDHE_TEST_SHARD）の 1 本の
 // 下限になるため。さらに各側を場面の 2 つの組に分け、このファイルは組 base（試験の設定の S1・S1w・N/A2・S3・S4、submit-input の
 // data-action の AS・AP・AN、配信する設定（IR なし）の P の 9 場面）を持つ。組 delivery（IR を同梱した配信する設定の PS1・PS1w・
-// PN/PA2・PS3・PS4 の 5 場面）は data-payload-tamper-delivery-csp.test.mjs が持つ。1 つの側でも 428〜502 秒（2026-11-30 の PR と main の run）
+// PN/PA2・PS3・PS4 の 5 場面）は data-payload-tamper-delivery-csp.test.mjs が持つ。1 つの側でも node --test に 428〜476 秒（単独の本。2026-11-30 の PR と main の run 4 本・8 ジョブ）
 // かかり、単独の本（FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
 // 場面の定義は data-payload-tamper-suite.mjs で共有し、場面・値・判定は 4 つのファイルで同じ。どの場面もちょうど 1 つの組に入る。
 // 総数の照合は各ファイルが自分の側・組で行う: このファイルは組 base の 9 場面（うち data-action の場面 3）がすべて完了し、
