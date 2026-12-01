@@ -7,8 +7,9 @@
 #     （FANDHE_TEST_SOLO）はちょうど 1 ファイルずつで、どの分割にも入らず、分割と合わせた和が全体の列と一致する
 #   - 割り当てが決定的（同じ入力で 2 回とも同じ列）
 #   - 各分割の見込みの実時間（名前の順に SHARD_MODEL_WORKERS 本の作業者で流す模し。割り当ての関数とは別に書く）の最大が、
-#     名前の順で後ろの重いファイルがある表と本物の重みで、下限の決まった割合に収まる。data-payload-tamper-csp・-nocsp が
-#     別々の本に入る（shard-weights.txt の測り直しの読み替えの前提）。docs/testing.md 5.567・5.573
+#     名前の順で後ろの重いファイルがある表と本物の重みで、下限の決まった割合に収まる。data-payload-tamper の 4 ファイル
+#     （-csp・-nocsp・-delivery-csp・-delivery-nocsp）が別々の本に入る（shard-weights.txt の測り直しの読み替えの前提）。
+#     docs/testing.md 5.567・5.573・5.574
 #   - 不正な分割の指定（0/n・n を超える k・本数の違う n・形の崩れ）と単独の本の不正な指定、FANDHE_TEST_SHARD と
 #     FANDHE_TEST_SOLO の同時の指定、FANDHE_TEST_LIST_ONLY の不正な値、FANDHE_TEST_SHARD・FANDHE_TEST_SOLO の無い
 #     FANDHE_TEST_SHARD_FILES_OUT、列に無いファイルの重み・形の崩れた重みの行・重みの重複を、終了コード 2 で拒否する。
@@ -23,7 +24,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/lib.sh"
 
 reject_args "$(basename "$0")" "$@"
-for cmd in awk basename cat cmp grep mkdir mktemp mv rm sed sort uniq; do
+for cmd in awk basename cat cmp grep mkdir mktemp mv rm sed sort tr uniq; do
   require_cmd "${cmd}"
 done
 
@@ -227,20 +228,31 @@ case "${workers}:${default_weight}" in
 esac
 
 # shard-weights.txt の測り直しは、junit が data-payload-tamper-suite.mjs の名前で数える秒を、その本で流れた
-# data-payload-tamper-csp・-nocsp のどちらかに読み替える。2 つが同じ本に入ると読み替えられないため、別々の本であることを確かめる。
+# data-payload-tamper の 4 ファイル（-csp・-nocsp・-delivery-csp・-delivery-nocsp）のどれか 1 つに読み替える。2 つが同じ本に入ると
+# 読み替えられないため、4 ファイルがどれも列に現れ、それぞれ別々の本にちょうど 1 回ずつ入ることを確かめる。
 # 分割の本（s<k>）と単独の本（h<k>）を区別して数える。
-csp_in=""
-nocsp_in=""
-for f in "${TMP}"/s[0-9]*.txt "${TMP}"/h[0-9]*.txt; do
-  case "${f}" in *.again.txt) continue ;; esac
-  part="$(basename "${f}" .txt)"
-  if grep -qx 'tools/browser/data-payload-tamper-csp.test.mjs' "${f}"; then csp_in="${csp_in}${part} "; fi
-  if grep -qx 'tools/browser/data-payload-tamper-nocsp.test.mjs' "${f}"; then nocsp_in="${nocsp_in}${part} "; fi
+tamper_parts=""
+tamper_seen=0
+for t in csp nocsp delivery-csp delivery-nocsp; do
+  in_part=""
+  for f in "${TMP}"/s[0-9]*.txt "${TMP}"/h[0-9]*.txt; do
+    case "${f}" in *.again.txt) continue ;; esac
+    if grep -qx "tools/browser/data-payload-tamper-${t}.test.mjs" "${f}"; then
+      in_part="${in_part}$(basename "${f}" .txt) "
+    fi
+  done
+  case "${in_part}" in
+    *' '*' '*) ;;
+    ?*' ')
+      tamper_parts="${tamper_parts}${in_part}"
+      tamper_seen=$((tamper_seen + 1))
+      ;;
+  esac
 done
-if [ -n "${csp_in}" ] && [ -n "${nocsp_in}" ] && [ "${csp_in}" != "${nocsp_in}" ]; then
-  ok "data-payload-tamper-csp and -nocsp run in different shards"
+if [ "${tamper_seen}" = 4 ] && [ -z "$(printf '%s' "${tamper_parts}" | tr ' ' '\n' | sed '/^$/d' | LC_ALL=C sort | uniq -d)" ]; then
+  ok "the four data-payload-tamper files run in four different runs"
 else
-  ng "data-payload-tamper-csp and -nocsp run in different shards"
+  ng "the four data-payload-tamper files run in four different runs (${tamper_parts})"
 fi
 
 # --- merge-browser-shards.sh ---

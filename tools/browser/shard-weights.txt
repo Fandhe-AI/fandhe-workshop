@@ -8,9 +8,11 @@
 # 出所: 4 本に分けた後の CI の run 7 本（2026-11-29〜11-30。PR の 46296644125・46304179809・46304035324・46339804499、
 # main の 46298518749・46305806935・46329824937）の各本の step「Summarize browser test durations per file」の秒の中央値
 # （各本の runner で node --test が 3 並列のときの秒。小数は四捨五入し、1 未満は 1 にした）。
-# data-payload-tamper-suite.mjs の行は、その本で流れた data-payload-tamper-csp・-nocsp のどちらかの秒として数えた
+# data-payload-tamper-suite.mjs の行は、その本で流れた data-payload-tamper の試験ファイルの秒として数えた
 # （junit は場面の定義を持つ suite のファイル名で試験を数えるため）。2 つが同じ本に入ると、この読み替えができなくなる
-# （scripts/test-browser-shards.sh が別々の本に入ることを確かめる）。
+# （scripts/test-browser-shards.sh が 4 ファイル〔-csp・-nocsp・-delivery-csp・-delivery-nocsp〕が別々の本に入ることを確かめる）。
+# 下の -csp・-nocsp の 2 行は、場面の 2 つの組に分ける前（2026-11-30 まで。1 つの側の全場面）の秒で、-delivery-csp・-delivery-nocsp の
+# 行は無い（既定の秒で数える）。どれも単独の本（scripts/test-browser.sh の SOLO_FILES）のファイルで、分割の割り当てには使わない。
 # 測り直し: 各分割のジョブの同名の step の出力（ファイル・秒・件数）を run ごとに集め、ファイルごとの中央値でこの表を書き直す。
 471 tools/browser/data-payload-tamper-csp.test.mjs
 469 tools/browser/data-payload-tamper-nocsp.test.mjs

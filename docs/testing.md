@@ -15818,3 +15818,43 @@ L2 の zip の最上位に、受講者向けの案内文 `README.txt` を全 pla
 - 範囲外: 前段の重複（各本が同じビルドを行う約 2 分）の共有と、`data-payload-tamper` の場面の分割。前者はキャッシュの効果の実測が、
   後者は click の総数（377 回以上）の照合を 1 ファイルで行う試験の作りの変更が要る。ほかの時間の判定を持つ試験の負荷への強さは、
   この変更の run の値でだけ見ている
+
+### 5.574 `data-payload-tamper` の各側を場面の 2 つの組のファイルに分け、単独の本を 2 本足す（PR の待ち時間の短縮。5.573 の続き）
+
+記録日: 2026-12-01。5.573 の後、PR の待ち時間（`ci-complete` まで）を決めていたのは `data-payload-tamper` の単独の本だった。
+CSP あり・なしの各側のファイルを、場面の 2 つの組（base・delivery）のファイルに分け、組 delivery の 2 ファイルを単独の本に足した。
+場面・値・判定・時間の基準は変えていない。
+
+- 直す前の実測（PR と main の run 4 本。PR の 46440653470・46445343805、main の 46442769613・46447683793。2026-11-30）:
+  `ci-complete` まで run の作成から 617〜667 秒。最長のジョブは `data-payload-tamper` の単独の本（`solo 1`・`solo 2`）の 534〜646 秒で、
+  うち `node --test` が 428〜476 秒（8 ジョブ。場面 14 件と対照 4 件が直列）。ほかは `rust test (core)` が 368〜545 秒、分割の本が 487〜626 秒、`structure-xss` の単独の本が 500〜519 秒
+- 場面の秒（main の run 46447683793 の `solo 1`・CSP あり）: 試験の設定の 5 場面（S1・S1w・N/A2・S3・S4）195 秒、data-action の
+  3 場面（AS・AP・AN）と配信する設定（IR なし）の口（P）10 秒、対照 4 件 4 秒、IR を同梱した配信する設定の 5 場面（PS1・PS1w・PN/PA2・
+  PS3・PS4）219 秒。この 2 つのまとまりがほぼ同じ秒になる線で分けた
+- 分け方: 場面の定義は `tools/browser/data-payload-tamper-suite.mjs` のまま、`defineTamperSuite` に組（`part`）を足した。どの場面も
+  `scene()` の組の指定でちょうど 1 つの組に入り、組の付け忘れ・知らない組は定義の時点で、組ごとの場面の数（base 9・delivery 5）の
+  食い違いは総数の試験で失敗する。試験名（場面の名前）は分ける前と同じ
+  - 組 base（`data-payload-tamper-csp.test.mjs`・`-nocsp.test.mjs`。単独の本 `solo 1`・`solo 2` のまま）: S1・S1w・N/A2・S3・S4・
+    AS・AP・AN・P の 9 場面と、CSP ありの側だけ対照 E1〜E4・EA1・EA2・EP1・EP2
+  - 組 delivery（`data-payload-tamper-delivery-csp.test.mjs`・`-delivery-nocsp.test.mjs`。単独の本 `solo 6`・`solo 7` を足した）:
+    PS1・PS1w・PN/PA2・PS3・PS4 の 5 場面
+- 総数の照合: 分ける前の 1 つの側の照合の条件は、どれも 2 つの組の照合のどちらかに入る。data-action の場面 3 の完了は組 base、
+  配信する設定の場面 5 の完了と配信する設定の click の PoC の 377 回以上は組 delivery で、どちらも 1 つのプロセスの中で数える。
+  data-payload の click の 377 回以上は、分ける前は 1 つの側で求めていたのを、各組で求める（分ける前の実測は組 base 1,291 回・
+  組 delivery 1,434 回で、どちらも 377 回を超える）。足した条件は、組ごとの場面がすべて完了したこと（base 9・delivery 5）と、
+  もう一方の組の場面が 0 件であること。どの組のファイルも単独の本で流れたことは、`browser-test-results`（`scripts/merge-browser-shards.sh`）が
+  各本の流した列と全体の列の一致で確かめる
+- 照合の数（分ける前。PR と main の run 4 本で同じ値）: 1 つの側で data-payload の click 2,725 回（値が元と一致して除いた組 18）・
+  data-action の click 25 回・配信する設定の click 1,434 回（場面 5）。分けた後は、同じ側の 2 つの組の値の和がこれと一致することを
+  CI のログで確かめる
+- 試験の件数: 分ける前は CSP ありが 19 件・CSP なしが 15 件の計 34 件。分けた後は組 base が CSP あり 14 件（場面 9・対照 4・総数 1）・
+  CSP なし 10 件（場面 9・総数 1）、組 delivery が各 6 件（場面 5・総数 1）の計 36 件（総数の照合が 2 つ増えた分の +2）。
+  `scripts/expected-test-counts.txt` は 5.565 と同じ理由で、この変更では書き換えない
+- 回帰テスト（`make test-browser-shards`）: `data-payload-tamper` の 4 ファイルがどれも列に現れ、4 つの別々の本に入ることを確かめる
+  （`tools/browser/shard-weights.txt` の測り直しで、junit が suite のファイル名で数える秒を本ごとに読み替える前提）。分割の 4 本の割り当ては
+  変わらない（変更の前後で 4 本の列が一致することを手元で確かめた）
+- 見込み: 組ごとの `node --test` は約 210〜230 秒で、`data-payload-tamper` の単独の本のジョブは約 350〜400 秒になる。最長のジョブは
+  分割の本（487〜626 秒）か `structure-xss` の単独の本（500〜519 秒）に移り、PR の待ち時間の短縮は数十秒にとどまる見込み
+- 必須チェック: `browser test (Chromium, solo 6)`・`solo 7` は、この変更のマージの後、main の run で成功してから ruleset に登録する
+  （5.573 と同じ順序）。既存の `solo 1`〜`solo 5` の名前は変えない（`solo 1`・`solo 2` は同じ側の組 base を流す）
+- 範囲外: 分割の本と `structure-xss` の単独の本の短縮。前段（各本の約 2 分のビルド）の共有は、前段が直列で縮まないため採らない

@@ -1,7 +1,7 @@
 // `data-payload` の書き換え試験（TASK-148。SAFE-6）の入力を読む純粋な Node のモジュール。
 //
 // 値の正は spec の PoC-7 の追補 4 の写し（testdata/untrusted-input-safety/test-data-addendum-4/extra-cases.json）の `e5_data_payload` 1 か所に置き、
-// ペイロードを tools 側へ書き写さない。呼び出し元は data-payload-tamper.mjs（書き換えの補助）と data-payload-tamper-suite.mjs（試験ファイルは data-payload-tamper-csp・-nocsp）。
+// ペイロードを tools 側へ書き写さない。呼び出し元は data-payload-tamper.mjs（書き換えの補助）と data-payload-tamper-suite.mjs（試験ファイルは data-payload-tamper-csp・-nocsp・-delivery-csp・-delivery-nocsp）。
 // 写しの sha256（test-data-addendum-4.sha256）・対象 10 件・XSS の ID 6 件・壊れた値 7 件が合わなければ例外にする（fail-closed。0 件のまま通る空振りを防ぐ）。
 // 文字列は返すだけで、評価（eval・Function）はしない。
 import crypto from 'node:crypto';
