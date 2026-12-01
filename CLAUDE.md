@@ -69,7 +69,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── ci-install-wasm-bindgen.sh / ci-fetch-miniserve.sh # CI 専用の固定版の取得（再試行つき）と SHA256 の照合（wasm-bindgen CLI・L2 の試験の miniserve）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
-│   ├── ci.yml                # changes / check / rust-lint / rust-test-part（2 本）/ rust-test / rust-pack-checks / browser-test-shard（分割 4 本と単独の 5 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
+│   ├── ci.yml                # changes / check / rust-lint / rust-test-part（2 本）/ rust-test / rust-pack-checks / browser-test-shard（分割 4 本と単独の 7 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
 │   ├── clean-room.yml        # まっさらなコンテナの試験（make clean-room）を週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。#2040）
 │   ├── mutations.yml         # 変異注入の検査（make check-mutations）を crate ごと（core・contract・pack・web）に週 1 回と手動で流す（schedule・workflow_dispatch のみ・permissions {}・fork では skip・PR の必須チェックに入れない。D-114。fork CI の検査は `check-fork-ci.sh` の C6。#2135）
 │   ├── release.yml           # 作成者向けの実行ファイル（fandhe-pack）のビルド（workflow_dispatch のみ・macos-latest・Apple シリコン・artifact に残す・fork では skip・Release は作らず人が承認の後に手で作る。TASK-415 1/2・2/2）

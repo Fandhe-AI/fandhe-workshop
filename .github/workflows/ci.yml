@@ -3,7 +3,7 @@
 # ローカル（`make check`）・Git hooks（lefthook.yml）・CI が同じコマンド契約を共有する。
 # CI 側で独自のチェックを定義せず、scripts/ の実体を呼ぶ（make スキルの「入口は複数でも
 # 実処理の定義は一つ」）。Rust のジョブ（rust-lint / rust-test）はこの骨格に載せ、後続タスクが
-# 足す検査も本ファイルへ追加する（ブラウザ試験の本体は browser-test-shard の 9 本〔分割 4 本と単独の 5 本〕・まとめは browser-test-results・
+# 足す検査も本ファイルへ追加する（ブラウザ試験の本体は browser-test-shard の 11 本〔分割 4 本と単独の 7 本〕・まとめは browser-test-results・
 # それ以外のブラウザの関門は browser-test ジョブ）。
 # ジョブを足したら、必ず ci-complete の needs と ruleset の必須チェックにも追加すること。
 #
@@ -609,13 +609,13 @@ jobs:
           make check-second-pack-repro
           make test-check-second-pack-repro
 
-  # ブラウザ試験の本体（TASK-79。BUILD-4）を 9 本の runner に分けて流す（PR の待ち時間を縮めるため。2026-11-30）。
+  # ブラウザ試験の本体（TASK-79。BUILD-4）を 11 本の runner に分けて流す（PR の待ち時間を縮めるため。2026-11-30・2026-12-01）。
   # pass／fail 型の試験（tools/browser/*.test.mjs の全件）と smoke-hello と、信頼できない入力への安全性の観察の記録（safety-observe。
   # 観察値は assert せず、完走して終了コード 0 になることを関門にする。TASK-79 2/2）を、同梱の Chromium
   # （FANDHE_BROWSER_CHANNEL を設定しない = channel "chrome" を外した写し）で流す。流す中身は make test-browser（scripts/test-browser.sh）で、
   # ここにロジックを重ねない。分割の 4 本は FANDHE_TEST_SHARD=<k>/<n> で、scripts/test-browser.sh の 1 つの列から単独で流すファイルを除いて
   # 割り当てた分だけを流す（割り当ては tools/browser/shard-weights.txt の実測の秒数で釣り合わせる。分割の数は test-browser.sh の
-  # BROWSER_SHARDS で、matrix の shard の値と食い違うと make test-browser が終了コード 2 で止まる）。単独の 5 本は
+  # BROWSER_SHARDS で、matrix の shard の値と食い違うと make test-browser が終了コード 2 で止まる）。単独の 7 本は
   # FANDHE_TEST_SOLO=<k>/<n> で、test-browser.sh の SOLO_FILES の k 番目の 1 ファイルだけを専用の runner で流す（中の試験が直列で
   # 分割の実時間の下限になる重いファイルと、時間の判定が runner の負荷に弱いファイル。理由は test-browser.sh の SOLO_FILES の注記と
   # docs/testing.md 5.573。本数は SOLO_FILES の本数と同じにする）。fandhe-pack の debug ビルドと試験の web のビルドは各本の前段が行う。
@@ -623,7 +623,9 @@ jobs:
   # 分けた後の実測は各本 602〜923 秒（run 7 本。2026-11-29〜11-30）で、node --test が試験ファイルを名前の順に起動するため
   # shard 3/4 だけが長かった。割り当てはその起動の順で見積もる（docs/testing.md 5.567）。直した後も各本 611〜763 秒（PR と main の
   # run 7 本。2026-11-30）で、重いファイル（data-payload-tamper-csp・-nocsp 456〜502 秒、structure-xss 417〜427 秒。run 4 本）の本が長かったため、
-  # 重いファイル 4 本と ops-limit を単独の本へ移した（docs/testing.md 5.573）。
+  # 重いファイル 4 本と ops-limit を単独の本へ移した（docs/testing.md 5.573）。その後は data-payload-tamper の単独の本（ジョブ 534〜646 秒。
+  # PR と main の run 4 本。2026-11-30）が最長だったため、CSP の側ごとに場面の 2 つの組のファイルに分け、組 delivery の 2 ファイルを
+  # 単独の本 solo 6・solo 7 に足した（docs/testing.md 5.574）。solo 1・solo 2 は同じ側の組 base のファイルを流す。
   # 1 本でも失敗すれば本ジョブが失敗し、browser-test-results が skip され、ci-complete が CI 全体を失敗にする（skipped も許容しない）。
   # matrix のジョブには job-level の if: を付けない（付けるとチェック名の matrix が展開されない）。needs を持たず常に実行する。
   # matrix は include で各本の名前（label）を固定で書く。分割の 4 本の名前を「shard <k>/4」のまま変えず（ruleset の必須チェックが参照する）、
@@ -653,11 +655,13 @@ jobs:
           - { label: "shard 2/4", shard: "2/4", key: "2" }
           - { label: "shard 3/4", shard: "3/4", key: "3" }
           - { label: "shard 4/4", shard: "4/4", key: "4" }
-          - { label: "solo 1", solo: "1/5", key: "solo-1" }
-          - { label: "solo 2", solo: "2/5", key: "solo-2" }
-          - { label: "solo 3", solo: "3/5", key: "solo-3" }
-          - { label: "solo 4", solo: "4/5", key: "solo-4" }
-          - { label: "solo 5", solo: "5/5", key: "solo-5" }
+          - { label: "solo 1", solo: "1/7", key: "solo-1" }
+          - { label: "solo 2", solo: "2/7", key: "solo-2" }
+          - { label: "solo 3", solo: "3/7", key: "solo-3" }
+          - { label: "solo 4", solo: "4/7", key: "solo-4" }
+          - { label: "solo 5", solo: "5/7", key: "solo-5" }
+          - { label: "solo 6", solo: "6/7", key: "solo-6" }
+          - { label: "solo 7", solo: "7/7", key: "solo-7" }
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"

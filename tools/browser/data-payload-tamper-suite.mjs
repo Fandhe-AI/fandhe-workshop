@@ -1,10 +1,21 @@
-// `data-payload` の書き換え試験（TASK-148 1/2・2/2。SAFE-6）の場面の定義。CSP あり・なしの 2 つの試験ファイルが共有する。
+// `data-payload` の書き換え試験（TASK-148 1/2・2/2。SAFE-6）の場面の定義。CSP あり・なしと、場面の 2 つの組（base・delivery）の
+// 4 つの試験ファイルが共有する。
 //
-// 呼び出し元は data-payload-tamper-csp.test.mjs（CSP あり。対照 E・EA・EP1・EP2 も持つ）と data-payload-tamper-nocsp.test.mjs（CSP なし）。
-// 2 ファイルにしているのは、1 ファイルでは 939 秒（2026-11-29 の main の run 46284672495）かかり、分割したブラウザ試験
-// （scripts/test-browser.sh の FANDHE_TEST_SHARD）の 1 本の下限になるため。総数の照合（click が PoC の 377 回以上・場面がすべて完了）は、
-// 各ファイルが自分の CSP の側で行う（両方の側の合計ではなく、各側で 377 回以上を求める）。試験でないモジュールにして、二重登録を避ける。
-// 判定の範囲・限界・範囲外は試験ファイルの冒頭（data-payload-tamper-csp.test.mjs）と docs/testing.md 5.369・5.372・5.431。
+// 呼び出し元（CSP × 組）:
+//   - data-payload-tamper-csp.test.mjs（CSP あり・base。対照 E・EA・EP1・EP2 も持つ）
+//   - data-payload-tamper-nocsp.test.mjs（CSP なし・base）
+//   - data-payload-tamper-delivery-csp.test.mjs（CSP あり・delivery）
+//   - data-payload-tamper-delivery-nocsp.test.mjs（CSP なし・delivery）
+// 組 base は試験の設定の場面（S1・S1w・N/A2・S3・S4）・submit-input の data-action の場面（AS・AP・AN）・配信する設定（IR なし）の
+// 口の場面（P）の 9 場面、組 delivery は IR を同梱した配信する設定の data-payload の場面（PS1・PS1w・PN/PA2・PS3・PS4）の 5 場面。
+// CSP の側で 2 ファイルにしているのは、1 ファイルでは 939 秒（2026-11-29 の main の run 46284672495）かかり、分割したブラウザ試験
+// （scripts/test-browser.sh の FANDHE_TEST_SHARD）の 1 本の下限になるため。さらに組で 2 ファイルにしているのは、1 つの側でも 428〜502 秒
+// （2026-11-30 の PR と main の run）かかり、単独の本（FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
+// 場面・値・判定は 4 ファイルで同じで、どの場面も下の scene() の組の指定でちょうど 1 つの組に入る。
+// 総数の照合（click が PoC の 377 回以上・場面がすべて完了）は、各ファイルが自分の CSP の側・組で行う（CSP の側・組の合計ではなく、
+// 各ファイルで 377 回以上を求める）。data-action の場面 3 は base、配信する設定の場面 5 と配信する設定の click の 377 回以上は
+// delivery の照合に入り、どちらも 1 つのプロセスの中で数える。試験でないモジュールにして、二重登録を避ける。
+// 判定の範囲・限界・範囲外は試験ファイルの冒頭（data-payload-tamper-csp.test.mjs）と docs/testing.md 5.369・5.372・5.431・5.574。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -33,14 +44,18 @@ const BASE_ACTIONS = ['save-checkpoint', 'select-pane', 'select-view'];
 let browser;
 let cases;
 const tally = {
-  clicks: 0, skipped: 0, actionClicks: 0, actionScenes: 0, deliveryScenes: 0, deliveryClicks: { true: 0, false: 0 },
+  clicks: 0, skipped: 0, actionClicks: 0, actionScenes: 0, deliveryScenes: 0, deliveryClicks: { true: 0, false: 0 }, done: 0,
 };
 // PoC-7 の 29 要素 × 13 値。現行の画面に合わせた目標ではなく `data-payload` の書き換えの下限（実測は 2,458 回）。
 const POC_CLICKS = 377;
+// 場面の組。どの場面も scene() でちょうど 1 つの組に入る。組ごとの場面の数（1 つの CSP の側。全体は CSP あり・なしで 2 倍）。
+// base: 試験の設定の S1・S1w・N/A2・S3・S4、submit-input の data-action の AS・AP・AN、配信する設定（IR なし）の P の 9 試験。
+// delivery: IR を同梱した配信する設定の PS1・PS1w・PN/PA2・PS3・PS4 の 5 試験。
+const PART_SCENES = { base: 9, delivery: 5 };
 // 1 つの CSP の側の場面の数（全体は CSP あり・なしの 2 ファイルで 2 倍。分ける前の 1 ファイルの 6 と 10）。
-// submit-input の data-action の場面: 試験の設定・配信する設定（IR あり）・配信する設定（IR なし）の 3 試験。
+// submit-input の data-action の場面: 試験の設定・配信する設定（IR あり）・配信する設定（IR なし）の 3 試験（組 base）。
 const ACTION_SCENES = 3;
-// 配信する設定の data-payload の場面: PS1・PS1w・PN/PA2・PS3・PS4 の 5 試験。
+// 配信する設定の data-payload の場面: PS1・PS1w・PN/PA2・PS3・PS4 の 5 試験（組 delivery）。
 const DELIVERY_SCENES = 5;
 // 受け付けられない文字の下書き。書き換えない送信の対照では入力欄・ログが変わる。
 const DRAFT_TEXT = '/x';
@@ -124,11 +139,26 @@ async function actionScene(page, L, scene, hooks) {
   return n;
 }
 
-// defineTamperSuite({ csp, controls }): 1 つの CSP の側の場面を node:test に登録する。controls が真なら対照（CSP あり）も登録する。
-// 最後に、この側の場面がすべて完了し click が下限に届いたことを照合する試験を登録する（--test-name-pattern で絞ると失敗する。fail-closed）。
-export function defineTamperSuite({ csp, controls }) {
+// defineTamperSuite({ csp, part, controls }): 1 つの CSP の側の、組 part（base か delivery）の場面を node:test に登録する。
+// controls が真なら対照（CSP あり）も登録する（組 base だけ）。最後に、この側・組の場面がすべて完了し click が下限に届いたことを
+// 照合する試験を登録する（--test-name-pattern で絞ると失敗する。fail-closed）。
+export function defineTamperSuite({ csp, part, controls }) {
   assert.equal(typeof csp, 'boolean', 'csp must be a boolean');
+  assert.ok(Object.hasOwn(PART_SCENES, part), `part must be one of ${Object.keys(PART_SCENES).join(', ')}`);
   assert.equal(typeof controls, 'boolean', 'controls must be a boolean');
+  assert.ok(!controls || part === 'base', 'controls belong to the base part');
+  // 場面の表: 全ての場面を組の名前つきで数え（登録するのは part の組だけ）、組ごとの数が PART_SCENES と一致することを
+  // 総数の試験で確かめる。組の付け忘れ・知らない組・組の移し替えは、ここか総数の試験で失敗する。
+  const declared = { base: 0, delivery: 0 };
+  const scene = (p, name, fn) => {
+    assert.ok(Object.hasOwn(declared, p), `${name}: unknown part ${p}`);
+    declared[p] += 1;
+    if (p !== part) return;
+    test(name, { timeout: 600000 }, async () => {
+      await fn();
+      tally.done += 1;
+    });
+  };
   before(async () => {
     assertDir('FANDHE_WEB_DIR', 'a web directory built without TEST_HOOKS');
     assertDir('FANDHE_WEB_TEST_DIR', 'a web directory built with TEST_HOOKS=1');
@@ -139,16 +169,18 @@ export function defineTamperSuite({ csp, controls }) {
 
   after(async () => {
     if (browser) await browser.close();
-    console.log(`data-payload の書き換え: click ${tally.clicks} 回（値が元と一致して除いた組 ${tally.skipped}）。data-action の書き換え: click ${tally.actionClicks} 回`);
+    console.log(`data-payload の書き換え（${label}）: click ${tally.clicks} 回（値が元と一致して除いた組 ${tally.skipped}）。data-action の書き換え: click ${tally.actionClicks} 回`);
   });
 
+  // 場面の試験名は組で変えない（分ける前と同じ名前。組は試験ファイルとログの label で分かる）。
   const mode = `CSP ${csp ? 'あり' : 'なし'}`;
+  const label = `${mode}・${part}`;
 
-  test(`開いた直後（選択肢・保存・タブ・ビューの切り替え）の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `開いた直後（選択肢・保存・タブ・ビューの切り替え）の書き換え（${mode}）`, async () => {
     await openScene(csp, {}, (page, L) => sweep(page, L, true, 'S1', [...BASE_ACTIONS, 'open-hint', 'choose']));
   });
 
-  test(`幅 959px の tablist の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `幅 959px の tablist の書き換え（${mode}）`, async () => {
     await openScene(csp, { viewport: { width: 959, height: 800 } }, async (page, L) => {
       const visible = await page.evaluate(() => {
         const e = document.querySelector('[data-testid="pane-tabs"]');
@@ -159,7 +191,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`章の終わり・保存後の復帰・指せる行・送信・候補の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `章の終わり・保存後の復帰・指せる行・送信・候補の書き換え（${mode}）`, async () => {
     await openScene(csp, {}, async (page, L) => {
       const real = mouseDriver(page);
       const d = {
@@ -192,18 +224,18 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`承認と「直す」の対象の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `承認と「直す」の対象の書き換え（${mode}）`, async () => {
     await openScene(csp, { query: '?fixture=ch0-3-revise&start=s-2-6' }, (page, L) => sweep(page, L, true, 'S3', [...BASE_ACTIONS, 'decide', 'revise-target']));
   });
 
-  test(`枠の通知を閉じる口の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `枠の通知を閉じる口の書き換え（${mode}）`, async () => {
     await openScene(csp, { userAgent: FIREFOX }, async (page, L) => {
       L.check('S4', '通知が 1 件出ている', (await page.locator('[data-testid="shell-notice-item"]').count()) === 1);
       await sweep(page, L, true, 'S4', [...BASE_ACTIONS, 'open-hint', 'choose', 'dismiss-notice']);
     });
   });
 
-  test(`submit-input の data-action の書き換え（試験の設定。${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `submit-input の data-action の書き換え（試験の設定。${mode}）`, async () => {
     await openScene(csp, {}, async (page, L) => {
       L.check('AS', '開いた直後は main/st-0-1', (await engine(page)).current === 'main/st-0-1');
       L.check('AS', '試験の設定には raw-trigger がある', (await page.locator(`[data-testid="${RAW_TESTID}"]`).count()) === 1);
@@ -212,7 +244,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`submit-input の data-action の書き換え（配信する設定・IR あり。${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `submit-input の data-action の書き換え（配信する設定・IR あり。${mode}）`, async () => {
     await openScene(csp, { dir: process.env.FANDHE_WEB_AUTHOR_DIR, query: '', hooks: false }, async (page, L) => {
       L.check('AP', '__fandheTest が無い', (await page.evaluate(() => typeof window.__fandheTest)) === 'undefined');
       L.check('AP', 'raw-trigger が 0 件', (await page.locator(`[data-testid="${RAW_TESTID}"]`).count()) === 0);
@@ -225,7 +257,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`submit-input の data-action の書き換え（配信する設定・IR なし。${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `submit-input の data-action の書き換え（配信する設定・IR なし。${mode}）`, async () => {
     await openScene(csp, { dir: process.env.FANDHE_WEB_DIR, query: '', hooks: false }, async (page, L) => {
       const n = await page.locator(SUBMIT_ALL).count();
       console.log(`IR なしの配信する設定の submit-input: ${n} 件`);
@@ -236,7 +268,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`配信する設定（IR なし）の口の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('base', `配信する設定（IR なし）の口の書き換え（${mode}）`, async () => {
     await openScene(csp, { dir: process.env.FANDHE_WEB_DIR, query: '', hooks: false }, async (page, L) => {
       const inv = await inventory(page);
       L.check('P', 'raw-trigger が 0 件', inv.rawCount === 0);
@@ -265,11 +297,11 @@ export function defineTamperSuite({ csp, controls }) {
     tally.deliveryScenes += 1;
   };
 
-  test(`配信する設定: 開いた直後の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('delivery', `配信する設定: 開いた直後の書き換え（${mode}）`, async () => {
     await deliveryScene({}, (page, L) => sweep(page, L, false, 'PS1', [...BASE_ACTIONS, 'open-hint', 'choose']));
   });
 
-  test(`配信する設定: 幅 959px の tablist の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('delivery', `配信する設定: 幅 959px の tablist の書き換え（${mode}）`, async () => {
     await deliveryScene({ viewport: { width: 959, height: 800 } }, async (page, L) => {
       const visible = await page.evaluate(() => {
         const e = document.querySelector('[data-testid="pane-tabs"]');
@@ -280,7 +312,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`配信する設定: 章の終わり・保存後の復帰・送信・候補の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('delivery', `配信する設定: 章の終わり・保存後の復帰・送信・候補の書き換え（${mode}）`, async () => {
     await deliveryScene({}, async (page, L) => {
       const real = mouseDriver(page);
       const d = {
@@ -310,7 +342,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`配信する設定: 承認と「直す」の対象の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('delivery', `配信する設定: 承認と「直す」の対象の書き換え（${mode}）`, async () => {
     await deliveryScene({}, async (page, L) => {
       // CH-0 から st-2-6 の入力待ちまで、画面の操作だけで進む（?start= は使わない）。
       await journey(page, mouseDriver(page), 'PS3', L, 'main/st-2-6', { chaptered: true, observe: domObserver03() });
@@ -318,7 +350,7 @@ export function defineTamperSuite({ csp, controls }) {
     });
   });
 
-  test(`配信する設定: 枠の通知を閉じる口の書き換え（${mode}）`, { timeout: 600000 }, async () => {
+  scene('delivery', `配信する設定: 枠の通知を閉じる口の書き換え（${mode}）`, async () => {
     await deliveryScene({ userAgent: FIREFOX }, async (page, L) => {
       L.check('PS4', '通知が 1 件出ている', (await page.locator('[data-testid="shell-notice-item"]').count()) === 1);
       await sweep(page, L, false, 'PS4', [...BASE_ACTIONS, 'open-hint', 'choose', 'dismiss-notice']);
@@ -414,16 +446,23 @@ export function defineTamperSuite({ csp, controls }) {
     });
   }
 
-  // この側の照合: 場面がすべて完了し、data-payload の click が PoC の 377 回以上、data-action の click が加わる。
-  // 各場面は collectSafety・CSP・ページ内エラーの 0 件を個別に assert しているため、場面がすべて通ればこの側で実行 0・外部通信 0。
-  test(`総数: click の全体が 377 回以上で、すべての場面が完了した（${mode}）`, () => {
-    console.log(`click 合計（${mode}）: data-payload ${tally.clicks} 回 + data-action ${tally.actionClicks} 回 = ${tally.clicks + tally.actionClicks} 回`);
-    assert.equal(tally.actionScenes, ACTION_SCENES);
-    // 配信する設定の場面（IR あり。試験用の口なし）がこの側で完了し、PoC の 377 回以上。
-    console.log(`配信する設定の data-payload の click（${mode}）: ${tally.deliveryClicks[csp]} 回（場面 ${tally.deliveryScenes}）`);
-    assert.equal(tally.deliveryScenes, DELIVERY_SCENES);
-    assert.ok(tally.deliveryClicks[csp] >= POC_CLICKS, `配信する設定の click が PoC の 377 回に届かない（${mode}）`);
-    assert.ok(tally.clicks >= POC_CLICKS, `data-payload の click が PoC の 377 回に届かない（${mode}）`);
+  // この側・組の照合: 組の場面がすべて完了し、data-payload の click が PoC の 377 回以上、data-action の click が加わる。
+  // 組 base は data-action の場面 3 を、組 delivery は配信する設定の場面 5 とその click の 377 回以上を、1 つのプロセスの中で数える
+  // （分ける前の 1 つの側の照合の条件は、2 つの組の照合のどちらかにそのまま入る）。もう一方の組の場面は 0 件であることも確かめる。
+  // 各場面は collectSafety・CSP・ページ内エラーの 0 件を個別に assert しているため、場面がすべて通ればこの側・組で実行 0・外部通信 0。
+  test(`総数: click の全体が 377 回以上で、組 ${part} の場面がすべて完了した（${mode}）`, () => {
+    console.log(`click 合計（${label}）: data-payload ${tally.clicks} 回 + data-action ${tally.actionClicks} 回 = ${tally.clicks + tally.actionClicks} 回`);
+    // 場面の表: 組ごとの場面の数が定義どおりで、この組の場面がすべて完了した。
+    assert.deepEqual(declared, PART_SCENES, '組ごとの場面の数が PART_SCENES と違う');
+    assert.equal(tally.done, PART_SCENES[part], `組 ${part} の場面が全部は完了していない`);
+    assert.equal(tally.actionScenes, part === 'base' ? ACTION_SCENES : 0);
+    // 配信する設定の場面（IR あり。試験用の口なし）が組 delivery で完了し、PoC の 377 回以上。
+    console.log(`配信する設定の data-payload の click（${label}）: ${tally.deliveryClicks[csp]} 回（場面 ${tally.deliveryScenes}）`);
+    assert.equal(tally.deliveryScenes, part === 'delivery' ? DELIVERY_SCENES : 0);
+    if (part === 'delivery') {
+      assert.ok(tally.deliveryClicks[csp] >= POC_CLICKS, `配信する設定の click が PoC の 377 回に届かない（${label}）`);
+    }
+    assert.ok(tally.clicks >= POC_CLICKS, `data-payload の click が PoC の 377 回に届かない（${label}）`);
     assert.ok(tally.clicks + tally.actionClicks >= POC_CLICKS);
   });
 }

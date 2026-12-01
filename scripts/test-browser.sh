@@ -34,7 +34,7 @@
 # 試験用クエリ 7 種（persist・store・manual・tick・os・osmode・flood）を付けて開いても配信する設定の画面・取得資源・保存先・再読み込みの後が変わらない試験（query-inert。CSP あり・なし。SHELL-35。TASK-547 2/3。記録は docs/testing.md 5.405）と、配信物の部品を CH-0〜CH-3 の 20 Step の全時点で調べ check-delivery.sh と項目ごとに突き合わせる試験（delivery-ports。SHELL-35。TASK-547 3/3。記録は docs/testing.md 5.407）を含む。
 # 開発用の残り物（「Hello」の文字と受け付けた入力の数）が配信する設定の画面で見えないことの試験（dev-leftovers。SHELL-35。#2081。記録は docs/testing.md 5.475）も含む。
 # 左エリアの文書の行の語の途中の折り返しとカードの先頭の空の行が直っていることの試験（left-row-layout。#2087。記録は docs/testing.md 5.476）も含む。
-# 操作要素の `data-payload` の書き換えの試験（data-payload-tamper-csp・data-payload-tamper-nocsp。CSP あり・なしで 2 ファイル。実行 0・外部通信 0・形の合わない値は状態を変えない・タブが落ちない。値の読み込みは data-payload-cases。SAFE-6。TASK-148 1/2。IR を同梱した配信する設定の場面は #1937。記録は docs/testing.md 5.369・5.431）を含む。
+# 操作要素の `data-payload` の書き換えの試験（data-payload-tamper-csp・data-payload-tamper-nocsp・data-payload-tamper-delivery-csp・data-payload-tamper-delivery-nocsp。CSP あり・なし × 場面の 2 つの組で 4 ファイル。実行 0・外部通信 0・形の合わない値は状態を変えない・タブが落ちない。値の読み込みは data-payload-cases。SAFE-6。TASK-148 1/2。IR を同梱した配信する設定の場面は #1937。記録は docs/testing.md 5.369・5.431）を含む。
 # IR の大きさの上限の境界の試験（ir-size-limit。配信する設定の画面で、上限ちょうどは読め、+1 バイトと 10 倍は理由つきで断り、取得の終わりから 1 秒未満・タブが落ちない。SAFE-17・SAFE-45。TASK-154。docs/testing.md 5.373）を含む。
 # 構造の合わない巨大な入力の拒否の試験（shape-mismatch。100 万・500 万要素の配列・巨大な文字列・連想配列を含む IR と履歴が malformed・missing_version で断られタブが落ちず、100,000 要素・文字の形の合うものは開く。SAFE-24。TASK-161。docs/testing.md 5.375）を含む。
 # 起動時に壊れた履歴を検出し保存を止める試験（boot-corrupt-history。壊れた履歴 7 通りを保存先に置いて再読み込みで起動し、corrupt-history の通知が理由つきで 1 件出て新しい状態で始まり、操作でも保存先が変わらない。「捨てて始める」の押下で今の鍵だけが消えて新しく始まり保存が再開する。CSP あり・なし。SAVE-21・SHELL-17。TASK-333 1/2・2/2。docs/testing.md 5.389・5.390）。
@@ -164,6 +164,8 @@ FILES=(
   "${ROOT_DIR}/tools/browser/data-payload-cases.test.mjs"
   "${ROOT_DIR}/tools/browser/data-payload-tamper-csp.test.mjs"
   "${ROOT_DIR}/tools/browser/data-payload-tamper-nocsp.test.mjs"
+  "${ROOT_DIR}/tools/browser/data-payload-tamper-delivery-csp.test.mjs"
+  "${ROOT_DIR}/tools/browser/data-payload-tamper-delivery-nocsp.test.mjs"
   "${ROOT_DIR}/tools/browser/input-field-xss.test.mjs"
   "${ROOT_DIR}/tools/browser/url-cases.test.mjs"
   "${ROOT_DIR}/tools/browser/url-xss.test.mjs"
@@ -341,20 +343,23 @@ SHARD_MODEL_WORKERS=3
 SHARD_DEFAULT_WEIGHT=10
 # 専用の runner で 1 本ずつ単独で流すファイル（repo からの相対パス。順番が FANDHE_TEST_SOLO の k）。どれも FILES に含まれ、分割の
 # 割り当て（FANDHE_TEST_SHARD）からは外す。理由は 2 つ（docs/testing.md 5.573）。
-# - 重いファイル（先頭の 4 本）: ファイルの中の試験が直列のため、分割に入れるとそのファイルの秒（約 300〜500 秒）が分割の実時間の
-#   下限になり、本数を増やしても縮まない
+# - 重いファイル（ops-limit 以外の 6 本）: ファイルの中の試験が直列のため、分割に入れるとそのファイルの秒（約 230〜430 秒）が分割の
+#   実時間の下限になり、本数を増やしても縮まない。data-payload-tamper は CSP の側ごとに場面の 2 つの組（base・delivery）の
+#   ファイルに分けている（1 つの側の 1 ファイルでは 428〜502 秒で、単独の本でも PR の待ち時間の最長だったため。docs/testing.md 5.574）
 # - 時間の判定が runner の負荷に弱いファイル（ops-limit）: 再読み込みからマウントまでを 1 秒の基準（SAFE-19）で測る。重いファイルを
 #   外した後の分割では、短いファイルが 3 並列で次々に起動して負荷が上がり、2026-11-30 の run で 972ms・1,077ms（前は 565〜813ms）に
 #   なって落ちた。基準は変えず、ほかのファイルと並べないことで負荷を下げる
 # ここに足す・外すときは、ci.yml の browser-test-shard の matrix の solo の行と ruleset の必須チェックを同時に直す（本数が食い違うと
-# FANDHE_TEST_SOLO の検査で止まる）。data-payload-tamper-csp・-nocsp は別々の本にする（shard-weights.txt の測り直しの読み替えの前提。
-# scripts/test-browser-shards.sh が確かめる）。
+# FANDHE_TEST_SOLO の検査で止まる）。足すときは末尾に足し、既存の k の番号を変えない（ruleset の必須チェックの名前 solo <k> と結び付く）。
+# data-payload-tamper の 4 ファイルは別々の本にする（shard-weights.txt の測り直しの読み替えの前提。scripts/test-browser-shards.sh が確かめる）。
 SOLO_FILES=(
   "tools/browser/data-payload-tamper-csp.test.mjs"
   "tools/browser/data-payload-tamper-nocsp.test.mjs"
   "tools/browser/structure-xss.test.mjs"
   "tools/browser/practice-data-xss.test.mjs"
   "tools/browser/ops-limit.test.mjs"
+  "tools/browser/data-payload-tamper-delivery-csp.test.mjs"
+  "tools/browser/data-payload-tamper-delivery-nocsp.test.mjs"
 )
 SHARD_WEIGHTS="${FANDHE_TEST_SHARD_WEIGHTS:-${ROOT_DIR}/tools/browser/shard-weights.txt}"
 SHARD_SPEC="${FANDHE_TEST_SHARD:-}"
