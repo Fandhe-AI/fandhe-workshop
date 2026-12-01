@@ -46,7 +46,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 26 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 28 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （`codex / review` は P0・P1 の指摘で失敗する）と、レビュースレッドの解決必須で担保する
 
@@ -77,6 +77,8 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 | `browser test (Chromium, solo 3)` | github-actions（15368） |
 | `browser test (Chromium, solo 4)` | github-actions（15368） |
 | `browser test (Chromium, solo 5)` | github-actions（15368） |
+| `browser test (Chromium, solo 6)` | github-actions（15368） |
+| `browser test (Chromium, solo 7)` | github-actions（15368） |
 | `Cursor Bugbot` | cursor（1210556） |
 
 - ジョブ名（`name:`）を変えると required check の参照が切れて pending のままマージ不能になる。名前を変える場合は ruleset 側も同時に更新する
@@ -214,6 +216,12 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
   （run 7 本）。単独の本の `ops-limit` の 19,990 件のマウントまでは 565・571ms（PR の run）
 - 単独で流すファイルを足す・外すときは、`scripts/test-browser.sh` の `SOLO_FILES`・`ci.yml` の matrix の `solo` の行・ruleset のチェック名を
   同時に直す（本数が食い違うと `make test-browser` が終了コード 2 で止まる）
+- 2026-12-01（#2353）: `data-payload-tamper` の各側のファイルを場面の 2 つの組（base・delivery）に分け、組 delivery の 2 ファイルを
+  `SOLO_FILES` の末尾に足した（7 本。`docs/testing.md` 5.574）。既存の `solo 1`〜`solo 5` の名前は変えていない（`solo 1`・`solo 2` は
+  同じ側の組 base を流す）。追加したチェックは `browser test (Chromium, solo 6)`・`browser test (Chromium, solo 7)`（発行元は
+  github-actions の 15368）。ruleset への登録は、このマージの後、main の run（46554089865）で 2 件とも成功してから 2026-12-01 に行った。
+  必須チェックは 26 件から 28 件になった。strict は false、bypass は無しのまま、他の rule は変えていない。登録の後、上記のコマンドで
+  2 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 28）であることを確かめた
 
 ## リポジトリ設定（2026-10-11 適用）
 
