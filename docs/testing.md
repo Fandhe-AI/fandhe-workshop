@@ -15910,8 +15910,9 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
   - `crates/web/tests/live_left_host.rs`（A11Y-9）: st-1-1 の受付から左の変化を外した写しで `/help` を送り、`live_left` が積まれず空のまま
   - `crates/web/tests/reduced_motion_left.rs`（A11Y-10）: 動きを抑えない設定の st-1-5 の写し（左を 3 件変える）で、処理中に件数が増える
     たびに「左 1〜3」「1〜3 件」の 3 回更新し、同じカードの状態だけが変わる進行では 1 回。動きを抑える設定では終わりの 1 回（3 件）
-- ブラウザの試験 `tools/browser/live-response.test.mjs`: R1 の判定を、要約が上限以内で、上限以内に収まる応答なら部品の文字をすべて含み、
-  収まらない応答なら上限で切った形で先頭の部品から始まる、に直した（`summaryProblems`）。負の対照 N5（上限超え・「…」の位置の違い・
-  先頭から始まらない・半分より前の「。」で切る）を足した。試験用の教材の文面は上限以内のため、R1 の観察は変わらない
+- ブラウザの試験 `tools/browser/live-response.test.mjs`: R1 の判定を、足された数える行の部品から組み立てた元の要約を本体と同じ切り方
+  （`clampSummary`。`clamp_summary` の写し）で切った文字列と、欄の本文が完全に一致する、に直した（`summaryProblems`）。前方一致や長さの
+  条件では、長い応答の後ろの欠落・差し替えを見逃すため。負の対照 N5（上限超え・「…」の位置の違い・先頭から始まらない・半分より前の「。」で
+  切る・上限以内の応答で部品を落とす・長い応答で先頭の部品の後ろを差し替える）を足した。試験用の教材の文面は上限以内のため、R1 の観察は変わらない
 - 実行の記録（2026-12-02）: macOS（arm64）・Chrome（`FANDHE_BROWSER_CHANNEL=chrome`）・`SKIP_WASM_OPT=1`。`live-response` の 9 件が通過した
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（件数の照合は期待値を変えない PR では skip される）

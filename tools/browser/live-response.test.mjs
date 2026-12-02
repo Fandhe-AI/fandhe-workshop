@@ -9,7 +9,7 @@
 // 確かめること:
 //   R1  試験用 IR の CH-1（`?fixture=ch0-3-chapters&start=s-1-1`）を実クリックで通し、全部の束で
 //       - 数える種類（received・progress 以外）の行が足された束は `live-response` の記録がちょうど 1 件で、束の後の文字が「応答 」で始まり
-//         足された数える行の部品の文字をすべて含む（ログの部品から組み立てた元の要約が上限 100 文字を超える応答だけ、上限で切った形を許す。`summaryProblems`。D-123）
+//         足された数える行の部品から組み立てた要約を本体と同じ切り方（上限 100 文字）で切った文字列と完全に一致する（`summaryProblems`。D-123）
 //       - received・progress だけの束と行が足されない束は `live-response` の記録が 0 件
 //       - 応答の総数と `live-response` の記録の総数が一致する
 //       を満たす。2 つの欄（`live-response`・`live-left`）の属性（aria-live=polite・aria-atomic=true・role なし・子は文字だけ（空の間は 0 個）・親は
@@ -25,7 +25,7 @@
 //   N2  合成した束の列（2 回・0 回・received だけの束での更新）は判定が不合格にする。
 //   N3  写した属性から `aria-atomic` を外すと、属性の判定が失敗する。
 //   N4  合成した束の列（左が変わったのに更新 0 回・形の違う文・変わらない Step を名指す文）は `live-left` の判定が不合格にする。
-//   N5  合成した束で、上限を超える要約・切り方の違う要約・先頭から始まらない要約・上限以内の応答で部品を落とした要約は判定が不合格にする（A11Y-15。D-123 の仮の決定）。
+//   N5  合成した束で、上限を超える要約・切り方の違う要約・先頭から始まらない要約・上限以内の応答で部品を落とした要約・上限を超える応答で後ろを差し替えた要約は判定が不合格にする（A11Y-15。D-123 の仮の決定）。
 //
 // 確かめないこと: 読み上げそのもの（VoiceOver での読まれ方は TASK-381）。文の言い回しそのもの（A11Y-15 は D-123 の仮の決定で、人の確認（TASK-381）の後で見直す）。幅は 1280px だけ。
 // 応答の数は固定しない（試験用の教材の CH-1 は 6 Step で、本物の教材は別の repo にある）。注記の無い受付（Accepted(None)）は契約どおり応答に数えない。
@@ -114,29 +114,24 @@ const OBSERVER = ({ regions, excluded }) => {
 const SUMMARY_MAX = 100;
 const ELLIPSIS = '…';
 
-// 欄の要約の判定（D-123）。要約は上限以内で、ログの部品から組み立てた元の要約が上限以内に収まる応答なら、足された数える行の部品の文字をすべて含む。
-// 収まらない応答だけ、最後の「。」の直後で切った形（上限の半分以上）か、上限より 1 文字少なく切って「…」を付けた形で、
-// 先頭の行の最初の部品から始まる。全文は右のログに残るので、ここでは欄の形だけを見る。
+// 要約を上限に収める（`live_region::clamp_summary` と同じ切り方。D-123）。上限以内ならそのまま。超えたら先頭の上限の文字の中の
+// 最後の「。」の直後で切り（その位置が上限の半分以上のときだけ）、切れなければ上限より 1 文字少なく切って「…」を付ける。
+export function clampSummary(full) {
+  const chars = [...full];
+  if (chars.length <= SUMMARY_MAX) return full;
+  const head = chars.slice(0, SUMMARY_MAX);
+  const end = head.lastIndexOf('。') + 1;
+  if (end > 0 && end >= SUMMARY_MAX / 2) return head.slice(0, end).join('');
+  return `${head.slice(0, SUMMARY_MAX - 1).join('')}${ELLIPSIS}`;
+}
+
+// 欄の要約の判定（D-123）。足された数える行の部品から元の要約（`response_summary` と同じ組み立て: 行の中の部品を空白、
+// 行どうしを「／」でつなぐ）を組み、本体と同じ切り方で導いた期待の文字列と、欄の本文が完全に一致することを見る。
+// 前方一致や長さの条件で近似しない（後ろの欠落や差し替えを見逃すため）。全文は右のログに残るので、ここでは欄の形だけを見る。
 export function summaryProblems(i, counting, after) {
-  const problems = [];
   const body = after.replace(/^応答 \d+: /, '');
-  const len = [...body].length;
-  if (len > SUMMARY_MAX) problems.push(`束 ${i}: 要約が ${len} 文字で上限 ${SUMMARY_MAX} を超える`);
-  const missing = counting.some((a) => a.parts.some((p) => !body.includes(p)));
-  if (!missing) return problems;
-  // 元の要約（`response_summary` と同じ組み立て: 行の中の部品を空白、行どうしを「／」でつなぐ）が上限以内なら、切ってよい理由が無い。
   const full = counting.map((a) => a.parts.filter((p) => p.trim() !== '').join(' ')).filter((t) => t !== '').join('／');
-  if ([...full].length <= SUMMARY_MAX) {
-    problems.push(`束 ${i}: 要約が上限以内の応答なのに部品の文字が欄に無い`);
-    return problems;
-  }
-  const cutAtEnd = body.endsWith('。') && len >= SUMMARY_MAX / 2;
-  const cutWithEllipsis = body.endsWith(ELLIPSIS) && len === SUMMARY_MAX;
-  if (!cutAtEnd && !cutWithEllipsis) problems.push(`束 ${i}: 部品の文字が欄に無く、上限で切った形でもない`);
-  const core = body.endsWith(ELLIPSIS) ? body.slice(0, -1) : body;
-  const first = counting[0]?.parts.find((p) => p.trim() !== '') ?? '';
-  if (!(first.startsWith(core) || core.startsWith(first))) problems.push(`束 ${i}: 切った要約が先頭の行の最初の部品から始まらない`);
-  return problems;
+  return body === clampSummary(full) ? [] : [`束 ${i}: 要約が部品から導いた期待の文字列と一致しない`];
 }
 
 // 束の列の判定。問題の説明の配列を返す（空なら合格）。入力した値は載せない。
@@ -505,6 +500,10 @@ test('N5: 合成した束で、要約の上限（D-123）を外れる形は不�
   const short = [{ kind: 'rejected', parts: [`${'あ'.repeat(49)}。`, '次の操作'] }];
   assert.deepEqual(judgeBatches([synth(short, 1, `応答 1: ${'あ'.repeat(49)}。 次の操作`)]), [], '上限以内の全文は合格');
   assert.ok(judgeBatches([synth(short, 1, `応答 1: ${'あ'.repeat(49)}。`)]).length > 0, '上限以内の応答で部品を落とす');
+  // 長い応答で先頭の部品だけを残し、後ろを別の文字に差し替えた形（前方一致では見逃していた。codex の指摘 4769192519）。
+  const tail = [{ kind: 'rejected', parts: ['理由', '続'.repeat(150)] }];
+  assert.deepEqual(judgeBatches([synth(tail, 1, `応答 1: 理由 ${'続'.repeat(96)}…`)]), [], '本体と同じ切り方は合格');
+  assert.ok(judgeBatches([synth(tail, 1, `応答 1: 理由 ${'別'.repeat(96)}…`)]).length > 0, '長い応答で後ろを差し替える');
 });
 
 test('N3: 写した属性から aria-atomic を外すと、属性の判定が失敗する', () => {
