@@ -4,7 +4,9 @@
 //! CH-1 の試験用の教材の st-1-5（4 段。2 段目でカード `cards/sample` を `building` で置き、4 段目で `saved` にする）で
 //! `/make-card sample` を送り、進行を 1 つずつ当てて、左が描く値（`left_world`・`left_marks`）と `live-left` を確かめる。
 //! 対照: 動きを抑えない設定では、途中で `building` が見える。停止では処理の前の値に戻る（巻き戻し）。
-//! 世界状態そのもの（`world`）は、どちらの設定でも同じに進む。試験では `unwrap` を使ってよい。
+//! 世界状態そのもの（`world`）は、どちらの設定でも同じに進む。
+//! 動きを抑えない設定の `live-left` は、処理中に件数が増えるたびに更新し、件数が同じ進行では更新しないことも固定する
+//! （A11Y-10。D-123 の仮の決定で今の形のまま）。試験では `unwrap` を使ってよい。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -930,4 +932,42 @@ fn evt19_row_x2_the_chapter_end_auto_save_keeps_the_reopened_base() {
     assert_same_left_after_reopen(&h, &ir);
     tick(&mut h);
     assert_same_left_after_reopen(&h, &ir);
+}
+
+/// 処理中の `live-left` の更新を、受付から処理中でなくなるまで集める（束縛点が dirty に積まれた操作の後の文だけ）。
+fn left_updates_through_processing(ir: Ir, reduced: bool) -> Vec<String> {
+    let mut h = host_with(ir, reduced);
+    h.update(make_card());
+    let mut out = Vec::new();
+    loop {
+        if h.dirty_fields().contains(&LIVE_LEFT_FIELD.name) {
+            out.push(live_left(&h));
+        }
+        if !busy(&h) {
+            return out;
+        }
+        tick(&mut h);
+    }
+}
+
+#[test]
+fn a11y10_without_reduce_the_left_summary_is_updated_each_time_the_count_grows() {
+    // A11Y-10 の D-123 の仮の決定（今の形のまま）: 動きを抑えない設定では、処理中に左の変化の件数が増えるたびに
+    // 要約を更新し、1 回にまとめない。件数が同じ進行（同じカードの状態だけが変わる）では更新しない。
+    let grows = left_updates_through_processing(ir_more_paths(), false);
+    assert_eq!(grows.len(), 3, "{grows:?}");
+    for (i, t) in grows.iter().enumerate() {
+        let n = i + 1;
+        assert!(
+            t.starts_with(&format!("左 {n}: "))
+                && t.ends_with(&format!("左の画面が {n} 件変わりました")),
+            "{t}"
+        );
+    }
+    let same = left_updates_through_processing(ir(), false);
+    assert_eq!(same.len(), 1, "件数が同じ進行では更新しない: {same:?}");
+    // 対照: 動きを抑える設定では、終わりに 1 回だけ（EVT-19・A11Y-29）。
+    let reduced = left_updates_through_processing(ir_more_paths(), true);
+    assert_eq!(reduced.len(), 1, "{reduced:?}");
+    assert!(reduced[0].ends_with("左の画面が 3 件変わりました"));
 }

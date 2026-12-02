@@ -3,6 +3,7 @@
 //! 左を変える受付で `live_left` が「「<題>」: 左の画面が N 件変わりました」になりちょうど 1 回 dirty に積まれること、
 //! 変えない拒否では積まれないこと、確認を省く Step で変化と移動が同じ更新に入っても変えた側の題で知らせること、
 //! 移動で空に戻ること、題の HTML 風の文字列が文字ノードのままであることを確かめる。
+//! 左を変えない受付で「変わりませんでした」の文を出さないこと（A11Y-9。D-123 の仮の決定で今の形のまま）も固定する。
 //! ブラウザでの観察は `tools/browser/live-response.test.mjs` の担当で、読み上げの証拠にはならない（TASK-381）。
 //! 試験では `unwrap` を使ってよい。
 
@@ -208,5 +209,34 @@ fn 再読み込みは左の変化を読み上げず_拒否の後も空のまま(
     h.update(HostAction::Reload);
     assert_eq!(left_value(&h), "", "再読み込みは基準点");
     h.update(cmd("/hepl"));
+    assert_eq!(left_value(&h), "");
+}
+
+/// A11Y-9 の D-123 の仮の決定（今の形のまま）: 左を 1 件も変えない受付では、「変わりませんでした」「0 件」の
+/// ような文を出さず、`live_left` を積まない。st-1-1 の受付から左の変化を外した写しで確かめる。
+#[test]
+fn 左を変えない受付は変わらなかった旨の文を出さない() {
+    let mut ir = ir();
+    let node = ir
+        .nodes
+        .iter_mut()
+        .find(|n| n.uid == "main/st-1-1")
+        .unwrap();
+    node.step.rules[0]["outcome"]["effects"] = serde_json::json!([]);
+    let mut h = EngineHost::with_session(
+        Session::from_state(ir, state_at("main/st-1-1")),
+        standard_registry(),
+    )
+    .unwrap();
+    h.update(cmd("/help"));
+    assert!(
+        h.model()
+            .projection()
+            .review()
+            .iter()
+            .all(|r| r.changes.is_empty()),
+        "前提: 左は変わっていない"
+    );
+    assert_eq!(left_dirty(&h), 0);
     assert_eq!(left_value(&h), "");
 }

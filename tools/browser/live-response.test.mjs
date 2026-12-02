@@ -9,7 +9,7 @@
 // 確かめること:
 //   R1  試験用 IR の CH-1（`?fixture=ch0-3-chapters&start=s-1-1`）を実クリックで通し、全部の束で
 //       - 数える種類（received・progress 以外）の行が足された束は `live-response` の記録がちょうど 1 件で、束の後の文字が「応答 」で始まり
-//         足された数える行の部品の文字をすべて含む
+//         足された数える行の部品の文字をすべて含む（要約が上限 100 文字を超える応答は、上限で切った形。`summaryProblems`。D-123）
 //       - received・progress だけの束と行が足されない束は `live-response` の記録が 0 件
 //       - 応答の総数と `live-response` の記録の総数が一致する
 //       を満たす。2 つの欄（`live-response`・`live-left`）の属性（aria-live=polite・aria-atomic=true・role なし・子は文字だけ（空の間は 0 個）・親は
@@ -25,8 +25,9 @@
 //   N2  合成した束の列（2 回・0 回・received だけの束での更新）は判定が不合格にする。
 //   N3  写した属性から `aria-atomic` を外すと、属性の判定が失敗する。
 //   N4  合成した束の列（左が変わったのに更新 0 回・形の違う文・変わらない Step を名指す文）は `live-left` の判定が不合格にする。
+//   N5  合成した束で、上限を超える要約・切り方の違う要約・先頭から始まらない要約は判定が不合格にする（A11Y-15。D-123 の仮の決定）。
 //
-// 確かめないこと: 読み上げそのもの（VoiceOver での読まれ方は TASK-381）。`live-left` の文の言い回し（A11Y-15 が未決）。幅は 1280px だけ。
+// 確かめないこと: 読み上げそのもの（VoiceOver での読まれ方は TASK-381）。文の言い回しそのもの（A11Y-15 は D-123 の仮の決定で、人の確認（TASK-381）の後で見直す）。幅は 1280px だけ。
 // 応答の数は固定しない（試験用の教材の CH-1 は 6 Step で、本物の教材は別の repo にある）。注記の無い受付（Accepted(None)）は契約どおり応答に数えない。
 // 出力に入力した値と欄の文は出さず、件数と種類だけを出す。
 //
@@ -109,6 +110,29 @@ const OBSERVER = ({ regions, excluded }) => {
   return attrsOk();
 };
 
+// 要約の上限（`live_region::SUMMARY_MAX_CHARS`。A11Y-15 の D-123 の仮の決定。接頭辞「応答 N: 」は数えない）。
+const SUMMARY_MAX = 100;
+const ELLIPSIS = '…';
+
+// 欄の要約の判定（D-123）。要約は上限以内で、上限以内に収まる応答なら足された数える行の部品の文字をすべて含む。
+// 収まらない応答は、最後の「。」の直後で切った形（上限の半分以上）か、上限より 1 文字少なく切って「…」を付けた形で、
+// 先頭の行の最初の部品から始まる。全文は右のログに残るので、ここでは欄の形だけを見る。
+export function summaryProblems(i, counting, after) {
+  const problems = [];
+  const body = after.replace(/^応答 \d+: /, '');
+  const len = [...body].length;
+  if (len > SUMMARY_MAX) problems.push(`束 ${i}: 要約が ${len} 文字で上限 ${SUMMARY_MAX} を超える`);
+  const missing = counting.some((a) => a.parts.some((p) => !body.includes(p)));
+  if (!missing) return problems;
+  const cutAtEnd = body.endsWith('。') && len >= SUMMARY_MAX / 2;
+  const cutWithEllipsis = body.endsWith(ELLIPSIS) && len === SUMMARY_MAX;
+  if (!cutAtEnd && !cutWithEllipsis) problems.push(`束 ${i}: 部品の文字が欄に無く、上限で切った形でもない`);
+  const core = body.endsWith(ELLIPSIS) ? body.slice(0, -1) : body;
+  const first = counting[0]?.parts.find((p) => p.trim() !== '') ?? '';
+  if (!(first.startsWith(core) || core.startsWith(first))) problems.push(`束 ${i}: 切った要約が先頭の行の最初の部品から始まらない`);
+  return problems;
+}
+
 // 束の列の判定。問題の説明の配列を返す（空なら合格）。入力した値は載せない。
 export function judgeBatches(batches) {
   const problems = [];
@@ -117,11 +141,7 @@ export function judgeBatches(batches) {
     if (counting.length > 0) {
       if (b.live !== 1) problems.push(`束 ${i}: 応答の行が足されたのに live-response の更新が ${b.live} 回`);
       if (!(typeof b.after === 'string' && b.after.startsWith('応答 '))) problems.push(`束 ${i}: 束の後の文字が「応答 」で始まらない`);
-      for (const a of counting) {
-        for (const p of a.parts) {
-          if (!(b.after ?? '').includes(p)) problems.push(`束 ${i}: ${a.kind} の部品の文字が欄に含まれない`);
-        }
-      }
+      problems.push(...summaryProblems(i, counting, b.after ?? ''));
     } else if (b.live !== 0) {
       problems.push(`束 ${i}: 応答の行が無いのに live-response の更新が ${b.live} 回（足された行 ${b.added.map((a) => a.kind).join(',') || 'なし'}）`);
     }
@@ -464,6 +484,18 @@ test('N2: 合成した束の列（2 回・0 回・received だけの束での更
   assert.ok(judgeBatches([synth([{ kind: 'progress', parts: ['s'] }], 1)]).length > 0, 'progress だけで更新');
   assert.ok(judgeBatches([synth(rejected, 1, '応答 1: 別の文')]).length > 0, '行の部品の文字が欄に無い');
   assert.deepEqual(judgeBatches([synth(received, 0, '')]), [], 'received だけで更新 0 回は合格');
+});
+
+test('N5: 合成した束で、要約の上限（D-123）を外れる形は不合格になる', () => {
+  const long = `${'長'.repeat(69)}。${'続'.repeat(200)}`;
+  const rej = (reason) => [{ kind: 'rejected', parts: [reason] }];
+  assert.deepEqual(judgeBatches([synth(rej(long), 1, `応答 1: ${'長'.repeat(69)}。`)]), [], '文の切れ目で切った形は合格');
+  const plain = '無'.repeat(150);
+  assert.deepEqual(judgeBatches([synth(rej(plain), 1, `応答 1: ${'無'.repeat(99)}…`)]), [], '「…」で切った形は合格');
+  assert.ok(judgeBatches([synth(rej(plain), 1, `応答 1: ${plain}`)]).length > 0, '全文を出すと上限超え');
+  assert.ok(judgeBatches([synth(rej(plain), 1, `応答 1: ${'無'.repeat(98)}…`)]).length > 0, '「…」の位置が違う');
+  assert.ok(judgeBatches([synth(rej(long), 1, `応答 1: ${'続'.repeat(60)}。`)]).length > 0, '先頭から始まらない');
+  assert.ok(judgeBatches([synth(rej(long), 1, `応答 1: ${'長'.repeat(20)}。`)]).length > 0, '半分より前の「。」で切る');
 });
 
 test('N3: 写した属性から aria-atomic を外すと、属性の判定が失敗する', () => {
