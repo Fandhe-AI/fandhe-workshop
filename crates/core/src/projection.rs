@@ -15,7 +15,9 @@
 //!   経路を、（最初の変更前, 最後の変更後）から種類を決めて出す。最後の変化が削除なら `Removed` に倒す
 //! - 復習: Step ごとに最初に現れた順で並べ、経路ごとに最初の変更前・最後の変更後を持つ。原因が `Input` でない
 //!   `Changed`（停止・移動・復帰・開始の巻き戻し）は学習者の変化ではないため入れない。`Stopped` は Step の入口へ
-//!   戻すため、その Step の項目を初期化する
+//!   戻すため、復習と印の元を入口の控え（受付。`wait` の Step は最初の進行の直前）の時点へ戻す。入口より前の
+//!   変化（前の回に同じ Step で加えた変化など）は残す。控えが無い停止（着地の後に受付も進行も無い `wait` の
+//!   Step）は何も戻さない（#2253）
 //! - 復帰（EVT-14）: `CheckpointSaved` の時点の復習をイベントから導いて控え、`Restored` で持ち主の根の項目だけを
 //!   控えへ戻す。処理中かどうかと入口の控え（受付の時点の復習）も保存の時点のものへ戻す（core の復帰が `busy` を
 //!   戻し、受付の時点を保存の時点から導くのと揃え、復帰後の上限停止で入口の時点へ戻せるようにする。SAFE-35）。
@@ -187,11 +189,6 @@ enum Undo {
         pos: usize,
         after: Option<Element>,
     },
-    /// 項目の変化の列を戻す（`Stopped` の初期化の取り消し）。
-    SetChanges {
-        item: usize,
-        changes: Vec<ReviewChange>,
-    },
     /// 復習の全体を戻す（復帰・写しへの戻しの取り消し）。
     SetReview(Arc<Vec<ReviewItem>>),
     /// 印の元の 1 経路を戻す（`None` は無かった）。
@@ -240,11 +237,6 @@ fn undo_review(items: &mut Vec<ReviewItem>, undo: Undo) {
         Undo::SetAfter { item, pos, after } => {
             if let Some(c) = items.get_mut(item).and_then(|r| r.changes.get_mut(pos)) {
                 c.after = after;
-            }
-        }
-        Undo::SetChanges { item, changes } => {
-            if let Some(r) = items.get_mut(item) {
-                r.changes = changes;
             }
         }
         Undo::SetReview(review) => *items = review.to_vec(),
@@ -416,6 +408,8 @@ impl Projection {
 
     /// 控えを取った後の、イベント 1 件の反映。
     fn step_event(&mut self, i: usize, event: &Event) {
+        // 停止は入口の控えへ戻すので、捨てる前に受け取っておく。
+        let mut entry = None;
         if matches!(
             event,
             Event::Entered { .. }
@@ -424,7 +418,7 @@ impl Projection {
                 | Event::Stopped { .. }
                 | Event::Restored { .. }
         ) {
-            self.entry_start = None;
+            entry = self.entry_start.take();
             self.progressing = false;
         }
         match event {
@@ -483,10 +477,13 @@ impl Projection {
                     _ => {}
                 }
             }
-            Event::Stopped { at, .. } => {
+            Event::Stopped { .. } => {
                 self.push_row(i, event);
+                // core の停止は世界状態を入口の写しへ戻す。復習と印の元も入口の控えへ戻し、入口より前の変化は残す。
+                if let Some(start) = entry {
+                    self.return_to(start);
+                }
                 self.clear_pending();
-                self.reset_item(&at.step);
             }
             Event::Moved { .. } => {
                 self.push_row(i, event);
@@ -558,7 +555,7 @@ impl Projection {
         }
     }
 
-    /// 控えた時点へ復習と印の元を戻す（上限で止めたとき）。
+    /// 控えた時点へ復習と印の元を戻す（上限で止めたとき・停止のとき）。
     fn return_to(&mut self, start: Start) {
         match start {
             Start::Mark(mark) => {
@@ -662,26 +659,6 @@ impl Projection {
             achieved: old.0,
             skipped: old.1,
         });
-    }
-
-    /// `Stopped` で Step の項目を初期化する（変化を空にし、達成・省略を下ろす）。項目が無ければ何もしない。
-    fn reset_item(&mut self, step: &StepUid) {
-        let Some(item) = self.review.iter().position(|r| &r.step == step) else {
-            return;
-        };
-        let Some(r) = Arc::make_mut(&mut self.review).get_mut(item) else {
-            return;
-        };
-        let changes = std::mem::take(&mut r.changes);
-        let flags = Undo::Flags {
-            item,
-            achieved: r.achieved,
-            skipped: r.skipped,
-        };
-        r.achieved = false;
-        r.skipped = false;
-        self.record(Undo::SetChanges { item, changes });
-        self.record(flags);
     }
 
     /// 学習者の変化を印の元と復習へ併合する。最初の変更前・最後の変更後を保つ。
