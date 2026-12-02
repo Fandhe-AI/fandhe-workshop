@@ -593,33 +593,100 @@ fn evt13_review_merges_per_step_and_path() {
     assert!(c.skipped && !c.achieved && c.changes.is_empty());
 }
 
+/// 停止（`Stopped`）は、復習と印の元を入口の控え（受付の時点）へ戻す（#2253）。入り直した Step では、入口より前の
+/// 変化（前の回に加えた変化・達成）を残し、今回の受付の後の変化だけを取り除く。変異 EVT12-15
+/// （入口の控えへ戻さない）が検出する。
 #[test]
-fn evt13_stop_resets_the_stopped_step_review() {
+fn evt13_stop_returns_reentered_step_review_to_entry() {
+    let a = "main/a";
     let p = Projection::from_events(&[
-        changed("main/a", "p", None, Some(1), Cause::Input),
+        entered(a),
+        changed(a, "p", None, Some(1), Cause::Input),
         Event::Achieved {
-            at: stamp("main/a"),
+            at: stamp(a),
             explicit_skip: false,
         },
         changed("main/b", "q", None, Some(1), Cause::Input),
+        // 入り直して受付の後に止める。
+        entered(a),
+        Event::InputReceived {
+            at: stamp(a),
+            input: Input::Cancel,
+        },
+        Event::Accepted { at: stamp(a) },
+        changed(a, "p", Some(1), Some(2), Cause::Input),
+        changed(a, "r", None, Some(1), Cause::Input),
         Event::Stopped {
-            at: stamp("main/a"),
+            at: stamp(a),
             new_generation: Generation::INITIAL,
         },
     ]);
-    let a = review_of(&p, "main/a").expect("a");
-    assert!(a.changes.is_empty() && !a.achieved && !a.skipped);
+    let item = review_of(&p, a).expect("a");
+    assert_eq!(
+        item.changes,
+        vec![ReviewChange {
+            path: "p".into(),
+            before: None,
+            after: Some(el(1)),
+        }]
+    );
+    assert!(item.achieved && !item.skipped);
     assert_eq!(review_of(&p, "main/b").expect("b").changes.len(), 1);
-    // 項目の無い Step の停止は項目を作らない。
-    let q = Projection::from_events(&[Event::Stopped {
+    assert!(p.marks().is_empty(), "{:?}", p.marks());
+}
+
+/// 受付を持たない `wait` の Step の停止は、最初の進行の直前へ戻す。着地の後に受付も進行も無い停止は、何も戻さない
+/// （#2253）。項目の無い Step の停止は項目を作らない。
+#[test]
+fn evt13_stop_without_accept_uses_first_progress_or_keeps_review() {
+    let w = "main/w";
+    let progress = |index| Event::Progress {
+        at: stamp(w),
+        name: "n".into(),
+        index,
+        total: 3,
+    };
+    let stopped = Event::Stopped {
+        at: stamp(w),
+        new_generation: Generation::INITIAL,
+    };
+    let p = Projection::from_events(&[
+        entered(w),
+        changed(w, "x", None, Some(1), Cause::Input),
+        progress(0),
+        changed(w, "y", None, Some(1), Cause::Input),
+        progress(1),
+        stopped.clone(),
+    ]);
+    let paths: Vec<&str> = review_of(&p, w)
+        .expect("w")
+        .changes
+        .iter()
+        .map(|c| c.path.as_str())
+        .collect();
+    assert_eq!(paths, ["x"]);
+    let q = Projection::from_events(&[
+        entered(w),
+        changed(w, "x", None, Some(1), Cause::Input),
+        Event::Achieved {
+            at: stamp(w),
+            explicit_skip: false,
+        },
+        entered(w),
+        stopped,
+    ]);
+    let item = review_of(&q, w).expect("w");
+    assert_eq!(item.changes.len(), 1);
+    assert!(item.achieved);
+    let z = Projection::from_events(&[Event::Stopped {
         at: stamp("main/z"),
         new_generation: Generation::INITIAL,
     }]);
-    assert!(q.review().is_empty());
+    assert!(z.review().is_empty());
 }
 
 /// `Stopped` を伴わない原因 `Stop` の差分は、併合済みの変更を打ち消す（EVT-13。保存から読んだ信頼できないログでも
-/// 導出が決まる）。`Stopped` の項目の初期化（`evt13_stop_resets_the_stopped_step_review`）とは別の規則で、
+/// 導出が決まる）。`Stopped` の入口への戻し（`evt13_stop_returns_reentered_step_review_to_entry`）とは別の規則で、
 /// ここは `Stopped` を含まない列で固定する。変異 EVT12-16（`Cause::Stop` の打ち消しを外す）が検出する。
 #[test]
 fn evt13_stop_cause_change_unmerges_merged_change() {

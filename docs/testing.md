@@ -9999,7 +9999,7 @@ D-82（2026-10-26）は、エンジンが `reduce` のために処理中の停�
 | 置換 | 失敗した振る舞いの試験（新しい試験の追加前） |
 |---|---|
 | `Cause::Stop => {}` | なし |
-| `reset_item` の `take` を `clone` へ | `evt13_stop_resets_the_stopped_step_review` だけ |
+| `reset_item` の `take` を `clone` へ | `evt13_stop_resets_the_stopped_step_review` だけ（`reset_item` は 5.577 で入口の控えへの戻しに置き換えた） |
 
   - `reset_item` の側: 既存の試験が単独で検出するので、定義 EVT12-15 だけを足した
   - `unmerge_change` の側: `Stopped` を含まないイベント列の試験 `evt13_stop_cause_change_unmerges_merged_change` を足し、定義 EVT12-16 で固定した
@@ -15916,3 +15916,25 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
   切る・上限以内の応答で部品を落とす・長い応答で先頭の部品の後ろを差し替える）を足した。試験用の教材の文面は上限以内のため、R1 の観察は変わらない
 - 実行の記録（2026-12-02）: macOS（arm64）・Chrome（`FANDHE_BROWSER_CHANNEL=chrome`）・`SKIP_WASM_OPT=1`。`live-response` の 9 件が通過した
 - 件数の期待値: `scripts/expected-test-counts.txt` は変えていない（件数の照合は期待値を変えない PR では skip される）
+
+### 5.577 停止の後の復習を入口の時点へ戻す（#2253。EVT-9・EVT-13。5.354 の続き）
+
+- 目的: 一度達成した Step に入り直し、処理中に止めると、入口より前の復習の変化と達成まで消える不具合を直す。core の停止は
+  世界状態を入口の写しへ戻し、入口より前の変化を残すので、復習もそれに揃える
+- 規則の変更（2026-12-02 の利用者の決定。仕様は D-124。spec#42）: 停止の後の復習を「Step の項目を初期化」から「その Step の入口の時点へ
+  戻す（入口より前の変化は残す）」に変えた。入口は受付の時点で、受付を持たない `wait` の Step は最初の進行の直前とする。
+  控えが無い停止（着地の後に受付も進行も無い `wait` の Step）は何も戻さない
+- 判定の範囲: `Projection` の復習と変化の印の元。入口の控えは上限での停止（SAFE-35）と同じ取り消し差分の長さを使う
+- 範囲外: 停止の後に届く原因 `Stop` の `Changed` の扱い（5.354 の EVT12-16）は変えていない
+- 試験（`crates/core/tests/`）
+  - `projection_derive.rs` の `evt13_stop_returns_reentered_step_review_to_entry`: 手組みの列で、入り直して受付の後に止めると
+    今回の変化だけが消え、前の回の変化と達成が残る（旧 `evt13_stop_resets_the_stopped_step_review` を置き換えた）
+  - 同じファイルの `evt13_stop_without_accept_uses_first_progress_or_keeps_review`: `wait` の Step は最初の進行の直前へ戻り、
+    控えが無い停止は何も戻さず、項目の無い Step の停止は項目を作らない
+  - `stop_review_entry.rs` の `evt13_stop_in_reentered_step_keeps_review_before_entry`: `apply()` のログで、st-1 を達成して
+    `GoTo` で入り直し、受付の後の処理中に止めると、復習が入り直した直後のものと一致する
+- base での確認（2026-12-02、origin/main 820ed8a6 の `projection.rs` に戻した作業ツリー）: 上の 3 件がすべて失敗した
+  （どれも項目の変化が空になる）
+- 変異: EVT12-15 を、停止で入口の控えへ戻さない誤り（`if let Some(start) = entry {` を `entry.filter(|_| false)` に置換）に
+  付け替え、期待の試験を `evt13_stop_returns_reentered_step_review_to_entry` にした。2026-12-02 に `scripts/check-mutations.sh` で
+  EVT12-15・EVT12-16 の 2 件が DETECTED
