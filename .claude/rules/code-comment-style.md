@@ -120,3 +120,4 @@ why は「今のコードがなぜこうなのか」。経緯は「以前どう�
 - YAML（`lefthook.yml`・`.github/workflows/**`）: 冒頭に役割と従うルール（`git-hooks.md`・`github-actions.md`）を書く。連動して直す箇所（`ci-complete` の `needs`・ruleset の必須チェック）を書く。固定した版・SHA には版コメントを付ける（`# v7.0.1`）
 - Rust: `unsafe`・`unwrap` / `expect`・`#[allow(...)]` には、許容する理由を書く
 - TOML: 既定から変えた設定に理由を書く（`rust-build-profile.md`）。JSON はコメントできないので README かルールに書く
+- Rust（導入後）: crate・モジュールの入口に `//!`、公開 API に `///` で、役割の要約を 1 行必ず付ける
