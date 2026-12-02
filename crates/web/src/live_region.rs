@@ -2,6 +2,7 @@
 //!
 //! 呼び出し元は `host::EngineHost` だけである。`view()` が [`live_nodes`] を root の直下に置き、`step_engine` が
 //! 1 回の応答で伸びたログの行から [`response_summary`] を求めて [`LIVE_RESPONSE_FIELD`] を dirty に積む。
+//! 要約は [`SUMMARY_MAX_CHARS`] 文字以内に切る（A11Y-15。D-123 の仮の決定）。全文は右のログに残る。
 //! 「どの行が応答か」の判定は契約 `a11y::counts_for_live_response` に任せ、ここで種類を数え直さない。
 //! 属性は `a11y::LIVE_REGION_ATTRS` を `view()` の直接の属性として付ける（束縛で aria を書かない。F-2）。
 //! 欄は文字ノード 1 つだけを持ち、生の HTML の経路は使わない（SAFE-11）。
@@ -37,14 +38,22 @@ pub const LIVE_LEFT_FIELD: PartField = PartField {
     kind: FieldKind::Bound,
 };
 
-/// 欄の文の接頭辞。文言は A11Y-15 が未決のため仮置きである（変えるときはこの定数だけを直す）。
+/// 欄の文の接頭辞（A11Y-15。D-123 の仮の決定で今の形のまま。変えるときはこの定数だけを直す）。
 /// 通し番号を付けるのは、同じ拒否が続いても値が変わり、束縛点が確実に 1 回書くようにするため。
 pub const RESPONSE_PREFIX: &str = "応答 ";
+
+/// 応答の要約の長さの上限（文字〔Unicode のスカラー値〕の数。接頭辞「応答 N: 」は数えない）。
+/// A11Y-15 の D-123 の仮の決定（2026-12-02。100 字前後）。全文は右のログに残る。
+/// 人が VoiceOver で聞く確認（TASK-381）の後で見直す。
+pub const SUMMARY_MAX_CHARS: usize = 100;
+
+/// 文の切れ目で切れなかったときに末尾に付ける記号。
+const ELLIPSIS: char = '…';
 
 /// `live-left` の通し番号の接頭辞。`live-response` の「応答 N: 」と同じ理由で付ける。
 const LEFT_PREFIX: &str = "左 ";
 
-/// `live-left` の文の中間と末尾。文言は A11Y-15 が未決のため仮置きである（変えるときはこの 2 つだけを直す）。
+/// `live-left` の文の中間と末尾（A11Y-15。D-123 の仮の決定で今の形のまま。変えるときはこの 2 つだけを直す）。
 const LEFT_MIDDLE: &str = "」: 左の画面が ";
 const LEFT_SUFFIX: &str = " 件変わりました";
 
@@ -100,9 +109,31 @@ pub fn line_summary(line: &LogLine) -> Option<String> {
 }
 
 /// 1 回の応答で伸びたログの行から、欄の要約を求める。数える行が 0 件なら `None`（欄を触らない）。
+/// 長さは [`clamp_summary`] で上限に収める。
 pub fn response_summary(lines: &[LogLine]) -> Option<String> {
     let parts: Vec<String> = lines.iter().filter_map(line_summary).collect();
-    (!parts.is_empty()).then(|| parts.join(LINE_SEPARATOR))
+    (!parts.is_empty()).then(|| clamp_summary(parts.join(LINE_SEPARATOR)))
+}
+
+/// 要約を [`SUMMARY_MAX_CHARS`] 文字以内に収める（A11Y-15。D-123）。
+///
+/// 上限以内ならそのまま。超えたら、先頭の上限の文字の中で最後の「。」の直後で切る（教材の文面は「。」で文を
+/// 区切るため、文の途中で切らない）。その「。」が上限の半分より前にしかない、または無いときは、上限より 1 文字
+/// 少なく切って「…」を付ける（文の切れ目を探すために半分以上を捨てない）。
+pub fn clamp_summary(summary: String) -> String {
+    if summary.chars().count() <= SUMMARY_MAX_CHARS {
+        return summary;
+    }
+    let head: String = summary.chars().take(SUMMARY_MAX_CHARS).collect();
+    if let Some(i) = head.rfind('。') {
+        let end = i + '。'.len_utf8();
+        if head[..end].chars().count() >= SUMMARY_MAX_CHARS / 2 {
+            return head[..end].to_owned();
+        }
+    }
+    let mut cut: String = head.chars().take(SUMMARY_MAX_CHARS - 1).collect();
+    cut.push(ELLIPSIS);
+    cut
 }
 
 /// `live-left` の文。`title` は教材由来の未信頼の文字列で、文字ノードとしてだけ出す（SAFE-11）。
@@ -290,6 +321,43 @@ mod tests {
         assert_ne!(left_numbered(1, "a"), left_numbered(2, "a"));
         assert_eq!(left_numbered(3, "a"), "左 3: a");
         assert_eq!(left_numbered(3, ""), "");
+    }
+
+    #[test]
+    fn summary_within_the_limit_is_kept() {
+        let s = "あ".repeat(SUMMARY_MAX_CHARS);
+        assert_eq!(clamp_summary(s.clone()), s);
+    }
+
+    #[test]
+    fn long_summary_is_cut_after_the_last_sentence_end() {
+        let first = format!("{}。", "あ".repeat(59));
+        let s = format!("{first}{}。{}", "い".repeat(30), "う".repeat(30));
+        let second = format!("{first}{}。", "い".repeat(30));
+        assert_eq!(clamp_summary(s), second);
+        assert_eq!(second.chars().count(), 91);
+    }
+
+    #[test]
+    fn long_summary_without_a_late_sentence_end_gets_an_ellipsis() {
+        let early = format!("{}。{}", "あ".repeat(10), "い".repeat(200));
+        let out = clamp_summary(early);
+        assert_eq!(out.chars().count(), SUMMARY_MAX_CHARS);
+        assert!(out.ends_with(ELLIPSIS));
+        assert!(out.starts_with("ああ"));
+        let none = clamp_summary("x".repeat(101));
+        assert_eq!(none, format!("{}…", "x".repeat(99)));
+    }
+
+    #[test]
+    fn response_summary_applies_the_limit() {
+        let long = LogLine::Rejected {
+            category: RejectCategory::UnknownCommand,
+            reason: "う".repeat(300),
+            next_action: next("次"),
+        };
+        let out = response_summary(&[long]).unwrap();
+        assert_eq!(out.chars().count(), SUMMARY_MAX_CHARS);
     }
 
     #[test]

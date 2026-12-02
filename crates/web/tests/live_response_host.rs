@@ -2,7 +2,8 @@
 //!
 //! `EngineHost::view` が 2 つの欄を root の直下に属性つきで描くこと、応答（契約 `a11y::counts_for_live_response`
 //! が真の行を含む 1 回の更新）ごとに `live_response` がちょうど 1 回 dirty に積まれ値が変わること、
-//! 受領・進捗だけの更新では積まれないことを確かめる。ブラウザでの MutationObserver による数え直しは
+//! 受領・進捗だけの更新では積まれないこと、上限（`SUMMARY_MAX_CHARS`。A11Y-15 の D-123 の仮の決定）を超える文面は
+//! 欄では文の切れ目で切られ、右のログには全文が残ることを確かめる。ブラウザでの MutationObserver による数え直しは
 //! `tools/browser/live-response.test.mjs` の担当で、読み上げの証拠にはならない（TASK-381）。
 //! 試験では `unwrap` を使ってよい。
 
@@ -22,7 +23,7 @@ use fandhe_workshop_pack::compile::compile_dir;
 use fandhe_workshop_web::a11y::{self, LiveRegion, TESTID_ATTR};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
-use fandhe_workshop_web::live_region::LIVE_RESPONSE_FIELD;
+use fandhe_workshop_web::live_region::{LIVE_RESPONSE_FIELD, SUMMARY_MAX_CHARS};
 use fandhe_workshop_web::parts::Component;
 
 fn root() -> PathBuf {
@@ -196,4 +197,35 @@ fn html_風の文字列は文字ノードのまま() {
     let mut imgs = Vec::new();
     find_all(&view, "img", &mut imgs);
     assert!(imgs.is_empty());
+}
+
+/// 文面が上限を超える拒否（A11Y-15。D-123）。欄は「。」の直後で上限以内に切られ、右のログの行には全文が残る。
+#[test]
+fn 上限を超える拒否は文の切れ目で切り_ログには全文を残す() {
+    let first = format!("{}。", "長".repeat(69));
+    let message = format!("{first}{}", "続".repeat(200));
+    let mut ir = ir();
+    for v in ir.rejections.values_mut() {
+        v["message"] = serde_json::Value::String(message.clone());
+    }
+    let mut h = EngineHost::with_session(
+        Session::from_state(ir, state_at("main/st-1-1")),
+        standard_registry(),
+    )
+    .unwrap();
+    h.update(cmd("/hepl"));
+    assert_eq!(live_dirty(&h), 1);
+    let text = live_text(&h);
+    let summary = text.strip_prefix("応答 1: ").unwrap();
+    assert_eq!(summary, first, "最後の「。」の直後で切る");
+    assert!(summary.chars().count() <= SUMMARY_MAX_CHARS);
+    let view = h.view();
+    let mut reasons = Vec::new();
+    find_all(&view, "line-reason", &mut reasons);
+    assert!(
+        reasons
+            .iter()
+            .any(|r| matches!(kids(r), [Node::Text(t)] if *t == message)),
+        "ログの行は全文のまま"
+    );
 }
