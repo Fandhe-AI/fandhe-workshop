@@ -27,6 +27,14 @@ export function resolveLaunchOptions({ channel, headless = true } = {}) {
   return c === 'chrome' ? { channel: 'chrome', headless } : { headless };
 }
 
+// app.css の :root の色（`--名前: #rrggbb`）を {名前: '#rrggbb'} で返す。色の値を試験に写さず、値の差し替えで試験を直さずに済ませる。
+export function appColors(dir) {
+  const root = /:root\s*\{([^}]*)\}/.exec(fs.readFileSync(path.join(dir, 'app.css'), 'utf8'))?.[1] ?? '';
+  const colors = Object.fromEntries([...root.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]));
+  if (Object.keys(colors).length === 0) throw new Error('no colors found in :root of app.css');
+  return colors;
+}
+
 // 前提バイナリ fandhe-pack の位置を FANDHE_PACK_BIN から受け取る（BUILD-16。TASK-91。PoC-11 の F-10）。
 // 設定元は scripts/test-browser.sh（scripts/build-pack-bin.sh が cargo の出力から解決する）。target/debug の直書きは
 // CARGO_TARGET_DIR を変えると生の ENOENT で止まるため、未設定・存在しない・通常ファイルでない場合は
