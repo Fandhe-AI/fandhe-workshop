@@ -8,6 +8,7 @@
 //     コードを含む文が出る。実行環境の差し替えは 0 回のまま
 //   - 入力（入力欄への打鍵・Enter・送信ボタン）・保存（raw の save）・停止（raw の stop・Esc）を送っても、
 //     状態・ログ・世代・下書きが変わらず、入力欄の値も空のまま（打った文字が DOM に残らない）
+//   - 同じ操作を、復習画面を開いたままでも送る。メニューの中で押しても何も起きない削除だけが無効で理由の文が見え、書き出し・読み込みは使える
 //   - 起動時の復元（保存先に同じ主版違いの履歴を置いて再読み込み）でも同じ。保存先の値は書き換わらない
 //   - 外部への要求・CSP 違反・ページのエラー・dialog・popup が 0 件
 // 保存領域の不変と書き出しの一致の正式な試験は TASK-335（view-only-storage.test.mjs）である。ここは操作が何も変えないことを確かめる。
@@ -19,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory, closeMenu, sendBehindReview,
 } from './harness.mjs';
 
 const BASE = '/fandhe-view-only/';
@@ -77,6 +78,27 @@ async function sendRaw(page, op) {
 
 // 状態・ログ・世代の指紋（真偽の比較にだけ使い、内容は出さない）。
 const fingerprint = (e) => JSON.stringify({ s: e.stateWithoutLog, l: e.log, g: e.generation, c: e.current });
+
+// 復習画面を開いたまま操作を送っても何も変わらず、メニューの中では削除だけが無効に見えることを確かめる。
+async function assertReviewFrozen(page, label) {
+  const before = fingerprint(await engine(page));
+  const same = async (name) => {
+    await settle(page);
+    assert.equal(fingerprint(await engine(page)) === before, true, `${label}: ${name} changed nothing`);
+    assert.equal(await page.locator(INPUT).inputValue(), '', `${label}: ${name} left the input empty`);
+  };
+  await sendBehindReview(page, OPERATION, same);
+  for (const control of ['save', 'stop']) {
+    await sendRaw(page, { control });
+    await same(`review raw-${control}`);
+  }
+  await openHistory(page);
+  const remove = page.locator('[data-testid="shell-delete"]');
+  assert.equal(await remove.isDisabled(), true, `${label}: delete is disabled`);
+  assert.equal(await page.locator('.sh-history-delete > p').isVisible(), true, `${label}: the reason is shown in words`);
+  assert.equal(await page.locator('[data-testid="top-menu"] :is(button, input):disabled').count(), 1, `${label}: only delete is disabled`);
+  await closeMenu(page);
+}
 
 // 4 種の操作を送り、どれも状態・ログ・世代を変えず、入力欄の値が空のままであることを確かめる。
 // 表示だけで開くと、知らせつきの復習画面がすぐ開く（#1111）。「教材に戻る」で教材の画面に戻る。
@@ -151,6 +173,7 @@ for (const csp of [true, false]) {
       assert.equal(e.viewOnly, e.lastImport.reason, 'viewOnly is the import reason');
       assert.equal(e.installCount, installBefore, 'no environment was built');
       await assertNoticeShown(page, 'load');
+      await assertReviewFrozen(page, 'load');
       await assertReviewThenBack(page, 'load');
       await assertFrozen(page, 'load');
       assertQuiet(opened.rec, 'load');
@@ -182,6 +205,7 @@ for (const csp of [true, false]) {
       assert.equal(e.bootKind, 'not_opened', 'boot did not open the history');
       assert.equal(e.viewOnly, 'content_major');
       await assertNoticeShown(page, 'boot');
+      await assertReviewFrozen(page, 'boot');
       await assertReviewThenBack(page, 'boot');
       await assertFrozen(page, 'boot');
 

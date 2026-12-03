@@ -216,6 +216,7 @@ fn a_closed_open_does_not_touch_the_notice() {
             "live_response",
             "review_screen",
             "view_only_notice",
+            "history_delete",
             "checkpoint_ops",
             "checkpoint_list",
             "menu_review",

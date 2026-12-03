@@ -116,7 +116,7 @@ use crate::fast_forward_ops::{
 use crate::hello::{HelloAction, HelloView, HELLO_FIELDS};
 use crate::hint_ops::{hint_section, HintOffer, HINT_OPS_FIELD};
 use crate::history_export::ExportGate;
-use crate::history_ops::{history_ops, ExportResult, EXPORT_RESULT_FIELD};
+use crate::history_ops::{history_ops, ExportResult, EXPORT_RESULT_FIELD, HISTORY_DELETE_FIELD};
 use crate::left_phase;
 use crate::live_region::{LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use crate::next_chapter::{chapter_end, next_chapter_list, ChapterEnd, NEXT_CHAPTER_FIELD};
@@ -1309,6 +1309,7 @@ impl EngineHost {
                 || f.name == REVIEW_SCREEN_FIELD.name
                 || f.name == STEP_BODY_FIELD.name
                 || f.name == EXPORT_RESULT_FIELD.name
+                || f.name == HISTORY_DELETE_FIELD.name
                 || f.name == LIVE_RESPONSE_FIELD.name
                 || f.name == LIVE_LEFT_FIELD.name
         }) {
@@ -2704,7 +2705,9 @@ impl EngineHost {
         // 書き出しのリンクは前の履歴のものなので外す（`dirty` の作り直しの後に積む）。
         self.clear_export_result();
         // 表示だけのモードも前の履歴のものなので、開ける履歴に替えるときに出る（`dirty` は全 field で作り直し済み）。
-        self.model.view_only = None;
+        if self.model.view_only.take().is_some() {
+            self.dirty.push(HISTORY_DELETE_FIELD.name);
+        }
         self.view_only_bytes = None;
         self.view_only_has_draft = false;
         // `shell_notices` は registry の外にあり、dirty の作り直しに入らない。前の通知を DOM から消すため明示して積む（FEND-15）。
@@ -3155,8 +3158,10 @@ impl EngineHost {
         self.invalidate_discard();
         self.invalidate_delete();
         self.save_epoch = self.save_epoch.wrapping_add(1);
-        if !self.dirty.contains(&VIEW_ONLY_NOTICE_FIELD) {
-            self.dirty.push(VIEW_ONLY_NOTICE_FIELD);
+        for name in [VIEW_ONLY_NOTICE_FIELD, HISTORY_DELETE_FIELD.name] {
+            if !self.dirty.contains(&name) {
+                self.dirty.push(name);
+            }
         }
         // 「次の章へ進む」は表示だけの間は出さない。`update` を経由しない公開 API からの切り替えでも、出ていた項目の削除を通知する（FEND-3）。出ていなかったときは変えない（SAVE-19）。
         if offered && !self.dirty.contains(&NEXT_CHAPTER_FIELD.name) {
@@ -4183,7 +4188,7 @@ impl Component for EngineHost {
             hint_section(&self.hint_offer()),
             menu_toggle(),
         ];
-        let mut menu = vec![history_ops(shown.as_ref())];
+        let mut menu = vec![history_ops(shown.as_ref(), self.model.view_only.is_some())];
         menu.extend(self.input.settings_view());
         menu.push(checkpoint_list(&self.checkpoint_offer()));
         #[allow(unused_mut, reason = "試験の設定でだけ raw-trigger を足す")]

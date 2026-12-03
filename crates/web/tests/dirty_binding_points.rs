@@ -306,6 +306,8 @@ const NEEDS_OTHER_FIXTURES: &[&str] = &[
     "stale_notice",
     // 表示だけの通知は、表示だけと判定された履歴の読み込みで立つ。`view_only.rs` が dirty を確かめる。
     "view_only_notice",
+    // 削除のボタンの無効の切り替えも、同じ読み込みで立つ。`view_only.rs` が dirty を確かめる。
+    "history_delete",
     // 変換して開いた通知は、版の違う履歴を開いたか復元したホストで立つ。`version_notice.rs` が dirty を確かめる（TASK-535 1/2）。
     // 保存の失敗の通知（TASK-534 1/2）も同じ field に載る。保存の口（`set_history_saver`）を結んだホストが要り、`save_failure.rs` が dirty を確かめる。
     "shell_notices",
