@@ -10030,6 +10030,29 @@ D-82（2026-10-26）は、エンジンが `reduce` のために処理中の停�
 - PoC-11 は `rust:1.98` で既定 606 秒・`--workspace` 604 秒だった。本 repo は `rust-toolchain.toml` があるため、コンテナの中で rustup が components と target の取得を行う（公開の取得先だけ）
 - 確かめていないこと: arm64 での実行・CI の runner での実行・podman での実行・VM のメモリを 2 GiB 以下にした場合（BUILD-21）。`Cargo.lock` と workflow の棚卸し検査は #827（TASK-77 2/2）。`make clean-room` を CI の関門にするかは TASK-96 の承認点
 
+#### メモリの上限を変えた測定（2026-12-03。BUILD-21・#930）
+
+コンテナのメモリの上限を 2・3・4・8 GiB にして、`tools/clean-room.sh run --memory <n>g`（swap なし）を 1 回ずつ流した。4 つとも合格し、`oom_kill` は 0 件だった。
+
+- run: [47088043482](https://github.com/Fandhe-AI/fandhe-workshop/actions/runs/47088043482)。対象: `c93cce97`（#2391 のブランチの測定用のコミット）
+- 環境: GitHub の runner（`ubuntu-latest`・4 CPU）。イメージは `rust:1-trixie`（digest は `tools/clean-room.sh` の `IMAGE_DIGEST`）。
+  rustc は `1.100.1 (20ddd0171 2026-11-25)`
+
+| 上限 | `cargo test --locked` の秒 | 最大の anon | `cargo test --locked --workspace` の秒 | 最大の anon | 全体の秒 |
+| --- | --- | --- | --- | --- | --- |
+| 2 GiB | 684 | 0.76 GiB | 777 | 0.78 GiB | 1511 |
+| 3 GiB | 772 | 0.58 GiB | 881 | 0.83 GiB | 1706 |
+| 4 GiB | 589 | 0.59 GiB | 647 | 0.77 GiB | 1264 |
+| 8 GiB | 698 | 0.60 GiB | 781 | 0.79 GiB | 1531 |
+
+- anon（匿名メモリ）は 0.5 秒ごとに読んだ値の最大で、瞬間の最大はこれより大きいことがある
+- cgroup の peak は 4 つとも上限と同じ値だった。ページキャッシュも含むので、必要量ではない
+- 1 回ずつの測定なので、時間の差はばらつきとして扱う。上限との関係は読み取れない
+- 区間 `pack` の anon は、4 GiB の回では取れていない（空）。測定に使った版は、読めない値があっても成功にした。#2391 のマージした版は失敗にする。上の表の値は 4 つともログにある
+- コンテナの上限 2 GiB と、メモリ 2 GiB の VM は同じではない。VM では OS の分も要る。2 GiB の VM では測っていない
+- CI の見積もり: `make clean-room` と同じ 3 区間を流すジョブは、1 回で 21〜29 分かかった。`cargo test --locked` だけなら 10〜13 分である（どちらも上の 4 回の幅）
+- 案内する最小のメモリは、まだ決めていない
+
 ### 5.356 WASM の gzip の大きさの DLV-4 の記録（TASK-107 2/2。DLV-4）
 
 - 目的: DLV-4（配信する設定・`wasm-opt` 適用で `gzip -9` した WASM が 1,048,576 bytes 以下）を、基点（commit・ビルド設定）つきの記録で残す。CI の関門（`scripts/check-wasm-size.sh`。TASK-78 2/2）は変えず、CI にガードを足していない
