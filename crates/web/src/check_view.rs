@@ -379,7 +379,7 @@ pub(crate) fn product_items(ctx: &ProductCtx<'_>) -> ProductItems {
         } else {
             format!("i{i}")
         };
-        let pinned = target.is_some() && ctx.pinned_paths.contains(path.as_str());
+        let pinned = ctx.pinned_paths.contains(path.as_str());
         out.push((path.clone(), key, node, pinned));
     }
     ProductItems {
