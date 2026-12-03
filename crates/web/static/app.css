@@ -744,6 +744,8 @@ button {
 /* 復習の一覧の見出し（#2288）。右の区画で目立ちすぎないように、本文と同じ大きさにする。 */
 [data-testid="part-review"] { font-size: 0.875rem; }
 [data-testid="part-review"] ul { margin: 0.25rem 0; padding-left: 1.25em; }
+/* 何も変わらなかった Step の行は、中身が無いので出さない。 */
+[data-testid="part-review"] li[data-change-count="0"] { display: none; }
 [data-testid="part-review-heading"] { font-size: 0.875rem; margin: 0.75rem 0 0.25rem; }
 
 /* 右のログ。状態の 2 語の間を空け、受講者が送った行を太字にする。 */
