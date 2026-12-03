@@ -13,16 +13,18 @@ use std::rc::Rc;
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_wasm_full::render_component_html;
+use fandhe_workshop_contract::history::HistoryOp;
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::lo_check::{CheckMethod, FirstAnswer, LoCheckRecord, Reselection};
 use fandhe_workshop_core::addr::StepUid;
-use fandhe_workshop_core::input::{Input, Op};
+use fandhe_workshop_core::input::{Control, Input, Op};
+use fandhe_workshop_core::lo_self_reliant::SelfRelianceRule;
 use fandhe_workshop_core::projection::ReviewChange;
-use fandhe_workshop_core::review_content::{ReviewInput, ReviewStep};
+use fandhe_workshop_core::review_content::{review_content, ReviewInput, ReviewStep};
 use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::Element;
-use fandhe_workshop_core::{load_ir, Session};
+use fandhe_workshop_core::{lo_first_answer, lo_self_reliant, load_ir, Session};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
@@ -206,6 +208,88 @@ fn check_is_shown_as_mark_with_words_and_approval_is_not_a_check() {
     }
     let h = html(step(Approve, Correct, Reselection::None, 2));
     assert!(h.contains("確認なし") && h.contains("ヒント 2 段"), "{h}");
+}
+
+/// 選択肢の確認に答えた履歴ごとに、枠の文字と、同じ記録を「自力」に数えるか（GUIDE-11・GUIDE-12・GUIDE-18）を並べて固定する（#1104）。
+/// 画面は「自力」を数えず、記録を見せるだけ。どの規則を当てるかは教材の約束で、答えを含むヒントは 3 段目とする。
+#[test]
+fn check_results_from_histories_are_distinct_and_keep_the_self_reliance_rules() {
+    const UID: &str = "main/st-2";
+    let mut ir = session().ir().clone();
+    let node = ir.nodes.iter_mut().find(|n| n.uid == UID).unwrap();
+    node.step.hints = ["h-1-1", "h-1-2", "h-1-3"].map(String::from).into();
+    node.step.confirm = Some(serde_json::json!({
+        "kind": "answer", "on_wrong": "rj-decline", "options": [
+            { "id": "right", "correct": true }, { "id": "wrong", "correct": false }
+        ]
+    }));
+    let uid = StepUid(UID.into());
+    let mut start = SessionState::default();
+    start.run.current = Some(uid.clone());
+    let slice = start.run.slices.entry(uid.root()).or_default();
+    slice.status.insert(uid, StepStatus::Entered);
+    let s = Session::from_state(ir, start.clone());
+
+    let guide11 = SelfRelianceRule::reselectable(3).unwrap();
+    let guide12 = SelfRelianceRule::no_reselection(3).unwrap();
+    for (ops, shown, self_reliant) in [
+        ("right", "◎1 回目で正解", [true, true, true]),
+        (
+            "hint right",
+            "◎1 回目で正解（ヒント 1 段）",
+            [true, true, true],
+        ),
+        (
+            "hint hint hint right",
+            "◎1 回目で正解（ヒント 3 段）",
+            [false, false, true],
+        ),
+        ("wrong right", "○選び直して正解", [true, false, false]),
+        (
+            "wrong hint right",
+            "○選び直して正解（ヒント 1 段）",
+            [true, false, false],
+        ),
+        (
+            "wrong hint hint hint right",
+            "○選び直して正解（ヒント 3 段）",
+            [false, false, false],
+        ),
+        ("wrong", "△まだ正解していない", [false, false, false]),
+        ("", "−未回答", [false, false, false]),
+    ] {
+        let ops: Vec<_> = std::iter::once("opt-memo")
+            .chain(ops.split_whitespace())
+            .map(|op| {
+                HistoryOp::Engine(match op {
+                    "hint" => Op::Control(Control::OpenHint),
+                    id => Op::Input(Input::Choice(id.into())),
+                })
+            })
+            .collect();
+        let step = review_content(s.ir(), start.clone(), &ops)
+            .unwrap()
+            .swap_remove(0);
+        let check = step.check.clone().unwrap();
+        let h = html_in(&s, step);
+        let frame = h.split_once("<dt>確認結果</dt>").unwrap().1;
+        let line = frame.split_once("</dd>").unwrap().0;
+        let words: String = line
+            .split('<')
+            .filter_map(|t| Some(t.split_once('>')?.1))
+            .collect();
+        assert_eq!(words, shown, "{h}");
+        let got = [
+            lo_self_reliant::classify(&check, &guide11)
+                .unwrap()
+                .is_self_reliant(),
+            lo_self_reliant::classify(&check, &guide12)
+                .unwrap()
+                .is_self_reliant(),
+            lo_first_answer::classify(&check).unwrap().is_self_reliant(),
+        ];
+        assert_eq!(got, self_reliant, "{shown}");
+    }
 }
 
 #[test]
