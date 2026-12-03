@@ -13,6 +13,8 @@
 //   7. 送った文字列が「入力」の枠に書いたとおりの文字で出て、実行・危険な要素が 0 件、幅 1280px・360px で axe の違反と横スクロールが無い
 //   8. 「左の変化」の枠に、受講中の左のビューの行が「前」「後」の順に並び、前に無かった行は「後」だけに出る（#1099）。「前」の行に印の分の空きが無い
 //   9. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
+// CH-1 の Step 4 から始めて入力を 1 つ送った受講では、手前の 3 Step が題と「省略」の 1 行で先に並び、幅 1280px・360px で axe の違反と
+//   横スクロールが無い。再読み込みの後と、書き出した履歴を読み込んだ後も同じ（#1108）
 // 復元の前後（CH-1 を Step 6 まで進め、途中の Step 4 で保存した受講）では
 //   10. 再読み込みの前後（3 項目）と、書き出した履歴を別のオリジンで読み込んだ前後（5 項目）で、復習の中身が全部一致する（#1120・#1121）
 //   11. チェックポイントへの復帰の後、「左の変化」が保存の時点と一致する。再読み込みを挟んだ復帰と挟まない復帰で、復習の中身が全部一致する
@@ -251,6 +253,60 @@ async function readReview(page) {
   await page.locator(PANES).waitFor();
   return read;
 }
+
+test('途中から始めて飛ばした Step が「省略」の 1 行で並ぶ（#1108）', { timeout: 120000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));
+  try {
+    await withDeliveryCopy(async (dir) => {
+      const ir = variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')));
+      ir.starts.push({ id: 's-1-4', node: 'main/st-1-4', effects: [] });
+      fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir));
+      const title = (uid) => ir.nodes.find((n) => n.uid === uid).step.title;
+      const want = [...['main/st-1-1', 'main/st-1-2', 'main/st-1-3'].map((uid) => `${title(uid)}省略`), `${title('main/st-1-4')}ch-1　Step 4 / 6`];
+      const open = (query, fn) => withServer({ dir, base: '/fandhe-review/' }, async (srv) => {
+        const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+        try {
+          await page.goto(`${srv.url}${query}`);
+          await waitMounted(page);
+          await fn(page);
+        } finally {
+          await context.close();
+        }
+      });
+      const assertRows = async (page, at) => {
+        await page.click(TOGGLE);
+        await page.locator(STEP).waitFor();
+        assert.deepEqual(await page.locator('[data-testid="review-screen"] section > h3').allTextContents(), want, at);
+        await injectAxe(page);
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 800 });
+          assert.deepEqual((await runAxe(page)).violations, [], `${at} ${width}px`);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${at}: ${width}px で横スクロールが無い`);
+        }
+        await page.click(TOGGLE);
+        await page.locator(PANES).waitFor();
+      };
+      let file;
+      await open('?start=s-1-4', async (page) => {
+        await page.fill(DRAFT, '/help');
+        await page.press(DRAFT, 'Enter');
+        await waitCount(page, `${LOG} > li[data-kind="received"]`, 1);
+        await assertRows(page, '受講した画面');
+        file = await exportByUi(page, tmp);
+        await page.reload();
+        await waitMounted(page);
+        await assertRows(page, '再読み込みの後');
+      });
+      await open('?start=s-1-4', async (page) => {
+        await page.locator('[data-testid="shell-import"] input[type="file"]').setInputFiles(file);
+        await waitCount(page, `${LOG} > li[data-kind="received"]`, 1);
+        await assertRows(page, '読み込んだ画面');
+      });
+    });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
 
 test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 300000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));

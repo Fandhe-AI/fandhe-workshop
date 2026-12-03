@@ -1,7 +1,7 @@
 //! 復習画面と開閉のボタンの試験（REVIEW-13、#1096）。
 //!
 //! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、左の変化が `ReviewChange` の前・後の値と同じ行で並ぶこと
-//!   （#1099）、文書の行の本文（#2377）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
+//!   （#1099）、文書の行の本文（#2377）、省略した Step の 1 行と並び（#1108）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
 //! - 限界: 履歴を開いて閉じることは `version_notice.rs`、中身の導出は `crates/core/tests/review_content.rs` が確かめる
 //! - 範囲外: 見た目・幅・隠す範囲（`tools/browser/review-screen.test.mjs`）
 //!
@@ -327,6 +327,42 @@ fn check_results_from_histories_are_distinct_and_keep_the_self_reliance_rules() 
         ];
         assert_eq!(got, self_reliant, "{shown}");
     }
+}
+
+/// 途中から始めて省略した Step は、題と「省略」の 1 行で本来の順に並ぶ。触れた後は普通の枠になる（#1108）。
+#[test]
+fn omitted_steps_are_one_line_in_order_until_touched() {
+    let mut ir = session().ir().clone();
+    ir.starts[0].node = "main/st-3".into();
+    let (s, _) = Session::begun_at(ir, "s-1").unwrap();
+    let touched = |uid: &str| ReviewStep {
+        step: StepUid(uid.into()),
+        inputs: Vec::new(),
+        changes: Vec::new(),
+        check: None,
+    };
+    let rows = |steps: Vec<ReviewStep>| {
+        let all = render(&review_screen(Some(&s), Some(&Ok(steps)), true));
+        let rows: Vec<_> = all.split("<section ").skip(1).map(str::to_owned).collect();
+        rows
+    };
+    let omitted = |h: &str, title: &str| {
+        assert!(h.contains(&format!("{title}<small>省略</small>")), "{h}");
+        assert!(!h.contains("<dl>") && !h.contains("sh-review-mark"), "{h}");
+    };
+
+    let h = rows(vec![touched("main/st-3")]);
+    assert_eq!(h.len(), 3, "{h:?}");
+    omitted(&h[0], "ノートを作る");
+    omitted(&h[1], "ノートの種類を選ぶ");
+    assert!(h[2].contains("<dl>") && !h[2].contains("省略"), "{}", h[2]);
+    let starts = h.iter().map(|x| x.contains("sh-review-start"));
+    assert!(starts.eq([true, false, false]), "章の頭から見せる: {h:?}");
+
+    let h = rows(vec![touched("main/st-3"), touched("main/st-2")]);
+    assert_eq!(h.len(), 3, "{h:?}");
+    omitted(&h[0], "ノートを作る");
+    assert!(h.iter().skip(1).all(|x| !x.contains("省略")), "{h:?}");
 }
 
 #[test]
