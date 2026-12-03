@@ -325,6 +325,8 @@ async function keyboardAt(irText, width, cssEdit, ax) {
         await openAndPut(page, srv, irText);
         if (width < 960) await page.locator('#pane-tab-artifacts').click();
         await page.waitForSelector(`${ROW_MD} ${BODY}`, { state: 'visible', timeout: 10000 });
+        // 承認の後に「次へ」へ移るフォーカスを待つ。待たないと、Tab の途中でフォーカスが奪われる。
+        if (width >= 960) await page.waitForFunction(() => document.activeElement.dataset.testid === 'next-step');
         const overflow = await page.evaluate(overflowProbe);
         const reached = await tabThrough(page);
         out = {

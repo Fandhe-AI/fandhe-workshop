@@ -800,7 +800,7 @@ button {
 
 /* 選択肢・承認のボタンは押しやすい大きさにする。 */
 [data-testid="choice-btn"],
-[data-testid="approval-btn"] { padding: 0.35rem 1rem; }
+[data-testid="approval-btn"] { padding: 0.35rem 1rem; overflow-wrap: anywhere; }
 ul:has(> li > [data-testid="choice-btn"]),
 ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
 
@@ -808,7 +808,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   広い幅の差分はこの節の最後にまとめる。復習を開いている間は復習の配置のままにする。 */
 [data-testid="workshop-root"]:not(:has(> .sh-review > *)) {
   display: grid;
-  grid-template-columns: auto minmax(min-content, 1fr) auto;
+  grid-template-columns: auto 1fr auto;
   column-gap: 0.75rem;
   padding: 0.75rem 1rem 1.5rem;
   > * { grid-column: 1 / -1; order: 8; min-width: 0; }
@@ -890,7 +890,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 :is([data-testid="run-status"], [data-testid="step-status"]) { line-height: 2.5rem; font-family: inherit; font-size: inherit; color: var(--sub); }
 .sh-log { display: flex; flex-direction: column-reverse; margin-top: 0.5rem; overflow-y: auto; }
 .sh-log::after { content: "練習用の環境です。実際のファイルは変わりません。"; color: var(--sub); }
-[data-testid="part-log-list"] { margin: 0; padding: 0; color: var(--sub); list-style: none; }
+[data-testid="part-log-list"] { margin: 0; padding: 0; color: var(--sub); list-style: none; overflow-wrap: anywhere; }
 [data-testid="part-log-list"] > li { margin-top: 0.5rem; }
 [data-testid="part-log-list"] > li[data-kind="received"] { color: var(--head); }
 [data-testid="part-log-list"] > li[data-input="command"] { font-family: var(--mono); }
@@ -979,6 +979,8 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 
 /* ==== 左のビュー: ファイルツリー（file_tree）。種類ごとの結線の規則はこの節にだけ足す ==== */
 
+[data-view="file_tree"] > li { overflow-wrap: anywhere; }
+
 /* ==== ここまで file_tree ==== */
 
 /* ==== 左のビュー: 文書（document）。種類ごとの結線の規則はこの節にだけ足す ==== */
@@ -1005,6 +1007,10 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 
 /* ==== 左のビュー: 差分（diff）。種類ごとの結線の規則はこの節にだけ足す ==== */
 
+/* 長いコードは空白を保ったまま折り返す。行ごとに横へ送る箱にすると、行の数だけ Tab が止まる。 */
+.df-code { min-width: 0; overflow-wrap: anywhere; }
+pre.df-code { white-space: pre-wrap; }
+
 /* ==== ここまで diff ==== */
 
 /* ==== 左のビュー: タスクツリー（task_tree）。種類ごとの結線の規則はこの節にだけ足す ==== */
@@ -1012,7 +1018,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* ラベル・補足・状態のバッジは span が余白なしに並ぶため、文書のビューと同じ 0.5rem を空ける（#2078） */
 [data-view="task_tree"] [data-testid="task-detail"],
 [data-view="task_tree"] [data-testid="state-badge"] { margin-left: 0.5rem; }
-[data-view="task_tree"] [data-testid="task-detail"] { overflow-wrap: anywhere; }
+[data-view="task_tree"] > li { overflow-wrap: anywhere; }
 
 /* ==== ここまで task_tree ==== */
 

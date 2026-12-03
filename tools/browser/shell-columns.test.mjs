@@ -8,6 +8,8 @@
 // 「ここまでを保存」が枠の右上に入り、見えている文字と操作が互いに重ならない。幅 960px・1280px と、文字を 200% にした 1280px で見る。
 // 幅 960px 未満（900px・360px・320px と、文字を 200% にした 360px）では、題 → ヒント → 入力と結果のタブ → 端末の枠の順に 1 列に並び、
 // 押す所が 44px 以上で、Tab の順が見た目の上から下への順と同じことを見る。
+// 長い行（空白が無く、折り返す位置の無い 300 文字）を、題・選択肢・ログ・左の 7 種のビューの行に足しても、ページとログが横にはみ出さないことも見る。
+// 足すのは表示した後の DOM の文字で、教材のデータからは作らない。文書の本文の pre と表は doc-body-limits の担当。
 // 限界: CH-1 を開いた直後だけ。処理中・完了の画面の重なりは見ない。文字の 200% は html の font-size で作る。
 //
 // 入力: 環境変数 FANDHE_WEB_DIR（tools/build-web.sh が出力した配信設定のディレクトリ）と FANDHE_WEB_TEST_DIR（TEST_HOOKS=1。題のある教材を
@@ -149,3 +151,58 @@ for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2], [900, 1], [360, 1]
     });
   });
 }
+
+// 選択子に合う要素の中の文字へ長い行を足し、足した数を返す。変化の印と行番号は長くならないので除く。
+const lengthen = (page, sel) => page.evaluate((q) => {
+  let n = 0;
+  for (const e of document.querySelectorAll(q)) {
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      if (!w.currentNode.data.trim() || w.currentNode.parentElement.closest('.mk-glyph, .mk-text, .df-old, .df-new, .df-sign')) continue;
+      w.currentNode.data += 'x'.repeat(300);
+      n += 1;
+    }
+  }
+  return n;
+}, sel);
+
+// 幅を変えながら、横にはみ出したもの（ページ・ログ）を集める。
+async function overflowing(page, name) {
+  const bad = [];
+  for (const width of [320, 360, 800, 959, 960, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const over = await page.evaluate(() => ['html', '.sh-log'].filter((q) => {
+      const e = document.querySelector(q);
+      return e.scrollWidth > e.clientWidth + 1;
+    }));
+    bad.push(...over.map((q) => `${name} ${width}px ${q}`));
+  }
+  return bad;
+}
+
+test('長い行があっても、どの幅でもページとログが横にはみ出さない（#2365）', { timeout: 120000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 360, height: 800 } });
+    await page.goto(`${srv.url}?fixture=ch0-3-chapters`);
+    await waitMounted(page);
+    await page.locator('[data-testid="choice-btn"]').first().click();
+    await page.waitForSelector('[data-testid="part-log-list"] > li');
+    const bad = [];
+    for (const sel of ['[data-testid="step-title"]', '[data-testid="choice-btn"]', '[data-testid="part-log-list"] > li']) {
+      assert.ok(await lengthen(page, sel) > 0, `${sel}: 長い行を足した`);
+      bad.push(...await overflowing(page, sel));
+    }
+    for (const [kind, rows] of [['file_tree', 200], ['document', 200], ['diff', 500], ['task_tree', 50], ['card_list', 20], ['check_list', 20], ['app_demo', 9]]) {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`${srv.url}?fixture=artifact-redraw-shaped-${kind}-${rows}`);
+      await waitMounted(page);
+      await page.locator('#pane-tab-artifacts').click();
+      await page.locator(`[data-testid="view-select-button"][data-payload="${kind}"]`).click();
+      await page.waitForSelector(`[data-view="${kind}"] > li`);
+      assert.ok(await lengthen(page, `[data-view="${kind}"] > li:nth-child(-n+12)`) > 0, `${kind}: 長い行を足した`);
+      bad.push(...await overflowing(page, kind));
+    }
+    assert.deepEqual(bad, []);
+    await context.close();
+  });
+});
