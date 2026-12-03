@@ -305,7 +305,6 @@ input:not([type="hidden"]),
 /* Step の題・いまやること・本文（TASK-525）。クラスだけで装飾し、style 属性は使わない。 */
 .sh-step { margin: 0 0 1rem; overflow-wrap: anywhere; }
 .sh-step h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
-/* 題は見出しにしない（本文の `# 題` と 2 回読み上げない。#2292）。見た目だけ見出しの大きさにする。 */
 .sh-step .sh-step-title { margin: 0 0 1rem; font-size: 1.5625rem; line-height: 1.4; font-weight: bold; letter-spacing: -0.02em; }
 /* 前の Step の達成の知らせ（#2291）。動きは付けない。 */
 .sh-step .sh-achieved { margin: 0 0 0.5rem; font-weight: bold; }
@@ -625,6 +624,10 @@ button {
 /* 本文は 1 行 34 字ほどを上限にし、行間を広げる（段が広い幅でだけ効く。1280 の 2 列では段のほうが狭い）。 */
 [data-testid="step-text"] { max-width: 34em; }
 [data-testid="step-body"] :is(p, li) { line-height: 1.85; margin-block: 0.5rem; }
+/* 本文は「解説」に畳む。開くと「解説を閉じる」になる。 */
+[data-testid="step-more"] > summary { width: fit-content; min-height: 24px; color: var(--sub); font-size: 0.9375rem; cursor: pointer; }
+[data-testid="step-more"]:not([open]) .sh-more-close { display: none; }
+[data-testid="step-more"][open] > summary { margin-bottom: 0.75rem; }
 /* 「いまやること」は塗らず、白い太字で本文と分ける。 */
 [data-testid="step-do"] { color: var(--head); font-size: 1.0625rem; font-weight: bold; }
 .sh-step .sh-do-label { display: block; color: var(--sub); font-size: 0.75rem; }
@@ -644,90 +647,81 @@ button {
 [data-testid="step-body"] blockquote ul { margin: 0; padding-left: 1.25rem; }
 [data-testid="step-body"] blockquote :is(li, li p) { margin: 0; }
 
-/* 入力の部品。欄を全幅にし、送信・停止を 1 行に並べる。 */
+/* 入力の部品は 1 つの端末の枠に入れる。上の行にラベルと早送り、次の行に欄と送信、その下に停止とキーの案内を置く。
+  停止は送信と同じ場所に出さない（送信の 2 度押しで止めないため）。DOM の順は変えず、grid の行と列だけで並べる。 */
 [data-testid="hello-root"] {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.25rem 0.5rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
-}
-[data-testid="hello-root"] > * { margin: 0; }
-[data-testid="hello-root"] > label,
-[data-testid="hello-root"] > textarea,
-[data-testid="hello-root"] > ul,
-[data-testid="hello-root"] > ol,
-[data-testid="hello-root"] > p { flex-basis: 100%; }
-/* 入力欄は暗い端末風にする。ラベルを端末の上の帯にし、欄の 1 行目の左に「›」を置く（読み上げには出さない）。
-  カーソルは欄の既定のもので、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
-  ラベルと欄の間の行の空き（hello-root の gap）は負の余白で打ち消し、1 つの箱に見せる。 */
-[data-testid="draft-label"] {
-  position: relative;
-  margin-bottom: -0.25rem;
-  padding: 0.25rem 0.75rem;
+  column-gap: 0.5rem;
+  padding: 1rem;
   border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 8px;
   background: var(--term);
-  color: var(--sub);
-  font-family: var(--mono);
-  font-size: 0.8rem;
 }
+/* 入力欄の無い教材では枠を描かない。 */
+[data-testid="hello-root"]:not(:has(> [data-testid="draft-input"])) { padding: 0; border: 0; background: none; }
+[data-testid="hello-root"] > * { grid-column: 1 / -1; margin: 0; }
+[data-testid="draft-label"],
+[data-testid="hello-root"] > [data-testid="shell-fast-forward"] { grid-row: 1; }
+[data-testid="draft-label"] { min-height: 2rem; color: var(--sub); font-size: 0.875rem; }
+[data-testid="hello-root"] > [data-testid="shell-fast-forward"] { justify-self: end; }
+[data-testid="hello-root"] > :is([data-testid="draft-input"], [data-testid="submit-input"]) { grid-row: 2; }
+[data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1; }
+[data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: start; min-height: 2.75rem; }
+[data-testid="hello-root"] > ul:not([data-testid="op-guide"]) { grid-row: 3; }
+[data-testid="hello-root"] > ul:not([data-testid="op-guide"], :empty) { margin-top: 0.5rem; }
+[data-testid="input-notice"] { grid-row: 4; }
+[data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 5; margin-top: 0.5rem; }
+[data-testid="hello-root"] > [data-testid="op-guide"] { grid-row: 6; margin-top: 0.75rem; }
+/* 欄の 1 行目の左の「›」。読み上げには出さない。欄と同じ行に重ねる（ラベルの疑似要素なので、ラベルを基準に置く）。 */
+[data-testid="draft-label"] { position: relative; }
 [data-testid="draft-label"]::after {
   content: "›" / "";
   position: absolute;
-  top: calc(100% + 0.5rem);
+  top: calc(100% + 0.625rem);
   left: 0.75rem;
   z-index: 1;
-  color: var(--sub);
-  font-size: 0.95rem;
-  line-height: 1.6;
+  font: 0.95rem/1.6 var(--mono);
   pointer-events: none;
 }
+/* 欄は 1 行から始め、書いた行だけ伸ばす。field-sizing の無いブラウザでは既定の 2 行になる。 */
 [data-testid="draft-input"] {
   box-sizing: border-box;
   width: 100%;
-  min-height: 5em;
-  padding: 0.5rem 0.75rem 0.75rem 2rem;
-  border: 1px solid var(--line);
-  border-top: 0;
-  border-radius: 0 0 8px 8px;
-  background: var(--term);
+  min-height: 2.75rem;
+  max-height: 12rem;
+  padding: 0.625rem 0.75rem 0.625rem 2rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--ink);
   font: 0.95rem/1.6 var(--mono);
+  field-sizing: content;
 }
-/* 上の帯に隠れないよう、焦点の輪は欄の内側に描く。 */
 [data-testid="draft-input"]:focus-visible { outline-offset: -3px; }
 [data-testid="draft-input"]::placeholder { color: var(--sub); }
 /* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は差し色で塗り、文字を白い太字にする。
   組は contrast.test.mjs の PAIRS に載せる。焦点の輪は全体の規則のまま。 */
 [data-testid="submit-input"] { padding-inline: 1.25rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: bold; }
-/* キーの説明は 1 キー 1 項目の一覧にする（#2295）。OS を選ぶ前のコピーの項目は空なので行を作らない。
-  4 つの操作のキーは kbd の粒にし、キーと働きを 2 列にそろえる（#2277。DOM は hello.rs の key_item）。列は subgrid で
-  項目どうしにそろえる（li を display: contents にすると一覧の項目が読み上げから落ちうるため使わない）。キーを持たない
-  コピー・貼り付けの項目は 2 列にまたがる 1 行の文にする。区切りの「:」は見た目からだけ隠す（.sh-key-sep）。 */
+/* キーの案内は 1 キー 1 項目の一覧で、枠の下に横に並べる（#2295）。OS を選ぶ前のコピーの項目は空なので場所を取らない。
+  区切りの「:」は見た目からだけ隠す（.sh-key-sep）。 */
 [data-testid="op-guide"] {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.25rem 0.625rem;
-  margin-top: 0.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1rem;
   padding: 0;
   list-style: none;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--sub);
 }
-[data-testid="op-guide"] > li { grid-column: 1 / -1; }
-[data-testid="op-guide"] > li:has(> kbd) { display: grid; grid-template-columns: subgrid; align-items: baseline; }
 [data-testid="op-guide"] > li:empty { display: none; }
 [data-testid="op-guide"] kbd {
-  justify-self: start;
-  padding: 0 0.4em;
-  border: 1px solid var(--line);
+  padding: 0.125em 0.5em;
   border-radius: 4px;
   background: var(--code-bg);
   color: var(--ink);
-  font-family: inherit;
+  font-family: var(--mono);
   font-size: 0.95em;
 }
 /* 停止と、その直後の早送りの区画は、処理中だけ出す。要素は残し、停止の data-state（状態表示と同じ束縛）だけで隠す。 */
@@ -845,7 +839,6 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="log-list"] { grid-row: 4; }
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="part-review"] { grid-row: 5; }
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > div:not([data-testid]) { grid-row: 6; }
-  [data-testid="hello-root"] { padding-top: 0; border-top: 0; }
 }
 
 /* ==== ここまで画面全体 ==== */
@@ -955,14 +948,12 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 
 /* ==== ここまで app_demo ==== */
 
-/* ==== 読み上げ用のライブの欄（live-response・live-left。A11Y-6）と、キーの説明の区切りの「:」（.sh-key-sep。#2277）と、
-  題と同じ本文の先頭の見出し（.sh-same-title。step_body.rs。#2365）==== */
+/* ==== 読み上げ用のライブの欄（live-response・live-left。A11Y-6）と、キーの説明の区切りの「:」（.sh-key-sep。#2277）==== */
 /* 視覚的にだけ隠す。`hidden`・`display: none` は AX ツリーから消えて読み上げられないため使わない。 */
 /* 見える「上の『応答』」の配置は未決（docs/known-gaps.md SECOND-12）。 */
 .a11y-live,
 .sh-key-sep,
 .sh-menu-toggle > span,
-.sh-step .sh-same-title,
 .sh-review-name,
 .sh-review thead th:not(:last-child) > span {
   position: absolute;

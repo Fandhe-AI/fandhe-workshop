@@ -8,6 +8,7 @@
 // inspectDom49 の判定を変えるときは、CH-0〜CH-3 側（本試験と csp-runs・ch4-9-run）も流して確かめること。
 import { T } from './ch0-3-journey.mjs';
 import { inspectDom49 } from './ch4-9-journey.mjs';
+import { openStepBody } from './harness.mjs';
 
 // 試験用の形式 B 教材（crates/web/tests/data/ch0_3_pack）の 20 Step。題は教材と一致させる（P5 の検査が崩れを検出する）。
 export const STEPS = [
@@ -59,10 +60,11 @@ export const inspect = (page, uid, status) => page.evaluate(inspectDom49, [TITLE
 
 /**
  * 章の最初の Step に入った直後の画面を確かめる。戻りは [名前, 合否] の列で、台帳に積む。
- * 「いまやること」の固定の見出しと IR の do、本文の区画が見えて空でないこと、その Step の本文の先頭の見出しの文字が出ることを見る。
- * 教材の本文は各 Step の題を先頭の見出し（`# 題`）にしてあるので、題が見出しの要素に出ることを期待する。入力した値は扱わない。
+ * 題が見出しに出ること、「いまやること」の固定の見出しと IR の do、「解説」を開くと本文の区画が見えて空でないことを見る。
+ * 入力した値は扱わない。
  */
 export async function inspectFirstStep(page, doText, title) {
+  await openStepBody(page);
   const r = await page.evaluate(() => {
     const vis = (e) => {
       if (!e) return false;
@@ -77,7 +79,7 @@ export async function inspectFirstStep(page, doText, title) {
       doVisible: vis(doEl),
       bodyVisible: vis(body),
       bodyText: (body?.textContent ?? '').trim(),
-      headings: body ? [...body.querySelectorAll('h1, h2')].map((h) => h.textContent ?? '') : [],
+      heading: document.querySelector('h1[data-testid="step-title"]')?.textContent ?? '',
     };
   });
   return [
@@ -85,7 +87,7 @@ export async function inspectFirstStep(page, doText, title) {
     ['いまやることの見出しと do', r.doText === `いまやること${doText}`],
     ['本文の区画が見える', r.bodyVisible],
     ['本文が空でない', r.bodyText.length > 0],
-    ['本文の見出しに題が出る', r.headings.includes(title)],
+    ['題が見出しに出る', r.heading === title],
   ];
 }
 

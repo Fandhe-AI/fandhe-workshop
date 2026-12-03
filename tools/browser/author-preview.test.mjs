@@ -321,7 +321,6 @@ test('D: 本文を隠す・do を書き換えると先頭の Step の確認が�
       await waitMounted(page);
       const [uid] = FIRST_STEPS;
       const title = STEPS[0][1];
-      await page.waitForSelector('[data-testid="step-body"]');
       const pass = await inspectFirstStep(page, stepDo(uid), title);
       assert.deepEqual(pass.filter(([, ok]) => !ok), [], 'baseline must pass');
       await page.evaluate(() => { document.querySelector('[data-testid="step-body"]').hidden = true; });

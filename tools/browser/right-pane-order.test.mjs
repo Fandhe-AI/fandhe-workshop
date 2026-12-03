@@ -4,6 +4,7 @@
 //   - 右の区画が「入力と送信」→「結果（状態とログ）」の 2 群の DOM の順に並び、OS の選択は右の区画に無い（「…」のメニューの中。#2365）
 //   - 幅 1024px・1280px で見た目の縦の順も 2 群の順で、群どうしが重ならない
 //   - 停止と早送りは処理中だけ見え、終わると消える（SHELL-24）。処理中の Tab は送信 → 停止 → 早送りの順に届き、待機中は届かない
+//   - 処理中の停止は、幅 1280px・360px で送信の下に重ならずに出て、送信の左右の場所を動かさない
 //   - 処理が終わって停止・早送りのボタンが消えるとき、そのボタンにフォーカスがあれば入力欄へ移り、別の所にあれば動かない（FEND-20）
 //   - キーの説明が 1 つの一覧に 1 キー 1 項目で載り、「貼り付け」の語が右の区画に 1 か所だけ出る
 //   - 待機中に見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
@@ -79,6 +80,27 @@ const busyShown = (page) => page.evaluate((sels) => sels.map((s) => document.que
 
 const activeId = (page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
 
+// 停止が送信と同じ場所に出ると、送信の 2 度押しで止まる。
+for (const width of [1280, 360]) {
+  test(`処理中の停止は送信の下に出て、送信の場所を動かさない（${width}px）`, async () => {
+    await run(true, async (page) => {
+      const box = (sel) => page.locator(sel).boundingBox();
+      const tab = async () => { if (width < 960) await page.locator('#pane-tab-ops').click(); };
+      await tab();
+      const before = await box('[data-testid="submit-input"]');
+      await startLong(page);
+      await tab();
+      const submit = await box('[data-testid="submit-input"]');
+      const stop = await box(STOP);
+      const frame = await box('[data-testid="hello-root"]');
+      const detail = JSON.stringify({ before, submit, stop, frame });
+      assert.deepEqual([submit.x, submit.width], [before.x, before.width], detail);
+      assert.ok(stop.y >= submit.y + submit.height, detail);
+      assert.ok(stop.x >= frame.x && stop.x + stop.width <= frame.x + frame.width, detail);
+    }, { width, height: 800 });
+  });
+}
+
 for (const csp of [true, false]) {
   const label = csp ? 'あり' : 'なし';
 
@@ -100,7 +122,7 @@ for (const csp of [true, false]) {
       assert.ok(!r.ids.includes('os-select'), JSON.stringify(r.ids));
       assert.equal(r.paste, 1, JSON.stringify(r.guideItems));
       assert.deepEqual(r.guideItems, [
-        'Enter: 送信', 'Shift+Enter: 改行', 'Tab: 補完', 'Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し',
+        'Enter: 送信', 'Shift+Enter: 改行', 'Tab: 補完', 'Esc: 停止・取り消し',
         'コピー: Cmd+C', '貼り付け: Cmd+V',
       ]);
     });

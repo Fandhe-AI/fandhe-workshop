@@ -716,6 +716,15 @@ export async function closeMenu(page) {
   await page.locator(MENU).waitFor({ state: 'hidden' });
 }
 
+// Step の本文の折りたたみ（「解説」。正は crates/web/src/step_body.rs）。`do` のある Step では閉じて始まる。
+export const STEP_MORE = '[data-testid="step-more"]';
+
+// Step の本文を開く（開いていれば何もしない）。
+export async function openStepBody(page) {
+  const more = page.locator(STEP_MORE);
+  if (!(await more.evaluate((d) => d.open))) await more.locator('summary').click();
+}
+
 // 復習画面をメニューから開く。フォーカスは次の描画で「教材に戻る」へ移るので、移るまで待つ。
 export async function openReview(page) {
   await openMenu(page);

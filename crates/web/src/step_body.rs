@@ -11,9 +11,10 @@
 //! - `shell-` で始まる識別子は shell 契約の閉じた一覧が持つため使わない（契約は Step の題・本文・`do` を管轄外とする）。
 //!   `role`・`aria-*` も付けない（a11y 契約の閉じた一覧を増やさない）。
 //! - 節点が無い・現在の Step が無いときは何も出さない（fail-closed）。
-//! - 題は見出しにしない（`p`）。教材の本文は `# 題` で始まることが多く、題を `h2` にすると同じ題が `h2`・`h1` の順で
-//!   2 回読み上げられる（#2292）。見出しは本文の木だけが持つ。本文の先頭の見出しが題と同じときは、見出しを残したまま
-//!   見た目からだけ隠す（[`SAME_TITLE_CLASS`]）。
+//! - 題は見出し（`h1`）にする。本文は「解説」に畳まれ、畳んだ間は本文の見出しが読み上げから外れるため。教材の本文は
+//!   `# 題` で始まることが多く、同じ題が 2 回続かないよう、題と同じ先頭の見出しは描かない（#2292）。
+//! - 本文は `details`（「解説」）に畳む。開閉はブラウザの既定だけで、ホストは状態を持たない。`do` が無い Step では、
+//!   本文だけが手がかりなので最初から開く。
 //! - 前の Step を達成して入った直後は、題の前に「Step M を達成しました」を出す（#2291）。出す・消す規則は右の「達成」と
 //!   同じ `step_status::last_achieved` で、動きは付けない。
 //! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
@@ -71,10 +72,12 @@ pub const DO_LABEL: &str = "いまやること";
 
 /// 親の区画の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const STEP_CLASS: &str = "sh-step";
-/// 題の CSS クラス（見出しではないが見出しの大きさで出す）。
+/// 題の CSS クラス。
 pub const TITLE_CLASS: &str = "sh-step-title";
-/// 題と同じ文字の、本文の先頭の見出しに付ける CSS クラス（視覚的にだけ隠す）。
-pub const SAME_TITLE_CLASS: &str = "sh-same-title";
+/// 本文を畳む `details` の `data-testid`。
+pub const STEP_MORE_TESTID: &str = "step-more";
+/// 「解説」を開いている間だけ出す続きの文字に付ける CSS クラス（「解説を閉じる」になる）。
+pub const MORE_CLOSE_CLASS: &str = "sh-more-close";
 /// 達成の知らせの CSS クラス。
 pub const ACHIEVED_CLASS: &str = "sh-achieved";
 /// `do` の見出しの CSS クラス。
@@ -216,20 +219,36 @@ pub fn example_text(s: &Session, index: usize) -> Option<String> {
     found.into_iter().nth(index)
 }
 
-/// 本文の先頭が題と同じ文字の見出しなら、見た目からだけ隠す印を付ける。
-/// 文字だけの見出しに限る（リンクなどの操作対象を、見えないままフォーカスできる所に残さない）。
-fn mark_same_title(body: &mut [Node], title: &str) {
-    let Some(Node::Element {
+/// 本文の先頭が題と同じ文字の見出しなら外す。リンクなどを含む見出しは残す。
+fn drop_same_title(body: &mut Vec<Node>, title: &str) {
+    if let Some(Node::Element {
         tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6",
-        attrs,
         children,
-    }) = body.first_mut()
-    else {
-        return;
-    };
-    if matches!(children.as_slice(), [Node::Text(t)] if t.trim() == title.trim()) {
-        attrs.push(("class".to_owned(), SAME_TITLE_CLASS.to_owned()));
+        ..
+    }) = body.first()
+    {
+        if matches!(children.as_slice(), [Node::Text(t)] if t.trim() == title.trim()) {
+            body.remove(0);
+        }
     }
+}
+
+/// 本文を「解説」に畳む。`open` は最初から開くか。
+fn fold(body: Node, open: bool) -> Node {
+    let mut attrs = vec![("data-testid", STEP_MORE_TESTID)];
+    if open {
+        attrs.push(("open", ""));
+    }
+    let close = el(
+        "span",
+        vec![("class", MORE_CLOSE_CLASS)],
+        vec![text("を閉じる")],
+    );
+    el(
+        "details",
+        attrs,
+        vec![el("summary", vec![], vec![text("解説"), close]), body],
+    )
 }
 
 /// 題・`do`・本文を描く keyed list。親は常に描き、項目の出し入れだけで表す（要素の同一性。FEND-3）。
@@ -255,7 +274,7 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
         items.push((
             format!("title:{}", t.uid),
             el(
-                "p",
+                "h1",
                 vec![("data-testid", STEP_TITLE_TESTID), ("class", TITLE_CLASS)],
                 vec![text(t.title)],
             ),
@@ -279,7 +298,7 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
         }
         if let Some((found, doc)) = t.body {
             let mut body = crate::doc_view::render_doc(doc);
-            mark_same_title(&mut body, t.title);
+            drop_same_title(&mut body, t.title);
             if let Some(ready) = insert {
                 let mut examples = Vec::new();
                 place_insert_buttons(&mut body, &mut examples);
@@ -287,17 +306,16 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                     attrs.push((INSERT_STATE_ATTR, if ready { "ready" } else { "blocked" }));
                 }
             }
-            items.push((
-                format!("body:{}:{lv}", t.uid),
-                el(
-                    "div",
-                    vec![
-                        ("data-testid", STEP_BODY_TESTID),
-                        (BODY_LEVEL_ATTR, found.as_str()),
-                    ],
-                    body,
-                ),
-            ));
+            if !body.is_empty() {
+                let attrs = vec![
+                    ("data-testid", STEP_BODY_TESTID),
+                    (BODY_LEVEL_ATTR, found.as_str()),
+                ];
+                items.push((
+                    format!("body:{}:{lv}", t.uid),
+                    fold(el("div", attrs, body), t.do_text.is_none()),
+                ));
+            }
         }
     }
     keyed_view_or_notice("section", attrs, &STEP_BODY_FIELD, items)
