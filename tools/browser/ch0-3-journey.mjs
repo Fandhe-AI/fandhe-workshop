@@ -238,7 +238,7 @@ export function keyPaneAware(page, d, counter) {
 }
 
 // 通し。`d` の操作で教材の 20 Step を上から進める。`stopAt` の Step に入った時点で返す（指定なしは最後の達成まで）。
-// `stopAt` で止まれるのは main/st-1-3・main/st-1-4・main/st-2-1・main/st-2-6（承認と「直す」の対象が出る入力待ち。data-payload-tamper の配信する設定の場面 PS3）。
+// `stopAt` で止まれるのは main/st-1-3・main/st-1-4・main/st-1-6・main/st-2-1・main/st-2-6（承認と「直す」の対象が出る入力待ち。data-payload-tamper の配信する設定の場面 PS3）。
 // `chaptered` が真のとき（教材は `?fixture=ch0-3-chapters`）、章の境目は「次の章へ進む」のボタン 1 個を押して越える（TASK-526 2/2）。
 // 偽（既定）のときは、章の境目を無条件の `next` が越えるのを待つだけで、従来の経路から変わらない。
 // `from` が 'main/st-1-1' のとき（開始点 `s-1-1` の直接リンクで開いた画面。shell-narrow-ch1。TASK-518 2/2）は、CH-0 を飛ばして CH-1 の先頭から進める。
@@ -372,6 +372,7 @@ export async function journey(page, d, scene, L, stopAt = null, {
   await wait('main/st-1-5', plain);
   await d.point('cards/sample');
   await enter('main/st-1-6', [2, 0, 1, 1]);
+  if (stopAt === 'main/st-1-6') return;
   await d.choose('opt-right');
   await wait('main/st-1-6', [2, 0, 1, 1]);
   await d.choose('ans-restored');

@@ -13,7 +13,10 @@
 //   7. 送った文字列が「入力」の枠に書いたとおりの文字で出て、実行・危険な要素が 0 件、幅 1280px・360px で axe の違反と横スクロールが無い
 //   8. 「左の変化」の枠に、受講中の左のビューの行が「前」「後」の順に並び、前に無かった行は「後」だけに出る（#1099）。「前」の行に印の分の空きが無い
 //   9. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
-// 限界: Chromium だけ。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
+// 復元の前後（CH-1 を Step 6 まで進め、途中の Step 4 で保存した受講）では
+//   10. 再読み込みの前後（3 項目）と、書き出した履歴を別のオリジンで読み込んだ前後（5 項目）で、復習の中身が全部一致する（#1120・#1121）
+//   11. チェックポイントへの復帰の後、「左の変化」が保存の時点と一致する。再読み込みを挟んだ復帰と挟まない復帰で、復習の中身が全部一致する
+// 限界: Chromium だけ。復帰の後に残る入力・枠・確認のマークが保存の時点と違うことは、合否に使わない（#1120）。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +31,7 @@ import { DRAFT, LOG, NEXT, journey, ledger, install, mouseDriver, waitCount } fr
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
 import { ORDER, domObserver03, variantOf } from './author-preview.mjs';
 import { attachEgress, egressCounts, egressFailures } from './egress.mjs';
-import { exportByUi } from './shell-journey-trips.mjs';
+import { SAVE, RESTORE, exportByUi } from './shell-journey-trips.mjs';
 import { e4Payloads } from './xss-cases.mjs';
 
 const TOGGLE = '[data-testid="review-toggle"]';
@@ -227,3 +230,88 @@ for (const csp of [true, false]) {
     }
   });
 }
+
+// 復習を開いて、描かれた中身の全部と、行のある「左の変化」（Step の見出しつき）と、並ぶ Step の数を読み、教材の画面に戻る。
+async function readReview(page) {
+  await page.click(TOGGLE);
+  await page.locator(STEP).first().waitFor();
+  const read = await page.locator('[data-testid="review-screen"]').evaluate((root, step) => {
+    const steps = [...root.querySelectorAll(step)];
+    return {
+      count: steps.length,
+      html: root.innerHTML,
+      left: steps.flatMap((el) => [...el.querySelectorAll('dd:has(li[data-path])')].map((dd) => [el.firstElementChild.textContent, dd.innerHTML])),
+    };
+  }, STEP);
+  await page.click(TOGGLE);
+  await page.locator(PANES).waitFor();
+  return read;
+}
+
+test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 300000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));
+  try {
+    await withDeliveryCopy(async (dir) => {
+      fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')))));
+      const open = (base, fn) => withServer({ dir, base }, async (srv) => {
+        const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+        try {
+          await page.goto(`${srv.url}?start=s-1-1`);
+          await waitMounted(page);
+          await fn(page, srv.origin);
+        } finally {
+          await context.close();
+        }
+      });
+      const atStep = (page, m) => page.locator('[data-testid="shell-position"]', { hasText: `Step ${m} / 6` }).waitFor();
+      const restore = async (page) => {
+        await page.click(RESTORE);
+        await atStep(page, 4);
+      };
+      const reload = async (page, m) => {
+        await page.reload();
+        await waitMounted(page);
+        await atStep(page, m);
+      };
+      await open('/fandhe-review/', async (page, origin) => {
+        let saved;
+        const L = ledger();
+        await journey(page, mouseDriver(page), 'review-restore', L, 'main/st-1-6', {
+          from: 'main/st-1-1',
+          observe: domObserver03(),
+          onStep: async (uid, status) => {
+            if (uid !== 'main/st-1-4' || status !== 'entered') return;
+            saved = await readReview(page);
+            await reload(page, 4);
+            assert.deepEqual(await readReview(page), saved, '3 項目の再読み込みの後');
+            // 再読み込みは保存の前だけ。保存から復帰までを、再読み込みを挟まない側にする。
+            await page.click(SAVE);
+            await page.locator(RESTORE).waitFor();
+          },
+        });
+        assert.deepEqual(L.failed(), []);
+        const ahead = await readReview(page);
+        assert.deepEqual([saved.count, ahead.count], [3, 5], '復習の項目の数');
+        assert.ok(saved.left.length > 0, '保存の時点に左の変化がある');
+        assert.notDeepEqual(ahead.left, saved.left, '保存の後に左の変化が増えている');
+        const file = await exportByUi(page, tmp);
+        await restore(page);
+        const back = await readReview(page);
+        assert.deepEqual(back.left, saved.left, '復帰の後の左の変化');
+
+        await open('/another-name/', async (other, otherOrigin) => {
+          assert.notEqual(otherOrigin, origin);
+          await other.locator('[data-testid="shell-import"] input[type="file"]').setInputFiles(file);
+          await atStep(other, 6);
+          assert.deepEqual(await readReview(other), ahead, '別のオリジンで読み込んだ後');
+          await reload(other, 6);
+          assert.deepEqual(await readReview(other), ahead, '読み込んだ側の再読み込みの後');
+          await restore(other);
+          assert.deepEqual(await readReview(other), back, '再読み込みを挟まない復帰との一致');
+        });
+      });
+    });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
