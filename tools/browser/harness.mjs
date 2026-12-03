@@ -716,6 +716,15 @@ export async function closeMenu(page) {
   await page.locator(MENU).waitFor({ state: 'hidden' });
 }
 
+// Step の本文の折りたたみ（「解説」。正は crates/web/src/step_body.rs）。`do` のある Step では閉じて始まる。
+export const STEP_MORE = '[data-testid="step-more"]';
+
+// Step の本文を開く（開いていれば何もしない）。
+export async function openStepBody(page) {
+  const more = page.locator(STEP_MORE);
+  if (!(await more.evaluate((d) => d.open))) await more.locator('summary').click();
+}
+
 // 復習画面をメニューから開く。フォーカスは次の描画で「教材に戻る」へ移るので、移るまで待つ。
 export async function openReview(page) {
   await openMenu(page);
@@ -740,4 +749,21 @@ export async function openHistory(page, { keyboard = false } = {}) {
     await page.locator(HISTORY_TOGGLE).click();
   }
   await page.locator('[data-testid="shell-export"]').waitFor({ state: 'visible' });
+}
+
+// 復習画面の後ろに隠れた教材の部品へ、打鍵・Enter・送信・停止を DOM の事象で送る（隠れた部品は Playwright の操作では押せない）。
+// after は 1 つ送るたびに名前つきで呼ぶ。
+export async function sendBehindReview(page, text, after) {
+  const input = page.locator('[data-testid="draft-input"]');
+  const type = () => input.evaluate((el, v) => { el.value = v; el.dispatchEvent(new InputEvent('input', { bubbles: true })); }, text);
+  const ops = {
+    typing: type,
+    enter: () => input.dispatchEvent('keydown', { key: 'Enter' }),
+    'submit-click': async () => { await type(); await page.locator('[data-testid="submit-input"]').dispatchEvent('click'); },
+    'stop-click': () => page.locator('[data-testid="stop-btn"]').dispatchEvent('click'),
+  };
+  for (const [name, send] of Object.entries(ops)) {
+    await send();
+    await after(`review ${name}`);
+  }
 }
