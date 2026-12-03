@@ -1,4 +1,4 @@
-//! 章の完了後の「次の章へ進む」（SHELL-10・INTRO-3。TASK-526 1/2）の導出と描画。
+//! 章の完了後の「次の章へ進む」（SHELL-10・INTRO-3。TASK-526 1/2）と「この章を振り返る」（#1096）の導出と描画。
 //!
 //! 呼び出し元は `host::EngineHost` だけで、`view` が [`next_chapter_list`] を右のエリアの末尾（登録した部品の後ろ。
 //! 仮置き。最終の配置は TASK-534・TASK-548）に置き、`update` が前後の提示を [`next_chapter`] で比べて
@@ -13,7 +13,9 @@
 //! 4. 次の章があり、その最初の Step を指す開始点が IR にある（途中の Step を指す開始点へは代えない）。D-67（SHELL-12）は試行で配る IR から範囲外の開始点を除くので、
 //!    開始点が無い章へは出さない。モジュールの展開で生える `#` を含む開始点は章の入口ではないので選ばない。
 //!
-//! 受講者の画面には全 Step 分の「移動: …」ボタンを出さない。本モジュールの出すボタンは 0 か 1 個である。
+//! 「この章を振り返る」は 1〜3 が成り立てば出す（次の章が無い最後の章でも振り返れる）。押下は復習画面を開くだけで、状態は変えない。
+//!
+//! 受講者の画面には全 Step 分の「移動: …」ボタンを出さない。本モジュールの出す「次の章へ進む」は 0 か 1 個である。
 //!
 //! 押下（TASK-526 2/2）は `host::decode_action` が payload を包み、`update` が [`press_target`] で今の提示と完全一致するときだけ
 //! 次の章の入口を開始点として `Control::Begin` で始める（SAFE-33。`start_select` と同じ方針）。payload は DOM 上で書き換えられうるので、
@@ -33,7 +35,7 @@
 //! 教材由来の文字列（題・開始点の ID）は文字ノードと属性値にだけ入れ、既定のエスケープを通す（SAFE-11）。
 
 use fandhe_frontend_core::{el, text, Node};
-use fandhe_workshop_contract::ir::Ir;
+use fandhe_workshop_contract::ir::{self, Ir};
 use fandhe_workshop_core::instance;
 use fandhe_workshop_core::start_gate::check_start;
 use fandhe_workshop_core::step_status::StepStatus;
@@ -43,6 +45,7 @@ use crate::artifact_view::{ACTION_ATTR, PAYLOAD_ATTR};
 use crate::export_notice::is_main_final;
 use crate::list_policy::keyed_view_or_notice;
 use crate::parts::{FieldKind, PartField};
+use crate::review_screen::{ACTION_REVIEW_CHAPTER, REVIEW_CHAPTER_LABEL, REVIEW_CHAPTER_TESTID};
 use crate::shell::{next_chapter_label, NEXT_CHAPTER_TESTID};
 
 /// 「次の章へ進む」の action の名前。`host::decode_action` が payload（開始点の ID）を包み、`update` が [`press_target`] で照合する。
@@ -68,6 +71,9 @@ pub const NEXT_CHAPTER_FIELD: PartField = PartField {
     kind: FieldKind::KeyedList,
 };
 
+/// 章の終わりのボタンを並べる親のクラス。`static/app.css` の同名のクラスと一致させる。
+pub const CHAPTER_END_CLASS: &str = "sh-chapter-end";
+
 /// 提示する次の章の入口。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextChapter {
@@ -77,8 +83,22 @@ pub struct NextChapter {
     pub title: String,
 }
 
-/// 今の状態で提示する次の章。出さないときは `None`。
-pub fn next_chapter(ir: &Ir, state: &SessionState) -> Option<NextChapter> {
+/// 章の終わりの提示。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChapterEnd {
+    /// 次の章の入口。最後の章などで進めないときは `None`。
+    pub next: Option<NextChapter>,
+}
+
+/// 章の終わりにいるときの提示。終わりでなければ `None`。
+pub fn chapter_end(ir: &Ir, state: &SessionState) -> Option<ChapterEnd> {
+    ended_step(ir, state).map(|_| ChapterEnd {
+        next: next_chapter(ir, state),
+    })
+}
+
+/// 達成済みの、章の最後の Step。処理中は `None`。
+fn ended_step<'a>(ir: &'a Ir, state: &SessionState) -> Option<&'a ir::Node> {
     if state.run.busy.is_some() {
         return None;
     }
@@ -90,7 +110,12 @@ pub fn next_chapter(ir: &Ir, state: &SessionState) -> Option<NextChapter> {
     if instance::status_of(ir, &state.run, uid) != StepStatus::Achieved {
         return None;
     }
-    let current = ir.nodes.iter().find(|n| n.uid == uid.0)?;
+    ir.nodes.iter().find(|n| n.uid == uid.0)
+}
+
+/// 今の状態で提示する次の章。出さないときは `None`。
+pub fn next_chapter(ir: &Ir, state: &SessionState) -> Option<NextChapter> {
+    let current = ended_step(ir, state)?;
     // 章の順序は `main` の節点に `unit` が初めて現れる順。
     let mut units: Vec<&str> = Vec::new();
     for n in ir.nodes.iter().filter(|n| n.scope == "main") {
@@ -124,10 +149,11 @@ pub fn next_chapter(ir: &Ir, state: &SessionState) -> Option<NextChapter> {
     })
 }
 
-/// 「次の章へ進む」の keyed list（項目は 0 か 1 件）。親は常に描き、項目の出し入れだけで表す（FEND-3）。
+/// 「次の章へ進む」と「この章を振り返る」の keyed list（項目は 0〜2 件）。親は常に描き、項目の出し入れだけで表す（FEND-3）。
 /// 項目の要素はボタンそのもので、フォーカスを保つため子にしない。
-pub fn next_chapter_list(offer: Option<&NextChapter>) -> Node {
-    let items = offer
+pub fn next_chapter_list(end: Option<&ChapterEnd>) -> Node {
+    let mut items: Vec<_> = end
+        .and_then(|e| e.next.as_ref())
         .map(|o| {
             let label = next_chapter_label(&o.title);
             let button = el(
@@ -140,10 +166,29 @@ pub fn next_chapter_list(offer: Option<&NextChapter>) -> Node {
                 ],
                 vec![text(&label)],
             );
-            vec![(o.start_id.clone(), button)]
+            (o.start_id.clone(), button)
         })
-        .unwrap_or_default();
-    keyed_view_or_notice("div", Vec::new(), &NEXT_CHAPTER_FIELD, items)
+        .into_iter()
+        .collect();
+    if end.is_some() {
+        let button = el(
+            "button",
+            vec![
+                ("type", "button"),
+                ("data-testid", REVIEW_CHAPTER_TESTID),
+                (ACTION_ATTR, ACTION_REVIEW_CHAPTER),
+            ],
+            vec![text(REVIEW_CHAPTER_LABEL)],
+        );
+        // `#` を含む開始点は選ばないので、開始点の ID と重ならない。
+        items.push(("#review".to_owned(), button));
+    }
+    keyed_view_or_notice(
+        "div",
+        vec![("class", CHAPTER_END_CLASS)],
+        &NEXT_CHAPTER_FIELD,
+        items,
+    )
 }
 
 #[cfg(test)]
@@ -162,7 +207,7 @@ mod tests {
             start_id: "s-1".into(),
             title: "<b>題</b>".into(),
         };
-        let n = next_chapter_list(Some(&o));
+        let n = next_chapter_list(Some(&ChapterEnd { next: Some(o) }));
         let s = format!("{n:?}");
         assert_eq!(s.matches(NEXT_CHAPTER_TESTID).count(), 1, "{s}");
         assert!(s.contains("次の章へ進む: "), "{s}");

@@ -5,27 +5,68 @@
 //   2. axe の違反が 0 件、ページの横スクロールが無く、ボタンが 24×24 CSS ピクセル以上
 //   3. 「教材に戻る」と Esc のどちらでも、開く前の教材の画面に戻り、フォーカスはボタンに残る
 //   4. 本文へ Tab で移ってから Esc で閉じると、フォーカスはボタンに戻る
+// CH-1 の終わりでは、1280px・360px で「この章を振り返る」を押すと
+//   5. 同じ復習画面が、CH-1 の最初の枠の頭が見える位置から始まる
+//   6. 「教材に戻る」と Esc のどちらでも、押したボタンが画面内にあってフォーカスを持つ
 // 限界: Chromium だけ。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchBrowser, channelFromEnv } from './harness.mjs';
 import { runAxe, withDeliveryPage } from './axe.mjs';
-import { journey, ledger, install, mouseDriver } from './ch0-3-journey.mjs';
+import { NEXT, journey, ledger, install, mouseDriver } from './ch0-3-journey.mjs';
 import { ORDER, domObserver03 } from './author-preview.mjs';
 
 const TOGGLE = '[data-testid="review-toggle"]';
 const STEP = '[data-testid="review-step"]';
 const PANES = '.sh-panes';
+const CHAPTER = '[data-testid="review-chapter"]';
 let browser;
 
 before(async () => { browser = await launchBrowser({ channel: channelFromEnv() }); });
 after(async () => { await browser?.close(); });
 
+// CH-1 の終わりで「この章を振り返る」を押して戻る。journey の章の境目（「次の章へ進む」を押す前）で呼ぶ。
+async function reviewChapter(page) {
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 360) await page.getByRole('tab', { name: '操作' }).click();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px で横スクロールが無い`);
+    const box = await page.locator(CHAPTER).boundingBox();
+    assert.ok(box.width >= 24 && box.height >= 24, JSON.stringify(box));
+    assert.deepEqual((await runAxe(page)).violations, [], `${width}px`);
+    for (const close of [() => page.click(TOGGLE), () => page.keyboard.press('Escape')]) {
+      await page.click(CHAPTER);
+      await page.locator(STEP).first().waitFor();
+      const seen = await page.evaluate(([step, n]) => {
+        const s = document.querySelectorAll(step)[n];
+        const top = s.parentElement.getBoundingClientRect().top;
+        return { from: s.getBoundingClientRect().top - top, height: s.parentElement.clientHeight, scrolled: s.parentElement.scrollTop };
+      }, [STEP, ORDER.indexOf('main/st-1-1')]);
+      assert.ok(seen.scrolled > 0 && seen.from > -1 && seen.from < seen.height / 2, `${width}px で章の最初の枠から始まる: ${JSON.stringify(seen)}`);
+      await close();
+      await page.locator(PANES).waitFor();
+      await page.waitForFunction((sel) => {
+        const el = document.querySelector(sel);
+        const b = el.getBoundingClientRect();
+        return el === document.activeElement && b.top >= 0 && b.bottom <= window.innerHeight;
+      }, CHAPTER, { timeout: 5000 }).catch(() => assert.fail(`${width}px で閉じた後、押したボタンの位置に戻らない`));
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
 test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れる（#1096）', { timeout: 300000 }, async () => {
   await withDeliveryPage(browser, { width: 1280, height: 800 }, async (page) => {
     await install(page);
-    await journey(page, mouseDriver(page), 'review-screen', ledger(), null, { chaptered: true, observe: domObserver03() });
+    await journey(page, mouseDriver(page), 'review-screen', ledger(), null, {
+      chaptered: true,
+      observe: domObserver03(),
+      beforeNext: async (last) => {
+        await page.locator(NEXT).waitFor();
+        if (last === 'main/st-1-6') await reviewChapter(page);
+      },
+    });
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 800 });
       const lesson = await page.locator(PANES).innerText();

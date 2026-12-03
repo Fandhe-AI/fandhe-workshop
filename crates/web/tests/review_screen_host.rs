@@ -1,12 +1,13 @@
 //! 復習画面と開閉のボタンの試験（REVIEW-13、#1096）。
 //!
-//! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、文字のエスケープ、開閉で状態とログが変わらないこと
+//! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、文字のエスケープ、開閉で状態とログが変わらないこと、
+//!   章の終わりのボタンで開いて戻ること
 //! - 限界: 履歴を開いて閉じることは `version_notice.rs`、中身の導出は `crates/core/tests/review_content.rs` が確かめる
 //! - 範囲外: 見た目・幅・隠す範囲（`tools/browser/review-screen.test.mjs`）
 //!
 //! 試験では `unwrap` を使ってよい。
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -19,6 +20,7 @@ use fandhe_workshop_core::input::{Input, Op};
 use fandhe_workshop_core::projection::ReviewChange;
 use fandhe_workshop_core::review_content::{ReviewInput, ReviewStep};
 use fandhe_workshop_core::session::SessionState;
+use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::Element;
 use fandhe_workshop_core::{load_ir, Session};
 use fandhe_workshop_web::engine_parts::standard_registry;
@@ -51,6 +53,14 @@ fn host() -> EngineHost {
     EngineHost::with_session(session(), standard_registry()).unwrap()
 }
 
+/// フォーカスの通知の記録（`true` は章の終わりのボタンへ）。
+fn focus_log(h: &mut EngineHost) -> Rc<RefCell<Vec<bool>>> {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let l = Rc::clone(&log);
+    h.set_review_focus_request(Box::new(move |end| l.borrow_mut().push(end)));
+    log
+}
+
 fn step(method: CheckMethod, first: FirstAnswer, re: Reselection, max_hint: u32) -> ReviewStep {
     ReviewStep {
         step: StepUid("main/st-1".into()),
@@ -70,7 +80,7 @@ fn step(method: CheckMethod, first: FirstAnswer, re: Reselection, max_hint: u32)
 
 /// 凡例を除いた、Step の枠の HTML。
 fn html(step: ReviewStep) -> String {
-    let node = review_screen(Some(&session()), Some(&Ok(vec![step])));
+    let node = review_screen(Some(&session()), Some(&Ok(vec![step])), false);
     let all = render(&node);
     all.split_once("<section").unwrap().1.to_owned()
 }
@@ -133,6 +143,11 @@ fn empty_frames_say_so_and_untrusted_text_is_escaped() {
             input: Input::Cancel,
             label: None,
         },
+        ReviewInput {
+            event: 2,
+            input: Input::Choice("c-1".into()),
+            label: None,
+        },
     ];
     s.changes = vec![ReviewChange {
         path: "a".into(),
@@ -142,15 +157,14 @@ fn empty_frames_say_so_and_untrusted_text_is_escaped() {
     let h = html(s);
     assert!(!h.contains("<img"), "{h}");
     assert!(h.contains("未着手 → 完了"), "{h}");
+    assert!(h.contains("選んだ答え: "), "{h}");
     assert_eq!(h.matches("&lt;img").count(), 2, "{h}");
 }
 
 #[test]
 fn toggle_and_esc_only_change_what_is_shown() {
     let mut h = host();
-    let focus = Rc::new(Cell::new(0));
-    let c = Rc::clone(&focus);
-    h.set_review_focus_request(Box::new(move || c.set(c.get() + 1)));
+    let focus = focus_log(&mut h);
     h.update(HostAction::Engine(Op::Input(Input::Command(
         "/help".into(),
     ))));
@@ -169,7 +183,62 @@ fn toggle_and_esc_only_change_what_is_shown() {
     h.update(HostAction::ToggleReview);
     h.update(HostAction::ToggleReview);
     assert!(!open(&h));
-    assert_eq!(focus.get(), 1, "フォーカスの戻しは Esc で閉じたときだけ");
+    assert_eq!(*focus.borrow(), [false, false], "閉じたら上部のボタンへ");
     let s = h.model().session().unwrap();
     assert_eq!((s.state(), s.log().len()), (&state, log));
+}
+
+/// 最後の Step を達成した（章の終わりの）ホスト。次の章は無い。
+fn ended_host() -> EngineHost {
+    let s = session();
+    let mut ir = s.ir().clone();
+    let mut state = s.state().clone();
+    let uid = state.run.current.clone().unwrap();
+    for n in &mut ir.nodes {
+        if n.uid == uid.0 {
+            n.step.is_final = true;
+        }
+    }
+    state.run.busy = None;
+    let slice = state.run.slices.entry(uid.root()).or_default();
+    slice.status.insert(uid, StepStatus::Achieved);
+    EngineHost::with_session(Session::from_state(ir, state), standard_registry()).unwrap()
+}
+
+#[test]
+fn chapter_end_button_opens_the_same_screen_and_returns_to_itself() {
+    let press = || EngineHost::decode_action("review-chapter", "").unwrap();
+    let open = |h: &EngineHost| render_component_html(h).contains("教材に戻る");
+    assert!(EngineHost::decode_action("review-chapter", "x").is_none());
+
+    let mut h = host();
+    assert!(!render_component_html(&h).contains("この章を振り返る"));
+    h.update(press());
+    assert!(!open(&h), "章の終わりでなければ開かない");
+
+    let mut h = ended_host();
+    let focus = focus_log(&mut h);
+    assert!(render_component_html(&h).contains("この章を振り返る"));
+    let state = h.model().session().unwrap().state().clone();
+    for close in [
+        EngineHost::decode_action("esc", "Escape").unwrap(),
+        HostAction::ToggleReview,
+    ] {
+        focus.borrow_mut().clear();
+        h.update(press());
+        assert!(open(&h));
+        h.update(press());
+        assert!(open(&h), "開いている間の再送は何もしない");
+        h.update(close);
+        assert!(!open(&h));
+        assert_eq!(
+            *focus.borrow(),
+            [false, true],
+            "開いたら上部、閉じたら章の終わりへ"
+        );
+    }
+    assert_eq!(h.model().session().unwrap().state(), &state);
+
+    h.update(HostAction::ToggleReview);
+    assert!(!render_component_html(&h).contains("sh-review-start"));
 }

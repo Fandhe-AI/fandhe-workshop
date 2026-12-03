@@ -409,6 +409,11 @@ button {
 .sh-review section { margin-top: 0.75rem; padding: 0.25rem 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); }
 .sh-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0; }
 .sh-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 章の終わりから開いたときに見せ始める Step。読めないブラウザでは先頭から始まる。 */
+.sh-review-start { scroll-initial-target: nearest; }
+.sh-chapter-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.sh-chapter-end:not(:empty) { margin-top: 0.75rem; }
+[data-testid="review-chapter"] { border-color: var(--line); color: var(--sub); }
 
 /* 左右の領域を枠で囲む。左を sticky などでスクロールの入れ物にしない（中に操作対象が無い Step では
   入れ物が Tab の止まり先になる。tab-trap の C3）。 */
