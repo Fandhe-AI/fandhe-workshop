@@ -6,7 +6,9 @@
 //!
 //! 試験では `unwrap` を使ってよい。
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_wasm_full::render_component_html;
@@ -146,6 +148,9 @@ fn empty_frames_say_so_and_untrusted_text_is_escaped() {
 #[test]
 fn toggle_and_esc_only_change_what_is_shown() {
     let mut h = host();
+    let focus = Rc::new(Cell::new(0));
+    let c = Rc::clone(&focus);
+    h.set_review_focus_request(Box::new(move || c.set(c.get() + 1)));
     h.update(HostAction::Engine(Op::Input(Input::Command(
         "/help".into(),
     ))));
@@ -164,6 +169,7 @@ fn toggle_and_esc_only_change_what_is_shown() {
     h.update(HostAction::ToggleReview);
     h.update(HostAction::ToggleReview);
     assert!(!open(&h));
+    assert_eq!(focus.get(), 1, "フォーカスの戻しは Esc で閉じたときだけ");
     let s = h.model().session().unwrap();
     assert_eq!((s.state(), s.log().len()), (&state, log));
 }

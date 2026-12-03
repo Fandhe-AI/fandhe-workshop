@@ -931,6 +931,8 @@ pub struct EngineHost {
     pane_focus_request: Option<DraftSyncRequest>,
     /// Step に入ったとき、右の主操作へフォーカスを移す要求の通知先。未設定なら通知しない（TASK-379 の決定。TASK-457）。
     step_focus_request: Option<DraftSyncRequest>,
+    /// 復習画面を Esc で閉じたとき、開閉のボタンへフォーカスを戻す要求の通知先。未設定なら通知しない。
+    review_focus_request: Option<DraftSyncRequest>,
     /// この `update` の中で Step に入ったか（`step_engine` と `install_recorded` が立てる。spec の D-119）。
     step_entered: bool,
     /// 履歴が変わったときの通知先（変更の後の遅延保存。TASK-318）。未設定なら通知しない。
@@ -1095,6 +1097,7 @@ impl EngineHost {
             draft_select_pending: false,
             pane_focus_request: None,
             step_focus_request: None,
+            review_focus_request: None,
             step_entered: false,
             save_request: None,
             save_cancel: None,
@@ -1276,6 +1279,7 @@ impl EngineHost {
             draft_select_pending: false,
             pane_focus_request: None,
             step_focus_request: None,
+            review_focus_request: None,
             step_entered: false,
             save_request: None,
             save_cancel: None,
@@ -1741,6 +1745,11 @@ impl EngineHost {
     /// Step に入った `update` の末尾から呼ばれ、Runtime にも App にも触れてはならない。
     pub fn set_step_focus_request(&mut self, f: DraftSyncRequest) {
         self.step_focus_request = Some(f);
+    }
+
+    /// 復習画面を Esc で閉じたとき、開閉のボタンへフォーカスを戻す通知先を結ぶ。閉じる `update` の中から呼ばれ、Runtime にも App にも触れてはならない。
+    pub fn set_review_focus_request(&mut self, f: DraftSyncRequest) {
+        self.review_focus_request = Some(f);
     }
 
     /// 拒否で残した下書きを、まだ選択するべきか。glue が選択の直前に読む（読み取り専用）。
@@ -3628,7 +3637,13 @@ impl Component for EngineHost {
             }
             HostAction::Input(HelloAction::Submit) => self.submit(),
             // 復習画面の Esc は閉じるだけで、停止・取り消しを core へ送らない。
-            HostAction::Input(HelloAction::Esc) if self.review.is_some() => self.close_review(),
+            // フォーカスのある本文ごと消えるため、残るボタンへ戻させる。
+            HostAction::Input(HelloAction::Esc) if self.review.is_some() => {
+                self.close_review();
+                if let Some(f) = self.review_focus_request.as_ref() {
+                    f();
+                }
+            }
             HostAction::Input(HelloAction::Esc) => {
                 let busy = self.is_busy();
                 let composing = self.composing_marker();

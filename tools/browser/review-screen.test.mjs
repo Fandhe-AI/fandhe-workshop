@@ -4,6 +4,7 @@
 //   1. Step ごとに 3 つの枠（入力・左の変化・確認結果）が並び、教材の画面は見えず、「教材に戻る」が見える
 //   2. axe の違反が 0 件、ページの横スクロールが無く、ボタンが 24×24 CSS ピクセル以上
 //   3. 「教材に戻る」と Esc のどちらでも、開く前の教材の画面に戻り、フォーカスはボタンに残る
+//   4. 本文へ Tab で移ってから Esc で閉じると、フォーカスはボタンに戻る
 // 限界: Chromium だけ。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
@@ -50,6 +51,18 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
         assert.equal(await page.locator(PANES).innerText(), lesson, `${key} で開く前の画面に戻る`);
         assert.ok(await page.locator(TOGGLE).evaluate((el) => el === document.activeElement), `${key} の後もフォーカスがボタンに残る`);
       }
+
+      await page.keyboard.press('Enter');
+      const body = page.locator('[data-testid="review-screen"] > [tabindex="0"]');
+      await body.waitFor();
+      // ボタンと本文の間にある上部の操作の数は場面で変わるため、本文に着くまで Tab を押す。
+      const inBody = () => body.evaluate((el) => el === document.activeElement);
+      for (let i = 0; i < 30 && !(await inBody()); i += 1) await page.keyboard.press('Tab');
+      assert.ok(await inBody(), 'Tab で本文に着く');
+      await page.keyboard.press('Escape');
+      await page.locator(PANES).waitFor();
+      await page.waitForFunction((sel) => document.activeElement === document.querySelector(sel), TOGGLE, { timeout: 5000 })
+        .catch(() => assert.fail(`${width}px で本文から Esc で閉じた後、フォーカスがボタンに戻らない`));
     }
   });
 });
