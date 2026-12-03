@@ -28,7 +28,7 @@
 //!
 //! - 前後の比較を見せたこと（`ComparisonShown`）。対応するイベントが無いため作らず、導いた記録の
 //!   `after_comparison` は常に `false` になる（`docs/known-gaps.md` GUIDE-18）
-//! - IR からの `CheckTarget` の作成（TASK-47）、自力の数え方（`lo_first_answer`、GUIDE-11・GUIDE-12 の後続）
+//! - IR からの `CheckTarget` の作成（復習の分は [`crate::review_content`]）、自力の数え方（`lo_first_answer`、GUIDE-11・GUIDE-12 の後続）
 //! - 確定の後の観測を捨てる規則（`derive_records` が持つ）
 //!
 //! 不変条件。全域で panic しない。決定的で I/O を持たない。`step` は教材と履歴に由来する未信頼の文字列で、
@@ -38,9 +38,8 @@ use fandhe_workshop_contract::confirm_spec::ConfirmKind;
 use fandhe_workshop_contract::ir::{Ir, Step};
 use fandhe_workshop_contract::judgment::Judgment;
 use fandhe_workshop_contract::lo_check::{
-    derive_records, CheckObservation, CheckTarget, LoCheckRecord,
+    derive_records, CheckMethod, CheckObservation, CheckTarget, LoCheckRecord,
 };
-use serde_json::Value;
 
 use crate::event::Event;
 use crate::history_replay::{replay_with, ReplayError};
@@ -56,25 +55,28 @@ pub struct AnswerPhase {
     step: String,
 }
 
-/// 確認の方式に合う入力か。`kind` の読みは確認の判定と同じ（`confirm` が無ければ `approve`）。
-fn fits_method(step: &Step, input: &Input) -> bool {
+/// Step の確認の方式。`kind` の読みは確認の判定と同じ（`confirm` が無ければ `approve`）。`none`・読めない宣言は `None`。
+pub(crate) fn check_method(step: &Step) -> Option<CheckMethod> {
     let kind = match step.confirm.as_ref() {
         None => ConfirmKind::Approve,
-        Some(decl) => match decl
-            .get("kind")
-            .and_then(Value::as_str)
-            .and_then(ConfirmKind::from_str_opt)
-        {
-            Some(k) => k,
-            None => return false,
-        },
+        Some(decl) => ConfirmKind::from_str_opt(decl.get("kind")?.as_str()?)?,
     };
+    match kind {
+        ConfirmKind::Answer => Some(CheckMethod::Answer),
+        ConfirmKind::PointAt => Some(CheckMethod::PointAt),
+        ConfirmKind::Approve => Some(CheckMethod::Approve),
+        ConfirmKind::None => None,
+    }
+}
+
+/// 確認の方式に合う入力か。
+fn fits_method(step: &Step, input: &Input) -> bool {
     matches!(
-        (kind, input),
-        (ConfirmKind::Answer, Input::Choice(_))
-            | (ConfirmKind::PointAt, Input::Ui { .. })
+        (check_method(step), input),
+        (Some(CheckMethod::Answer), Input::Choice(_))
+            | (Some(CheckMethod::PointAt), Input::Ui { .. })
             | (
-                ConfirmKind::Approve,
+                Some(CheckMethod::Approve),
                 Input::Approval {
                     decision: Decision::Approve,
                     ..
