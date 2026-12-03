@@ -364,7 +364,7 @@ fn 教材が無いホストは題を出さず枠の適合を保つ() {
     assert!(only(&v, "step-title").is_none());
 }
 
-// --- 本文の「例」の「入力欄に入れる」ボタン（TERM-37。#997）。範囲と限界は docs/testing.md 5.580 ---
+// --- 本文の「例」の「入力欄に入れる」ボタン（TERM-37。#997）。範囲と限界は docs/testing.md 5.581 ---
 
 fn code(lang: Option<&str>, t: &str) -> Value {
     match lang {
