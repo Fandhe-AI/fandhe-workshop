@@ -350,6 +350,7 @@ test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 30
           },
         });
         assert.deepEqual(L.failed(), []);
+        assert.match(saved.html, /<h2>復習<\/h2><p>これより前の記録はありません<\/p>/, 'CH-1 から始めた記録（#1109）');
         const ahead = await readReview(page);
         assert.deepEqual([saved.count, ahead.count], [3, 5], '復習の項目の数');
         assert.ok(saved.left.length > 0, '保存の時点に左の変化がある');
