@@ -87,7 +87,7 @@ pub const PANES_CLASS: &str = "sh-panes";
 ///
 /// 網羅的に `match` し、種類が増えたらコンパイルで気づけるようにする。左は成果物だけで、他は右（操作）に置く。
 /// `Review` の置き場は暫定で、REVIEW-10 の担当が決めたら、ここの 1 行を移す。チェックポイントの操作は host が registry の外で
-/// 上部の `shell-checkpoint` に描く（TASK-529）ので、`Checkpoints` の DisplayPart は未登録で、この行は使われない。
+/// `shell-checkpoint` に描く（TASK-529）ので、`Checkpoints` の DisplayPart は未登録で、この行は使われない。
 pub fn pane_of(kind: PartKind) -> PaneMount {
     match kind {
         PartKind::ArtifactView => PaneMount::Left,

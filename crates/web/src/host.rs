@@ -2753,9 +2753,9 @@ impl EngineHost {
         if !self.dirty.contains(&NEXT_CHAPTER_FIELD.name) {
             self.dirty.push(NEXT_CHAPTER_FIELD.name);
         }
-        // 上部のチェックポイントの操作も registry の外にある。前の教材の項目を DOM から消すため明示して積む（TASK-529）。
+        // チェックポイントの操作も registry の外にある。前の教材の項目を DOM から消すため明示して積む（TASK-529）。
         self.mark_checkpoint_ops();
-        // 上部のヒントの操作も registry の外にある。前の教材の項目を DOM から消すため明示して積む（TASK-530）。
+        // ヒントの操作も registry の外にある。前の教材の項目を DOM から消すため明示して積む（TASK-530）。
         if !self.dirty.contains(&HINT_OPS_FIELD.name) {
             self.dirty.push(HINT_OPS_FIELD.name);
         }
@@ -3537,14 +3537,6 @@ impl EngineHost {
         }
     }
 
-    /// 2 つの領域の上に置く、いまやること（Step の題・`do`・本文）と「次の章へ進む」（#2365）。
-    fn lead_nodes(&self) -> [Node; 2] {
-        [
-            self.step_text_node(),
-            next_chapter_list(self.chapter_end_offer().as_ref()),
-        ]
-    }
-
     /// 右のエリア（操作）の列。2 つの群を「入力と送信」「結果」の順に並べる（#2295）。
     /// - 入力と送信: 入力欄の `main`（入力欄・送信・処理中だけ見える停止と早送り（SHELL-24）・操作の説明）
     /// - 結果: 右に置く部品を登録順に並べ、ログの部品（状態表示とログ）の直後に送信済みの一覧（`log-list`）を置く
@@ -3591,22 +3583,15 @@ impl EngineHost {
                 .view(PartKind::ArtifactView, &self.model)
                 .into_iter()
                 .collect(),
-            // いまやることと「次の章へ進む」は入力のタブにだけ出るため（`static/app.css`）、入力の領域に数える。
-            PaneTab::Ops => {
-                let mut shown = self.lead_nodes().to_vec();
-                shown.extend(
-                    self.right_column(
-                        self.registry
-                            .views(&self.model)
-                            .into_iter()
-                            .filter(|(k, _)| {
-                                crate::shell_frame::pane_of(*k) == crate::shell::PaneMount::Right
-                            })
-                            .collect(),
-                    ),
-                );
-                shown
-            }
+            PaneTab::Ops => self.right_column(
+                self.registry
+                    .views(&self.model)
+                    .into_iter()
+                    .filter(|(k, _)| {
+                        crate::shell_frame::pane_of(*k) == crate::shell::PaneMount::Right
+                    })
+                    .collect(),
+            ),
         };
         nodes.iter().filter_map(strip).collect()
     }
@@ -4278,7 +4263,9 @@ impl Component for EngineHost {
         }
         let left = vec![el("div", vec![("data-testid", "workshop-parts")], left)];
         let right = self.right_column(right_parts);
-        let [step_text, next_chapter] = self.lead_nodes();
+        // 2 つの領域の上に置く、いまやること（Step の題・`do`・本文）と「次の章へ進む」。どちらのタブでも見える（#2365）。
+        let step_text = self.step_text_node();
+        let next_chapter = next_chapter_list(self.chapter_end_offer().as_ref());
         let [tablist, panes] =
             crate::shell_frame::frame(left, right, self.pane, &self.pane_changed, self.wide);
         let shown = self.export_result.as_ref().map(|r| match r {
@@ -4290,13 +4277,8 @@ impl Component for EngineHost {
             },
             ExportShown::Status(m) => ExportResult::Status(m),
         });
-        // 上部の区画の中身は教材名・位置とチェックポイントの操作（TASK-529）。
-        let top_children = vec![
-            self.top_place_node(),
-            checkpoint_section(&self.checkpoint_offer()),
-            hint_section(&self.hint_offer()),
-            menu_toggle(),
-        ];
+        // 上部の区画の中身は教材名・位置とメニューのボタン。
+        let top_children = vec![self.top_place_node(), menu_toggle()];
         let mut menu = vec![history_ops(shown.as_ref(), self.model.view_only.is_some())];
         menu.extend(self.input.settings_view());
         menu.push(checkpoint_list(&self.checkpoint_offer()));
@@ -4326,9 +4308,12 @@ impl Component for EngineHost {
                 }
                 (s, review) => review_screen(s, review, self.review_from_chapter_end),
             },
-            tablist,
+            // 見た目の順（題 → ヒント → タブ → 保存 → 端末の枠）に置き、Tab の順をそろえる（#2365）。
             step_text,
+            hint_section(&self.hint_offer()),
             next_chapter,
+            tablist,
+            checkpoint_section(&self.checkpoint_offer()),
             panes,
         ];
         // 読み上げ用のライブの欄は panes の後ろに置く（仮置き。最終の配置は TASK-534）。tabpanel の外にある（A11Y-6）。

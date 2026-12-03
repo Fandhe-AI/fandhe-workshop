@@ -6,6 +6,8 @@
 //
 // 幅 960px 以上の配置（#2365）も確かめる。上から題・2 つの領域の順で、端末の枠の中は「状態の行 → ログ → 入力」の順に並び、
 // 「ここまでを保存」が枠の右上に入り、見えている文字と操作が互いに重ならない。幅 960px・1280px と、文字を 200% にした 1280px で見る。
+// 幅 960px 未満（900px・360px・320px と、文字を 200% にした 360px）では、題 → ヒント → 入力と結果のタブ → 端末の枠の順に 1 列に並び、
+// 押す所が 44px 以上で、Tab の順が見た目の上から下への順と同じことを見る。
 // 限界: CH-1 を開いた直後だけ。処理中・完了の画面の重なりは見ない。文字の 200% は html の font-size で作る。
 //
 // 入力: 環境変数 FANDHE_WEB_DIR（tools/build-web.sh が出力した配信設定のディレクトリ）と FANDHE_WEB_TEST_DIR（TEST_HOOKS=1。題のある教材を
@@ -92,8 +94,9 @@ test('対照: 幅 959px では tablist が見え、見える領域はちょう�
   });
 });
 
-for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2]]) {
-  test(`幅 ${width}px・文字 ${scale * 100}% で、題の下に結果と端末の枠が並び、部品が重ならない（#2365）`, async () => {
+for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2], [900, 1], [360, 1], [320, 1], [360, 2]]) {
+  const wide = width >= 960;
+  test(`幅 ${width}px・文字 ${scale * 100}% で、題の下に${wide ? '結果と端末の枠' : 'タブと端末の枠'}が並び、部品が重ならない（#2365）`, async () => {
     await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
       const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 800 } });
       await page.goto(`${srv.url}?fixture=ch0-3-chapters&start=s-1-1`);
@@ -116,6 +119,10 @@ for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2]]) {
           },
           frame: id('shell-right'),
           left: id('shell-left'),
+          tabs: id('pane-tabs'),
+          controls: [...document.querySelectorAll('button, summary, textarea')]
+            .filter((e) => e.getClientRects().length > 0 && e.dataset.testid !== 'keydown-probe')
+            .map((e) => ({ name: e.dataset.testid ?? e.tagName, tab: e.tabIndex >= 0, ...e.getBoundingClientRect().toJSON() })),
           scrollWidth: document.documentElement.scrollWidth,
         };
       });
@@ -125,7 +132,15 @@ for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2]]) {
         .filter(([, y]) => Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.5)
         .map(([b]) => `${a} x ${b}`));
       assert.deepEqual(hits, [], detail);
-      assert.ok(p.doText.bottom <= m.frame.top && m.left.right <= m.frame.left, detail);
+      if (wide) {
+        assert.ok(p.doText.bottom <= m.frame.top && m.left.right <= m.frame.left, detail);
+      } else {
+        assert.ok(p.doText.bottom <= m.tabs.top && p.hint.bottom <= m.tabs.top && m.tabs.bottom <= m.frame.top, detail);
+        assert.deepEqual(m.controls.filter((c) => Math.min(c.width, c.height) < 44), [], '押す所は 44px 以上');
+        const order = m.controls.filter((c) => c.tab);
+        assert.deepEqual(order.filter((c, i) => i > 0 && c.bottom <= order[i - 1].top), [], 'Tab の順に上へ戻らない');
+        assert.ok(scale > 1 || p.input.bottom <= 800, `最初に見える範囲に入力がある: ${detail}`);
+      }
       assert.ok(p.status.bottom <= p.log.bottom && p.log.bottom <= p.input.top, detail);
       const inside = (r) => r.left >= m.frame.left && r.right <= m.frame.right && r.top >= m.frame.top && r.bottom <= m.frame.bottom;
       assert.ok(inside(p.save) && inside(p.input), detail);
