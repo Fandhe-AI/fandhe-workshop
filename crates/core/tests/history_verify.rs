@@ -11,6 +11,7 @@
 //! 書き出し→読み込みで復元して再読み込みしてから残りを流した結果が一致し、再読み込みの後の世代が時点 t の
 //! 世代 +1 であることも明示して確かめる（TASK-320 1/2）。時点 t が処理中なら、再読み込みの前の宛先の進行を
 //! 複製した状態に送り、`Ignored(Stale)` が 1 件だけ増えて状態が変わらないことも確かめる（H-6、TASK-320 2/2）。
+//! 上の 2 つには復習画面の中身（`review_content`）の一致も含める（REVIEW-2、#1121）。画面の描画は含めない。
 //! 性質テストの成功条件は一致が主である（`docs/testing.md` 第 2 節）。
 //! 性質テストにはほかに、書き出しのバイト列の安定（H-7）と写しから作り直した実行の一致（H-2）、`ops` を 1 件消した包みが
 //! 黙って誤った状態で開かないこと（H-8）を含める。変異 `SAVE1-1`〜`SAVE1-6` の検出先になる（`docs/testing.md` 5.59）。
@@ -38,6 +39,8 @@ use fandhe_workshop_core::input::{CheckpointId, Control, Op};
 use fandhe_workshop_core::load_gate::load_json;
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::ops_record::{reload_recorded, OpsRecorder, SessionOp};
+use fandhe_workshop_core::projection::Projection;
+use fandhe_workshop_core::review_content::{review_content, ReviewStep};
 use fandhe_workshop_core::session::{Session, SessionState};
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -286,7 +289,46 @@ fn run_recording<'a>(
     (path, taken)
 }
 
-/// 書き出し→読み込み→照合が通り、写しと一致する。同じ包みの書き出しは同じバイト列になる。
+/// `ops` から導いた復習画面の中身を返す。入力と左の変化が `log`（写しのログ）と食い違えばエラーにする（REVIEW-2、#1121）。
+fn review_matching_log(
+    ir: &Ir,
+    initial: &SessionState,
+    ops: &[SessionOp],
+    log: &[Event],
+) -> Result<Vec<ReviewStep>, String> {
+    let review =
+        review_content(ir, initial.clone(), ops).map_err(|e| format!("review failed: {e}"))?;
+    let mut shown: Vec<_> = review
+        .iter()
+        .flat_map(|s| {
+            s.inputs
+                .iter()
+                .map(|i| (i.event as usize, &s.step, &i.input))
+        })
+        .collect();
+    shown.sort_by_key(|(at, ..)| *at);
+    let logged: Vec<_> = log
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            Event::InputReceived { at, input } => Some((i, &at.step, input)),
+            _ => None,
+        })
+        .collect();
+    if shown != logged {
+        return Err("the review inputs differ from the snapshot log".to_owned());
+    }
+    let projection = Projection::from_events(log);
+    for s in &review {
+        let item = projection.review().iter().find(|r| r.step == s.step);
+        if s.changes.as_slice() != item.map_or(&[][..], |r| &r.changes) {
+            return Err("the review changes differ from the snapshot log".to_owned());
+        }
+    }
+    Ok(review)
+}
+
+/// 書き出し→読み込み→照合が通り、写しと一致する。復習画面の中身も読み込みの前後で一致する。同じ包みの書き出しは同じバイト列になる。
 fn export_import_verifies(
     ir: &Ir,
     initial: &SessionState,
@@ -312,6 +354,11 @@ fn export_import_verifies(
     let rebuilt = Session::from_state(ir.clone(), loaded.snapshot.clone());
     if rebuilt.state() != &loaded.snapshot {
         return Err("a session rebuilt from the snapshot does not return it".to_owned());
+    }
+    if review_matching_log(ir, initial, &env.ops, &env.snapshot.log)?
+        != review_matching_log(ir, initial, &loaded.ops, &loaded.snapshot.log)?
+    {
+        return Err("the review differs after the roundtrip".to_owned());
     }
     match verify_envelope(ir, initial.clone(), &loaded) {
         Ok(s) if s == loaded.snapshot => Ok(()),
@@ -410,6 +457,12 @@ fn reload_at_any_point(
         ));
     }
     stale_tick_probe(ir, &cut_state, &reloaded, cut)?;
+    // 復習画面の中身は、再読み込みの前後で一致する。
+    if review_matching_log(ir, initial, &prefix, &cut_state.log)?
+        != review_matching_log(ir, initial, &full[..=prefix.len()], &reloaded.log)?
+    {
+        return Err(format!("the review differs after the reload at t={cut}"));
+    }
     match replay(ir, reloaded, &full[prefix.len() + 1..]) {
         Ok(s) if s == last => {}
         Ok(s) => {
