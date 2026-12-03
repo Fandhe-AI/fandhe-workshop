@@ -25,7 +25,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, openMenu,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, engine,
@@ -227,6 +227,7 @@ for (const csp of [true, false]) {
           await journey(page, mouseDriver(page), media, L, 'main/st-1-4', { chaptered: true, onStep });
           assert.ok(saved, '保存の時点の観察が取れていない');
           assert.notEqual((await engine(page)).current, 'main/st-1-1', '対照: 進めた後は保存の時点と違う');
+          await openMenu(page);
           await page.click(`${RESTORE}[data-checkpoint="${cpId}"]`);
           await waitUntil('restore', () => engine(page), (e) => e.current === 'main/st-1-1');
           const e = await engine(page);

@@ -19,7 +19,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow, openHistory, HISTORY_TOGGLE,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow, openHistory, HISTORY_TOGGLE, MENU_TOGGLE,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, paneAware, NEXT,
@@ -34,7 +34,9 @@ const EXPORT_BTN = '[data-testid="shell-export"]';
 const DELETE = '[data-testid="shell-delete"]';
 const FILE_LABEL = '.sh-import-label';
 const FILE_INPUT = '.sh-import-label input[type="file"]';
-const FRAME = [SAVE, HISTORY_TOGGLE, EXPORT_BTN, DELETE, FILE_LABEL, FILE_INPUT, '[data-testid="pane-tab"]'];
+const FRAME = [SAVE, MENU_TOGGLE, '[data-testid="pane-tab"]'];
+// 「…」のメニューの中の部品。外側を押すと閉じるため、両タブの観察とは別に開いて測る。
+const IN_MENU = [HISTORY_TOGGLE, EXPORT_BTN, DELETE, FILE_LABEL, FILE_INPUT];
 const UA_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
 let browser;
 
@@ -90,12 +92,15 @@ async function measure(page, scene, parts, L) {
   return o;
 }
 
-// 両タブで測る。tablist が見えているので、選んでから測る。
-async function measureBothPanes(page, scene, parts, L) {
+// 両タブで測ってから、メニューと履歴を開いて中を測り、閉じる。tablist が見えているので、選んでから測る。
+async function measureBothPanes(page, scene, parts, L, inMenu = []) {
   for (const pane of ['ops', 'artifacts']) {
     await page.click(`#pane-tab-${pane}`);
     await measure(page, `${scene}/${pane}`, parts, L);
   }
+  await openHistory(page);
+  await measure(page, `${scene}/menu`, [...IN_MENU, ...inMenu], L);
+  await page.click(MENU_TOGGLE);
 }
 
 const quiet = (L, scene, rec) => {
@@ -110,8 +115,6 @@ test('幅 360px で枠の部品が欠けない（N1〜N4・N6）', { timeout: 30
     const L = ledger();
     await page.goto(`${srv.url}${QUERY}`);
     await waitMounted(page);
-    // 履歴の操作は折りたたみ（既定は閉じる。#2293）の中なので、開いてから測る。
-    await openHistory(page);
     await measureBothPanes(page, 'N1 開いた直後', FRAME, L);
 
     // N2: 2 件保存して一覧を出し、ヒントを開く。N6: 章の終わりで「次の章へ進む」を測ってから押す。
@@ -143,14 +146,14 @@ test('幅 360px で枠の部品が欠けない（N1〜N4・N6）', { timeout: 30
     // stopAt が効くのは st-1-3・st-1-4・st-2-1・st-2-6 だけ。st-2-1 なら CH-0→CH-1・CH-1→CH-2 の 2 つの章の境目（N6）を測って止まる。
     await journey(page, driver, 'N', L, 'main/st-2-1', { chaptered: true, onStep });
     L.check('N2', '保存が 2 件', saves === 2);
-    await measureBothPanes(page, 'N2 一覧', [...FRAME, '[data-testid="checkpoint-restore"]'], L);
+    await measureBothPanes(page, 'N2 一覧', FRAME, L, ['[data-testid="checkpoint-restore"]']);
     L.check('N2', 'ヒントを 1 回以上開いた', hints >= 1);
 
     // N3: 書き出しの後。リンクか状態の文が出る。
     await openHistory(page);
     await page.click(EXPORT_BTN);
     await page.locator('[data-testid="export-download"], [data-testid="export-status"]').first().waitFor({ state: 'visible', timeout: 15000 });
-    await measureBothPanes(page, 'N3 書き出しの後', [...FRAME, '[data-testid="export-download"]'], L);
+    await measureBothPanes(page, 'N3 書き出しの後', FRAME, L, ['[data-testid="export-download"]']);
 
     // N4: 削除の確認（確定しない）。
     await openHistory(page);
@@ -173,7 +176,6 @@ test('幅 360px で閉じるボタンのある通知が欠けない（N5）', as
     await waitMounted(page);
     const item = '[data-testid="shell-notice-item"][data-notice-kind="browser-notice"]';
     L.check('N5', '案内が 1 件', (await page.locator(item).count()) === 1);
-    await openHistory(page);
     await measureBothPanes(page, 'N5 案内の通知', [...FRAME, item, '[data-testid="shell-dismiss"]'], L);
     quiet(L, 'N5', rec);
     assert.deepEqual(L.failed(), [], JSON.stringify({ rec }));
@@ -221,7 +223,8 @@ test('対照: 高さ 20px のボタン・幅 500px の要素・覆いを検出�
       cover.style.width = `${b.width}px`;
       cover.style.height = `${b.height}px`;
       cover.style.zIndex = '9999';
-      document.body.appendChild(cover);
+      // メニューは最前面の層に出るため、覆いも同じ中に置く。
+      el.parentElement.appendChild(cover);
     });
     assert.equal((await partState(page, DELETE)).hit, 0, 'C3: covered button is detected');
     await context.close();

@@ -1,7 +1,7 @@
 //! 枠の履歴の書き出し・読み込みの操作の描画（TASK-531 1/2。SHELL-15）。
 //!
-//! 呼び出し元は `host::EngineHost::view` だけで、root の直下の通知欄の後ろ・`tablist` の前に [`history_ops`] を置く（仮置き。
-//! 最終の配置は TASK-534・TASK-548）。tabpanel の外なので、幅 960px 未満でもどちらのタブでも見える。
+//! 呼び出し元は `host::EngineHost::view` だけで、「…」のメニュー（`top_menu`）の中に [`history_ops`] を置く。
+//! tabpanel の外なので、幅 960px 未満でもどちらのタブからも開ける。
 //! 識別子・action の名前・宛先の形は `shell`（版 1）が固定済みで、本モジュールは従う側である。
 //!
 //! フレームワークの属性の検査（`is_safe_url`）は `blob:` の `href` を落とすため、リンクの URL は `data-export-url`（[`EXPORT_URL_ATTR`]）に

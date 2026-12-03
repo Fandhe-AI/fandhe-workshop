@@ -438,7 +438,7 @@ fn toggle_and_esc_only_change_what_is_shown() {
     h.update(HostAction::ToggleReview);
     h.update(HostAction::ToggleReview);
     assert!(!open(&h));
-    assert_eq!(*focus.borrow(), [false, false], "閉じたら上部のボタンへ");
+    assert_eq!(*focus.borrow(), [false; 4], "開閉のたびに上部のボタンへ");
     let s = h.model().session().unwrap();
     assert_eq!((s.state(), s.log().len()), (&state, log));
     assert_eq!(h.export_live(), exported, "閉じても履歴は変わらない");

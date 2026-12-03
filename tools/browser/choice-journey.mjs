@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, openHistory, HISTORY_OPS,
+  openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, openHistory, closeMenu, HISTORY_OPS,
 } from './harness.mjs';
 import { NEXT, choiceSel, rowSel, decideSel, install, T } from './ch0-3-journey.mjs';
 import { inspectDom49 } from './ch4-9-journey.mjs';
@@ -223,6 +223,7 @@ export async function measureScreen(page) {
       },
     };
   }, [ABSENT, ids, NOTICE]);
+  if ((await page.locator(HISTORY_OPS).count()) > 0) await closeMenu(page);
   return { ...m, panes: await measurePanes(page) };
 }
 

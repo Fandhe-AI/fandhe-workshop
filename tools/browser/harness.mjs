@@ -677,14 +677,45 @@ export const observeNarrow = (page, root = ':root') => page.evaluate(([targets, 
   return { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, small };
 }, [TARGET_SIZE_SELECTOR, root]);
 
-// 履歴の折りたたみ（`details`。正は crates/web/src/history_ops.rs。#2293）。書き出し・読み込み・削除はこの中にあり、既定は閉じている。
+// 上部の「…」のメニュー（`popover`。正は crates/web/src/top_menu.rs。#2365）。既定は閉じていて、外側を押すか Esc で閉じる。
+export const MENU = '[data-testid="top-menu"]';
+export const MENU_TOGGLE = '[data-testid="menu-toggle"]';
+
+// メニューを開く（開いていれば何もしない）。中の操作を押す試験が、押す前に呼ぶ。keyboard は openHistory と同じ。
+export async function openMenu(page, { keyboard = false } = {}) {
+  if (await page.locator(MENU).evaluate((m) => m.matches(':popover-open'))) return;
+  if (keyboard) {
+    await page.locator(MENU_TOGGLE).focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await page.locator(MENU_TOGGLE).click();
+  }
+  await page.locator(MENU).waitFor({ state: 'visible' });
+}
+
+// メニューを閉じる（閉じていれば何もしない）。開いたままだと、重なった部品を Playwright が押せない。
+export async function closeMenu(page) {
+  if (!(await page.locator(MENU).evaluate((m) => m.matches(':popover-open')))) return;
+  await page.locator(MENU_TOGGLE).click();
+  await page.locator(MENU).waitFor({ state: 'hidden' });
+}
+
+// 復習画面をメニューから開く。フォーカスは次の描画で「教材に戻る」へ移るので、移るまで待つ。
+export async function openReview(page) {
+  await openMenu(page);
+  await page.click('[data-testid="review-open"]');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'review-toggle');
+}
+
+// 履歴の折りたたみ（`details`。正は crates/web/src/history_ops.rs。#2293）。メニューの中にあり、書き出し・読み込み・削除はこの中にあり、既定は閉じている。
 export const HISTORY_OPS = '[data-testid="history-ops"]';
 export const HISTORY_TOGGLE = '[data-testid="history-toggle"]';
 
-// 履歴の折りたたみを開く（開いていれば何もしない）。中の操作を押す試験が、押す前に呼ぶ。
+// メニューと履歴の折りたたみを開く（開いていれば何もしない）。中の操作を押す試験が、押す前に呼ぶ。
 // keyboard が真なら見出しに焦点を置いて Enter で開く（キーボードだけの経路）。偽なら見出しを click する。
 // 開いた後に中の操作が見えることまで待つ（`details` の開閉は同期だが、描画ボックスの有無で確かめる）。
 export async function openHistory(page, { keyboard = false } = {}) {
+  await openMenu(page, { keyboard });
   if (await page.locator(HISTORY_OPS).evaluate((d) => d.open)) return;
   if (keyboard) {
     await page.locator(HISTORY_TOGGLE).focus();

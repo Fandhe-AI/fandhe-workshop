@@ -158,6 +158,9 @@ fn open_marks_every_field_dirty_and_notifies_the_next_tick() {
     expected.push("top_place");
     // チェックポイントの操作（`checkpoint_ops`）も registry の外で、前の教材の項目を消すために明示して積む（TASK-529）。
     expected.push("checkpoint_ops");
+    // メニューの中のチェックポイントの一覧と「復習」も同じ。
+    expected.push("checkpoint_list");
+    expected.push("menu_review");
     // ヒントの操作（`hint_ops`）も registry の外で、前の教材の項目を消すために明示して積む（TASK-530）。
     expected.push("hint_ops");
     // 早送りの区画（`fast_forward`）も registry の外で、「早送り中」が処理中かどうかで変わるので積む（SHELL-24）。

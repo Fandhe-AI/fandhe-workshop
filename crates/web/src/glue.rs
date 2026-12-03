@@ -412,7 +412,7 @@ const SELECTED_TAB_SELECTOR: &str = "[role=\"tab\"][aria-selected=\"true\"]";
 /// 復習画面の開閉のボタン（章の終わり・上部の順）。
 const REVIEW_SELECTORS: &[&str] = &[
     "[data-testid=\"review-chapter\"]",
-    "[data-testid=\"review-toggle\"]",
+    "[data-testid=\"review-toggle\"], [data-testid=\"menu-toggle\"]",
 ];
 const SUBMIT_SELECTOR: &str = "[data-testid=\"submit-input\"]";
 /// Step に入ったときにフォーカスを置く右の主操作。先に見つかったものを使う（[`on_step_focus_request`]）。
@@ -854,7 +854,7 @@ pub(crate) fn mount_host(root_id: &str, mut host: EngineHost) -> Result<(), JsVa
         host.set_composing_probe(Box::new(is_composing));
         host.set_pane_focus_request(Box::new(on_pane_focus_request));
         host.set_step_focus_request(Box::new(on_step_focus_request));
-        // 復習画面を開閉したら、開閉のボタンへフォーカスを移す（#1096）。
+        // 復習画面を開いたら戻るボタンへ、閉じたら開いたボタン（メニューの中ならメニューのボタン）へフォーカスを移す（#1096）。
         host.set_review_focus_request(Box::new(|chapter_end| {
             let from = if chapter_end { 0 } else { 1 };
             schedule_focus(&REVIEW_SELECTORS[from..], false)

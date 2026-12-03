@@ -1,10 +1,10 @@
 // 右の区画の並び（#2295）と停止の見た目（#2297）のブラウザ試験。
 //
 // 判定の範囲:
-//   - 右の区画が「入力と送信」→「結果（状態とログ）」→「設定（OS・早送り）」の 3 群の DOM の順に並び、設定の 2 つが
-//     1 つの入れ物（.sh-settings）に入る
+//   - 右の区画が「入力と送信」→「結果（状態とログ）」→「設定（早送り）」の 3 群の DOM の順に並び、OS の選択は
+//     右の区画に無い（「…」のメニューの中。#2365）
 //   - 幅 1024px・1280px で見た目の縦の順も 3 群の順で、群どうしが重ならない
-//   - Tab の順が DOM の順に従い、送信 → 停止 → … → OS の選択 → 早送りの切り替えの順で届く
+//   - Tab の順が DOM の順に従い、送信 → 停止 → … → 早送りの切り替えの順で届く
 //   - キーの説明が 1 つの一覧に 1 キー 1 項目で載り、「貼り付け」の語が右の区画に 1 か所だけ出る
 //   - 処理中でないとき、停止は焦点を受けたまま（disabled にしない）押せない見た目（破線・not-allowed）で、理由の文が見える。
 //     処理中は実線・pointer になり、理由の文が見えない。進行が最後まで届くと元に戻る
@@ -96,18 +96,18 @@ for (const csp of [true, false]) {
         return {
           ids,
           settings: settings.length,
-          os: inSettings('os-select'),
+          os: ids.includes('os-select'),
           ff: inSettings('shell-fast-forward'),
           log: inSettings('log-list') || inSettings('run-status'),
           paste: (right.textContent.match(/貼り付け/g) ?? []).length,
           guideItems: [...right.querySelectorAll('[data-testid="op-guide"] > li')].map((li) => li.textContent),
         };
       });
-      const order = ['draft-input', 'submit-input', 'stop-btn', 'stop-reason', 'op-guide', 'run-status', 'log-list', 'os-select', 'shell-fast-forward'];
+      const order = ['draft-input', 'submit-input', 'stop-btn', 'stop-reason', 'op-guide', 'run-status', 'log-list', 'shell-fast-forward'];
       const at = order.map((id) => r.ids.indexOf(id));
       assert.ok(at.every((i) => i >= 0), JSON.stringify({ order, at, ids: r.ids }));
       assert.deepEqual([...at].sort((a, b) => a - b), at, JSON.stringify({ order, at, ids: r.ids }));
-      assert.deepEqual({ settings: r.settings, os: r.os, ff: r.ff, log: r.log }, { settings: 1, os: true, ff: true, log: false });
+      assert.deepEqual({ settings: r.settings, os: r.os, ff: r.ff, log: r.log }, { settings: 1, os: false, ff: true, log: false });
       assert.equal(r.paste, 1, JSON.stringify(r.guideItems));
       assert.deepEqual(r.guideItems, [
         'Enter: 送信', 'Shift+Enter: 改行', 'Tab: 補完', 'Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し',
@@ -141,7 +141,7 @@ for (const csp of [true, false]) {
     });
   }
 
-  test(`Tab は送信・停止・OS の選択・早送りの順に届く（CSP ${label}）`, async () => {
+  test(`Tab は送信・停止・早送りの順に届く（CSP ${label}）`, async () => {
     await run(csp, async (page) => {
       await page.locator('[data-testid="draft-input"]').focus();
       const seen = [];
@@ -149,10 +149,10 @@ for (const csp of [true, false]) {
         await page.keyboard.press('Tab');
         seen.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName));
       }
-      const at = ['submit-input', 'stop-btn', 'os-select', 'fast-forward-toggle'].map((id) => seen.indexOf(id));
+      const at = ['submit-input', 'stop-btn', 'fast-forward-toggle'].map((id) => seen.indexOf(id));
       assert.equal(at[0], 0, JSON.stringify(seen));
       assert.equal(at[1], 1, JSON.stringify(seen));
-      assert.ok(at[1] < at[2] && at[2] < at[3], JSON.stringify(seen));
+      assert.ok(at[1] < at[2], JSON.stringify(seen));
     });
   });
 

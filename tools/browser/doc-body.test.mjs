@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { injectAxe, runAxe } from './axe.mjs';
 import {
-  launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize,
+  launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize, openReview,
 } from './harness.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -112,7 +112,7 @@ for (const csp of [true, false]) {
         // 復習の「前」「後」の行に、受講中に見えていた本文が同じ文字・同じ書式で出る（#2377）。
         const second = await page.locator(BODY).evaluate(looks);
         await injectAxe(page);
-        await page.click('[data-testid="review-toggle"]');
+        await openReview(page);
         const bodies = page.locator(`[data-testid="review-screen"] ${BODY}`);
         await bodies.first().waitFor();
         assert.deepEqual(await bodies.evaluateAll((els) => els.map((el) => el.closest('div:has(> small)').querySelector('small').textContent)), ['後', '前', '後']);

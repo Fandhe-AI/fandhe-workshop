@@ -166,5 +166,5 @@ fn 説明の要素は_role_と_aria_を持たず_選ぶ欄は_label_の中にあ
     let sel = html.find("data-testid=\"os-select\"").expect("os-select");
     let label_open = html[..sel].rfind("<label").expect("label");
     assert!(!html[label_open..sel].contains("</label>"), "{html}");
-    assert!(html[label_open..sel].contains("OS"), "{html}");
+    assert!(html[label_open..sel].contains("キーの表示"), "{html}");
 }

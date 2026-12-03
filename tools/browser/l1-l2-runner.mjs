@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { withServer, openPage, waitMounted, summarize, cspConsoleMessages, openHistory } from './harness.mjs';
+import { withServer, openPage, waitMounted, summarize, cspConsoleMessages, openHistory, closeMenu } from './harness.mjs';
 import { ledger, journey, mouseDriver } from './ch0-3-journey.mjs';
 import { runL2JourneyWith, domObserver, L2_STOP } from './l2-journey.mjs';
 import { startL2, stopL2 } from './l2-server.mjs';
@@ -65,6 +65,7 @@ export async function exportByUi(page, tmpDir) {
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
   const file = path.join(tmpDir, `${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
   await download.saveAs(file);
+  await closeMenu(page);
   const bytes = fs.readFileSync(file);
   fs.rmSync(file, { force: true });
   return bytes;

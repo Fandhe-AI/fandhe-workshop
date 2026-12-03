@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero, openHistory,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero, openHistory, openMenu,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, engine,
@@ -122,6 +122,7 @@ async function makeList(page, L) {
     }
   };
   await journey(page, mouseDriver(page), 'S', L, 'main/st-1-4', { chaptered: true, onStep });
+  await openMenu(page);
   await page.click(`${RESTORE}[data-checkpoint="${ids[0]}"]`);
   await waitCurrent(page, 'main/st-0-2b');
   ids.push(await clickSave(page));
@@ -191,8 +192,10 @@ for (const csp of [true, false]) {
 
       // 場面 F: 同じ復帰を両側で行い、結果が一致する。先頭の項目は CH-0 の保存
       for (const p of [A.page, B.page]) {
+        await openMenu(p);
         await p.click(`${RESTORE}[data-checkpoint="${manual[1][0]}"]`);
         await waitCurrent(p, 'main/st-1-4');
+        await openMenu(p);
         await p.click(`${RESTORE}[data-checkpoint="${manual[0][0]}"]`);
         await waitCurrent(p, 'main/st-0-2b');
       }

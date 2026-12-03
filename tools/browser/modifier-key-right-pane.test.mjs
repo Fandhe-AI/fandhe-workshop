@@ -3,7 +3,7 @@
 // `modifier-key-hint.test.mjs` と native の試験が持つ。ここは枠（TASK-517 の 2 列とタブ）の中での結線だけを固定する。
 //
 // 確かめること（CSP あり・なしの両方。1 件ごとに新しい context を開く。User-Agent は `openPage` の `userAgent` で与える）:
-//   (A) 幅 1280px: 案内（key-hint）と選ぶ欄（os-select）が shell-right の中にあり shell-left・shell-top の中に無い。
+//   (A) 幅 1280px: 案内（key-hint）が shell-right の中、選ぶ欄（os-select）が「…」のメニューの中にある。
 //       UA ごとの文言が合い、選ぶ欄で切り替えると文言が変わる。shell-right・案内・選ぶ欄は同じノードのまま、
 //       Step の本文（step-text）の文字は切り替えの前後で変わらない（OS の表示が教材の文面を書き換えない）
 //   (B) 幅 360px のタブ: 既定の「入力」で案内が見え、「結果」では隠れ（件数は 1 のまま）、戻すと同じノード・同じ文言で見える。
@@ -21,7 +21,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, openMenu,
 } from './harness.mjs';
 
 const BASE = '/fandhe-modifier-key-right-pane/';
@@ -95,9 +95,10 @@ for (const csp of [true, false]) {
 
   // (A)
   for (const os of ['windows', 'mac', 'linux']) {
-    test(`(A) ${os} の UA: 案内と選ぶ欄は右のエリアの中にあり、切り替えても同じノードで本文は変わらない（CSP ${label}）`, async () => {
+    test(`(A) ${os} の UA: 案内は右のエリア・選ぶ欄はメニューの中にあり、切り替えても同じノードで本文は変わらない（CSP ${label}）`, async () => {
       await run(async (srv) => {
         const { page, context, rec } = await open(srv, os, 1280);
+        await openMenu(page);
         const place = await page.evaluate(([h, s, r]) => {
           const at = (sel) => {
             const els = document.querySelectorAll(sel);
@@ -107,13 +108,14 @@ for (const csp of [true, false]) {
               inRight: !!e?.closest(r),
               inLeft: !!e?.closest('[data-testid="shell-left"]'),
               inTop: !!e?.closest('[data-testid="shell-top"]'),
+              inMenu: !!e?.closest('[data-testid="top-menu"]'),
             };
           };
           return { hint: at(h), select: at(s) };
         }, [HINT, SELECT, RIGHT]);
         assert.deepEqual(place, {
-          hint: { count: 1, inRight: true, inLeft: false, inTop: false },
-          select: { count: 1, inRight: true, inLeft: false, inTop: false },
+          hint: { count: 1, inRight: true, inLeft: false, inTop: false, inMenu: false },
+          select: { count: 1, inRight: false, inLeft: false, inTop: false, inMenu: true },
         });
         assert.equal(await page.locator(HINT).isVisible(), true);
         assert.equal(await page.locator(SELECT).isVisible(), true);
@@ -136,9 +138,8 @@ for (const csp of [true, false]) {
           hint: window.__keep.hint.isSameNode(document.querySelector(h)),
           select: window.__keep.select.isSameNode(document.querySelector(s)),
           hintInRight: !!document.querySelector(h)?.closest(r),
-          selectInRight: !!document.querySelector(s)?.closest(r),
         }), [HINT, SELECT, RIGHT]);
-        assert.deepEqual(after0, { right: true, hint: true, select: true, hintInRight: true, selectInRight: true });
+        assert.deepEqual(after0, { right: true, hint: true, select: true, hintInRight: true });
         assert.equal(await page.locator(STEP_TEXT).textContent(), body0, 'OS の表示が Step の本文を書き換えた');
         await finish(page, rec, context);
       });
@@ -164,8 +165,10 @@ for (const csp of [true, false]) {
         assert.equal(await page.locator(HINT).isVisible(), true);
         assert.equal(await hintText(page), TEXT[os]);
         const to = SWITCH[os];
+        await openMenu(page);
         await page.locator(SELECT).selectOption(to);
         await waitHint(page, TEXT[to]);
+        await page.keyboard.press('Escape');
         await page.click(TAB_ART);
         await page.click(TAB_OPS);
         assert.equal(await page.locator(SELECT).inputValue(), to);
@@ -193,8 +196,10 @@ for (const csp of [true, false]) {
       for (const c of conditions) {
         const { page, context, rec } = await open(srv, c.os, 1280);
         if (c.pick) {
+          await openMenu(page);
           await page.locator(SELECT).selectOption(c.pick);
           await waitHint(page, TEXT[c.pick]);
+          await page.keyboard.press('Escape');
         } else {
           assert.equal(await hintText(page), TEXT[c.os], `${c.name}: UA の差し替えが効いていない`);
         }

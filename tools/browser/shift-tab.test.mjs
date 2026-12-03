@@ -53,7 +53,7 @@ for (const csp of [true, false]) {
   const cspLabel = csp ? 'あり' : 'なし';
   for (const text of ['hello', '']) {
     const label = text === '' ? '文字なし' : '文字あり';
-    test(`入力欄の Shift+Tab は preventDefault されずフォーカスが履歴の折りたたみの開閉へ移る（${label}・CSP ${cspLabel}）`, async () => {
+    test(`入力欄の Shift+Tab は preventDefault されずフォーカスがメニューのボタンへ移る（${label}・CSP ${cspLabel}）`, async () => {
       await withCspMode({ dir: process.env.FANDHE_WEB_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
         const { page, context, rec } = await open(srv);
         await page.fill(INPUT, text);
@@ -75,8 +75,8 @@ for (const csp of [true, false]) {
         });
         await page.keyboard.press('Shift+Tab');
         assert.deepEqual(await page.evaluate(() => window.__shiftTabPrevented), [false]);
-        // 入力欄の前に履歴の操作（TASK-531 1/2）があるため、フォーカスは body でなく、その折りたたみ（閉じた既定。#2293）の開閉へ移る。
-        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'history-toggle');
+        // 入力欄の前に「…」のメニューのボタンがあるため、フォーカスは body でなくそこへ移る。
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'menu-toggle');
         assert.equal(await page.inputValue(INPUT), text);
         assertClean(rec);
         await context.close();

@@ -305,15 +305,15 @@ pub fn position_label(chapter: &str, p: StepPosition) -> String {
 
 /// 上部の教材名・位置（TASK-524。SHELL-8・D-72）。呼び出し元は `host::EngineHost::view` で、[`top_bar`] の `rest` に渡す。
 ///
-/// registry の外の keyed list で、項目は 0〜3 件（教材名・位置・復習の開閉のボタン）。親は常に描き、項目の出し入れと差し替えだけで表す
+/// registry の外の keyed list で、項目は 0〜3 件（教材名・位置・復習から戻るボタン）。親は常に描き、項目の出し入れと差し替えだけで表す
 /// （要素の同一性・全再描画の回避。FEND-3・FEND-15）。値は文字ノードにだけ入れ、`RawHtml` を使わない（教材由来の値）。
 /// 位置は導けないときに出さない（`shell::check_position` の違反を作らない）。
-/// `review` は復習画面を開いているかで、`None` はボタンを出さない。ボタンは鍵を固定し、開閉でフォーカスを保つ。
+/// `reviewing` は復習画面を開いているかで、開いている間だけ戻るボタンを出す（開くボタンは `top_menu`）。
 pub fn top_place_list(
     title: Option<&str>,
     pack_id: &str,
     pos: Option<(&str, StepPosition)>,
-    review: Option<bool>,
+    reviewing: bool,
 ) -> Node {
     let mut items = Vec::new();
     if let Some(t) = title {
@@ -346,7 +346,7 @@ pub fn top_place_list(
             ),
         ));
     }
-    if let Some(open) = review {
+    if reviewing {
         items.push((
             "review".to_owned(),
             el(
@@ -356,11 +356,7 @@ pub fn top_place_list(
                     ("data-testid", REVIEW_TOGGLE_TESTID),
                     (ACTION_ATTR, ACTION_TOGGLE_REVIEW),
                 ],
-                vec![text(if open {
-                    REVIEW_CLOSE_LABEL
-                } else {
-                    REVIEW_OPEN_LABEL
-                })],
+                vec![text(REVIEW_CLOSE_LABEL)],
             ),
         ));
     }

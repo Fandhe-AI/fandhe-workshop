@@ -1,7 +1,7 @@
-//! 上部の区画 `shell-checkpoint` に置く、チェックポイントの保存と復帰の操作（SHELL-13。TASK-529 1/2）の導出・復号・描画。
+//! チェックポイントの保存（上部の区画 `shell-checkpoint`）と復帰（「…」のメニュー。`top_menu`）の操作（SHELL-13。TASK-529 1/2）の導出・復号・描画。
 //!
-//! 呼び出し元は `host::EngineHost` だけで、`view` が [`checkpoint_section`] を上部の区画の `rest` に置き、`update` が
-//! 前後の [`offer`] を比べて [`CHECKPOINT_OPS_FIELD`] を dirty に積み、押下を [`parse_restore_payload`] と今の提示で照合して
+//! 呼び出し元は `host::EngineHost` だけで、`view` が [`checkpoint_section`] と [`checkpoint_list`] を置き、`update` が
+//! 前後の [`offer`] を比べて [`CHECKPOINT_OPS_FIELD`]・[`CHECKPOINT_LIST_FIELD`] を dirty に積み、押下を [`parse_restore_payload`] と今の提示で照合して
 //! `Control::Save`・`Control::Restore` を core へ送る。保存・復帰の規則そのもの（EVT-12・MOD-9）は core の `checkpoint` が持つ。
 //!
 //! 枠の契約（`shell`。版 2）は変えない。`shell-checkpoint` の入れ物の識別子は契約済みで、中のボタンの名前は
@@ -28,6 +28,7 @@ use crate::list_policy::keyed_view_or_notice;
 use crate::parts::{FieldKind, PartField};
 use crate::shell::{StepPosition, TopSection};
 use crate::shell_frame::position_label;
+use crate::top_menu::CLOSE_MENU_ATTRS;
 use crate::top_position::top_position;
 
 /// 保存の action の名前。payload は空だけを受ける。
@@ -60,11 +61,20 @@ pub const SAVE_LABEL: &str = "チェックポイントを保存";
 /// 入れ物の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const CHECKPOINT_CLASS: &str = "sh-checkpoint";
 
-/// 保存・復帰のボタンの keyed list の field。提示が変わると `host::EngineHost` がこの名前を dirty に積む。
+/// 保存のボタンの keyed list の field。提示が変わると `host::EngineHost` がこの名前を dirty に積む。
 pub const CHECKPOINT_OPS_FIELD: PartField = PartField {
     name: "checkpoint_ops",
     kind: FieldKind::KeyedList,
 };
+
+/// メニューの中の一覧の keyed list の field。
+pub const CHECKPOINT_LIST_FIELD: PartField = PartField {
+    name: "checkpoint_list",
+    kind: FieldKind::KeyedList,
+};
+
+/// メニューの中の一覧の `data-testid`。
+pub const LIST_TESTID: &str = "checkpoint-list";
 
 /// 1 ページに出す復帰のボタンの数。保存・ページ送りのボタンと合わせて 1 リストの目安（`LIST_ITEMS_TARGET`）に収める（FEND-22・D-46）。
 /// 新しい側から数えて分け、チェックポイントの数に関わらず、どれにもページ送りで届く（上限で黙って切らない）。
@@ -198,14 +208,12 @@ fn page_button(testid: &str, label: &str, target: usize) -> Node {
     )
 }
 
-/// `shell-checkpoint` の入れ物。入れ物は常に描き、中の keyed list の項目の出し入れだけで表す（FEND-3）。
-/// 項目の要素はボタンそのもので、フォーカスを保つため子にしない。並びは保存、続いて復帰の ID の昇順。
+/// `shell-checkpoint` の入れ物と保存のボタン。入れ物は常に描き、中の keyed list の項目の出し入れだけで表す（FEND-3）。
 pub fn checkpoint_section(offer: &CheckpointOffer) -> Node {
-    let mut items: Vec<(String, Node)> = Vec::new();
-    if offer.can_save {
-        items.push((
-            "save".to_owned(),
-            el(
+    let items = offer
+        .can_save
+        .then(|| {
+            let button = el(
                 "button",
                 vec![
                     ("type", "button"),
@@ -214,49 +222,11 @@ pub fn checkpoint_section(offer: &CheckpointOffer) -> Node {
                     (PAYLOAD_ATTR, ""),
                 ],
                 vec![text(SAVE_LABEL)],
-            ),
-        ));
-        if offer.page + 1 < offer.page_count {
-            items.push((
-                "older".to_owned(),
-                page_button(OLDER_TESTID, "古いチェックポイントを表示", offer.page + 1),
-            ));
-        }
-        if offer.page > 0 {
-            items.push((
-                "newer".to_owned(),
-                page_button(NEWER_TESTID, "新しいチェックポイントを表示", offer.page - 1),
-            ));
-        }
-        for e in &offer.entries {
-            let id = e.id;
-            let id_s = id.to_string();
-            let mut attrs = vec![
-                ("type", "button"),
-                ("data-testid", RESTORE_TESTID),
-                (ACTION_ATTR, ACTION_RESTORE_CHECKPOINT),
-                (PAYLOAD_ATTR, id_s.as_str()),
-                (CHECKPOINT_ATTR, id_s.as_str()),
-            ];
-            let m_s;
-            let k_s;
-            if let Some((chapter, p)) = &e.place {
-                m_s = p.m().to_string();
-                k_s = p.k().to_string();
-                attrs.push((CHECKPOINT_CHAPTER_ATTR, chapter.as_str()));
-                attrs.push((CHECKPOINT_M_ATTR, m_s.as_str()));
-                attrs.push((CHECKPOINT_K_ATTR, k_s.as_str()));
-            }
-            items.push((
-                format!("restore:{id}"),
-                el(
-                    "button",
-                    attrs,
-                    vec![text(restore_label(id, e.place.as_ref()))],
-                ),
-            ));
-        }
-    }
+            );
+            ("save".to_owned(), button)
+        })
+        .into_iter()
+        .collect();
     el(
         "div",
         vec![
@@ -269,6 +239,59 @@ pub fn checkpoint_section(offer: &CheckpointOffer) -> Node {
             &CHECKPOINT_OPS_FIELD,
             items,
         )],
+    )
+}
+
+/// 「…」のメニューに置く、戻れるチェックポイントの一覧。並びはページ送り、続いて復帰の ID の昇順。
+/// 項目の要素はボタンそのもので、フォーカスを保つため子にしない。
+pub fn checkpoint_list(offer: &CheckpointOffer) -> Node {
+    let mut items: Vec<(String, Node)> = Vec::new();
+    if offer.page + 1 < offer.page_count {
+        items.push((
+            "older".to_owned(),
+            page_button(OLDER_TESTID, "古いチェックポイントを表示", offer.page + 1),
+        ));
+    }
+    if offer.page > 0 {
+        items.push((
+            "newer".to_owned(),
+            page_button(NEWER_TESTID, "新しいチェックポイントを表示", offer.page - 1),
+        ));
+    }
+    for e in &offer.entries {
+        let id = e.id;
+        let id_s = id.to_string();
+        let mut attrs = vec![
+            ("type", "button"),
+            ("data-testid", RESTORE_TESTID),
+            (ACTION_ATTR, ACTION_RESTORE_CHECKPOINT),
+            (PAYLOAD_ATTR, id_s.as_str()),
+            (CHECKPOINT_ATTR, id_s.as_str()),
+        ];
+        let m_s;
+        let k_s;
+        if let Some((chapter, p)) = &e.place {
+            m_s = p.m().to_string();
+            k_s = p.k().to_string();
+            attrs.push((CHECKPOINT_CHAPTER_ATTR, chapter.as_str()));
+            attrs.push((CHECKPOINT_M_ATTR, m_s.as_str()));
+            attrs.push((CHECKPOINT_K_ATTR, k_s.as_str()));
+        }
+        attrs.extend(CLOSE_MENU_ATTRS);
+        items.push((
+            format!("restore:{id}"),
+            el(
+                "button",
+                attrs,
+                vec![text(restore_label(id, e.place.as_ref()))],
+            ),
+        ));
+    }
+    keyed_view_or_notice(
+        "div",
+        vec![("data-testid", LIST_TESTID), ("class", "sh-checkpoints")],
+        &CHECKPOINT_LIST_FIELD,
+        items,
     )
 }
 
@@ -311,7 +334,7 @@ mod tests {
             page: 0,
             page_count: 1,
         };
-        let n = checkpoint_section(&o);
+        let n = checkpoint_list(&o);
         let s = format!("{n:?}");
         assert!(
             s.contains("チェックポイント 1（ch-1") && s.contains("Step 2 / 6）に戻る"),
@@ -330,6 +353,11 @@ mod tests {
         let s = format!("{:?}", checkpoint_section(&CheckpointOffer::default()));
         assert!(s.contains("shell-checkpoint"), "{s}");
         assert!(!s.contains(SAVE_TESTID), "{s}");
+        let s = format!("{:?}", checkpoint_list(&CheckpointOffer::default()));
+        assert!(
+            s.contains(LIST_TESTID) && !s.contains(RESTORE_TESTID),
+            "{s}"
+        );
     }
 
     #[test]
@@ -343,10 +371,13 @@ mod tests {
             page: 0,
             page_count: 1,
         };
-        let n = checkpoint_section(&o);
+        let n = checkpoint_list(&o);
         let s = format!("{n:?}");
-        assert_eq!(s.matches(SAVE_TESTID).count(), 1, "{s}");
         assert_eq!(s.matches(RESTORE_TESTID).count(), 2, "{s}");
+        assert!(!s.contains(SAVE_TESTID), "{s}");
+        let save = format!("{:?}", checkpoint_section(&o));
+        assert_eq!(save.matches(SAVE_TESTID).count(), 1, "{save}");
+        assert!(!save.contains(RESTORE_TESTID), "{save}");
         assert!(crate::shell::check_no_undefined(&n).is_ok());
         assert!(crate::a11y::check_no_undefined(&n).is_ok());
         assert_eq!(restore_target(&o, 2), Some(2));
@@ -363,7 +394,7 @@ mod tests {
         assert_eq!(first.entries.last().map(|e| e.id), Some(5_000));
         for p in 0..first.page_count {
             let o = offer_for(&all, p);
-            let n = checkpoint_section(&o);
+            let n = checkpoint_list(&o);
             let s = format!("{n:?}");
             // 1 リストは目安以内で、上限超過の通知（打ち切り）は出ない。
             assert!(o.entries.len() + 3 <= crate::list_policy::LIST_ITEMS_TARGET);
