@@ -22,6 +22,8 @@
 //   12. 表のマークをキーボードだけで押すと、その周の Step の中身が行の下に開き、別のマークを押すと入れ替わる（#1102）
 //   13. 表の意味と読み上げの名前がアクセシビリティツリーに残り、axe の違反が無い。5 周に増やしても横にはみ出さず、マークが 24×24 CSS ピクセル以上
 //   14. 強制の配色（forced-colors）でも、表・説明・Step の枠のマークの絵が消えない
+// 2 周に読み替えた教材の履歴を別の context で読み込むと、幅 1280px・360px で
+//   15. 学習目標 4 つそれぞれの 1 周目と 2 周目のマークから、別々の Step の題・入力・左の変化の前と後・確認結果が見える（#1103。docs/testing.md 5.591）
 // 限界: Chromium だけ。5 周の列は、画面の中で表の列を写して増やす。復帰の後に残る入力・枠・確認のマークが保存の時点と違うことは、合否に使わない（#1120）。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
@@ -128,6 +130,8 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
       await reopen();
       const body = page.locator('[data-testid="review-screen"] > [tabindex="0"]');
       await body.waitFor();
+      // 開いた後のフォーカスの移動より先に Tab を打つと、途中でボタンへ戻される。
+      await focused(TOGGLE, `${width}px で復習を開き直した後、フォーカスが戻るボタンに移らない`);
       // ボタンと本文の間にある上部の操作の数は場面で変わるため、本文に着くまで Tab を押す。
       const inBody = () => body.evaluate((el) => el === document.activeElement);
       for (let i = 0; i < 30 && !(await inBody()); i += 1) await page.keyboard.press('Tab');
@@ -480,4 +484,101 @@ test('周ごとの表のマークをキーボードで押すと、その周の�
       }
     });
   });
+});
+
+// 学習目標 4 つの確認を、1 周目（CH-0・CH-1）と 2 周目（CH-2・CH-3）に 1 つずつ置く。並びは教材の節点の順。
+// 値は、journey が画面から送る答えと、マークの種類（circle は選び直して正解、flower は 1 回で正解）。左では、学習目標ごとに 1 件のタスクの状態を両方の周で変える。
+const PAIRS = [
+  [['main/st-0-2a', '1 つ目の確認', ['読みました', 'カードは 5 枚', 'カードは 2 枚'], 'circle'],
+    ['main/st-2-2', '表示名で選ぶ', ['確認しました', 'readme が増えた'], 'flower']],
+  [['main/st-0-2b', '2 つ目の確認', ['読みました', 'どちらも同じ場所'], 'flower'],
+    ['main/st-2-3', '計画を承認する', ['はい', 'docs/plan'], 'flower']],
+  [['main/st-1-1', '/help を送る', ['/hepl', '/help', 'cards/help-1'], 'flower'],
+    ['main/st-2-1', '名前つきのコマンド', ['/new-idea ideas', 'docs/readme'], 'flower']],
+  [['main/st-1-6', '選択肢を選ぶ', ['正しい選択肢', '選んだ内容が左に出た'], 'flower'],
+    ['main/st-2-7', '左の行を指す', ['tasks/t-2', 'tasks/t-1', 't-2 が対象', 't-1 が対象'], 'circle']],
+];
+
+function twoRoundsIr() {
+  const ir = variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')));
+  ir.pack.round_starts = ['ch-2'];
+  ir.pack.lo_titles = Object.fromEntries(PAIRS.map((_, i) => [`LO-${i + 1}`, `目標 ${i + 1}`]));
+  // 状態の前と後が行に出るビューにする（ファイルのビューは状態を描かない）。
+  for (const v of Object.values(ir.views)) v.kind = 'task_tree';
+  const step = (uid) => ir.nodes.find((n) => n.uid === uid).step;
+  const effect = (uid, e) => { (step(uid).rules[0].outcome.effects ??= []).push(e); };
+  for (const n of ir.nodes) n.step.lo = [];
+  PAIRS.forEach((pair, i) => {
+    const path = `tasks/lo-${i + 1}`;
+    effect('main/st-0-1', { put: { path, attrs: { state: 'shown' } } });
+    pair.forEach(([uid], round) => {
+      step(uid).lo = [`LO-${i + 1}`];
+      effect(uid, { set_attr: { path, attr: 'state', value: ['created', 'done'][round] } });
+    });
+  });
+  return ir;
+}
+
+test('2 周分の履歴で、学習目標 4 つの 1 周目と 2 周目の違いが見える（#1103）', { timeout: 300000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));
+  try {
+    await withDeliveryCopy(async (dir) => {
+      fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(twoRoundsIr()));
+      await withServer({ dir, base: '/fandhe-two-rounds/' }, async (srv) => {
+        const open = async (fn) => {
+          const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+          try {
+            await page.goto(srv.url);
+            await waitMounted(page);
+            await fn(page);
+          } finally {
+            await context.close();
+          }
+        };
+        let file;
+        await open(async (page) => {
+          const L = ledger();
+          await journey(page, mouseDriver(page), 'review-two-rounds', L, null, { chaptered: true, observe: domObserver03() });
+          assert.deepEqual(L.failed(), []);
+          file = await exportByUi(page, tmp);
+        });
+        await open(async (page) => {
+          await page.locator('[data-testid="shell-import"] input[type="file"]').setInputFiles(file);
+          await page.locator(`${LOG} > li[data-kind="received"]`).first().waitFor();
+          await openReview(page);
+          const table = page.getByRole('table');
+          await table.waitFor();
+          assert.deepEqual(await table.getByRole('rowheader').allTextContents(), ['目標 1', '目標 2', '目標 3', '目標 4']);
+          assert.equal(await table.getByRole('columnheader').count(), 2, '2 周');
+          for (const width of [1280, 360]) {
+            await page.setViewportSize({ width, height: 800 });
+            const seen = [];
+            for (const mark of await table.locator('summary').all()) {
+              await mark.click();
+              seen.push(await mark.evaluate((el) => {
+                const cell = el.parentElement;
+                const [input, left, check] = cell.querySelectorAll('dl > div');
+                const kind = (at) => at.querySelector('[class^="sh-mark-"]').className.replace('sh-mark-', '');
+                return {
+                  step: cell.querySelector('h3').firstChild.textContent,
+                  input: [...input.querySelectorAll('dd')].map((dd) => dd.textContent.split(': ').pop()),
+                  left: [...left.querySelectorAll('li[data-path^="tasks/lo-"]')].map((li) => [li.dataset.path, li.querySelector('[data-testid="state-text"]').textContent].join(' ')),
+                  marks: [kind(el), kind(check)],
+                  visible: cell.querySelector('dl').checkVisibility(),
+                };
+              }));
+              assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px で横スクロールが無い`);
+            }
+            // 1 周目は shown → created、2 周目は created → 完了（done の表示名）。
+            const states = [['shown', 'created'], ['created', '完了']];
+            assert.deepEqual(seen, PAIRS.flatMap((pair, i) => pair.map(([, step, input, mark], round) => ({
+              step, input, left: states[round].map((state) => `tasks/lo-${i + 1} ${state}`), marks: [mark, mark], visible: true,
+            }))), `${width}px`);
+          }
+        });
+      });
+    });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
