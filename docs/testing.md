@@ -15938,3 +15938,15 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
 - 変異: EVT12-15 を、停止で入口の控えへ戻さない誤り（`if let Some(start) = entry {` を `entry.filter(|_| false)` に置換）に
   付け替え、期待の試験を `evt13_stop_returns_reentered_step_review_to_entry` にした。2026-12-02 に `scripts/check-mutations.sh` で
   EVT12-15・EVT12-16 の 2 件が DETECTED
+
+### 5.578 復習の Step ごとの中身を履歴から導出する関数（REVIEW-13。#1096）
+
+- 実装は `crates/core/src/review_content.rs`。適用し直しは `history_replay::replay_with`、左の変化は `Projection::review`、確認の数え方は
+  `derive_records` を使い、規則を二重に持たない。確認の方式の読みは `lo_observe` の `check_method` に 1 つにした（挙動は変えない。
+  `crates/core/tests/lo_observe.rs` の 12 件が通る）
+- 判定の範囲（`crates/core/tests/review_content.rs` の 6 件）: 触れた Step だけが最初に触れた順に出る、入力が拒否されたものも含めて
+  送った順に出る、選択肢が受付と確認のそれぞれの表示名で出る、左の変化の前と後、確認の結果の 4 区分とヒントの段、変化・確認の無い Step の形、
+  入力のログ上の位置
+- 限界: 学習目標（`lo`）の無い Step の確認は結果を返さない（確認の記録の契約が `lo` を必須にするため）。復帰で戻した操作の入力は残り、
+  左の変化は保存の時点に戻る
+- 範囲外: 画面の部品・開く操作・文言・1 周目と 2 周目の見比べ
