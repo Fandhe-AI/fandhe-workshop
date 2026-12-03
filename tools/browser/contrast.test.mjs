@@ -55,6 +55,7 @@ const PAIRS = {
   'sub on paper': '上部の補いの文字。位置・開いたヒントの数・選んでいない札',
   'head on paper': '教材名と復習の見出し',
   'head on surface': 'Step の題・いまやること・本文の見出し',
+  'head on term': '端末の枠のログの受け付けた入力',
   'sel on surface': '本文のリンク',
   'sel on paper': '上部のヒントのボタン',
   'on-alert on alert': '処理中の停止',

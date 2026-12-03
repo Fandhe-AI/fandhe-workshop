@@ -56,7 +56,7 @@ pub const CHECKPOINT_M_ATTR: &str = "data-checkpoint-m";
 pub const CHECKPOINT_K_ATTR: &str = "data-checkpoint-k";
 
 /// 保存のボタンの文言。
-pub const SAVE_LABEL: &str = "チェックポイントを保存";
+pub const SAVE_LABEL: &str = "ここまでを保存";
 
 /// 入れ物の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const CHECKPOINT_CLASS: &str = "sh-checkpoint";

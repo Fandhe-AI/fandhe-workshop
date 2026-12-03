@@ -44,7 +44,7 @@ pub const OPENED_ATTR: &str = "data-hint-opened";
 pub const TOTAL_ATTR: &str = "data-hint-total";
 
 /// ボタンの文言。
-pub const OPEN_LABEL: &str = "ヒントを開く";
+pub const OPEN_LABEL: &str = "ヒント";
 
 /// 文面を読めない段に出す固定の文。
 pub const NO_TEXT_LABEL: &str = "（このヒントには文面がありません）";

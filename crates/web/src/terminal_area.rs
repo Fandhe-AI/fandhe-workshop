@@ -74,7 +74,8 @@ use fandhe_workshop_core::step_status::StepStatus;
 
 /// この契約の版。値・識別子・規則を変えたら上げる（2/2 の追加は上げなかった）。
 /// 版 4（TASK-339 2/2）で、チェックポイントの数の上限の行 [`LineKind::CheckpointLimit`]（SAVE-31）を足した。
-pub const TERMINAL_AREA_CONTRACT_VERSION: u32 = 4;
+/// 版 5（#2365）で、待機中の語を「待機中」から「入力待ち」に変えた（教材のカードの札の「待機中」と混ざらない。#2289）。
+pub const TERMINAL_AREA_CONTRACT_VERSION: u32 = 5;
 
 /// 行の種類を載せる属性名。
 pub const KIND_ATTR: &str = "data-kind";
@@ -338,7 +339,7 @@ pub fn decision_from_value(v: &str) -> Option<Decision> {
 /// `data-decision` の値の一覧。
 pub const DECISION_VALUES: [&str; 3] = ["approve", "reject", "revise"];
 
-/// 状態表示の値（待機中・処理中・停止）。
+/// 状態表示の値（待機中・処理中・停止）。待機中の語は「入力待ち」（版 5）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
     /// 待機中。
@@ -365,7 +366,7 @@ impl RunStatus {
     /// 表示の語。
     pub const fn word(self) -> &'static str {
         match self {
-            RunStatus::Idle => "待機中",
+            RunStatus::Idle => "入力待ち",
             RunStatus::Busy => "処理中",
             RunStatus::Stopped => "停止",
         }

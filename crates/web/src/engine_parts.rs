@@ -69,7 +69,8 @@ use crate::secret_notice::{
     SECRET_KEEP_TESTID, SECRET_NOTICE_FIELD,
 };
 use crate::stale_notice::{stale_notice_text, STALE_NOTICE_FIELD};
-use crate::step_status::{next_hint, step_status};
+use crate::step_done::shows_done;
+use crate::step_status::{last_achieved, next_hint, step_status};
 use crate::task_tree;
 use crate::terminal_area::{
     step_status_word, RUN_STATE_FIELD, RUN_STATUS_TESTID, STATE_ATTR, STEP_STATUS_TESTID,
@@ -298,11 +299,18 @@ fn run_status_node(model: &HostModel) -> Node {
 }
 
 /// Step の状態表示（`step-status`。TASK-435）の語。語なしは空の文字である。
+/// 「次へ」で移った後は、前の Step の達成を出さない（いまの Step が達成したように読めるため。#2365）。
+/// 完了の表示を出さない Step の達成は、ここでしか伝わらないため残す（TERM-31）。
 fn step_status_text(model: &HostModel) -> &'static str {
     let status = if model.done().is_some() {
         Some(StepStatus::Achieved)
     } else {
-        step_status(model.session())
+        model.session().and_then(|s| {
+            let told = last_achieved(s).is_some_and(|d| {
+                s.state().run.current.as_ref() != Some(d) && shows_done(s.ir(), d)
+            });
+            step_status(Some(s)).filter(|st| *st != StepStatus::Achieved || !told)
+        })
     };
     status.and_then(step_status_word).unwrap_or("")
 }
@@ -424,9 +432,6 @@ impl DisplayPart<HostModel> for LogPart {
             "section",
             vec![("data-testid", "part-log")],
             vec![
-                // 状態表示の語「待機中」は教材のカードの札にも出るため、何の状態かを前に書いて分ける（#2289）。
-                // 語そのものは契約（`terminal_area`）の固定語のまま変えない。
-                text("実行: "),
                 run_status_node(model),
                 step_status_node(model),
                 // 確認待ちの次の一手（#2289）。識別子は付けない（右のエリアの識別子は契約の閉じた一覧）。
@@ -436,7 +441,13 @@ impl DisplayPart<HostModel> for LogPart {
                     F_LOG[11].name,
                     next_hint(model.live_session()),
                 ),
-                list,
+                // 広い幅では、ログが伸びても入力欄を動かさないよう、この入れ物の中だけをスクロールさせる。
+                // キーボードでスクロールできるよう、フォーカスを受ける。狭い幅では箱を作らず（CSS）、フォーカスも受けない。
+                el(
+                    "div",
+                    vec![("class", "sh-log"), ("tabindex", "0")],
+                    vec![list],
+                ),
                 // 遷移の上限で止めた理由の通知欄（SAFE-34）。`role` は静的に書き、束縛しない（A11Y-7）。
                 bind_text(
                     "p",

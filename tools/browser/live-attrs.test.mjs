@@ -20,7 +20,7 @@
 //
 // 限界（2026-11-12 の HEAD で実測）: live-response・live-left（aria-live の専用の欄）は読み上げ用に視覚的にだけ隠して描かれる（TASK-370 1/2。
 // 更新回数の観察は live-response.test.mjs）。本試験は 2 つが 1 個ずつあり aria-live=polite・aria-atomic=true であることを assert する。
-// view-notice・右の領域の aria-label はまだ無く（TASK-370 2/2 以降）、「無い」状態のまま差 0 として数え、無いことは assert しない。読み上げそのものの証拠ではない（支援技術での確認は TASK-381 の人の確認）。幅は 1280px だけ。
+// view-notice・右の領域の aria-label はまだ無く（TASK-370 2/2 以降）、「無い」状態のまま差 0 として数え、無いことは assert しない。読み上げそのものの証拠ではない（支援技術での確認は TASK-381 の人の確認）。幅は log-list が見える 900px（幅 960px 以上では見せない）。
 //
 // 空振りの防止: 描かれているはずの最小の要素（通知欄 3 つの role・成果物のラベル・tablist のラベル・2 つのログの一覧）の存在を assert し、
 // 負の対照 N1（属性の欠落・書き換え・ライブの欄の追加を 3 つの写しが差として数える）・N2（log-list の祖先に aria-live を付けると
@@ -259,7 +259,7 @@ async function liveRegionReport(page) {
 for (const csp of [true, false]) {
   test(`L1: ログが 1 行から ${FINAL_ROWS} 行まで増える ${POINTS} 回の観察で、属性が最初の時点と同じでログの一覧がライブの外（CSP ${csp ? 'あり' : 'なし'}）`, { timeout: 600000 }, async (t) => {
     await withDeliveryCopy((copy) => withCspMode({ dir: copy, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
-      const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+      const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 900, height: 800 } });
       const label = `csp=${csp ? 'on' : 'off'}`;
       try {
         const title0 = await openStart(page, srv);
@@ -358,7 +358,7 @@ test('N1: 対照。属性の欠落・書き換え・ライブの欄の追加を�
 
 test('N2: 対照。log-list の祖先に aria-live を付けると、DOM と AX の判定が「ライブの中」と答える', async () => {
   await withDeliveryCopy((copy) => withServer({ dir: copy, base: BASE }, async (srv) => {
-    const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+    const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 900, height: 800 } });
     try {
       await openStart(page, srv);
       const cdp = await context.newCDPSession(page);

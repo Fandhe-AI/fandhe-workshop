@@ -21,7 +21,6 @@ const RAW = '[data-testid="raw-trigger"]';
 const STATUS = '[data-testid="step-status"]';
 const MAKE_NOTE = { input: { command: '/make-note first-note' } };
 const GO_ST2 = { control: { go_to: 'main/st-2' } };
-const CHOOSE = { input: { choice: 'opt-memo' } };
 const TOTAL_TICKS = 5;
 const ACCEPTED = '受付済み（確認待ち）';
 const ACHIEVED = '達成';
@@ -122,7 +121,8 @@ test('確認を省く Step は受付と同時に達成が出る', async () => {
     await observe(page);
     await clearSeen(page);
 
-    await sendRaw(page, CHOOSE);
+    // 試験の口からの操作は完了の表示を挟まないため、選択肢は実クリックで押す。
+    await page.locator('[data-testid="choice-btn"][data-payload="opt-memo"]').click();
     await waitUntil('achieved', () => statusOf(page), (s) => s.word === ACHIEVED);
     const e = await engine(page);
     assert.equal(e.current, 'main/st-3');

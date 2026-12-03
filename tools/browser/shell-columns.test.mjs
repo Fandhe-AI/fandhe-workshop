@@ -4,7 +4,12 @@
 // tablist（pane-tabs）が隠れることを確かめる。対照として 959px では tablist が見え、見える領域がちょうど 1 つで
 // 横に並ばない。切り替えの操作は shell-tabs（TASK-517 2/2）の担当で、ここでは確かめない。
 //
-// 入力: 環境変数 FANDHE_WEB_DIR（tools/build-web.sh が出力した配信設定のディレクトリ）。未設定・不在は失敗にする。
+// 幅 960px 以上の配置（#2365）も確かめる。上から題・2 つの領域の順で、端末の枠の中は「状態の行 → ログ → 入力」の順に並び、
+// 「ここまでを保存」が枠の右上に入り、見えている文字と操作が互いに重ならない。幅 960px・1280px と、文字を 200% にした 1280px で見る。
+// 限界: CH-1 を開いた直後だけ。処理中・完了の画面の重なりは見ない。文字の 200% は html の font-size で作る。
+//
+// 入力: 環境変数 FANDHE_WEB_DIR（tools/build-web.sh が出力した配信設定のディレクトリ）と FANDHE_WEB_TEST_DIR（TEST_HOOKS=1。題のある教材を
+// 開く）。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,6 +23,8 @@ let browser;
 before(async () => {
   const dir = process.env.FANDHE_WEB_DIR;
   assert.ok(dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_DIR must point to a built web directory');
+  const hooks = process.env.FANDHE_WEB_TEST_DIR;
+  assert.ok(hooks && fs.statSync(hooks, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_TEST_DIR must point to a web directory built with TEST_HOOKS=1');
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -84,3 +91,46 @@ test('対照: 幅 959px では tablist が見え、見える領域はちょう�
     await context.close();
   });
 });
+
+for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2]]) {
+  test(`幅 ${width}px・文字 ${scale * 100}% で、題の下に結果と端末の枠が並び、部品が重ならない（#2365）`, async () => {
+    await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+      const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 800 } });
+      await page.goto(`${srv.url}?fixture=ch0-3-chapters&start=s-1-1`);
+      await waitMounted(page);
+      await page.evaluate((k) => { document.documentElement.style.fontSize = `${k * 100}%`; }, scale);
+      const m = await page.evaluate(() => {
+        // 文字のある要素は、箱でなく文字の矩形で測る（箱は隣の余白まで広がるため）。
+        const rect = (sel) => {
+          const e = document.querySelector(sel);
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          const r = (e.matches('button, textarea, section, #pane-ops, [data-testid^="shell-"]') ? e : range).getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        };
+        const id = (t) => rect(`[data-testid="${t}"]`);
+        return {
+          parts: {
+            title: rect('.sh-title'), mock: rect('.sh-mock'), menu: rect('.sh-menu-toggle'), step: id('step-title'), doText: id('step-do'),
+            hint: id('hint-open'), status: id('run-status'), save: id('checkpoint-save'), log: rect('.sh-log'), input: id('draft-input'),
+          },
+          frame: id('shell-right'),
+          left: id('shell-left'),
+          scrollWidth: document.documentElement.scrollWidth,
+        };
+      });
+      const detail = JSON.stringify(m);
+      const p = m.parts;
+      const hits = Object.entries(p).flatMap(([a, x], i, all) => all.slice(i + 1)
+        .filter(([, y]) => Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.5)
+        .map(([b]) => `${a} x ${b}`));
+      assert.deepEqual(hits, [], detail);
+      assert.ok(p.doText.bottom <= m.frame.top && m.left.right <= m.frame.left, detail);
+      assert.ok(p.status.bottom <= p.log.bottom && p.log.bottom <= p.input.top, detail);
+      const inside = (r) => r.left >= m.frame.left && r.right <= m.frame.right && r.top >= m.frame.top && r.bottom <= m.frame.bottom;
+      assert.ok(inside(p.save) && inside(p.input), detail);
+      assert.ok(m.scrollWidth <= width, detail);
+      await context.close();
+    });
+  });
+}

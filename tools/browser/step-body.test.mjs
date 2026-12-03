@@ -184,15 +184,11 @@ for (const csp of [true, false]) {
             { h1: 0, h2: 1, ul: 1, ol: 1, li: 4, th: 2, td: 4, img: 0, blockquote: 1, level: 'A', hasAlt: true, overflow: undefined },
             `width ${width}`,
           );
-          // 引用（「注意」の囲み。#2298）の字下げ。中身の左端は本文の左端から 1.25em 以内、右端は本文の右端と同じ（既定は左右 40px）。
+          // 引用（「注意」の囲み。#2298）の字下げ。中身は左へ 1.25em 以内、右は 0（既定は左右 40px）。広い幅の本文は段組みなので、余白で測る。
           const q = await page.evaluate(() => {
-            const b = document.querySelector('[data-testid="step-body"]').getBoundingClientRect();
-            const e = document.querySelector('[data-testid="step-body"] blockquote');
-            const r = e.getBoundingClientRect();
-            const st = getComputedStyle(e);
-            const em = parseFloat(st.fontSize);
-            const left = r.left + parseFloat(st.borderLeftWidth) + parseFloat(st.paddingLeft) - b.left;
-            return { leftEm: left / em, rightGap: b.right - r.right };
+            const st = getComputedStyle(document.querySelector('[data-testid="step-body"] blockquote'));
+            const left = parseFloat(st.marginLeft) + parseFloat(st.borderLeftWidth) + parseFloat(st.paddingLeft);
+            return { leftEm: left / parseFloat(st.fontSize), rightGap: parseFloat(st.marginRight) };
           });
           assert.ok(q.leftEm >= 0 && q.leftEm <= 1.25, `width ${width}: blockquote left indent ${q.leftEm}em`);
           assert.ok(Math.abs(q.rightGap) <= 1, `width ${width}: blockquote right indent ${q.rightGap}px`);

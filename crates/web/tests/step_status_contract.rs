@@ -300,7 +300,7 @@ fn 束縛点は語が変わった操作でだけ_dirty_になる() {
     }
 }
 
-// ---- 確認待ちの次の一手と「実行:」の前置き（#2289） ----
+// ---- 確認待ちの次の一手（#2289） ----
 
 const HINT_FIELD: &str = "step_next_hint";
 const POINT_AT_HINT: &str = "次の一手: 結果のうち変化の印が付いた行を押して確かめてください";
@@ -367,16 +367,13 @@ fn 承認の確認と確認を省く_step_では次の一手を添えない() {
 }
 
 #[test]
-fn 状態表示の語の前に実行と書き_カードの札の待機中と分ける() {
-    let host = begun_host();
-    let view = host.view();
-    let Node::Element { children, .. } = find(&view, "part-log").expect("part-log") else {
-        panic!("part-log is not an element");
-    };
-    let at = children
-        .iter()
-        .position(|c| attr(c, TESTID_ATTR) == Some("run-status"))
-        .expect("run-status");
-    assert!(at > 0, "run-status の前に前置きがある");
-    assert_eq!(children[at - 1], Node::Text("実行: ".to_owned()));
+fn 次へで移った後は_前の_step_の達成を出さない() {
+    let mut host = begun_host();
+    to_accepted_in_st1(&mut host);
+    host.update(point("notes/draft"));
+    assert_shows(&host, ACHIEVED);
+    host.update(HostAction::NextStep);
+    assert_eq!(current(&host), "main/st-2");
+    assert_shows(&host, "");
+    assert!(host.dirty_fields().contains(&WORD_FIELD));
 }

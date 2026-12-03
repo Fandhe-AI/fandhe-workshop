@@ -3537,18 +3537,22 @@ impl EngineHost {
         }
     }
 
-    /// 右のエリア（操作）の列。Step の題・do・本文を先頭に、2 つの群を「入力と送信」「結果」の順に並べ、
-    /// 「次の章へ進む」を末尾に置く（#2295）。
+    /// 2 つの領域の上に置く、いまやること（Step の題・`do`・本文）と「次の章へ進む」（#2365）。
+    fn lead_nodes(&self) -> [Node; 2] {
+        [
+            self.step_text_node(),
+            next_chapter_list(self.chapter_end_offer().as_ref()),
+        ]
+    }
+
+    /// 右のエリア（操作）の列。2 つの群を「入力と送信」「結果」の順に並べる（#2295）。
     /// - 入力と送信: 入力欄の `main`（入力欄・送信・処理中だけ見える停止と早送り（SHELL-24）・操作の説明）
     /// - 結果: 右に置く部品を登録順に並べ、ログの部品（状態表示とログ）の直後に送信済みの一覧（`log-list`）を置く
     fn right_column(&self, parts: Vec<(PartKind, Node)>) -> Vec<Node> {
-        let mut right = vec![
-            self.step_text_node(),
-            self.input.input_main(
-                crate::run_status::run_status(self.model.live_session()),
-                fast_forward_section(&self.fast_forward_offer()),
-            ),
-        ];
+        let mut right = vec![self.input.input_main(
+            crate::run_status::run_status(self.model.live_session()),
+            fast_forward_section(&self.fast_forward_offer()),
+        )];
         let mut log_placed = false;
         for (kind, node) in parts {
             right.push(node);
@@ -3561,7 +3565,6 @@ impl EngineHost {
         if !log_placed {
             right.push(self.input.log_view());
         }
-        right.push(next_chapter_list(self.chapter_end_offer().as_ref()));
         right
     }
 
@@ -3588,15 +3591,22 @@ impl EngineHost {
                 .view(PartKind::ArtifactView, &self.model)
                 .into_iter()
                 .collect(),
-            PaneTab::Ops => self.right_column(
-                self.registry
-                    .views(&self.model)
-                    .into_iter()
-                    .filter(|(k, _)| {
-                        crate::shell_frame::pane_of(*k) == crate::shell::PaneMount::Right
-                    })
-                    .collect(),
-            ),
+            // いまやることと「次の章へ進む」は入力のタブにだけ出るため（`static/app.css`）、入力の領域に数える。
+            PaneTab::Ops => {
+                let mut shown = self.lead_nodes().to_vec();
+                shown.extend(
+                    self.right_column(
+                        self.registry
+                            .views(&self.model)
+                            .into_iter()
+                            .filter(|(k, _)| {
+                                crate::shell_frame::pane_of(*k) == crate::shell::PaneMount::Right
+                            })
+                            .collect(),
+                    ),
+                );
+                shown
+            }
         };
         nodes.iter().filter_map(strip).collect()
     }
@@ -4268,6 +4278,7 @@ impl Component for EngineHost {
         }
         let left = vec![el("div", vec![("data-testid", "workshop-parts")], left)];
         let right = self.right_column(right_parts);
+        let [step_text, next_chapter] = self.lead_nodes();
         let [tablist, panes] =
             crate::shell_frame::frame(left, right, self.pane, &self.pane_changed, self.wide);
         let shown = self.export_result.as_ref().map(|r| match r {
@@ -4316,6 +4327,8 @@ impl Component for EngineHost {
                 (s, review) => review_screen(s, review, self.review_from_chapter_end),
             },
             tablist,
+            step_text,
+            next_chapter,
             panes,
         ];
         // 読み上げ用のライブの欄は panes の後ろに置く（仮置き。最終の配置は TASK-534）。tabpanel の外にある（A11Y-6）。
