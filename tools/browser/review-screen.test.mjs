@@ -270,7 +270,7 @@ test('途中から始めて飛ばした Step が「省略」の 1 行で並ぶ�
       ir.starts.push({ id: 's-1-4', node: 'main/st-1-4', effects: [] });
       fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir));
       const title = (uid) => ir.nodes.find((n) => n.uid === uid).step.title;
-      const want = [...['main/st-1-1', 'main/st-1-2', 'main/st-1-3'].map((uid) => `${title(uid)}省略`), `${title('main/st-1-4')}ch-1　Step 4 / 6`];
+      const want = [...['main/st-1-1', 'main/st-1-2', 'main/st-1-3'].map((uid) => `${title(uid)}省略`), `${title('main/st-1-4')}Step 4 / 6`];
       const open = (query, fn) => withServer({ dir, base: '/fandhe-review/' }, async (srv) => {
         const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
         try {

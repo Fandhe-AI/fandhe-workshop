@@ -284,6 +284,9 @@ input:not([type="hidden"]),
 .sh-history-body > .sh-history-delete {
   border: 1px dashed var(--sub);
 }
+.sh-history-delete { box-sizing: border-box; width: 100%; }
+.sh-history-delete > :disabled { color: var(--sub); cursor: not-allowed; }
+.sh-history-delete > p { padding: 0 0.75rem 0.5rem; font-size: 0.8125rem; }
 
 .sh-import {
   display: contents;
@@ -536,7 +539,8 @@ button {
 .sh-review dl > div { min-width: 0; }
 .sh-review td dl { grid-template-columns: 1fr; }
 @media (max-width: 40rem) { .sh-review dl { grid-template-columns: 1fr; } }
-.sh-review dd { margin: 0.125rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* position は、見えない文字（.sh-review-name）をスクロールの中に収めるため。 */
+.sh-review dd { position: relative; margin: 0.125rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 絵の余白の分だけ左へ寄せ、マークを枠の名前と縦にそろえる。 */
 .sh-review dd .sh-review-mark { margin-left: -0.25rem; }
 /* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */

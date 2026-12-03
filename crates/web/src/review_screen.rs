@@ -33,7 +33,6 @@ use crate::list_policy::keyed_view_or_notice;
 use crate::log_lines::{ui_labels, UI_PREFIX};
 use crate::parts::{FieldKind, PartField};
 use crate::product_rows::{read_cell, ProductCtx, ProductItems};
-use crate::shell_frame::position_label;
 use crate::terminal_area::decision_word;
 use crate::top_position::top_position;
 use crate::view_select::{default_view, step_views};
@@ -122,19 +121,24 @@ fn mark_node((class, word): Mark) -> Node {
     )
 }
 
-/// 送った入力の文字。取り消し（Esc）は出さない。
-fn input_text(i: &ReviewInput, ui_label: Option<&str>) -> Option<String> {
+/// 送った入力 1 件。選んだ答え・行の種類は読み上げにだけ出す。取り消し（Esc）は出さない。
+fn input_node(i: &ReviewInput, ui_label: Option<&str>) -> Option<Node> {
     let named = |id: &str| i.label.clone().unwrap_or_else(|| id.to_owned());
-    Some(match &i.input {
-        Input::Command(s) | Input::Text(s) => s.clone(),
-        Input::Choice(id) => format!("選んだ答え: {}", named(id)),
-        Input::Ui { path, .. } => format!("{UI_PREFIX}{}", ui_label.unwrap_or(path)),
-        Input::Approval { decision, target } => match target {
-            Some(t) => format!("{}（{}）", decision_word(*decision), named(t)),
-            None => decision_word(*decision).to_owned(),
-        },
+    let (kind, words) = match &i.input {
+        Input::Command(s) | Input::Text(s) => return Some(text(s.as_str())),
+        Input::Choice(id) => ("選んだ答え: ", named(id)),
+        Input::Ui { path, .. } => (UI_PREFIX, ui_label.unwrap_or(path).to_owned()),
+        Input::Approval { decision, target } => {
+            let word = decision_word(*decision);
+            return Some(text(match target {
+                Some(t) => format!("{word}（{}）", named(t)),
+                None => word.to_owned(),
+            }));
+        }
         _ => return None,
-    })
+    };
+    let kind = el("span", vec![("class", "sh-review-name")], vec![text(kind)]);
+    Some(el("span", vec![], vec![kind, text(words)]))
 }
 
 /// 変化 1 件の文字。状態・補足のうち変わった方を「前 → 後」で出す。
@@ -251,7 +255,7 @@ fn omitted_node(s: &Source<'_>, uid: &str, start: bool) -> Node {
     )
 }
 
-/// 左の変化の枠の中身。変わった行だけを「前」「後」の順に並べ、ビューで描けない変化は文字で続ける。
+/// 左の変化の枠の中身。変わった行だけを「前」「後」の順に並べ（前が無ければ見出しは付けない）、ビューで描けない変化は文字で続ける。
 fn change_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
     let pane = read_left_pane(s.ir.pack.left_pane.as_ref()).unwrap_or_default();
     let views = step_views(s.ir, &step.step);
@@ -281,14 +285,16 @@ fn change_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
             Some((c.path.as_str(), shown, Some(mark)))
         })
         .collect();
+    let named = !before.is_empty();
     [("前", before), ("後", after)]
         .into_iter()
         .filter(|(_, shown)| !shown.is_empty())
         .map(|(name, shown)| {
             let items = view_rows(kind, body, &shown);
             let rows = items.rows.into_iter().map(|(_, _, node, _)| node).collect();
-            let name = el("small", vec![], vec![text(name)]);
-            el("div", vec![], vec![name, el("ul", items.list_attrs, rows)])
+            let name = named.then(|| el("small", vec![], vec![text(name)]));
+            let list = el("ul", items.list_attrs, rows);
+            el("div", vec![], name.into_iter().chain([list]).collect())
         })
         .chain(worded.into_iter().map(|c| text(change_text(c))))
         .collect()
@@ -311,8 +317,7 @@ fn step_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
     let inputs = step
         .inputs
         .iter()
-        .filter_map(|i| input_text(i, labels.get(&i.event).copied()))
-        .map(text)
+        .filter_map(|i| input_node(i, labels.get(&i.event).copied()))
         .collect();
     let mut check = vec![check_node(step.check.as_ref())];
     if let Some(c) = step.check.as_ref().filter(|c| c.max_hint > 0) {
@@ -321,8 +326,9 @@ fn step_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
     }
     let uid = step.step.0.as_str();
     let mut heading = vec![text(title_of(s, uid))];
-    if let Some((chapter, p)) = top_position(s.ir, uid) {
-        heading.push(el("small", vec![], vec![text(position_label(&chapter, p))]));
+    if let Some((_, p)) = top_position(s.ir, uid) {
+        let position = format!("Step {} / {}", p.m(), p.k());
+        heading.push(el("small", vec![], vec![text(position)]));
     }
     vec![
         el("h3", vec![], heading),

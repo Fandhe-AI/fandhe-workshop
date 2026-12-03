@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openReview, sendBehindReview,
 } from './harness.mjs';
 
 const BASE = '/fandhe-view-only-storage/';
@@ -113,9 +113,12 @@ async function sendRaw(page, op) {
 
 // 入力・クリック・保存・停止の 4 種の操作を送る（view-only.test.mjs の assertFrozen と同じ並び）。
 async function sendFourOps(page) {
-  // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
-  await page.locator('[data-testid="review-toggle"]').click();
   const step = async (fn) => { await fn(); await settle(page); };
+  // 表示だけで開くと復習画面が出る（#1111）。復習画面のまま送り、教材の画面に戻してもう一度送る。
+  await sendBehindReview(page, OPERATION, () => settle(page));
+  await step(async () => { await sendRaw(page, { control: 'save' }); });
+  await step(async () => { await sendRaw(page, { control: 'stop' }); });
+  await page.locator('[data-testid="review-toggle"]').click();
   await step(async () => { await page.locator(INPUT).fill(OPERATION); });
   await step(async () => { await page.locator(INPUT).press('Enter'); });
   await step(async () => {
@@ -357,6 +360,11 @@ test('対照: 開ける履歴では同じ操作で保存先の値と書き出し
     assert.equal(hAfter.len === before.len && hAfter.h === before.h, false, 'the stored value changed');
     const bytes = await downloadLive(page, 'control');
     assert.equal(bytes.equals(Buffer.from(storedText, 'utf8')), false, 'the export differs from the stored text');
+    // 復習画面の後ろへ送る DOM の事象も、開ける履歴なら状態に届く（表示だけの試験が空振りでないこと）。
+    const log = (await engine(page)).log.length;
+    await openReview(page);
+    await sendBehindReview(page, OPERATION, () => settle(page));
+    assert.equal((await engine(page)).log.length > log, true, 'events behind the review screen reach the engine');
     assertQuiet(opened.rec, 'control');
     await opened.context.close();
   }));
