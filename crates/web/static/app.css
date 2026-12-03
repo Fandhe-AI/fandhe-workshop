@@ -314,6 +314,13 @@ input:not([type="hidden"]),
 .sh-step table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .sh-step th, .sh-step td { border: 1px solid currentColor; padding: 0.25rem 0.5rem; }
 .sh-step pre { overflow-x: auto; }
+/* 本文の「例」と「入力欄に入れる」ボタン（TERM-37）。横に並びきらない長い例ではボタンが下に折れる。下書きがある間は、停止ボタンと同じく
+  disabled にせず、破線の枠と矢印でない指針と理由の文で押せないことを示す。 */
+.sh-example { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 1rem 0; }
+.sh-example pre { flex: 1 1 auto; min-width: 0; margin: 0; }
+[data-insert-state="blocked"] [data-testid="insert-example"] { border-style: dashed; cursor: not-allowed; }
+[data-testid="insert-example-reason"] { flex-basis: 100%; font-size: 0.85em; color: var(--sub); }
+[data-insert-state="ready"] [data-testid="insert-example-reason"] { display: none; }
 
 /* 文書ビューの練習データの本文（ART-18）。クラスだけで装飾し、style 属性は使わない。 */
 .artifact-doc-body { margin: 0.25rem 0 0.25rem 1rem; overflow-wrap: anywhere; }

@@ -335,6 +335,8 @@ pub enum HostAction {
     RestoreCheckpoint(u32),
     /// ヒントを 1 段開く（`open-hint`。TASK-530 1/2）。今の提示にボタンがあるときだけ `Control::OpenHint` を送り、上限は core が判定する。
     OpenHint,
+    /// 本文の「例」を入力欄に入れる（`insert-example`。TERM-37）。payload は例の番号で、今の本文との照合は `update` が行う。送信はしない。
+    InsertExample(usize),
     /// 早送りの入・切の切り替え（`toggle-fast-forward`。SHELL-24。TASK-540 1/2）。処理中でなくても切り替えられ、`ops`・履歴・保存先には書かない（D-54）。
     ToggleFastForward,
     /// 復習画面の開閉（`toggle-review`。REVIEW-13）。表示の状態だけを変え、`ops`・履歴・保存先には書かない。
@@ -3031,7 +3033,10 @@ impl EngineHost {
         let ops_shown = self.checkpoint_offer() != CheckpointOffer::default();
         let hint_before = self.hint_offer();
         let ff_before = self.fast_forward_offer();
+        let insert_before = self.insert_offer();
         self.model.view_only = Some(code);
+        // 「入力欄に入れる」ボタンも表示だけの間は出さない。
+        self.mark_insert_change(insert_before);
         // 復習は表示だけの間は出さない。`update` を経由しない切り替えでも、出ていた画面とボタンを消す。
         self.close_review();
         if !self.dirty.contains(&TOP_PLACE_FIELD.name) {
@@ -3138,7 +3143,26 @@ impl EngineHost {
     /// 題・`do`・本文を描く keyed list。session が無いときは項目 0 件。表示だけのモードでも復元した Step を出す。
     fn step_text_node(&self) -> Node {
         let t = self.model.session().and_then(crate::step_body::step_text);
-        crate::step_body::step_text_list(t.as_ref())
+        crate::step_body::step_text_list(t.as_ref(), self.insert_offer())
+    }
+
+    /// 「入力欄に入れる」ボタンが使えるか（下書きが空か）。表示だけの間と入力欄なしの教材ではボタンを出さない（`None`）。
+    fn insert_offer(&self) -> Option<bool> {
+        (self.model.view_only.is_none() && self.input.shows_input_area())
+            .then(|| self.input.draft().is_empty())
+    }
+
+    /// ボタンの提示が変わり、今の本文に「例」があれば、本文を dirty に積む。
+    fn mark_insert_change(&mut self, before: Option<bool>) {
+        if self.insert_offer() != before
+            && !self.dirty.contains(&STEP_BODY_FIELD.name)
+            && self
+                .model
+                .session()
+                .is_some_and(|s| crate::step_body::example_text(s, 0).is_some())
+        {
+            self.dirty.push(STEP_BODY_FIELD.name);
+        }
     }
 
     /// 本文の表示を決める値（現在の uid と案内レベル）。
@@ -3584,6 +3608,8 @@ impl Component for EngineHost {
         let ff_before = self.fast_forward_offer();
         // Step の題・do・本文も前後で比べる（TASK-525）。
         let step_before = self.step_text_key();
+        // 本文の「例」のボタンが使えるかも前後で比べる（TERM-37）。
+        let insert_before = self.insert_offer();
         // Step に入ったか（`step_engine` が立てる）は、この `update` の分だけを見る（D-119）。
         self.step_entered = false;
         // 表示だけの間は、閲覧に必要な action（allowlist）以外を全部捨てる（fail-closed。VER-8）。通すのは表示だけを変える action と、
@@ -3631,6 +3657,7 @@ impl Component for EngineHost {
                 HelloAction::SetDraft(_) | HelloAction::Submit | HelloAction::SetOs(_),
             )
             | HostAction::Complete
+            | HostAction::InsertExample(_)
                 if !self.input.shows_input_area() => {}
             // 書き込みの後に即時の保存が走っていれば（世代が進んでいる）、古い結果は捨てる。新しい通知を消さない・古い失敗を出さない。
             HostAction::SaveResult(epoch, failure) => {
@@ -3895,6 +3922,22 @@ impl Component for EngineHost {
                     }
                 }
             }
+            // 補完と同じく入力欄だけの操作で、変換中は適用しない。
+            HostAction::InsertExample(index) => {
+                let example = self
+                    .model
+                    .session()
+                    .and_then(|s| crate::step_body::example_text(s, index));
+                if let Some(example) = example.filter(|_| !self.composing_marker()) {
+                    if self.input.insert_example(&example) {
+                        self.draft_select_pending = false;
+                        self.extend_input_dirty();
+                        if let Some(f) = self.draft_sync_request.as_ref() {
+                            f();
+                        }
+                    }
+                }
+            }
         }
         // 入力欄の値が変わっていれば下書きとして記録する。どの action の後でも 1 か所で行う。
         self.record_draft_change();
@@ -3943,6 +3986,7 @@ impl Component for EngineHost {
         if self.step_text_key() != step_before && !self.dirty.contains(&STEP_BODY_FIELD.name) {
             self.dirty.push(STEP_BODY_FIELD.name);
         }
+        self.mark_insert_change(insert_before);
         // Step に入ったら、右の主操作へフォーカスを移させる。幅 960px 未満で操作タブが選ばれていなければ、通知せず
         // タブも切り替えない（spec の FEND-20・D-119）。
         if self.step_entered && (self.wide || self.pane == PaneTab::Ops) {
@@ -4141,6 +4185,10 @@ impl Component for EngineHost {
         }
         if name == crate::hint_ops::ACTION_OPEN_HINT {
             return payload.is_empty().then_some(HostAction::OpenHint);
+        }
+        if name == crate::step_body::ACTION_INSERT_EXAMPLE {
+            return crate::checkpoint_ops::parse_page_payload(payload)
+                .map(HostAction::InsertExample);
         }
         if name == crate::fast_forward_ops::ACTION_TOGGLE_FAST_FORWARD {
             return payload.is_empty().then_some(HostAction::ToggleFastForward);

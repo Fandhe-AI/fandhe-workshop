@@ -203,6 +203,22 @@ fn guidance_leak_in_body_levels_body_is_reported() {
     }
 }
 
+/// 「入力欄に入れる」ボタンの付く例（TERM-37）の中の隠す語も、本文として検出する。
+#[test]
+fn guidance_leak_in_input_example_is_reported() {
+    let t = pack(
+        LEAK_WS,
+        &chapter_with("{id: s1, node: a}", ", body_levels: {B: a.b.md}"),
+    );
+    t.put(
+        "chapters/c1/a.b.md",
+        b"# x\n\n```input-example\n/make-item\n```\n",
+    );
+    let d = leaks(&t);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].item(), "step:a");
+}
+
 #[test]
 fn guidance_leak_ignores_level_a_and_levels_without_rule() {
     // 水準 B は C の本文を飛ばして a.md を探すため、B で漏れる。水準 C は安全な a.c.md で、漏れない。

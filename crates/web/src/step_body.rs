@@ -15,6 +15,9 @@
 //!   2 回読み上げられる（#2292）。見出しは本文の木だけが持つ。
 //! - 前の Step を達成して入った直後は、題の前に「Step M を達成しました」を出す（#2291）。出す・消す規則は右の「達成」と
 //!   同じ `step_status::last_achieved` で、動きは付けない。
+//! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
+//!   D-127）。payload は例の番号だけで、入れる文字は押下の時点の本文から引く（[`example_text`]）。下書きがある間は
+//!   `disabled` にせず（押した直後にフォーカスを失わないため）、親の [`INSERT_STATE_ATTR`] と CSS で押せない見た目と理由を出す。
 
 use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::doc::Doc;
@@ -23,6 +26,7 @@ use fandhe_workshop_core::body_level::select_body;
 use fandhe_workshop_core::text_fill::step_do_at;
 use fandhe_workshop_core::Session;
 
+use crate::artifact_view::{ACTION_ATTR, PAYLOAD_ATTR};
 use crate::list_policy::keyed_view_or_notice;
 use crate::parts::{FieldKind, PartField};
 use crate::top_position::top_position;
@@ -45,6 +49,22 @@ pub const STEP_BODY_TESTID: &str = "step-body";
 pub const STEP_ACHIEVED_TESTID: &str = "step-achieved";
 /// 本文の版の水準の写しの属性名。値は `A`・`B`・`C` のどれかだけ。
 pub const BODY_LEVEL_ATTR: &str = "data-body-level";
+/// 「例」のコードブロックの言語名（教材の書き方は `docs/pack-authoring.md`）。
+pub const EXAMPLE_LANG: &str = "input-example";
+/// 「入力欄に入れる」の action 名。payload は例の番号（0 始まりの正規形の 10 進）だけ。
+pub const ACTION_INSERT_EXAMPLE: &str = "insert-example";
+/// 「入力欄に入れる」の文言。
+pub const INSERT_LABEL: &str = "入力欄に入れる";
+/// 下書きがある間に出す、押せない理由の文。
+pub const INSERT_REASON: &str = "入力欄に書きかけの文字があるため、入れられません";
+/// 「入力欄に入れる」の `data-testid`。
+pub const INSERT_TESTID: &str = "insert-example";
+/// 押せない理由の `data-testid`。
+pub const INSERT_REASON_TESTID: &str = "insert-example-reason";
+/// 例とボタンの入れ物の CSS クラス。
+pub const EXAMPLE_CLASS: &str = "sh-example";
+/// ボタンが使えるかの写しの属性名。値は `ready`・`blocked` のどちらかだけで、例の無い本文では付けない。
+pub const INSERT_STATE_ATTR: &str = "data-insert-state";
 /// `do` の前に付ける固定の見出し。
 pub const DO_LABEL: &str = "いまやること";
 
@@ -124,9 +144,80 @@ pub fn step_text_key(s: &Session) -> Option<(String, GuidanceLevel, Option<Strin
     Some((uid.0.clone(), state.run.guidance_level, achieved_notice(s)))
 }
 
+/// 描いたコードブロックが「例」なら、入力欄に入れる文字を返す。末尾の改行は落とす。空白だけのものは例にしない。
+fn example_of(n: &Node) -> Option<String> {
+    let Node::Element {
+        tag: "pre",
+        children,
+        ..
+    } = n
+    else {
+        return None;
+    };
+    let [Node::Element {
+        attrs, children, ..
+    }] = children.as_slice()
+    else {
+        return None;
+    };
+    let class = crate::doc_view::lang_class(EXAMPLE_LANG)?;
+    if !attrs.iter().any(|(k, v)| k == "class" && *v == class) {
+        return None;
+    }
+    let [Node::Text(t)] = children.as_slice() else {
+        return None;
+    };
+    (!t.trim().is_empty()).then(|| t.trim_end_matches('\n').to_owned())
+}
+
+/// 本文の「例」の横にボタンを置き、入れる文字を番号の順に `found` へ積む。描画と押下の両方がここを通り、番号がずれない。
+fn place_insert_buttons(nodes: &mut [Node], found: &mut Vec<String>) {
+    for n in nodes {
+        if let Some(t) = example_of(n) {
+            let payload = found.len().to_string();
+            found.push(t);
+            let code = n.clone();
+            *n = el(
+                "div",
+                vec![("class", EXAMPLE_CLASS)],
+                vec![
+                    code,
+                    el(
+                        "button",
+                        vec![
+                            ("type", "button"),
+                            ("data-testid", INSERT_TESTID),
+                            (ACTION_ATTR, ACTION_INSERT_EXAMPLE),
+                            (PAYLOAD_ATTR, payload.as_str()),
+                        ],
+                        vec![text(INSERT_LABEL)],
+                    ),
+                    el(
+                        "span",
+                        vec![("data-testid", INSERT_REASON_TESTID)],
+                        vec![text(INSERT_REASON)],
+                    ),
+                ],
+            );
+        } else if let Node::Element { children, .. } = n {
+            place_insert_buttons(children, found);
+        }
+    }
+}
+
+/// 今の Step の本文の `index` 番目の「例」の文字。無ければ `None`（fail-closed）。
+pub fn example_text(s: &Session, index: usize) -> Option<String> {
+    let mut body = crate::doc_view::render_doc(step_text(s)?.body?.1);
+    let mut found = Vec::new();
+    place_insert_buttons(&mut body, &mut found);
+    found.into_iter().nth(index)
+}
+
 /// 題・`do`・本文を描く keyed list。親は常に描き、項目の出し入れだけで表す（要素の同一性。FEND-3）。
-pub fn step_text_list(t: Option<&StepText<'_>>) -> Node {
+/// `insert` は「入力欄に入れる」ボタンが使えるか。`None`（入力欄なし・表示だけ）ではボタンを出さない。
+pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
     let mut items: Vec<(String, Node)> = Vec::new();
+    let mut attrs = vec![("data-testid", STEP_TEXT_TESTID), ("class", STEP_CLASS)];
     if let Some(t) = t {
         let lv = t.level.as_str();
         if let Some(a) = &t.achieved {
@@ -168,6 +259,14 @@ pub fn step_text_list(t: Option<&StepText<'_>>) -> Node {
             ));
         }
         if let Some((found, doc)) = t.body {
+            let mut body = crate::doc_view::render_doc(doc);
+            if let Some(ready) = insert {
+                let mut examples = Vec::new();
+                place_insert_buttons(&mut body, &mut examples);
+                if !examples.is_empty() {
+                    attrs.push((INSERT_STATE_ATTR, if ready { "ready" } else { "blocked" }));
+                }
+            }
             items.push((
                 format!("body:{}:{lv}", t.uid),
                 el(
@@ -176,17 +275,12 @@ pub fn step_text_list(t: Option<&StepText<'_>>) -> Node {
                         ("data-testid", STEP_BODY_TESTID),
                         (BODY_LEVEL_ATTR, found.as_str()),
                     ],
-                    crate::doc_view::render_doc(doc),
+                    body,
                 ),
             ));
         }
     }
-    keyed_view_or_notice(
-        "section",
-        vec![("data-testid", STEP_TEXT_TESTID), ("class", STEP_CLASS)],
-        &STEP_BODY_FIELD,
-        items,
-    )
+    keyed_view_or_notice("section", attrs, &STEP_BODY_FIELD, items)
 }
 
 #[cfg(test)]
@@ -202,7 +296,7 @@ mod tests {
 
     #[test]
     fn empty_has_parent_without_items() {
-        let n = step_text_list(None);
+        let n = step_text_list(None, Some(true));
         assert!(kids(&n).is_empty());
         assert_eq!(crate::shell::check_no_undefined(&n), Ok(()));
         assert_eq!(crate::a11y::check_no_undefined(&n), Ok(()));
@@ -218,7 +312,7 @@ mod tests {
             do_text: None,
             body: None,
         };
-        let n = step_text_list(Some(&t));
+        let n = step_text_list(Some(&t), Some(true));
         assert_eq!(kids(&n).len(), 1);
         let h = &kids(&n)[0];
         assert!(matches!(&kids(h)[0], Node::Text(s) if s == "<b>題</b>"));

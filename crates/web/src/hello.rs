@@ -490,7 +490,17 @@ impl HelloView {
         changed
     }
 
-    /// 下書きを置き換える。上限・案内・閉じた印・候補の変化の dirty を積む（`SetDraft` と補完が共有する）。
+    /// 本文の「例」を下書きに入れる（TERM-37）。下書きがあるときは黙って置き換えず、何もしないで偽を返す。
+    pub(crate) fn insert_example(&mut self, value: &str) -> bool {
+        self.dirty.clear();
+        let ready = self.draft.is_empty();
+        if ready {
+            self.replace_draft(value);
+        }
+        ready
+    }
+
+    /// 下書きを置き換える。上限・案内・閉じた印・候補の変化の dirty を積む（`SetDraft`・補完・例の挿入が共有する）。
     fn replace_draft(&mut self, value: &str) {
         let before = self.visible_candidates();
         let (clamped, over) = clamp_draft(value);
