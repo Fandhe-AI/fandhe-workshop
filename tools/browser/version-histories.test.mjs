@@ -313,6 +313,7 @@ test('Step を足した副版の教材で手前の履歴を開いて続けると
       await page.click('[data-testid="review-toggle"]');
       await page.click('[data-action="ui"]');
       await page.waitForFunction(() => JSON.parse(window.__fandheTest.stateJson()).engine.current === 'main/st-1b');
+      await page.click('[data-testid="next-step"]');
       await page.getByRole('button', { name: 'メモ' }).click();
       await page.waitForFunction(() => JSON.parse(window.__fandheTest.stateJson()).engine.current === 'main/st-2');
       await openReview(page);

@@ -33,6 +33,7 @@ import {
 const BASE = '/fandhe-keyboard-confirm/';
 const INPUT = '[data-testid="draft-input"]';
 const ROW = '[data-testid="part-artifact-view"] li[data-row="notes/draft"]';
+const NEXT_STEP = '[data-testid="next-step"]';
 const REVIEW = '[data-testid="part-review-list"]';
 const T = 30000;
 const TAB_LIMIT = 300;
@@ -176,6 +177,9 @@ for (const csp of [true, false]) {
       await keyTo(page, ROW, 'Tab');
       await page.keyboard.press('Enter');
       await expectConfirmed(page);
+      await page.waitForFunction((b) => document.activeElement?.matches(b), NEXT_STEP, { timeout: T });
+      await page.keyboard.press('Enter');
+      await page.locator(NEXT_STEP).waitFor({ state: 'detached', timeout: T });
       if (await page.evaluate((s) => document.querySelector(s) !== null, ROW)) {
         if (!(await activeMatches(page, ROW))) await keyTo(page, ROW, 'Tab');
         await page.keyboard.press('Enter');

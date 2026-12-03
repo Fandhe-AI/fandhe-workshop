@@ -14,7 +14,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mouseDriver, ports, waitCount, DRAFT, REJECTED, CLARIFIED, LOG, T } from './ch0-3-journey.mjs';
+import { arrive, mouseDriver, ports, waitCount, DRAFT, REJECTED, CLARIFIED, LOG, T } from './ch0-3-journey.mjs';
 import { domObserver } from './l2-journey.mjs';
 import { firstDiffPath } from './screen-snapshot.mjs';
 
@@ -90,7 +90,9 @@ export async function replaySequence(page, seq, { order, L, onStep }) {
       if (!RECORDED_OPS.includes(e.op)) throw new Error(`unknown op: ${e.op}`);
       await driver[e.op](...e.args);
     } else if (e.expect !== undefined) {
-      await observer.at(page, e.expect, e.status);
+      // 「次へ」が無い頃に凍結した列も流せるように、入力待ちを待つ前に完了の表示が出たら「次へ」を押す。
+      const wait = () => observer.at(page, e.expect, e.status);
+      await (e.status === 'entered' ? arrive(page, driver, wait) : wait());
       const got = await ports(page);
       L.check('fixed', `${e.expect} ${e.status} の口`, JSON.stringify(got) === JSON.stringify(e.ports));
       await onStep(e.expect, e.status);

@@ -33,7 +33,7 @@ import path from 'node:path';
 import { launchBrowser, channelFromEnv, openPage, waitMounted, summarize, cspConsoleMessages } from './harness.mjs';
 import { startServer } from '../serve.mjs';
 import { stepOrder, inspectDom, domObserver } from './l2-journey.mjs';
-import { mouseDriver } from './ch0-3-journey.mjs';
+import { arrive, mouseDriver } from './ch0-3-journey.mjs';
 import { startL2, stopL2 } from './l2-server.mjs';
 
 const L1_BASE = '/fandhe-workshop/';
@@ -141,7 +141,7 @@ test('(1) L1 で 2 操作して履歴が保存される', async () => {
   await d.choose('opt-right');
   await domObserver(ctx.order).at(ctx.page, FIRST, 'accepted');
   await d.point('cards/notice');
-  await domObserver(ctx.order).at(ctx.page, SECOND, 'entered');
+  await arrive(ctx.page, d, () => domObserver(ctx.order).at(ctx.page, SECOND, 'entered'));
   await waitHistoryKeys(ctx.page, 1);
   l1Log = await logShape(ctx.page);
   assert.ok(l1Log.length >= 2, 'the log has rows');
