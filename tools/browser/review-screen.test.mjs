@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, openMenu, openReview, MENU, MENU_TOGGLE,
 } from './harness.mjs';
 import { IR_03, injectAxe, runAxe, withDeliveryPage } from './axe.mjs';
 import { DRAFT, LOG, NEXT, journey, ledger, install, mouseDriver, waitCount } from './ch0-3-journey.mjs';
@@ -93,7 +93,7 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 800 });
       const lesson = await page.locator(PANES).innerText();
-      await page.click(TOGGLE);
+      await openReview(page);
       await page.locator(STEP).first().waitFor();
       assert.deepEqual(
         await page.$$eval(STEP, (els) => els.map((el) => [...el.querySelectorAll('dt')].map((t) => t.textContent))),
@@ -106,17 +106,26 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
       const box = await page.locator(TOGGLE).boundingBox();
       assert.ok(box.width >= 24 && box.height >= 24, JSON.stringify(box));
 
+      // 閉じた後はメニューのボタンにフォーカスが戻り、Enter で開くと先頭の「復習」にフォーカスが入る。
+      const focused = (sel, message) => page.waitForFunction((q) => document.activeElement === document.querySelector(q), sel, { timeout: 5000 })
+        .catch(() => assert.fail(message));
+      const reopen = async () => {
+        await page.keyboard.press('Enter');
+        await page.locator(MENU).waitFor();
+        await page.keyboard.press('Enter');
+      };
       for (const key of ['Enter', 'Escape']) {
-        if (key === 'Escape') await page.keyboard.press('Enter');
+        if (key === 'Escape') await reopen();
         await page.locator(STEP).first().waitFor();
+        await focused(TOGGLE, `${width}px で復習を開いた後、フォーカスが戻るボタンに移らない`);
         await page.keyboard.press(key);
         await page.locator(PANES).waitFor();
         assert.equal(await page.locator(STEP).count(), 0);
         assert.equal(await page.locator(PANES).innerText(), lesson, `${key} で開く前の画面に戻る`);
-        assert.ok(await page.locator(TOGGLE).evaluate((el) => el === document.activeElement), `${key} の後もフォーカスがボタンに残る`);
+        await focused(MENU_TOGGLE, `${width}px の ${key} の後、フォーカスがメニューのボタンに戻らない`);
       }
 
-      await page.keyboard.press('Enter');
+      await reopen();
       const body = page.locator('[data-testid="review-screen"] > [tabindex="0"]');
       await body.waitFor();
       // ボタンと本文の間にある上部の操作の数は場面で変わるため、本文に着くまで Tab を押す。
@@ -125,8 +134,7 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
       assert.ok(await inBody(), 'Tab で本文に着く');
       await page.keyboard.press('Escape');
       await page.locator(PANES).waitFor();
-      await page.waitForFunction((sel) => document.activeElement === document.querySelector(sel), TOGGLE, { timeout: 5000 })
-        .catch(() => assert.fail(`${width}px で本文から Esc で閉じた後、フォーカスがボタンに戻らない`));
+      await focused(MENU_TOGGLE, `${width}px で本文から Esc で閉じた後、フォーカスがメニューのボタンに戻らない`);
     }
   });
 });
@@ -143,10 +151,10 @@ const leftChanges = (page, n) => page.locator(STEP).nth(n).locator('dd:has(> div
 
 // 上部と章の終わりの両方の入口から復習を開き、`sent` が書いたとおりの文字で出ることと、増える操作・実行・通信が無いことを確かめる。
 async function assertReview(page, rec, eg, sent, label) {
-  for (const entry of [TOGGLE, CHAPTER]) {
+  for (const [entry, open] of [['メニュー', () => openReview(page)], [CHAPTER, () => page.click(CHAPTER)]]) {
     const at = `${label} ${entry}`;
     const before = await controls(page);
-    await page.click(entry);
+    await open();
     await page.locator(STEP).first().waitFor();
     const lines = await page.$$eval(`${STEP} dd`, (els) => els.map((el) => (el.childElementCount === 0 ? el.textContent : null)));
     assert.deepEqual(sent.map((c) => c.id).filter((_, i) => !lines.includes(sent[i].text)), [], `${at}: 文字のまま出ない件`);
@@ -239,7 +247,7 @@ for (const csp of [true, false]) {
 
 // 復習を開いて、描かれた中身の全部と、行のある「左の変化」（Step の見出しつき）と、並ぶ Step の数を読み、教材の画面に戻る。
 async function readReview(page) {
-  await page.click(TOGGLE);
+  await openReview(page);
   await page.locator(STEP).first().waitFor();
   const read = await page.locator('[data-testid="review-screen"]').evaluate((root, step) => {
     const steps = [...root.querySelectorAll(step)];
@@ -274,7 +282,7 @@ test('途中から始めて飛ばした Step が「省略」の 1 行で並ぶ�
         }
       });
       const assertRows = async (page, at) => {
-        await page.click(TOGGLE);
+        await openReview(page);
         await page.locator(STEP).waitFor();
         assert.deepEqual(await page.locator('[data-testid="review-screen"] section > h3').allTextContents(), want, at);
         await injectAxe(page);
@@ -325,6 +333,7 @@ test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 30
       });
       const atStep = (page, m) => page.locator('[data-testid="shell-position"]', { hasText: `Step ${m} / 6` }).waitFor();
       const restore = async (page) => {
+        await openMenu(page);
         await page.click(RESTORE);
         await atStep(page, 4);
       };
@@ -346,7 +355,7 @@ test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 30
             assert.deepEqual(await readReview(page), saved, '3 項目の再読み込みの後');
             // 再読み込みは保存の前だけ。保存から復帰までを、再読み込みを挟まない側にする。
             await page.click(SAVE);
-            await page.locator(RESTORE).waitFor();
+            await page.locator(RESTORE).waitFor({ state: 'attached' });
           },
         });
         assert.deepEqual(L.failed(), []);
@@ -416,7 +425,7 @@ test('周ごとの表のマークをキーボードで押すと、その周の�
         const L = ledger();
         await journey(page, mouseDriver(page), 'review-rounds', L, null, { chaptered: true, observe: domObserver03() });
         assert.deepEqual(L.failed(), []);
-        await page.click(TOGGLE);
+        await openReview(page);
         const table = page.getByRole('table');
         await table.waitFor();
         assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['1 周目', '2 周目', '3 周目', '4 周目']);

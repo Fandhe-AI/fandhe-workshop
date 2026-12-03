@@ -22,7 +22,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, openMenu,
 } from './harness.mjs';
 
 const BASE = '/fandhe-modifier-key-hint/';
@@ -91,6 +91,7 @@ for (const csp of [true, false]) {
         await page.evaluate(([h, s]) => {
           window.__keep = { hint: document.querySelector(h), select: document.querySelector(s) };
         }, [HINT, SELECT]);
+        await openMenu(page);
         await page.locator(SELECT).selectOption(sw.to);
         await page.waitForFunction(([h, t]) => document.querySelector(h)?.textContent === t, [HINT, sw.text]);
         assert.equal(await page.locator(SELECT).inputValue(), sw.to);
@@ -111,6 +112,7 @@ for (const csp of [true, false]) {
       const { page, context, rec } = await openPage(browser, { origin: srv.origin, userAgent: UA.windows });
       await page.goto(srv.url);
       await waitMounted(page);
+      await openMenu(page);
       const info = await page.locator(SELECT).evaluate((el) => {
         const r = el.getBoundingClientRect();
         return {

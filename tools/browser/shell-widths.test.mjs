@@ -23,7 +23,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow, openMenu, MENU_TOGGLE,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, engine, paneAware,
@@ -63,6 +63,9 @@ for (const width of WIDTHS) {
       let measured = false;
       const onStep = async (uid) => {
         if (!measured && uid !== 'main/st-1-1') return;
+        // OS の選択は「…」のメニューの中なので、最初の 1 回はメニューを開いて測る。
+        const menu = !measured;
+        if (menu) await openMenu(page);
         measured = true;
         const o = await observeNarrow(page);
         for (const t of o.small) small.add(`${uid} ${t.tag}[${t.id}] ${t.w}x${t.h}`);
@@ -72,6 +75,7 @@ for (const width of WIDTHS) {
         });
         seen.rows += c.rows;
         seen.os += c.os;
+        if (menu) await page.click(MENU_TOGGLE);
       };
       await journey(page, paneAware(page, mouseDriver(page), counter), scene, L, 'main/st-2-1', { onStep });
       L.check(scene, `24px 未満の操作対象が 0 件${small.size ? `（${[...small].join(', ')}）` : ''}`, measured && small.size === 0);

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero, openMenu,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, engine, ports,
@@ -128,6 +128,7 @@ for (const csp of [true, false]) {
         moved.position?.[0] !== saved.position[0] && JSON.stringify(moved.rows) !== JSON.stringify(saved.rows));
       const e0 = await engine(page);
       const restored0 = e0.log.filter((r) => r.kind === 'restored').length;
+      await openMenu(page);
       await page.click(`${RESTORE}[data-checkpoint="${cpId}"]`);
       await page.waitForFunction(() => JSON.parse(window.__fandheTest.stateJson()).engine.current === 'main/st-1-1');
       const e = await engine(page);

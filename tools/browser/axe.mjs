@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { withServer, openPage, waitMounted, observeNarrow } from './harness.mjs';
+import { withServer, openPage, waitMounted, observeNarrow, openMenu } from './harness.mjs';
 import { journey, ledger, install } from './ch0-3-journey.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
 import { ORDER, domObserver03, variantOf } from './author-preview.mjs';
@@ -147,6 +147,7 @@ export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeV
     await scan(`view:${kind}`);
   }
   assert.ok(ckId, `${CK_STEP} で保存したチェックポイントの ID`);
+  await openMenu(page);
   await page.click(`${CK_RESTORE}[data-checkpoint="${ckId}"]`);
   await observe.at(page, CK_STEP, 'entered');
   await scan(CHECKPOINT_POINTS[2], ckScans);

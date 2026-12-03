@@ -189,7 +189,13 @@ fn opening_a_history_replaces_the_review_screen() {
             "{version}"
         );
         assert!(h.dirty_fields().contains(&"review_screen"));
-        assert_eq!(all(&view, "review-toggle").len(), 1, "{version}");
+        // 開くボタンは表示だけの履歴でも出す。閉じるボタンは、復習が開いている間だけ出る。
+        assert_eq!(all(&view, "review-open").len(), 1, "{version}");
+        assert_eq!(
+            all(&view, "review-toggle").len(),
+            usize::from(reopens),
+            "{version}"
+        );
     }
 }
 
@@ -211,6 +217,8 @@ fn a_closed_open_does_not_touch_the_notice() {
             "review_screen",
             "view_only_notice",
             "checkpoint_ops",
+            "checkpoint_list",
+            "menu_review",
             "hint_ops",
             "fast_forward"
         ],

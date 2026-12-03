@@ -23,7 +23,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, collectSafety, nonZero, openHistory,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, collectSafety, nonZero, openHistory, openReview,
 } from './harness.mjs';
 import { attachEgress, egressCounts, egressFailures, egressLine } from './egress.mjs';
 import {
@@ -343,7 +343,7 @@ for (const csp of [true, false]) {
       assert.equal(o.dom.review, ORDER.length, '前提: 復習の一覧に 20 項目がある');
       assert.equal(o.dom.achieved, ORDER.length, '前提: 全 Step が達成');
       assert.equal(o.dom.next, 0, '前提: 次の章へ進むが 0 件');
-      await page.click('[data-testid="review-toggle"]');
+      await openReview(page);
       await page.locator('[data-testid="review-step"]').first().waitFor();
       await cancelCheck(page, eg);
       await deleteCheck(page, eg);
