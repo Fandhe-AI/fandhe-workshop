@@ -155,6 +155,8 @@ for (const csp of [true, false]) {
         await open(page, srv, '/repo/');
         const notice = await page.locator(NOTICE).innerText();
         assert.ok(notice.includes('content_major'), 'view-only notice with content_major');
+        // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
+        await page.locator('[data-testid="review-toggle"]').click();
         if (await page.locator(DRAFT).count() > 0) {
           await page.fill(DRAFT, '/help');
           await page.press(DRAFT, 'Enter').catch(() => {});
@@ -199,6 +201,7 @@ for (const csp of [true, false]) {
         // 旧版のページを離れるときの pagehide の保存は旧版の書き込みなので、最新版のページが開いてから値を取り、その後の不変を見る。
         await page.waitForTimeout(1500);
         const digestL = await digestOf(page, key);
+        await page.locator('[data-testid="review-toggle"]').click();
         if (await page.locator(DRAFT).count() > 0) {
           await page.fill(DRAFT, '/help');
           await page.press(DRAFT, 'Enter').catch(() => {});

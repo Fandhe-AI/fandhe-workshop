@@ -113,6 +113,8 @@ async function sendRaw(page, op) {
 
 // 入力・クリック・保存・停止の 4 種の操作を送る（view-only.test.mjs の assertFrozen と同じ並び）。
 async function sendFourOps(page) {
+  // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
+  await page.locator('[data-testid="review-toggle"]').click();
   const step = async (fn) => { await fn(); await settle(page); };
   await step(async () => { await page.locator(INPUT).fill(OPERATION); });
   await step(async () => { await page.locator(INPUT).press('Enter'); });

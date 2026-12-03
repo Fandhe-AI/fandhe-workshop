@@ -157,6 +157,8 @@ async function openRow(srv, row) {
   }, null, { timeout: 15000 });
   await settle(page);
   const e = await engine(page);
+  // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
+  if (e.viewOnly != null) await page.locator('[data-testid="review-toggle"]').click();
   const ops = await runOperations(page);
   const out = {
     verdict: e.lastImport.verdict,
