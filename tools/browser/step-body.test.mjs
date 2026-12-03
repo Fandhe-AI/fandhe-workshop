@@ -13,7 +13,7 @@
 // (4) 届いた pre・表のアクセシビリティツリー上の役割・名前を CDP で読んで「今こう見える」を固定する（S2。名前は付けていない。
 //     付けるには spec の決定と a11y 契約の版上げが要る。docs/known-gaps.md）。対照: 固定の aria-label を付けると名前が読める。
 // (5) 本文の「例」（言語名 input-example のコードブロック）の横の「入力欄に入れる」ボタンを、実クリックとキーで押す（I1・I2。
-//     TERM-37。#997。docs/testing.md 5.581）。
+//     TERM-37。#997。docs/testing.md 5.581）。変換中に押しても、変換中の文字が例で置き換わらない（CDP の模擬。実 IME は範囲外。#2386）。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -30,6 +30,7 @@ import {
 } from './harness.mjs';
 import { ledger, mouseDriver, journey } from './ch0-3-journey.mjs';
 import { installTabProbe, walkCycle } from './tab-focus.mjs';
+import { openIme, assertFocused, imeCompose, settle, SIM_LABEL } from './ime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = '/fandhe-step-body/';
@@ -423,6 +424,18 @@ for (const csp of [true, false]) {
           await buttons.nth(0).click();
           assert.equal(await page.inputValue(DRAFT), EXAMPLES[1], 'the draft is not replaced');
           assert.equal(await buttons.nth(0).evaluate((e) => e === document.activeElement), true, 'focus stays on the button');
+          // 変換中に押しても、変換中の文字が確定して残る（#2386）。押す前は状態の下書きが空（理由の文が出ていない）。
+          await page.fill(DRAFT, '');
+          await reason.first().waitFor({ state: 'hidden', timeout: 10000 });
+          await page.locator(DRAFT).focus();
+          await assertFocused(page, DRAFT);
+          await imeCompose(await openIme(page), 'にほん');
+          await value('にほん');
+          assert.equal(await reason.first().isVisible(), false, `the draft is still empty while composing ${SIM_LABEL}`);
+          await buttons.nth(0).click();
+          await reason.first().waitFor({ state: 'visible', timeout: 10000 });
+          await settle(page);
+          assert.equal(await page.inputValue(DRAFT), 'にほん', `the composing text is not replaced ${SIM_LABEL}`);
           // 欄を空にすると、キーで押せる。
           for (const key of ['Enter', 'Space']) {
             await page.fill(DRAFT, '');
