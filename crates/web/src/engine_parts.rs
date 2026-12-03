@@ -59,7 +59,7 @@ use crate::list_policy::{
 use crate::log_lines::{line_from_event, line_kind_from_event, line_node, ui_labels};
 use crate::offers::OffersPart;
 use crate::parts::{DisplayPart, FieldKind, PartField, PartKind, PartRegistry};
-use crate::product_rows::{current_target_paths, ProductCtx, ProductItems};
+use crate::product_rows::{current_target_paths, path_depth, ProductCtx, ProductItems};
 use crate::profile::ViewTabs;
 use crate::row_title::row_label;
 use crate::run_status::run_status;
@@ -639,8 +639,12 @@ impl DisplayPart<HostModel> for ArtifactPart {
         };
         let ProductItems {
             rows,
-            list_attrs: selected_attrs,
+            list_attrs: mut selected_attrs,
         } = view_items(&ctx);
+        // 「前」に無い深さ 0 の行が「後」にあることを、字下げを決める app.css に伝える（#2430）。
+        if before.is_some() && model.left_world().keys().any(|p| path_depth(p) == 0) {
+            selected_attrs.push(("data-after-root", ""));
+        }
         // 目安を超えたときだけ、古い Step の行を要約 1 行へ畳む（TASK-484 1/2。D-46）。
         let log = model.session().map_or(&[][..], |s| {
             let l = s.log();

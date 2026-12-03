@@ -589,8 +589,9 @@ button {
 [data-testid="view-select"][hidden] ~ [data-testid="view-list"]:empty { margin: 0; }
 /* 一覧の左端を、上のビューの選択と下の切り替えの左端にそろえる。入れ子の字下げ（.d1 など）は残す。 */
 [data-testid="view-list"] { padding: 0; list-style: none; }
-/* 木の一番浅い行が深さ 1 のとき（置き場の行が無く「tasks/t-1」だけが並ぶとき）は、1 段ぶん戻す。 */
-[data-testid="view-list"][role="tree"]:has(> .d1):not(:has(> .d0)) { margin-left: -1.25rem; }
+/* 木の一番浅い行が深さ 1 のとき（置き場の行が無く「tasks/t-1」だけが並ぶとき）は、1 段ぶん戻す。
+  「後」に深さ 0 の行があれば「前」でも戻さず、切り替えで名前を動かさない（data-after-root。#2430）。 */
+[data-testid="view-list"][role="tree"]:has(> .d1):not(:has(> .d0), [data-after-root]) { margin-left: -1.25rem; }
 /* 印の列は、印の付いた行があるとき（前後の切り替えが出ている間）だけ空ける。「前」でも空けたままにし、切り替えで名前を動かさない。 */
 [data-testid="shell-left"]:not(:has([data-testid="left-phase"] > li)) [data-testid="view-list"] > li[data-mark=""] > :is(.mk-glyph, .mk-text) { display: none; }
 [data-testid="view-list"] > li { padding: 0.2rem 0; }

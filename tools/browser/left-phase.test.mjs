@@ -8,6 +8,7 @@
 // - L3: 幅 360px と 1280px で、前後のどちらも横にはみ出さず、24px 未満の操作対象が 0 件
 // - L4: 7 種のビューのどれでも、一覧に黒丸が無く、左端がビューの選択・切り替えとそろい、木の入れ子の字下げは残る。
 //   名前の位置は前後で動かず、印が消えると印の列の分だけ左へ詰まる（#2426）
+// - L5: 深さ 0 の行が「後」にだけあるときも、木の一覧のそのままの行の名前は前後で動かず、一覧の左端はビューの選択とそろう（#2430）
 // - 各試験で安全性の計数とページ内エラーが 0 件
 // 限界: 「前」の中身と、いつ「後」に戻るかの組み合わせは native の crates/web/tests/left_phase.rs が見る。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_PACK_BIN。未設定・不在は失敗にする。
@@ -68,14 +69,14 @@ const reenter = async (page) => {
 };
 
 // 承認して 4 行を出し、入り直して印を消してから、もう一度承認する。戻り値は 2 回目の承認の前の行。
-async function withMarks({ csp = true, width = 1280 }, fn) {
+async function withMarks({ csp = true, width = 1280, edit = (s) => s }, fn) {
   await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: '/fandhe-left-phase/' }, async (srv) => {
     const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 800 } });
     try {
       await page.goto(srv.url);
       await waitMounted(page);
       const { installCount } = await engine(page);
-      assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), ir), true);
+      assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), edit(ir)), true);
       await page.waitForFunction((n) => JSON.parse(window.__fandheTest.stateJson()).engine.installCount > n, installCount);
       const first = (await engine(page)).current;
       const phase = page.locator(PHASE);
@@ -173,6 +174,7 @@ const layout = (page) => page.evaluate((l) => {
     bullets: lis.filter((li) => getComputedStyle(li).display === 'list-item' && getComputedStyle(li).listStyleType !== 'none').length,
     rows: lis.map(left),
     name: left(name),
+    list: left(list),
     select: left(document.querySelector('[data-testid="view-select"]')),
   };
 }, LIST);
@@ -203,6 +205,28 @@ test('L4 どのビューも黒丸が無く、左端がビューの選択とそ�
     for (const v of ['file_tree', 'document', 'task_tree']) {
       assert.ok(Math.abs(marked[v].name - past[v].name) < 6, `${v}: 前後で名前が動かない`);
       assert.ok(past[v].name - unmarked[v].name > 40, `${v}: 印が無ければ詰まる`);
+    }
+  });
+});
+
+test('L5 深さ 0 の行が後にだけあっても、木の一覧の名前は前後で動かない', { timeout: 60000 }, async () => {
+  const edit = (s) => s.replaceAll('"work/new"', '"new"');
+  await withMarks({ edit }, async (page) => {
+    for (const v of ['file_tree', 'task_tree']) {
+      await page.click(`[data-testid="view-select-button"][data-payload="${v}"]`);
+      await page.waitForSelector(`${LIST}[data-view="${v}"]`);
+      const root = page.locator(`${LIST} > .d0`);
+      assert.equal(await root.count(), 1, `${v}: 対照: 後には深さ 0 の行がある`);
+      const marked = await layout(page);
+      await button(page, COMPARE).click();
+      await button(page, BACK).waitFor();
+      assert.equal(await root.count(), 0, `${v}: 対照: 前には無い`);
+      const past = await layout(page);
+      // 指せる行の枠と余白（5px）の分は、前後で動く（L4 と同じ）。
+      assert.ok(Math.abs(marked.name - past.name) < 6, `${v}: ${marked.name} → ${past.name}`);
+      for (const l of [marked, past]) assert.ok(Math.abs(l.list - l.select) < 1, `${v}: 一覧の左端`);
+      await button(page, BACK).click();
+      await button(page, COMPARE).waitFor();
     }
   });
 });
