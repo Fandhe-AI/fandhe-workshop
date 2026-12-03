@@ -6,6 +6,8 @@
 //   「後」で元に戻る。前後を 2 往復しても、根・入力欄・そのままの行・変わった行の要素が同じまま残る
 // - L2: キーボード（Tab・Enter・Space）だけで切り替えられ、フォーカスがボタンに残り、名前でどちらを見ているかが分かる
 // - L3: 幅 360px と 1280px で、前後のどちらも横にはみ出さず、24px 未満の操作対象が 0 件
+// - L4: 7 種のビューのどれでも、一覧に黒丸が無く、左端がビューの選択・切り替えとそろい、木の入れ子の字下げは残る。
+//   名前の位置は前後で動かず、印が消えると印の列の分だけ左へ詰まる（#2426）
 // - 各試験で安全性の計数とページ内エラーが 0 件
 // 限界: 「前」の中身と、いつ「後」に戻るかの組み合わせは native の crates/web/tests/left_phase.rs が見る。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_PACK_BIN。未設定・不在は失敗にする。
@@ -54,6 +56,17 @@ const rows = (page) => page.evaluate((l) => {
   };
 }, LIST);
 
+// 今の Step に入り直して、印を消す。
+const reenter = async (page) => {
+  const { current } = await engine(page);
+  await page.evaluate(([sel, op]) => {
+    const el = document.querySelector(sel);
+    el.setAttribute('data-payload', op);
+    el.click();
+  }, [RAW, JSON.stringify({ control: { go_to: current } })]);
+  await page.locator(PHASE).waitFor({ state: 'hidden' });
+};
+
 // 承認して 4 行を出し、入り直して印を消してから、もう一度承認する。戻り値は 2 回目の承認の前の行。
 async function withMarks({ csp = true, width = 1280 }, fn) {
   await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: '/fandhe-left-phase/' }, async (srv) => {
@@ -69,13 +82,7 @@ async function withMarks({ csp = true, width = 1280 }, fn) {
       assert.equal(await phase.isVisible(), false, '印が無い間は見えない');
       await page.click(APPROVE);
       await page.waitForFunction((c) => JSON.parse(window.__fandheTest.stateJson()).engine.current !== c, first);
-      const { current } = await engine(page);
-      await page.evaluate(([sel, op]) => {
-        const el = document.querySelector(sel);
-        el.setAttribute('data-payload', op);
-        el.click();
-      }, [RAW, JSON.stringify({ control: { go_to: current } })]);
-      await phase.waitFor({ state: 'hidden' });
+      await reenter(page);
       if (width < 960) await page.getByRole('tab', { name: /結果/ }).click();
       await page.locator(`${LIST} [data-path]`).first().waitFor();
       const base = await rows(page);
@@ -153,3 +160,49 @@ for (const width of [360, 1280]) {
     });
   });
 }
+
+// 見えている一覧の、黒丸のある行の数・行の左端・そのままの行の名前の左端。
+const layout = (page) => page.evaluate((l) => {
+  const list = document.querySelector(l);
+  const left = (e) => e.getBoundingClientRect().left;
+  const lis = [...list.children];
+  const plain = lis.find((li) => li.matches('[data-path="work/plain"]') || li.querySelector('[data-path="work/plain"]'));
+  const name = document.createRange();
+  name.selectNodeContents(plain.querySelector(':scope > .mk-text ~ *'));
+  return {
+    bullets: lis.filter((li) => getComputedStyle(li).display === 'list-item' && getComputedStyle(li).listStyleType !== 'none').length,
+    rows: lis.map(left),
+    name: left(name),
+    select: left(document.querySelector('[data-testid="view-select"]')),
+  };
+}, LIST);
+
+test('L4 どのビューも黒丸が無く、左端がビューの選択とそろい、印の列は比べられる間だけ空く', { timeout: 60000 }, async () => {
+  await withMarks({}, async (page) => {
+    const views = await page.locator('[data-testid="view-select-button"]').evaluateAll((bs) => bs.map((b) => b.dataset.payload));
+    assert.equal(views.length, 7);
+    const measure = async () => {
+      const out = {};
+      for (const v of views) {
+        await page.click(`[data-testid="view-select-button"][data-payload="${v}"]`);
+        await page.waitForSelector(`${LIST}[data-view="${v}"]`);
+        out[v] = await layout(page);
+        assert.equal(out[v].bullets, 0, `${v}: 黒丸`);
+        assert.ok(Math.abs(Math.min(...out[v].rows) - out[v].select) < 1, `${v}: 左端 ${JSON.stringify(out[v])}`);
+      }
+      assert.ok(Math.max(...out.file_tree.rows) > out.file_tree.select + 10, '入れ子の字下げは残る');
+      return out;
+    };
+    const marked = await measure();
+    await button(page, COMPARE).click();
+    await button(page, BACK).waitFor();
+    const past = await measure();
+    await reenter(page);
+    const unmarked = await measure();
+    // 印が行の中で名前の左に並ぶビューで見る。指せる行の枠と余白（5px）の分は、前後で動く。
+    for (const v of ['file_tree', 'document', 'task_tree']) {
+      assert.ok(Math.abs(marked[v].name - past[v].name) < 6, `${v}: 前後で名前が動かない`);
+      assert.ok(past[v].name - unmarked[v].name > 40, `${v}: 印が無ければ詰まる`);
+    }
+  });
+});

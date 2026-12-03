@@ -333,9 +333,8 @@ fn app_css_のカードの節が黒丸と印の無い行の空の印を出さな
     let end = css.find("ここまで card_list").expect("終了の印");
     let section = &css[start..end];
     assert!(
-        section
-            .contains("[data-view=\"card_list\"] > li[data-kind=\"card\"] { list-style: none; }"),
-        "{section}"
+        css.contains("[data-testid=\"view-list\"] { padding: 0; list-style: none; }"),
+        "左の一覧の黒丸を消す規則"
     );
     assert!(
         section.contains("[data-mark=\"\"] > .mk-text { display: none; }"),

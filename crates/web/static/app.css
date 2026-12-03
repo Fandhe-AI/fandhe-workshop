@@ -587,6 +587,12 @@ button {
 [data-testid="view-select"][hidden] { display: none; }
 [data-testid="view-select"][hidden] ~ [data-testid="view-list"] { margin-top: 0; }
 [data-testid="view-select"][hidden] ~ [data-testid="view-list"]:empty { margin: 0; }
+/* 一覧の左端を、上のビューの選択と下の切り替えの左端にそろえる。入れ子の字下げ（.d1 など）は残す。 */
+[data-testid="view-list"] { padding: 0; list-style: none; }
+/* 木の一番浅い行が深さ 1 のとき（置き場の行が無く「tasks/t-1」だけが並ぶとき）は、1 段ぶん戻す。 */
+[data-testid="view-list"][role="tree"]:has(> .d1):not(:has(> .d0)) { margin-left: -1.25rem; }
+/* 印の列は、印の付いた行があるとき（前後の切り替えが出ている間）だけ空ける。「前」でも空けたままにし、切り替えで名前を動かさない。 */
+[data-testid="shell-left"]:not(:has([data-testid="left-phase"] > li)) [data-testid="view-list"] > li[data-mark=""] > :is(.mk-glyph, .mk-text) { display: none; }
 [data-testid="view-list"] > li { padding: 0.2rem 0; }
 /* 指せる行（押すと確かめになる行）。文字だけでは押せると分からず、タッチにはホバーも無いため、右端の「›」と枠で
   押せることを示す（#2290。面を持つカードは「›」だけ）。背景との比 3:1（WCAG 1.4.11）は contrast.test.mjs の P3 が測る。
@@ -1040,10 +1046,9 @@ pre.df-code { white-space: pre-wrap; }
 [data-view="card_list"] > li { margin-left: 0; overflow-wrap: anywhere; }
 [data-view="card_list"] [data-testid="card-tags"] { list-style: none; margin: 0; padding: 0; }
 
-/* 印の span（inline-block）は article（ブロック）の上に行ボックスを作り、空の印でも 1 行分の高さと li の黒丸が付く。
-  黒丸を消し、印の無い行（data-mark が空。a11y.rs の MARK_NONE_VALUE）では印の 2 つの span を出さない（#2087）。
+/* 印の span（inline-block）は article（ブロック）の上に行ボックスを作り、空の印でも 1 行分の高さが付く。
+  印の無い行（data-mark が空。a11y.rs の MARK_NONE_VALUE）では印の 2 つの span を出さない（#2087）。
   印のある行は隠さない（theme-marks の検査）。data-kind="card" に絞り、退避の行の配置は変えない。 */
-[data-view="card_list"] > li[data-kind="card"] { list-style: none; }
 [data-view="card_list"] > li[data-kind="card"][data-mark=""] > .mk-glyph,
 [data-view="card_list"] > li[data-kind="card"][data-mark=""] > .mk-text { display: none; }
 
@@ -1054,10 +1059,8 @@ pre.df-code { white-space: pre-wrap; }
   面の色は :where で詳細度を 0 にし、変化の印（data-mark）の背景を上書きしない。枠は出さず、押せることは右端の「›」で
   示す（#2365）。透明の枠は、強制の配色（forced-colors）で枠が見えるように残す。
   余白は指せる行の規則（view-list の data-action="ui"）より詳細度を上げて上書きし、右端の「›」の分を空ける。
-  カードは黒丸を出さないため、一覧の左の字下げ（ul の既定の padding）を無くし、左の領域の幅をカードに使う。
   状態の点は飾りで、意味は「記号 文字」（◇ 未着手 など）が持つ（色だけで示さない）。強制の配色では点を出さない。 */
 :where([data-view="card_list"] > li[data-kind="card"]) { border: 1px solid transparent; background: var(--card); }
-[data-view="card_list"]:has(> li[data-kind="card"]) { padding-left: 0; }
 [data-view="card_list"] > li[data-kind="card"] {
   position: relative;
   margin-block: 0 0.75rem;
