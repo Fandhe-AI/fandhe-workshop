@@ -229,21 +229,18 @@ fn check_is_shown_as_mark_with_words_and_approval_is_not_a_check() {
     use CheckMethod::{Answer, Approve, PointAt};
     use FirstAnswer::{Correct, Unanswered, Wrong};
     for (s, want) in [
-        (step(Answer, Correct, Reselection::None, 0), "1 回目で正解"),
+        (step(Answer, Correct, Reselection::None, 0), "1 回で正解"),
         (
             step(PointAt, Wrong, Reselection::Correct, 0),
             "選び直して正解",
         ),
-        (
-            step(Answer, Wrong, Reselection::NotCorrect, 0),
-            "まだ正解していない",
-        ),
+        (step(Answer, Wrong, Reselection::NotCorrect, 0), "まだ"),
         (step(Answer, Unanswered, Reselection::None, 0), "未回答"),
         (step(Approve, Correct, Reselection::None, 0), "確認なし"),
     ] {
         let h = html(s);
         assert!(h.contains(want), "{want}: {h}");
-        assert_eq!(h.contains("1 回目で正解"), want == "1 回目で正解", "{h}");
+        assert_eq!(h.contains("1 回で正解"), want == "1 回で正解", "{h}");
         assert!(!h.contains("ヒント"), "{h}");
     }
     let h = html(step(Approve, Correct, Reselection::None, 2));
@@ -273,30 +270,30 @@ fn check_results_from_histories_are_distinct_and_keep_the_self_reliance_rules() 
     let guide11 = SelfRelianceRule::reselectable(3).unwrap();
     let guide12 = SelfRelianceRule::no_reselection(3).unwrap();
     for (ops, shown, self_reliant) in [
-        ("right", "◎1 回目で正解", [true, true, true]),
+        ("right", "1 回で正解", [true, true, true]),
         (
             "hint right",
-            "◎1 回目で正解（ヒント 1 段）",
+            "1 回で正解（ヒント 1 段）",
             [true, true, true],
         ),
         (
             "hint hint hint right",
-            "◎1 回目で正解（ヒント 3 段）",
+            "1 回で正解（ヒント 3 段）",
             [false, false, true],
         ),
-        ("wrong right", "○選び直して正解", [true, false, false]),
+        ("wrong right", "選び直して正解", [true, false, false]),
         (
             "wrong hint right",
-            "○選び直して正解（ヒント 1 段）",
+            "選び直して正解（ヒント 1 段）",
             [true, false, false],
         ),
         (
             "wrong hint hint hint right",
-            "○選び直して正解（ヒント 3 段）",
+            "選び直して正解（ヒント 3 段）",
             [false, false, false],
         ),
-        ("wrong", "△まだ正解していない", [false, false, false]),
-        ("", "−未回答", [false, false, false]),
+        ("wrong", "まだ", [false, false, false]),
+        ("", "未回答", [false, false, false]),
     ] {
         let ops: Vec<_> = std::iter::once("opt-memo")
             .chain(ops.split_whitespace())
@@ -500,4 +497,81 @@ fn chapter_end_button_opens_the_same_screen_and_returns_to_itself() {
 
     h.update(HostAction::ToggleReview);
     assert!(!render_component_html(&h).contains("sh-review-start"));
+}
+
+/// 周の始まりが 5 周ぶんある教材。どの章にも同じ学習目標の確認が 1 つある。
+fn five_rounds() -> (Session, Vec<ReviewStep>) {
+    let base = session();
+    let mut ir = base.ir().clone();
+    let node = ir.nodes.swap_remove(0);
+    let confirm = serde_json::json!({ "kind": "answer" });
+    let at = |i: usize| (format!("main/s{i}"), format!("ch-{i}"));
+    ir.nodes = (1..=5)
+        .map(|i| {
+            let mut n = node.clone();
+            (n.uid, n.unit) = at(i);
+            n.step.lo = ["LO-1", "LO-<b>"].map(String::from).into();
+            n.step.confirm = Some(confirm.clone());
+            n
+        })
+        .collect();
+    ir.pack.round_starts = (2..=5).map(|i| at(i).1).collect();
+    ir.pack.lo_titles = [("LO-1".to_owned(), "変化を見つける".to_owned())].into();
+    let (correct, wrong) = (FirstAnswer::Correct, FirstAnswer::Wrong);
+    let marks = [
+        (1, wrong, Reselection::NotCorrect),
+        (2, wrong, Reselection::Correct),
+        (4, FirstAnswer::Unanswered, Reselection::None),
+        (5, correct, Reselection::None),
+    ];
+    let steps = marks.map(|(i, first, re)| {
+        let mut s = step(CheckMethod::Answer, first, re, 0);
+        s.step = StepUid(at(i).0);
+        s
+    });
+    let state = base.state().clone();
+    (Session::from_state(ir, state), steps.into())
+}
+
+/// 学習目標を行、周を列にした表に、読み上げの名前つきのマークが並び、触れた周だけが押せる（#1102）。
+#[test]
+fn rounds_table_has_named_marks_that_open_the_touched_steps() {
+    let (s, steps) = five_rounds();
+    let view = review_screen(Some(&s), Some(&Ok(steps.clone())), false);
+    assert_eq!(a11y::check_no_undefined(&view), Ok(()));
+    let h = render(&view);
+    let (table, rest) = h.split_once("</table>").unwrap();
+    assert!(table.contains(r#"data-rounds="5""#), "{h}");
+    assert_eq!(rest.matches("<section").count(), steps.len(), "{h}");
+    let row = table.split("<tr>").nth(2).unwrap();
+    let names: Vec<_> = row
+        .split(r#"<span class="sh-review-name">"#)
+        .skip(1)
+        .map(|part| part.split_once('<').unwrap().0)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "変化を見つける、1 周目、まだ",
+            "変化を見つける、2 周目、選び直して正解",
+            "変化を見つける、3 周目、未回答",
+            "変化を見つける、4 周目、未回答",
+            "変化を見つける、5 周目、1 回で正解",
+        ]
+    );
+    assert_eq!(row.matches("<summary>").count(), 4, "{row}");
+    assert_eq!(row.matches("<dt>左の変化</dt>").count(), 4, "{row}");
+    assert!(
+        table.contains("LO-&lt;b&gt;") && !table.contains("<b>"),
+        "{h}"
+    );
+
+    let mut ir = s.ir().clone();
+    ir.pack.round_starts.clear();
+    let s = Session::from_state(ir, s.state().clone());
+    let h = render(&review_screen(Some(&s), Some(&Ok(steps)), false));
+    assert!(
+        !h.contains("<table"),
+        "周の始まりが無い教材では出さない: {h}"
+    );
 }

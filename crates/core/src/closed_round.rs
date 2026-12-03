@@ -56,10 +56,10 @@ use crate::instance::owner_of;
 use crate::session::SessionState;
 
 /// 章の実体の ID。
-const MAIN: &str = "main";
+pub(crate) const MAIN: &str = "main";
 
 /// `uid` の周回の錨（`scope` が `main` の節点）。決まらなければ `None`。
-fn round_anchor<'a>(ir: &'a Ir, uid: &str) -> Option<&'a Node> {
+pub(crate) fn round_anchor<'a>(ir: &'a Ir, uid: &str) -> Option<&'a Node> {
     let mut cur = uid.to_string();
     for _ in 0..=ir.instances.len() {
         let node = ir.nodes.iter().find(|n| n.uid == cur)?;
