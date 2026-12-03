@@ -197,6 +197,11 @@ fn title_of<'a>(s: &'a Session, uid: &'a str) -> &'a str {
 /// 復習に並べる 1 件。途中の開始で省略し、その後も触れていない Step は、中身が `None`。
 type Item<'a> = (&'a str, Option<&'a ReviewStep>);
 
+/// 途中の開始で省略した Step か。
+fn is_omitted(s: &Session, uid: &StepUid) -> bool {
+    s.step_status(uid) == StepStatus::Skipped
+}
+
 /// `steps` に、省略した Step を本来の順（教材の順で次に来る Step の前）で足した並び（REVIEW-12）。
 fn with_omitted<'a>(s: &'a Session, steps: &'a [ReviewStep]) -> Vec<Item<'a>> {
     let touched: BTreeSet<_> = steps.iter().map(|x| &x.step).collect();
@@ -206,7 +211,7 @@ fn with_omitted<'a>(s: &'a Session, steps: &'a [ReviewStep]) -> Vec<Item<'a>> {
         .enumerate()
         .filter(|(_, n)| {
             let uid = StepUid(n.uid.clone());
-            s.step_status(&uid) == StepStatus::Skipped && !touched.contains(&uid)
+            is_omitted(s, &uid) && !touched.contains(&uid)
         })
         .map(|(i, n)| (i, n.uid.as_str()))
         .peekable();
@@ -333,9 +338,13 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
     )
 }
 
-/// 表のマーク 1 つ。受講者が触れた Step があれば、押すとその中身が行の下に開く。
+/// 表のマーク 1 つ。数える確認が無い周は「記録なし」の文字にする。受講者が触れた Step があれば、押すとその中身が行の下に開く。
 fn round_node(s: &Session, steps: &[ReviewStep], name: &str, round: &ReviewRound) -> Node {
-    let (class, word) = mark_of(round.outcome);
+    let Some(outcome) = round.outcome else {
+        let word = el("small", vec![], vec![text("記録なし")]);
+        return el("span", vec![], vec![word]);
+    };
+    let (class, word) = mark_of(outcome);
     let name = format!("{name}、{word}");
     let mark = vec![
         el("span", vec![("class", "sh-review-name")], vec![text(name)]),
@@ -394,18 +403,21 @@ fn rounds_table(s: &Session, steps: &[ReviewStep], rows: &[ReviewRow]) -> Node {
     )
 }
 
-/// 教材の最初の章より後の章から始めた記録か。記録の始まりは、ログの先頭の開始で決まる。
-fn lacks_earlier_chapters(s: &Session) -> bool {
+/// 記録の始まりより前の章。記録の始まりは、ログの先頭の開始で決まる。
+fn earlier_chapters(s: &Session) -> BTreeSet<&str> {
     let ir = s.ir();
     let Some(Event::Begun { start, .. }) = s.log().first() else {
-        return false;
+        return BTreeSet::new();
     };
-    let chapter = |uid: &str| top_position(ir, uid).map(|(c, _)| c);
     let began = ir.starts.iter().find(|x| &x.id == start);
-    let first = ir.nodes.iter().find_map(|n| chapter(&n.uid));
-    began
-        .and_then(|x| chapter(&x.node))
-        .is_some_and(|c| Some(c) != first)
+    let Some((began, _)) = began.and_then(|x| top_position(ir, &x.node)) else {
+        return BTreeSet::new();
+    };
+    let chapters = ir.nodes.iter().filter(|n| n.scope == "main");
+    chapters
+        .map(|n| n.unit.as_str())
+        .take_while(|c| *c != began)
+        .collect()
 }
 
 /// 今の章の最初の項目の位置。
@@ -429,7 +441,8 @@ pub fn review_screen(
         let mut body = vec![el("h2", vec![], vec![text("復習")])];
         match content {
             Ok(steps) if !steps.is_empty() => {
-                if lacks_earlier_chapters(s) {
+                let earlier = earlier_chapters(s);
+                if !earlier.is_empty() {
                     body.push(el("p", vec![], vec![text("これより前の記録はありません")]));
                 }
                 let legend = el(
@@ -437,7 +450,11 @@ pub fn review_screen(
                     vec![("class", "sh-review-legend")],
                     MARKS.into_iter().map(mark_node).collect(),
                 );
-                let rows = review_rounds(s.ir(), steps);
+                let rows = review_rounds(s.ir(), steps, |uid| {
+                    is_omitted(s, uid)
+                        || top_position(s.ir(), &uid.0)
+                            .is_some_and(|(c, _)| earlier.contains(c.as_str()))
+                });
                 body.push(if rows.is_empty() {
                     legend
                 } else {

@@ -1,6 +1,6 @@
 //! 復習を学習目標ごと・周ごとにまとめる `review_rounds` の試験（REVIEW-11、#1102）。
 //!
-//! - 判定の範囲: 行と周の並び、1 周に確認が複数あるときのまとめ方、触れていない確認、モジュールの中の確認の周
+//! - 判定の範囲: 行と周の並び、1 周に確認が複数あるときのまとめ方、触れていない確認、途中の開始で省略した確認、モジュールの中の確認の周
 //! - 限界: 教材は `min-3step.json` の節点を写して組んだもので、`review_content` の結果も手で書く
 //! - 範囲外: 画面・文言
 
@@ -61,19 +61,25 @@ fn step(uid: &str, mark: char) -> ReviewStep {
     }
 }
 
-/// 行ごとの「名前 マーク（触れた Step の数）…」。確認の無い周は空き。
+/// 行ごとの「名前 マーク（触れた Step の数）…」。確認の無い周は「空」、記録の無い周は「無」。
 fn table(ir: &Ir, steps: &[ReviewStep]) -> Vec<String> {
+    table_without(ir, steps, &[])
+}
+
+/// 途中の開始で `omitted` を省略した受講の [`table`]。
+fn table_without(ir: &Ir, steps: &[ReviewStep], omitted: &[&str]) -> Vec<String> {
     use fandhe_workshop_core::lo_first_answer::FirstAnswerOutcome as O;
-    review_rounds(ir, steps)
+    review_rounds(ir, steps, |uid| omitted.contains(&uid.0.as_str()))
         .into_iter()
         .map(|row| {
             let cells = row.rounds.iter().map(|c| {
                 c.as_ref().map_or("空".to_owned(), |c| {
                     let mark = match c.outcome {
-                        O::SelfReliant => "花",
-                        O::Reselected { .. } => "丸",
-                        O::NotCorrect => "角",
-                        O::Unanswered => "点",
+                        Some(O::SelfReliant) => "花",
+                        Some(O::Reselected { .. }) => "丸",
+                        Some(O::NotCorrect) => "角",
+                        Some(O::Unanswered) => "点",
+                        None => "無",
                     };
                     format!("{mark}{}", c.steps.len())
                 })
@@ -102,8 +108,8 @@ fn rows_are_learning_goals_and_columns_are_the_touched_rounds() {
         ["LO-2 点0 空", "変化を見つける 角1 丸1"],
         "触れていない 3 周目と、そこにしか無い学習目標は出ない"
     );
-    assert!(review_rounds(&pack, &[]).is_empty());
-    assert!(review_rounds(&ir(&nodes, &[]), &two).is_empty());
+    assert!(table(&pack, &[]).is_empty());
+    assert!(table(&ir(&nodes, &[]), &two).is_empty());
 }
 
 #[test]
@@ -131,6 +137,29 @@ fn several_checks_in_one_round_become_one_mark() {
             table(&pack, &steps),
             [format!("変化を見つける {want}")],
             "{marks}"
+        );
+    }
+}
+
+/// 途中から始めた受講では、触れていない周と、省略した確認を結果に数えない（#2399）。
+#[test]
+fn rounds_and_checks_skipped_by_a_midway_start_are_not_counted() {
+    let nodes = [
+        ("main/a1", "ch-1", "LO-1", "answer"),
+        ("main/b1", "ch-2", "LO-1", "answer"),
+        ("main/b2", "ch-2", "LO-1", "answer"),
+        ("main/b3", "ch-2", "LO-1", "answer"),
+    ];
+    let pack = ir(&nodes, &["ch-2"]);
+    let (b2, b3) = (step("main/b2", '花'), step("main/b3", '花'));
+    for (steps, want) in [
+        (vec![b2.clone(), b3.clone()], "無0 花2"),
+        (vec![b2.clone()], "無0 角1"),
+        (vec![step("main/b1", '丸'), b2, b3], "無0 丸3"),
+    ] {
+        assert_eq!(
+            table_without(&pack, &steps, &["main/b1"]),
+            [format!("変化を見つける {want}")]
         );
     }
 }
