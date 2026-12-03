@@ -1,4 +1,5 @@
 //! 復習画面（REVIEW-13。#1096）。受講者が触れた Step ごとに、入力・左の変化・確認結果の 3 つの枠を並べる。
+//! 途中の開始で省略した Step は、題と「省略」の 1 行にする（REVIEW-12。#1108）。
 //!
 //! 呼び出し元は `host::EngineHost` だけで、開いた時点の `review_content` の結果を受けて描く。点数・合否は出さない。
 //! 開く操作は、上部（[`ACTION_TOGGLE_REVIEW`]。`shell_frame::top_place_list`）と章の終わり（[`ACTION_REVIEW_CHAPTER`]。
@@ -11,13 +12,14 @@ use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
+use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::history_replay::ReplayError;
 use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
 use fandhe_workshop_core::projection::ReviewChange;
 use fandhe_workshop_core::review_content::{ReviewInput, ReviewStep};
 use fandhe_workshop_core::world::{Element, World};
-use fandhe_workshop_core::Session;
+use fandhe_workshop_core::{step_status::StepStatus, Session};
 
 use crate::a11y::ChangeMark;
 use crate::artifact_view::{declared_kinds, ViewKind};
@@ -54,6 +56,9 @@ pub const SCREEN_TESTID: &str = "review-screen";
 
 /// Step 1 つの `data-testid`。
 pub const STEP_TESTID: &str = "review-step";
+
+/// 途中の開始で省略した Step 1 つの `data-testid`。
+pub const OMITTED_TESTID: &str = "review-omitted";
 
 /// 復習画面の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const SCREEN_CLASS: &str = "sh-review";
@@ -169,6 +174,52 @@ fn is_drawable(kind: ViewKind, body: BodySource<'_>, c: &ReviewChange) -> bool {
         }
 }
 
+fn title_of<'a>(s: &'a Session, uid: &'a str) -> &'a str {
+    let node = s.ir().nodes.iter().find(|n| n.uid == uid);
+    node.map_or(uid, |n| n.step.title.as_str())
+}
+
+/// 復習に並べる 1 件。途中の開始で省略し、その後も触れていない Step は、中身が `None`。
+type Item<'a> = (&'a str, Option<&'a ReviewStep>);
+
+/// `steps` に、省略した Step を本来の順（教材の順で次に来る Step の前）で足した並び（REVIEW-12）。
+fn with_omitted<'a>(s: &'a Session, steps: &'a [ReviewStep]) -> Vec<Item<'a>> {
+    let touched: BTreeSet<_> = steps.iter().map(|x| &x.step).collect();
+    let nodes = &s.ir().nodes;
+    let mut omitted = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| {
+            let uid = StepUid(n.uid.clone());
+            s.step_status(&uid) == StepStatus::Skipped && !touched.contains(&uid)
+        })
+        .map(|(i, n)| (i, n.uid.as_str()))
+        .peekable();
+    let mut out = Vec::new();
+    for x in steps {
+        let at = nodes.iter().position(|n| n.uid == x.step.0);
+        while let Some((_, uid)) = omitted.next_if(|&(i, _)| Some(i) < at) {
+            out.push((uid, None));
+        }
+        out.push((x.step.0.as_str(), Some(x)));
+    }
+    out.extend(omitted.map(|(_, uid)| (uid, None)));
+    out
+}
+
+/// 省略した Step の 1 行。確認結果のマークは付けない。
+fn omitted_node(s: &Session, uid: &str, start: bool) -> Node {
+    let word = el("small", vec![], vec![text("省略")]);
+    el(
+        "section",
+        vec![
+            ("data-testid", OMITTED_TESTID),
+            ("class", if start { START_CLASS } else { "" }),
+        ],
+        vec![el("h3", vec![], vec![text(title_of(s, uid)), word])],
+    )
+}
+
 /// 左の変化の枠の中身。変わった行だけを「前」「後」の順に並べ、ビューで描けない変化は文字で続ける。
 fn change_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
     let pane = read_left_pane(s.ir().pack.left_pane.as_ref()).unwrap_or_default();
@@ -237,13 +288,7 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
         check.push(el("small", vec![], vec![text(hint)]));
     }
     let uid = step.step.0.as_str();
-    let title = s
-        .ir()
-        .nodes
-        .iter()
-        .find(|n| n.uid == uid)
-        .map_or(uid, |n| n.step.title.as_str());
-    let mut heading = vec![text(title)];
+    let mut heading = vec![text(title_of(s, uid))];
     if let Some((chapter, p)) = top_position(s.ir(), uid) {
         heading.push(el("small", vec![], vec![text(position_label(&chapter, p))]));
     }
@@ -269,12 +314,12 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
 }
 
 /// 今の章の最初の項目の位置。
-fn chapter_start(s: &Session, steps: &[ReviewStep]) -> Option<usize> {
+fn chapter_start(s: &Session, items: &[Item<'_>]) -> Option<usize> {
     let chapter = |uid: &str| top_position(s.ir(), uid).map(|(c, _)| c);
     let now = chapter(&s.state().run.current.as_ref()?.0)?;
-    steps
+    items
         .iter()
-        .position(|x| chapter(&x.step.0).as_ref() == Some(&now))
+        .position(|(uid, _)| chapter(uid).as_ref() == Some(&now))
 }
 
 /// 復習画面。`content` が `None`（閉じている）なら項目 0 件の入れ物だけを描く。
@@ -294,13 +339,15 @@ pub fn review_screen(
                     vec![("class", "sh-review-legend")],
                     MARKS.into_iter().map(mark_node).collect(),
                 ));
-                let start = from_chapter_end.then(|| chapter_start(s, steps)).flatten();
-                body.extend(
-                    steps
-                        .iter()
-                        .enumerate()
-                        .map(|(i, step)| step_node(s, step, start == Some(i))),
-                );
+                let items = with_omitted(s, steps);
+                let start = from_chapter_end.then(|| chapter_start(s, &items)).flatten();
+                body.extend(items.iter().enumerate().map(|(i, &(uid, step))| {
+                    let start = start == Some(i);
+                    step.map_or_else(
+                        || omitted_node(s, uid, start),
+                        |step| step_node(s, step, start),
+                    )
+                }));
             }
             Ok(_) => body.push(el(
                 "p",
