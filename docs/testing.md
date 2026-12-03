@@ -16135,6 +16135,7 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
 - 判定の範囲
   - `tools/browser/top-bar-fold.test.mjs` の F0（1280px・360px）: 閉じている間は中が見えず、開くと 4 つがこの順に画面の幅に収まって並び、
     「復習」にフォーカスが入る。中の Esc はメニューを閉じて開くボタンへ戻すだけで、エンジンのログを増やさない。外側のクリックでも閉じる
+  - 同じファイルの F4: 強制の配色（forced-colors）でも、開くボタンが描かれる
   - `tools/browser/review-screen.test.mjs`: Enter 2 回（メニュー・復習）で復習が開いて「教材に戻る」にフォーカスが移り、
     Enter・Esc で閉じるとメニューのボタンに戻る
 - 既存の試験の追従: メニューの中の操作を押す前に、`harness.mjs` の `openMenu`・`openHistory`・`openReview` で開く。メニューは最前面に重なるため、

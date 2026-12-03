@@ -11,6 +11,7 @@
 //   F2 幅 1280px・360px で「開いたヒント N / M」とヒントのボタンの文字の縦の中心の差が 1px 以下
 //   F3 幅 360px・高さ 400px（入力欄が最初の画面の外に出る高さ。前提として確かめる）で開いた直後、入力欄にフォーカスがあり、
 //      scrollY が 0 のままで Step の題が画面に収まる。1 文字打つと、ブラウザが欄を画面に入れる
+//   F4 強制の配色（forced-colors）でも、「…」のボタンに絵が描かれる（隠したときと画像が違う）
 // 限界: Chromium だけ。試験用の教材（実教材の本文の長さではない）。F3 の高さは入力欄が画面外になる条件を作るための値で、
 //   実機の高さの網羅ではない。打った後の位置はブラウザの既定の動きに任せ、どこまで動くかは判定しない（欄が画面に入るかだけ）。
 // 範囲外: 帯のそれ以外の部品の並び・Step を進めた後のスクロール位置・960px 未満のタブの切り替え（shell-tabs）・
@@ -142,6 +143,19 @@ for (const width of [1280, 360]) {
     });
   });
 }
+
+test('F4 強制の配色でも「…」のボタンが見える（#2365）', async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context, rec } = await open(srv, { width: 1280, height: 800 });
+    await page.emulateMedia({ forcedColors: 'active' });
+    const clip = await page.locator(MENU_TOGGLE).boundingBox();
+    const drawn = await page.screenshot({ clip });
+    await page.locator(MENU_TOGGLE).evaluate((e) => { e.style.visibility = 'hidden'; });
+    assert.equal(drawn.equals(await page.screenshot({ clip })), false, 'the button draws nothing in forced colors');
+    assertClean(rec);
+    await context.close();
+  });
+});
 
 test('F3 幅 360px: Step に入ってフォーカスが欄へ移っても画面は動かず、題が見え、打つと欄が画面に入る（#2294）', async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {

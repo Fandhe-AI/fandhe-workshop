@@ -412,6 +412,11 @@ button {
   background: var(--dot) center / 6px 6px no-repeat, var(--dot) calc(50% - 7px) center / 6px 6px no-repeat, var(--dot) calc(50% + 7px) center / 6px 6px no-repeat;
   anchor-name: --menu-toggle;
 }
+/* 強制の配色では背景の絵が消えるので、系統色の枠と文字で描く。 */
+@media (forced-colors: active) {
+  .sh-menu-toggle { border: 1px solid; }
+  .sh-menu-toggle::before { content: "…" / ""; }
+}
 [data-testid="workshop-root"]:has(> .sh-menu:popover-open) .sh-menu-toggle { background-color: var(--marked); }
 [data-testid="shell-notice"] { anchor-name: --notice; }
 .sh-menu {
