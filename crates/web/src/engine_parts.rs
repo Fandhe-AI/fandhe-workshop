@@ -32,6 +32,7 @@ use fandhe_frontend_wasm_client::BoundValue;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::projection::{Mark, MarkKind, ReviewItem};
+use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::World;
 use fandhe_workshop_core::Session;
 
@@ -39,7 +40,8 @@ use crate::a11y::{ChangeMark, TESTID_ATTR};
 use crate::app_demo_view;
 use crate::artifact_fold::fold_rows;
 use crate::artifact_view::{
-    declared_kinds, list_attrs, Phase, ViewKind, ACTION_ATTR, PAYLOAD_ATTR, VIEW_LIST_FIELDS,
+    declared_kinds, list_attrs, DeclaredView, Phase, ViewKind, ACTION_ATTR, PAYLOAD_ATTR,
+    VIEW_LIST_FIELDS,
 };
 use crate::card_view;
 use crate::check_view;
@@ -281,7 +283,7 @@ fn with_trace(node: Node, event: u32, step: &str) -> Node {
 /// 替えない（`a11y` の `bound-a11y-attribute` が禁じる。ライブの属性は TASK-366 の持ち分）。
 /// 置き場所は仮で、画面の配置（TASK-517・TASK-438）が決めたら移す。
 fn run_status_node(model: &HostModel) -> Node {
-    let status = run_status(model.session());
+    let status = run_status(model.live_session());
     let token = bind_attr_token(STATE_ATTR, F_LOG[3].name);
     bind_text(
         "span",
@@ -297,9 +299,12 @@ fn run_status_node(model: &HostModel) -> Node {
 
 /// Step の状態表示（`step-status`。TASK-435）の語。語なしは空の文字である。
 fn step_status_text(model: &HostModel) -> &'static str {
-    step_status(model.session())
-        .and_then(step_status_word)
-        .unwrap_or("")
+    let status = if model.done().is_some() {
+        Some(StepStatus::Achieved)
+    } else {
+        step_status(model.session())
+    };
+    status.and_then(step_status_word).unwrap_or("")
 }
 
 /// Step の状態表示。語は文字ノード 1 つで、固定の 2 語か空だけを出す（教材・受講者の文字列は入らない）。
@@ -429,7 +434,7 @@ impl DisplayPart<HostModel> for LogPart {
                     "span",
                     vec![("class", "step-next")],
                     F_LOG[11].name,
-                    next_hint(model.session()),
+                    next_hint(model.live_session()),
                 ),
                 list,
                 // 遷移の上限で止めた理由の通知欄（SAFE-34）。`role` は静的に書き、束縛しない（A11Y-7）。
@@ -480,7 +485,7 @@ impl DisplayPart<HostModel> for LogPart {
         )
     }
     fn bound_value(&self, field: &str, model: &HostModel) -> Option<BoundValue> {
-        let status = run_status(model.session());
+        let status = run_status(model.live_session());
         match field {
             f if f == F_LOG[2].name => Some(BoundValue::Text(status.word().to_owned())),
             f if f == F_LOG[3].name => Some(BoundValue::Text(status.data_state().to_owned())),
@@ -499,7 +504,7 @@ impl DisplayPart<HostModel> for LogPart {
                 Some(BoundValue::Text(secret_notice_text(model.secret_warning())))
             }
             f if f == F_LOG[11].name => {
-                Some(BoundValue::Text(next_hint(model.session()).to_owned()))
+                Some(BoundValue::Text(next_hint(model.live_session()).to_owned()))
             }
             _ => consumed_bound(field, F_LOG[1].name, model),
         }
@@ -586,7 +591,7 @@ impl DisplayPart<HostModel> for ArtifactPart {
         // 指せる行の宛先に使う宣言 ID。core は `spec.targets[].view` と完全一致で照合するため、種類の綴りではなく
         // 教材が宣言した ID を使う。宣言が無い（既定のビュー）なら `None` で、全行を表示だけにする。
         let declared_id: Option<String> = model.session().and_then(|s| {
-            let views = declared_views(s);
+            let views = declared_views(s, model.screen_step());
             declared_kinds(&views)
                 .into_iter()
                 .find(|(k, _)| *k == selected)
@@ -615,7 +620,9 @@ impl DisplayPart<HostModel> for ArtifactPart {
             world,
             world_rows: &world_rows,
             selected,
-            declared_id: declared_id.as_deref().filter(|_| before.is_none()),
+            declared_id: declared_id
+                .as_deref()
+                .filter(|_| before.is_none() && model.done().is_none()),
             body: model.session().map(Session::ir).zip(declared_id.as_deref()),
             pinned_paths: &pinned_paths,
         };
@@ -632,7 +639,8 @@ impl DisplayPart<HostModel> for ArtifactPart {
         // 選択のボタン。出す種類は `view_tabs` が決める（ART-12・PACK-22）。静的な子にせず keyed list に置くのは、
         // 選択だけの更新で dirty な field を束縛点に解決するため（上流は解決できないと全再描画にする）。
         let buttons = model.session().map_or_else(Vec::new, |s| {
-            select_buttons(s, selected, model.left_pane().view_tabs)
+            let views = declared_views(s, model.screen_step());
+            select_buttons(&views, selected, model.left_pane().view_tabs)
         });
         let select_attrs = if buttons.is_empty() {
             vec![(TESTID_ATTR, VIEW_SELECT_TESTID), ("hidden", "")]
@@ -687,9 +695,12 @@ impl DisplayPart<HostModel> for ArtifactPart {
 }
 
 /// 選択のボタンの項目。出す種類は `view_tabs` が決める（`view_select::tab_kinds`）。文字・属性値は閉じた集合の固定値だけ（SAFE-11）。
-fn select_buttons(session: &Session, selected: ViewKind, tabs: ViewTabs) -> Vec<(String, Node)> {
-    let views = declared_views(session);
-    let declared = declared_kinds(&views);
+fn select_buttons(
+    views: &[DeclaredView],
+    selected: ViewKind,
+    tabs: ViewTabs,
+) -> Vec<(String, Node)> {
+    let declared = declared_kinds(views);
     tab_kinds(tabs, &declared)
         .iter()
         .map(|kind| {

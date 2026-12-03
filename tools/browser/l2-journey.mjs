@@ -42,6 +42,7 @@ export function inspectDom([order, uid, status, waiting = false]) {
     choices: document.querySelectorAll('[data-testid="choice-btn"]').length,
     draft: document.querySelectorAll('[data-testid="draft-input"]').length,
     submit: document.querySelectorAll('[data-testid="submit-input"]').length,
+    done: document.querySelectorAll('[data-testid="next-step"]').length,
   };
   const i = order.indexOf(uid);
   let ok = false;
@@ -51,6 +52,8 @@ export function inspectDom([order, uid, status, waiting = false]) {
       ok = i === 0
         ? d.rows === 0 || (d.word === '' && d.lastStep === uid)
         : d.word === '達成' && d.lastStep === order[i - 1];
+      // 完了の表示の間は、直前の Step の達成の画面のまま。「次へ」を押すまで入力待ちと読まない。
+      if (d.done > 0) ok = false;
       // 終点（main/st-2-1。コマンドの入力）は、直前の main/st-1-6（選択肢）の達成の画面と入力の口で区別する。
       // 直前の Step の達成だけでは、次の Step への遷移が欠落した状態（直前で止まった状態）も同じ語・同じログになる。
       if (ok && uid === 'main/st-2-1') ok = d.choices === 0 && d.draft === 1 && d.submit === 1;

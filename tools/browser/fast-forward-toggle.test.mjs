@@ -146,6 +146,7 @@ async function enterPinned(page) {
   await waitRun(page, 'idle');
   await page.waitForFunction((p) => document.querySelectorAll(p).length === 5, PROGRESS, { timeout: 15000 });
   await clickRaw(page, ROW);
+  await page.click('[data-testid="next-step"]', { timeout: 15000 });
   await page.waitForSelector(PINNED, { state: 'attached', timeout: 15000 });
 }
 

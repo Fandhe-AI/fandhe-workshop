@@ -46,7 +46,7 @@ const VIEW_PAIRS = {
   'sub on card': 'カードの題と補足',
   'ink on card': 'カードの状態',
   'sub on term': '入力欄の placeholder とラベル',
-  'ink on term': '入力欄の文字と OS を選ぶ欄',
+  'ink on term': 'OS を選ぶ欄の文字',
 };
 const PAIRS = {
   ...VIEW_PAIRS,
@@ -60,6 +60,7 @@ const PAIRS = {
   'on-alert on alert': '処理中の停止',
   'ink on code-bg': '本文のコードとキー',
   'on-sel on sel': '選んでいる札',
+  'on-accent on line': '「次へ」が出ている間の送信',
 };
 
 // 名前の組を、配る app.css の値の組（measure が返す形）にする。
@@ -239,7 +240,13 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
     const L = ledger();
     let steps = 0;
     results.push({ label: 'start', ...(await page.evaluate(measure, 'body')) });
-    await journey(page, mouseDriver(page), 'contrast', L, null, {
+    const d = mouseDriver(page);
+    const { nextStep } = d;
+    d.nextStep = async () => {
+      results.push({ label: 'done', ...(await page.evaluate(measure, 'body')) });
+      await nextStep();
+    };
+    await journey(page, d, 'contrast', L, null, {
       chaptered: true,
       onStep: async (uid, phase) => { steps += 1; results.push({ label: `${uid}/${phase}`, ...(await page.evaluate(measure, 'body')) }); },
     });
@@ -256,7 +263,8 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
   assert.deepEqual(r.unknown, [], '一覧に無い組');
   assert.ok(r.pairs.has(hexPair('ink on surface')), '既定の組が現れる');
   assert.ok(r.pairs.has(hexPair('on-accent on accent')), '送信の塗りの組が現れる（#2296。空振りの防止）');
-  assert.ok(r.pairs.has(hexPair('ink on term')), '入力欄の文字の組が現れる（空振りの防止）');
+  assert.ok(r.pairs.has(hexPair('on-accent on line')), '完了の表示の間の送信の組が現れる（空振りの防止）');
+  assert.ok(r.pairs.has(hexPair('ink on term')), 'OS を選ぶ欄の文字の組が現れる（空振りの防止）');
   assert.ok(r.pairs.has(hexPair('on-sel on sel')), '選んでいるビューの丸いタブの組が現れる（空振りの防止）');
 });
 

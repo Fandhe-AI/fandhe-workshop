@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  NEXT, T, engine, ports, waitCount, hookObserver, REJECTED,
+  NEXT, T, arrive, engine, ports, waitCount, hookObserver, REJECTED,
 } from './ch0-3-journey.mjs';
 
 export { hookObserver, install, ledger, mouseDriver, keyboardDriver } from './ch0-3-journey.mjs';
@@ -116,7 +116,10 @@ export const hookObserver49 = { ...hookObserver, hasState: true };
 // opts.observe: 観察、opts.onStep: 各 Step に入った（または確認待ち・達成になった）直後に呼ぶ口（Step の uid と状態を渡す）。
 // 章の境目は「次の章へ進む」を 1 回押して越える（CH-4〜CH-8 の 5 回）。押した回数は戻り値の presses。
 export async function journey49(page, d, scene, L, { observe = hookObserver49, onStep = null } = {}) {
-  const at = (uid, status) => observe.at(page, uid, status);
+  const at = (uid, status) => {
+    const wait = () => observe.at(page, uid, status);
+    return status === 'entered' ? arrive(page, d, wait) : wait();
+  };
   let rejected = 0;
   let presses = 0;
   // 口の数は (選択肢, 承認, 入力欄, 送信)。承認の数は候補つきの Step で教材に従うため、null は数を確かめない。

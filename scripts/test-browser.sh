@@ -194,6 +194,7 @@ FILES=(
   "${ROOT_DIR}/tools/browser/modifier-key-right-pane.test.mjs"
   "${ROOT_DIR}/tools/browser/op-guide.test.mjs"
   "${ROOT_DIR}/tools/browser/right-pane-order.test.mjs"
+  "${ROOT_DIR}/tools/browser/step-done.test.mjs"
   "${ROOT_DIR}/tools/browser/browser-notice.test.mjs"
   "${ROOT_DIR}/tools/browser/ch0-3-run.test.mjs"
   "${ROOT_DIR}/tools/browser/l2-journey-calibrate.test.mjs"

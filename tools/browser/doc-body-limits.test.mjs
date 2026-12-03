@@ -542,6 +542,7 @@ for (const csp of [true, false]) {
       await openAndPut(page, srv, irShown);
       await page.waitForSelector(`${ROW_MD} ${BODY} h1`, { timeout: 10000 });
       const first = await page.locator(`${ROW_MD} ${BODY} h1`).textContent();
+      await page.click('[data-testid="next-step"]', { timeout: 10000 });
       await approve(page);
       await page.waitForFunction(([s, f]) => {
         const h = document.querySelector(`${s} [data-testid="artifact-doc-body"] h1`);

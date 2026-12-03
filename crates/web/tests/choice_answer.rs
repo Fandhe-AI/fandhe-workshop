@@ -45,7 +45,9 @@ fn host() -> EngineHost {
         "/make-note first-note".to_owned(),
     ))));
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");
@@ -76,8 +78,10 @@ fn choice_ids(h: &EngineHost) -> Vec<String> {
         .collect()
 }
 
-/// 達成の後は、answer の選択肢が消え、次の Step（入力方式 `choice`。TASK-450）の選択肢に替わる。
-fn assert_answer_replaced_by_next_input(h: &EngineHost) {
+/// 「次へ」の後は、answer の選択肢が消え、次の Step（入力方式 `choice`。TASK-450）の選択肢に替わる。
+fn assert_answer_replaced_by_next_input(h: &mut EngineHost) {
+    assert_eq!(buttons(h), 0, "完了の表示の間は出ない");
+    h.update(HostAction::NextStep);
     assert_eq!(choice_ids(h), ["opt-memo", "opt-todo"], "{}", html(h));
 }
 
@@ -147,7 +151,7 @@ fn 誤答の後の正答で達成になりボタンが消える() {
     click(&mut h, "opt-right");
     assert_eq!(achieved(&h), 1);
     assert_ne!(current(&h), step, "次の Step へ進む");
-    assert_answer_replaced_by_next_input(&h);
+    assert_answer_replaced_by_next_input(&mut h);
     assert!(
         h.dirty_fields().contains(&FIELD_OFFERS),
         "{:?}",
@@ -173,7 +177,7 @@ fn 誤答を重ねても毎回_1_件ずつ出て_その後の正答で達成に�
     }
     click(&mut h, "opt-right");
     assert_eq!(achieved(&h), 1);
-    assert_answer_replaced_by_next_input(&h);
+    assert_answer_replaced_by_next_input(&mut h);
 }
 
 #[test]
@@ -234,7 +238,9 @@ mod load_fixture {
             "/make-note first-note".to_owned(),
         ))));
         let mut guard = 0;
-        while let Some(addr) = h.next_tick() {
+        loop {
+            h.update(HostAction::NextStep);
+            let Some(addr) = h.next_tick() else { break };
             h.update(HostAction::Engine(Op::Tick(addr)));
             guard += 1;
             assert!(guard < 50);
@@ -245,6 +251,6 @@ mod load_fixture {
         assert_eq!(buttons(&h), 2);
         click(&mut h, "opt-right");
         assert_eq!(achieved(&h), 1);
-        assert_answer_replaced_by_next_input(&h);
+        assert_answer_replaced_by_next_input(&mut h);
     }
 }

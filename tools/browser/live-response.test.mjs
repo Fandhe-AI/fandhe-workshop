@@ -39,7 +39,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages,
 } from './harness.mjs';
 import {
-  engine, ledger, at, ports, waitCount, mouseDriver, REJECTED, CLARIFIED, T, LOG,
+  engine, ledger, at, arrive, ports, waitCount, mouseDriver, REJECTED, CLARIFIED, T, LOG,
 } from './ch0-3-journey.mjs';
 
 const BASE = '/fandhe-live-response/';
@@ -317,7 +317,7 @@ for (const csp of [true, false]) {
         await at(page, uid, 'accepted');
         led.check(S, `${uid} 確認待ちの口`, JSON.stringify(await ports(page)) === JSON.stringify(expectedPorts));
         await act();
-        if (next) await at(page, next, 'entered');
+        if (next) await arrive(page, d, () => at(page, next, 'entered'));
         else await at(page, uid, 'achieved');
         led.check(S, `${uid} 確認で達成`, (await statusOf(page, uid)) === 'achieved');
       };
@@ -329,9 +329,9 @@ for (const csp of [true, false]) {
       await d.send('/help');
       await confirmFlow('main/st-1-1', PLAIN, () => d.point('cards/help-1'), 'main/st-1-2');
       await d.completeAndSend('/he', '/help');
-      await at(page, 'main/st-1-3', 'entered');
+      await arrive(page, d, () => at(page, 'main/st-1-3', 'entered'));
       await d.sendMultiline('memo line 1', 'memo line 2');
-      await at(page, 'main/st-1-4', 'entered');
+      await arrive(page, d, () => at(page, 'main/st-1-4', 'entered'));
       // st-1-4: 問い返し → 順序違いの拒否 → Esc → 選択肢。
       await d.send('/new-idea');
       await clarify('main/st-1-4');
@@ -418,15 +418,15 @@ for (const csp of [true, false]) {
       await d.choose('opt-right');
       await at(page, 'main/st-0-1', 'accepted');
       await d.point('cards/notice');
-      await at(page, 'main/st-0-2a', 'entered');
+      await arrive(page, d, () => at(page, 'main/st-0-2a', 'entered'));
       await d.choose('opt-read-a');
       await at(page, 'main/st-0-2a', 'accepted');
       await d.choose('ans-a-ok');
-      await at(page, 'main/st-0-2b', 'entered');
+      await arrive(page, d, () => at(page, 'main/st-0-2b', 'entered'));
       await d.choose('opt-read-b');
       await at(page, 'main/st-0-2b', 'accepted');
       await d.choose('ans-b-ok');
-      await at(page, 'main/st-0-2c', 'entered');
+      await arrive(page, d, () => at(page, 'main/st-0-2c', 'entered'));
       await d.choose('opt-read-c');
       await at(page, 'main/st-0-2c', 'accepted');
       await d.choose('ans-c-ok');

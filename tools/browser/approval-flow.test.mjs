@@ -125,10 +125,12 @@ async function runFlow(page) {
   assert.equal(s.approvalRows[s.approvalRows.length - 1].text, '承認の操作: はい');
   assert.equal(s.approvalRows[s.approvalRows.length - 1].decision, 'approve');
   assert.ok(s.reviewAchieved.includes('main/st-1'), JSON.stringify(s.reviewAchieved));
+  await page.click('[data-testid="next-step"]');
 
   // st-2（選択）: 入力待ちの選択肢のボタンを実クリックする（TASK-450 1/3）。
   await page.click('[data-testid="choice-btn"][data-choice="opt-memo"]', { timeout: T });
   await currentIs(page, 'main/st-3');
+  await page.click('[data-testid="next-step"]');
 
   // st-3（最終の承認）: 「はい」で受付、進行の後の「はい」で達成。
   await page.waitForSelector(BTN, { timeout: T });

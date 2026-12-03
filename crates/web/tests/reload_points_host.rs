@@ -95,6 +95,7 @@ fn ui(path: &str) -> Input {
 
 /// 誘導つきの次の 1 手を打つ。完走していれば `None`、打ったら手の経路を返す。
 fn step(h: &mut EngineHost) -> Option<Route> {
+    h.update(HostAction::NextStep);
     let s = state(h);
     if done(&s) {
         return None;
@@ -155,7 +156,9 @@ fn step(h: &mut EngineHost) -> Option<Route> {
 /// 処理中が終わるまで進行を打つ（ブラウザと同じく、処理中の地点を作らない）。
 fn settle(h: &mut EngineHost) {
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");

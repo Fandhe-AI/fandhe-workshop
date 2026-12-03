@@ -124,6 +124,7 @@ for (const width of [959, 360]) {
       await page.click(TAB_OPS);
       await afterFocusTimer(page);
       assert.equal(await focusedId(page), 'pane-tab-ops', '後から操作のタブを選んだ後、フォーカスはタブに留まる');
+      await page.click('[data-testid="next-step"]');
       // st-0-2a: 操作のタブで答えて Step を変えても、操作のまま。フォーカスは右の主操作へ移る。
       await page.click('[data-testid="choice-btn"][data-choice="opt-read-a"]');
       await page.click('[data-testid="choice-btn"][data-choice="ans-a-ok"]');

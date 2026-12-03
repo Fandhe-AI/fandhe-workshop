@@ -123,6 +123,7 @@ async function reapproveStep(page, step, next, rejectedBefore) {
   assert.deepEqual(s.buttons.map((b) => b.text), THREE, '拒否の後もボタンが残る');
   await clickBtn(page, 'はい');
   await waitStep(page, next);
+  await page.click('[data-testid="next-step"]');
   return rejectedBefore + 2;
 }
 
@@ -146,6 +147,7 @@ for (const csp of [true, false]) {
       const rej = await reviseStep(page, {
         step: 'main/st-1', wrong: 't-gamma', wrongLabel: '中ほどの図表', correctLabel: '冒頭の見出し',
       });
+      await page.click('[data-testid="next-step"]');
       const after2 = await reapproveStep(page, 'main/st-2', 'main/st-3', rej);
       const s = await snapshot(page);
       assert.equal(s.rejected, after2);

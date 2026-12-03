@@ -65,14 +65,9 @@ pub const fn view_label(kind: ViewKind) -> &'static str {
     }
 }
 
-/// 今の Step が宣言したビュー。未解決の ID・一覧外の種類は含めない。今の Step が無ければ空。
-pub fn declared_views(session: &Session) -> Vec<DeclaredView> {
-    session
-        .state()
-        .run
-        .current
-        .as_ref()
-        .map_or_else(Vec::new, |uid| step_views(session.ir(), uid))
+/// 画面の Step が宣言したビュー。未解決の ID・一覧外の種類は含めない。Step が無ければ空。
+pub fn declared_views(session: &Session, step: Option<&StepUid>) -> Vec<DeclaredView> {
+    step.map_or_else(Vec::new, |uid| step_views(session.ir(), uid))
 }
 
 /// Step `uid` が宣言したビュー。規則は [`declared_views`] と同じ（復習画面は過ぎた Step を引く）。
@@ -156,19 +151,20 @@ pub fn default_view(tabs: ViewTabs, declared: &[(ViewKind, &str)], ir: &Ir) -> V
     }
 }
 
-/// 今見せるビュー。保持した選択が今の Step のもので、かつ今の宣言に含まれるときだけそれを返す。
+/// 画面の Step `step` で見せるビュー。保持した選択がその Step のもので、かつ今の宣言に含まれるときだけそれを返す。
 /// それ以外は [`default_view`]。session が無ければファイルツリー。
 pub fn effective_view(
     session: Option<&Session>,
+    step: Option<&StepUid>,
     choice: Option<&ViewChoice>,
     tabs: ViewTabs,
 ) -> ViewKind {
     let Some(session) = session else {
         return ViewKind::FileTree;
     };
-    let views = declared_views(session);
+    let views = declared_views(session, step);
     let declared = declared_kinds(&views);
-    if let (Some(c), Some(cur)) = (choice, session.state().run.current.as_ref()) {
+    if let (Some(c), Some(cur)) = (choice, step) {
         if &c.step == cur && selectable(tabs, &declared).contains(&c.kind) {
             return c.kind;
         }

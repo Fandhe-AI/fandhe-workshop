@@ -50,7 +50,9 @@ fn click_decide(h: &mut EngineHost, v: &str) {
 
 fn drain(h: &mut EngineHost) {
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");
@@ -143,11 +145,13 @@ fn 承認の操作の行は文言になり_はいで先へ進んで最後の_ste
     assert_eq!(current(&h), "main/st-2");
     assert_eq!(achieved(&h), 1);
 
+    h.update(HostAction::NextStep);
     h.update(HostAction::Engine(Op::Input(Input::Choice(
         "opt-memo".to_owned(),
     ))));
     assert_eq!(current(&h), "main/st-3");
 
+    h.update(HostAction::NextStep);
     click_decide(&mut h, "approve");
     drain(&mut h);
     click_decide(&mut h, "approve");

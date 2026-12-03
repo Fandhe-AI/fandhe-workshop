@@ -221,7 +221,9 @@ fn initial_at(first: &str) -> SessionState {
 
 fn settle(h: &mut EngineHost) {
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");
@@ -259,6 +261,7 @@ impl Drive for HostDrive<'_> {
     fn apply(&mut self, op: Op) -> Vec<Event> {
         let is_save = matches!(op, Op::Control(Control::Save));
         let before = self.0.model().session().unwrap().log().len();
+        self.0.update(HostAction::NextStep);
         self.0.update(HostAction::Engine(op));
         let ev = self.0.model().session().unwrap().log()[before..].to_vec();
         if self.1 == Cond::C && !is_save {

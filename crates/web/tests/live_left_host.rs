@@ -23,7 +23,7 @@ use fandhe_workshop_pack::compile::compile_dir;
 use fandhe_workshop_web::a11y::TESTID_ATTR;
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
-use fandhe_workshop_web::live_region::{left_text, LIVE_LEFT_FIELD};
+use fandhe_workshop_web::live_region::{left_text, LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use fandhe_workshop_web::parts::Component;
 
 fn root() -> PathBuf {
@@ -97,6 +97,13 @@ fn left_value(h: &EngineHost) -> String {
     }
 }
 
+fn response_value(h: &EngineHost) -> String {
+    match h.bound_value(LIVE_RESPONSE_FIELD.name) {
+        Some(BoundValue::Text(t)) => t,
+        other => panic!("live_response は文字の束縛点: {other:?}"),
+    }
+}
+
 fn left_dirty(h: &EngineHost) -> usize {
     h.dirty_fields()
         .iter()
@@ -146,6 +153,31 @@ fn 確認を省く_step_は変えた側の題で知らせる() {
         left_value(&h).ends_with(&left_text(&title_of("main/st-1-2"), 1)),
         "次の Step に入っても空にならない"
     );
+}
+
+#[test]
+fn 完了の表示の間も達成した_step_だけを知らせ_次へでは変わらない() {
+    let mut h = host_at("main/st-1-2");
+    h.update(cmd("/help"));
+    assert_eq!(h.model().done().unwrap().0, "main/st-1-2");
+    let live = |h: &EngineHost| (left_value(h), response_value(h));
+    let before = live(&h);
+    assert!(before.0.contains(&title_of("main/st-1-2")));
+    let next = title_of(
+        &h.model()
+            .session()
+            .unwrap()
+            .state()
+            .run
+            .current
+            .clone()
+            .unwrap()
+            .0,
+    );
+    assert!(!before.0.contains(&next) && !before.1.contains(&next));
+    h.update(EngineHost::decode_action("next-step", "").unwrap());
+    assert_eq!(h.model().done(), None);
+    assert_eq!(live(&h), before);
 }
 
 #[test]

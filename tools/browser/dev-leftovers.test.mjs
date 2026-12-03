@@ -6,6 +6,7 @@
 // 確かめること:
 //   A 20 Step の通し（CSP あり・なし）の入った直後と確認待ちの全時点で、「Hello」が 0 件、受け付けた入力の数の欄 3 つが
 //     1 件ずつあり、見えず、アクセシビリティツリーにも出ず、textContent は数字のまま。通しの後に値が 0 より大きい。
+//     「Step ごとに変わったもの」には、変わったものの無い Step の空の項目が見えない。
 //   B IR の無い配信する設定を開いた直後も「Hello」が 0 件。
 //   C 負の対照。欄の hidden を外すと見えない・読み上げの判定が不合格になり、「Hello」の p を差し込むと Hello の判定が不合格になる。
 // 出力は項目名・件数・合否だけで、DOM の文字は出さない。記録は docs/testing.md 5.475。
@@ -108,6 +109,10 @@ for (const csp of [true, false]) {
         assert.deepEqual(bad, [], '見える・読み上げに出る時点');
         const values = await page.evaluate((ids) => ids.map((id) => Number(document.querySelector(`[data-testid="${id}"]`).textContent)), CONSUMED);
         assert.ok(values.every((v) => v > 0), '通しの後に値が 0 より大きい');
+        const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="part-review"] li')]
+          .map((e) => [e.dataset.changeCount !== '0', e.checkVisibility()]));
+        assert.ok(rows.some(([changed]) => changed) && rows.some(([changed]) => !changed), '変わった Step と変わらない Step の両方がある');
+        assert.deepEqual(rows.filter(([changed, seen]) => changed !== seen), [], '「Step ごとに変わったもの」に、変わった Step だけが見える');
         assert.deepEqual(nonZero(await collectSafety(page, rec)), [], '安全の計数');
         assert.equal(rec.pageErrors.length, 0, 'ページ内エラー');
       } finally {

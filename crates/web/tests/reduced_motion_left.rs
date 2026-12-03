@@ -893,6 +893,8 @@ fn evt19_row_x2_entering_the_next_wait_step_after_the_last_tick_ends_the_interva
         first.ends_with(&left_text(&title(&ir, "main/st-1-5"), 1)),
         "前の区間の Step と件数: {first}"
     );
+    // 次の区間の進行は「次へ」の後に始まる。
+    h.update(HostAction::NextStep);
     assert_same_left_after_reopen(&h, &ir);
     tick(&mut h);
     assert!(!left_written(&h), "次の区間の途中では書かない");
@@ -950,6 +952,7 @@ fn evt19_row_x2_the_chapter_end_auto_save_keeps_the_reopened_base() {
     );
     assert!(busy(&h), "st-1-6 の処理中");
     assert_same_left_after_reopen(&h, &ir);
+    h.update(HostAction::NextStep);
     tick(&mut h);
     assert_same_left_after_reopen(&h, &ir);
 }

@@ -35,6 +35,7 @@ struct HostDrive(EngineHost);
 impl Drive for HostDrive {
     fn apply(&mut self, op: Op) -> Vec<Event> {
         let before = self.0.model().session().unwrap().log().len();
+        self.0.update(HostAction::NextStep);
         self.0.update(HostAction::Engine(op));
         self.0.model().session().unwrap().log()[before..].to_vec()
     }

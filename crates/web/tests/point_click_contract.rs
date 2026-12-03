@@ -167,6 +167,7 @@ fn send_ui(h: &mut EngineHost, route: UiRoute, path: &str) {
 
 /// 誘導つきの次の 1 手。`reload_points_host.rs` の `step` と同じ手順で、`ui` の送り方だけを差し替える。
 fn step(h: &mut EngineHost, route: UiRoute) -> bool {
+    h.update(HostAction::NextStep);
     let s = state(h);
     if done(&s) {
         return false;

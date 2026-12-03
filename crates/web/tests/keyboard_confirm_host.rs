@@ -42,7 +42,9 @@ fn host_with(edit: impl FnOnce(&mut Value)) -> EngineHost {
 
 fn drain(h: &mut EngineHost) {
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");
@@ -201,12 +203,17 @@ fn step_に入った経路だけ主操作へのフォーカスを要求する() 
             h.update(ctl(Control::GoTo(StepUid("main/st-1".to_owned()))));
         },
     );
-    row(&mut h, "遷移（行を指す確認）", 1, &|h| {
-        h.update(EngineHost::decode_action("draft", "/make-note first-note").unwrap());
-        h.update(EngineHost::decode_action("submit", "").unwrap());
-        drain(h);
-        point_row(h);
-    });
+    row(
+        &mut h,
+        "遷移（行を指す確認。完了の表示と「次へ」で 1 回ずつ）",
+        2,
+        &|h| {
+            h.update(EngineHost::decode_action("draft", "/make-note first-note").unwrap());
+            h.update(EngineHost::decode_action("submit", "").unwrap());
+            drain(h);
+            point_row(h);
+        },
+    );
     assert_eq!(current(&h), "main/st-2");
     let at_st2 = export(&h);
     row(&mut h, "別の Step への復帰", 1, &|h| {
@@ -234,15 +241,16 @@ fn step_に入った経路だけ主操作へのフォーカスを要求する() 
 #[test]
 fn 狭い画面では操作タブが選ばれているときだけ要求しタブを切り替えない() {
     for (wide, pane, want) in [
-        (false, PaneTab::Ops, 1),
+        (false, PaneTab::Ops, 2),
         (false, PaneTab::Artifacts, 0),
-        (true, PaneTab::Artifacts, 1),
+        (true, PaneTab::Artifacts, 2),
     ] {
         let at = format!("wide={wide} pane={pane:?}");
         let mut h = accepted();
         let count = counted(&mut h);
         h.update(HostAction::SetWide(wide));
         h.update(HostAction::SelectPane(pane));
+        // 完了の表示と「次へ」で 1 回ずつ要求する。
         point_row(&mut h);
         assert_eq!(current(&h), "main/st-2", "{at}");
         assert_eq!(count.get(), want, "{at}: Step に入ったとき");

@@ -33,7 +33,9 @@ import { fileURLToPath } from 'node:url';
 import {
   launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize,
 } from './harness.mjs';
-import { CHOICE, REJECTED, engine } from './ch0-3-journey.mjs';
+import {
+  CHOICE, NEXT_STEP, REJECTED, engine,
+} from './ch0-3-journey.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PACK = path.resolve(HERE, '../../crates/pack/tests/data/wrong-answer-compare-pack');
@@ -116,6 +118,7 @@ async function toConfirm(page, srv, text) {
   await page.waitForSelector(CHOICE, { timeout: 15000 });
   await choose(page, 'opt-edit');
   await page.waitForFunction((u) => JSON.parse(window.__fandheTest.stateJson()).engine.current === u, uidOf('pick'), { timeout: 15000 });
+  await page.click(NEXT_STEP);
   await choose(page, 'pick-alpha');
   await page.waitForFunction(() => JSON.parse(window.__fandheTest.stateJson()).engine.stepStatus === 'accepted', null, { timeout: 15000 });
 }

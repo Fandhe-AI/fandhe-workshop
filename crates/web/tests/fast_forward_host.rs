@@ -422,7 +422,7 @@ fn 表示だけの間は切り替えを捨てボタンを出さない() {
     assert_eq!(count(&h.view(), TOGGLE_TESTID), 0);
 }
 
-/// st-1 を最後まで進めて確認し、固定の `st-2` の入力待ちに入る。
+/// st-1 を最後まで進めて確認し、「次へ」で固定の `st-2` の入力待ちに入る。
 fn enter_pinned(h: &mut EngineHost, t: &Timer) {
     h.update(make_note());
     fire_until_idle(h, t);
@@ -430,6 +430,7 @@ fn enter_pinned(h: &mut EngineHost, t: &Timer) {
         view: "v-files".to_owned(),
         path: "notes/draft".to_owned(),
     })));
+    h.update(HostAction::NextStep);
 }
 
 fn choose(h: &mut EngineHost) {
@@ -483,6 +484,7 @@ fn 固定のstepの文言は文字どおりで出ると入に戻る() {
     assert_eq!(text_of(found[0]), PINNED_LABEL);
     choose(&mut h);
     fire_until_idle(&mut h, &t);
+    h.update(HostAction::NextStep);
     // st-2 を出て st-3 へ。ボタンが戻り、入の印で通知する。
     assert_eq!(
         h.model()
@@ -582,6 +584,7 @@ fn 処理の完了で固定のstepへ移ると遷移の後の印が偽で1件ず
     fire(&mut h, &t);
     let cur = h.model().session().unwrap().state().run.current.clone();
     assert_eq!(cur.unwrap().0, "main/st-2", "処理の完了で遷移した");
+    h.update(HostAction::NextStep);
     assert_eq!(count(&h.view(), PINNED_TESTID), 1);
     assert_eq!(t.last(), (None, false), "遷移の後の通知は固定の判定で偽");
     // 固定の Step の進行は 1 件ずつ。連続適用に回らない。
@@ -761,6 +764,7 @@ fn c3_reduceの固定のstepはshell26の表示だけで通常の進み方() {
             view: "v-files".to_owned(),
             path: "notes/draft".to_owned(),
         })));
+        h.update(HostAction::NextStep);
         let v = h.view();
         assert_eq!(count(&v, PINNED_TESTID), 1);
         assert_eq!(count(&v, REDUCED_TESTID), 0, "文言を 2 つ並べない");

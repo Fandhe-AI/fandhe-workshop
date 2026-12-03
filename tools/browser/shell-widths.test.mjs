@@ -67,15 +67,24 @@ for (const width of WIDTHS) {
         const menu = !measured;
         if (menu) await openMenu(page);
         measured = true;
-        const o = await observeNarrow(page);
-        for (const t of o.small) small.add(`${uid} ${t.tag}[${t.id}] ${t.w}x${t.h}`);
-        const c = await page.evaluate(() => {
-          const shown = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length;
-          return { rows: shown('[data-action="ui"]'), os: shown('[data-testid="os-select"]') };
-        });
-        seen.rows += c.rows;
-        seen.os += c.os;
+        const measure = async () => {
+          const o = await observeNarrow(page);
+          for (const t of o.small) small.add(`${uid} ${t.tag}[${t.id}] ${t.w}x${t.h}`);
+          const c = await page.evaluate(() => {
+            const shown = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length;
+            return { rows: shown('[data-action="ui"]'), os: shown('[data-testid="os-select"]') };
+          });
+          seen.rows += c.rows;
+          seen.os += c.os;
+        };
+        await measure();
         if (menu) await page.click(MENU_TOGGLE);
+        // Step に入った時点は「入力」の側なので、狭い幅では左の行を出してもう一度測る。
+        if (width < 960) {
+          await page.click('#pane-tab-artifacts');
+          await measure();
+          await page.click('#pane-tab-ops');
+        }
       };
       await journey(page, paneAware(page, mouseDriver(page), counter), scene, L, 'main/st-2-1', { onStep });
       L.check(scene, `24px 未満の操作対象が 0 件${small.size ? `（${[...small].join(', ')}）` : ''}`, measured && small.size === 0);

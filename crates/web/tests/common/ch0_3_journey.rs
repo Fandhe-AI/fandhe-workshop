@@ -160,10 +160,12 @@ pub fn journey() -> Vec<(Move, JudgmentKind, &'static str, StepStatus)> {
     ]
 }
 
-/// 処理中が終わるまで進行を打つ（ブラウザと同じく、処理中の地点を作らない）。
+/// 完了の表示が出ていれば「次へ」を押し、処理中が終わるまで進行を打つ（ブラウザと同じく、処理中の地点を作らない）。
 pub fn settle(h: &mut EngineHost) {
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");

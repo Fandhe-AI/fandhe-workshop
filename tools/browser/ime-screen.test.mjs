@@ -95,6 +95,7 @@ const snap = (page) => page.evaluate(([log, input]) => {
     run: { state: run?.getAttribute('data-state') ?? null, text: run?.textContent ?? null },
     step: document.querySelector('[data-testid="step-status"]')?.textContent ?? null,
     title: document.querySelector('[data-testid="step-title"]')?.textContent ?? null,
+    done: document.querySelector('[data-testid="next-step"]') !== null,
     field: document.querySelector(input)?.value ?? null,
     hello: document.querySelectorAll('[data-testid="log-list"] > li').length,
   };
@@ -199,13 +200,13 @@ async function runEnter(page, cdp, s, draftKind, csp, hooks) {
   assert.equal(kd[0].keyCode, 13, `${why} ${SIM_LABEL}`);
   const rs = received(s1);
   const missedRow = missedCount(rs.length - received(s0).length, rs.at(-1)?.body.replaceAll('\n', ''), expected.replaceAll('\n', ''));
-  const missedStep = s1.title === s0.title ? 1 : 0;
+  const missedStep = s1.done ? 0 : 1;
   const missedDraft = s1.field === '' && (!hooks || (await page.evaluate(() => window.__fandheTest.draft())) === '') ? 0 : 1;
   const missed = missedRow + missedStep + missedDraft;
   results.push({ id: s.id, kind: s.kind, draft: draftKind, csp, state: hooks ? 'idle' : 'dom', misSend, missed, escStop: 0 });
   assert.equal(misSend, 0, `誤送信 ${why} ${SIM_LABEL}`);
   assert.equal(missedRow, 0, `送信漏れ（受付の行が 1 件・本文が期待どおり）${why} ${SIM_LABEL}`);
-  assert.equal(missedStep, 0, `送信漏れ（次の Step へ進む）${why} ${SIM_LABEL}`);
+  assert.equal(missedStep, 0, `送信漏れ（完了の表示が出る）${why} ${SIM_LABEL}`);
   assert.equal(missedDraft, 0, `送信漏れ（欄と状態の下書きが空）${why} ${SIM_LABEL}`);
 }
 

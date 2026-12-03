@@ -144,6 +144,7 @@ async function drive01(page, snap, pm) {
   await waitRows(page, 1);
   await snap('accepted', ['cards/notice']);
   await pointAt(page, pm['cards/notice']);
+  await d.nextStep();
   await page.waitForSelector(choiceSel('opt-read-a'), { timeout: T });
   await waitChoices(page, 1);
   await snap('pointed', ['cards/notice'], 'cards/notice');
@@ -171,12 +172,14 @@ async function drive14(page, snap, pm) {
   await snap('cancelled', ['cards/idea']);
   await waitChoices(page, 2);
   await d.choose('asked-back');
+  await d.nextStep();
   await page.waitForSelector(DRAFT, { timeout: T });
   await d.send('/make-card sample');
   await waitRows(page, 2);
   await waitIdle(page);
   await snap('processed', ['cards/idea', 'cards/sample']);
   await pointAt(page, pm['cards/sample']);
+  await d.nextStep();
   await waitChoices(page, 2);
   await snap('pointed', ['cards/idea', 'cards/sample'], 'cards/sample');
 }

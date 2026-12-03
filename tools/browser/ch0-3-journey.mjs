@@ -19,6 +19,7 @@ export const LOG = '[data-testid="part-log-list"]';
 export const REJECTED = `${LOG} li[data-kind="rejected"]`;
 export const CLARIFIED = `${LOG} li[data-kind="clarified"]`;
 export const NEXT = '[data-testid="shell-next-chapter"]';
+export const NEXT_STEP = '[data-testid="next-step"]';
 export const T = 30000;
 const TAB_LIMIT = 300;
 
@@ -91,6 +92,7 @@ export function mouseDriver(page) {
       await page.press(DRAFT, 'Enter');
     },
     esc: () => page.press(DRAFT, 'Escape'),
+    nextStep: () => page.click(NEXT_STEP, { timeout: T }),
     nextChapter: () => page.click(NEXT, { timeout: T }),
   };
 }
@@ -158,6 +160,10 @@ export function keyboardDriver(page) {
       await keyTo(page, DRAFT);
       await page.keyboard.press('Escape');
     },
+    async nextStep() {
+      await keyTo(page, NEXT_STEP);
+      await page.keyboard.press('Enter');
+    },
     async nextChapter() {
       await keyTo(page, NEXT);
       await page.keyboard.press('Enter');
@@ -195,6 +201,7 @@ export function paneAware(page, d, counter) {
     sendMultiline: ops('sendMultiline'),
     completeAndSend: ops('completeAndSend'),
     esc: ops('esc'),
+    nextStep: ops('nextStep'),
     nextChapter: ops('nextChapter'),
   };
 }
@@ -233,8 +240,23 @@ export function keyPaneAware(page, d, counter) {
     sendMultiline: ops('sendMultiline'),
     completeAndSend: ops('completeAndSend'),
     esc: ops('esc'),
+    nextStep: ops('nextStep'),
     nextChapter: ops('nextChapter'),
   };
+}
+
+// 次の Step の入力待ちになるまで待つ。達成の後に完了の表示が出たら「次へ」を押してから待つ（出さない達成ではそのまま進む）。
+// DOM だけの観察は「次へ」の後の画面しか入力待ちと読まないので、待つのと「次へ」の出現とを競わせる。
+export async function arrive(page, d, wait) {
+  const next = page.locator(NEXT_STEP);
+  const shown = next.waitFor({ state: 'attached', timeout: T }).catch(() => new Promise(() => {}));
+  const entered = wait();
+  await Promise.race([entered, shown]);
+  if ((await next.count()) > 0) {
+    await d.nextStep();
+    await next.waitFor({ state: 'detached', timeout: T });
+  }
+  await entered;
 }
 
 // 通し。`d` の操作で教材の 20 Step を上から進める。`stopAt` の Step に入った時点で返す（指定なしは最後の達成まで）。
@@ -246,7 +268,10 @@ export async function journey(page, d, scene, L, stopAt = null, {
   onStep = null, chaptered = false, observe = hookObserver, from = null, beforeNext = null,
 } = {}) {
   assert.ok(from === null || from === 'main/st-1-1', `journey: unsupported from ${from}`);
-  const at = (pg, uid, status) => observe.at(pg, uid, status);
+  const at = (pg, uid, status) => {
+    const wait = () => observe.at(pg, uid, status);
+    return status === 'entered' ? arrive(pg, d, wait) : wait();
+  };
   let rejected = 0;
   let clarified = 0;
   const enter = async (uid, expected) => {
