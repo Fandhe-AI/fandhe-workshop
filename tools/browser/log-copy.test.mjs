@@ -8,7 +8,7 @@
 //   共通 ページ内のエラー・CSP 違反が 0 件。CSP あり・なしで流す
 // クリップボードは Playwright の文脈に読み書きの権限を与えて読む。製品のページはクリップボードに書かない（書くのは受講者のコピーの
 // 操作と、比べるために試験の側が前もって置く別の値だけ）。
-// 範囲外: 「入力欄に入れる」ボタン（TASK-455 2/2。#997。教材が「例」と明示したコマンドの印が要る）。
+// 範囲外: 「入力欄に入れる」ボタン（TASK-455 2/2。#997。step-body.test.mjs の I1・I2）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は skip にせず失敗にする。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
