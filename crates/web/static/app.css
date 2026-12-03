@@ -412,6 +412,8 @@ button {
 /* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */
 .sh-review dd ul { margin: 0 0 0.25rem; padding: 0; list-style: none; font-size: 0.875rem; }
 .sh-review dd ul > li[data-path] { margin: 0 0 0.25rem; padding: 0.25rem 0.5rem; }
+/* 「前」の行は印が無いので、印の分の空きを取らない。 */
+.sh-review li[data-mark=""] > :is(.mk-glyph, .mk-text) { display: none; }
 /* 章の終わりから開いたときに見せ始める Step。読めないブラウザでは先頭から始まる。 */
 .sh-review-start { scroll-initial-target: nearest; }
 .sh-chapter-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
