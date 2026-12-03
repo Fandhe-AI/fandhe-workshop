@@ -8,21 +8,27 @@
 use std::collections::BTreeSet;
 
 use fandhe_frontend_core::{el, text, Node};
+use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
 use fandhe_workshop_core::history_replay::ReplayError;
 use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
 use fandhe_workshop_core::projection::ReviewChange;
 use fandhe_workshop_core::review_content::{ReviewInput, ReviewStep};
+use fandhe_workshop_core::world::{Element, World};
 use fandhe_workshop_core::Session;
 
+use crate::a11y::ChangeMark;
+use crate::artifact_view::{declared_kinds, ViewKind};
+use crate::engine_parts::view_items;
 use crate::list_policy::keyed_view_or_notice;
 use crate::log_lines::{ui_labels, UI_PREFIX};
 use crate::parts::{FieldKind, PartField};
-use crate::product_rows::read_cell;
+use crate::product_rows::{read_cell, ProductCtx, ProductItems};
 use crate::shell_frame::position_label;
 use crate::terminal_area::decision_word;
 use crate::top_position::top_position;
+use crate::view_select::{default_view, step_views};
 
 /// 復習画面の開閉の action の名前。payload は空だけを受ける。
 pub const ACTION_TOGGLE_REVIEW: &str = "toggle-review";
@@ -127,6 +133,78 @@ fn change_text(c: &ReviewChange) -> String {
     format!("{label}: {what}")
 }
 
+/// 左の変化の一覧に出す行（経路・要素・印）。
+type ShownRow<'a> = (&'a str, &'a Element, Option<ChangeMark>);
+
+/// 受講中の左のビューと同じ部品で行を描く。宣言 ID を渡さないので、指せる行にはならない。
+fn view_rows(kind: ViewKind, shown: &[ShownRow<'_>]) -> ProductItems {
+    let world: World = shown
+        .iter()
+        .map(|&(path, e, _)| (path.to_owned(), e.clone()))
+        .collect();
+    let world_rows: Vec<_> = shown.iter().map(|r| (r.0.to_owned(), r.2)).collect();
+    view_items(&ProductCtx {
+        world: &world,
+        world_rows: &world_rows,
+        selected: kind,
+        declared_id: None,
+        session: None,
+        pinned_paths: &BTreeSet::new(),
+    })
+}
+
+/// ビュー `kind` で前と後の違いが見える変化か。アプリのデモは操作の部品を描くため対象にしない。
+fn is_drawable(kind: ViewKind, c: &ReviewChange) -> bool {
+    let row = |e| view_rows(kind, &[(&c.path, e, None)]).rows;
+    kind != ViewKind::AppDemo
+        && !c.path.is_empty()
+        && match (&c.before, &c.after) {
+            (Some(b), Some(a)) => row(b) != row(a),
+            (None, None) => false,
+            _ => true,
+        }
+}
+
+/// 左の変化の枠の中身。変わった行だけを「前」「後」の順に並べ、ビューで描けない変化は文字で続ける。
+fn change_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
+    let pane = read_left_pane(s.ir().pack.left_pane.as_ref()).unwrap_or_default();
+    let views = step_views(s.ir(), &step.step);
+    let kind = default_view(pane.view_tabs, &declared_kinds(&views), s.ir());
+    let (mut drawn, worded): (Vec<_>, Vec<_>) = step
+        .changes
+        .iter()
+        .partition(|c| pane.world_list.is_shown() && is_drawable(kind, c));
+    // 左のビューと同じ並び（経路の辞書順）にする。
+    drawn.sort_by(|a, b| a.path.cmp(&b.path));
+    let before: Vec<ShownRow<'_>> = drawn
+        .iter()
+        .filter_map(|c| Some((c.path.as_str(), c.before.as_ref()?, None)))
+        .collect();
+    let after: Vec<ShownRow<'_>> = drawn
+        .iter()
+        .filter_map(|c| {
+            let mark = match (&c.before, &c.after) {
+                (None, _) => ChangeMark::Add,
+                (_, None) => ChangeMark::Remove,
+                _ => ChangeMark::Change,
+            };
+            let shown = c.after.as_ref().or(c.before.as_ref())?;
+            Some((c.path.as_str(), shown, Some(mark)))
+        })
+        .collect();
+    [("前", before), ("後", after)]
+        .into_iter()
+        .filter(|(_, shown)| !shown.is_empty())
+        .map(|(name, shown)| {
+            let items = view_rows(kind, &shown);
+            let rows = items.rows.into_iter().map(|(_, _, node, _)| node).collect();
+            let name = el("small", vec![], vec![text(name)]);
+            el("div", vec![], vec![name, el("ul", items.list_attrs, rows)])
+        })
+        .chain(worded.into_iter().map(|c| text(change_text(c))))
+        .collect()
+}
+
 /// 枠 1 つ。`lines` が空なら `empty` の文字を出す。
 fn frame(name: &str, mut lines: Vec<Node>, empty: &str) -> Node {
     if lines.is_empty() {
@@ -146,7 +224,6 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
         .filter_map(|i| input_text(i, labels.get(&i.event).copied()))
         .map(text)
         .collect();
-    let changes = step.changes.iter().map(|c| text(change_text(c))).collect();
     let mut check = vec![check_node(step.check.as_ref())];
     if let Some(c) = step.check.as_ref().filter(|c| c.max_hint > 0) {
         let hint = format!("ヒント {} 段", c.max_hint);
@@ -176,7 +253,7 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
                 vec![],
                 vec![
                     frame("入力", inputs, "入力なし"),
-                    frame("左の変化", changes, "変化なし"),
+                    frame("左の変化", change_nodes(s, step), "変化なし"),
                     frame("確認結果", check, ""),
                 ],
             ),

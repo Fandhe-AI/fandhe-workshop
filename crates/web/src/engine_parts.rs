@@ -560,7 +560,21 @@ fn secret_choice_list(model: &HostModel) -> Node {
 /// `F_LOG` の中の `secret_choice` の位置。
 const LOG_SECRET_CHOICE: usize = 9;
 
-/// 左の成果物。選ばれたビューの種類で、行の組み立てを種類ごとの差し替え口（各 `*_view.rs` の `product_items`）へ振り分ける。
+/// ビューの種類ごとの差し替え口（各 `*_view.rs` の `product_items`）へ振り分ける。左の成果物と復習画面が呼ぶ。
+/// 振り分けはここ 1 か所だけにする。種類が増えたらコンパイルで気づけるよう `_` の腕は置かない。
+pub(crate) fn view_items(ctx: &ProductCtx<'_>) -> ProductItems {
+    match ctx.selected {
+        ViewKind::FileTree => file_tree_view::product_items(ctx),
+        ViewKind::Document => document_view::product_items(ctx),
+        ViewKind::Diff => diff_view::product_items(ctx),
+        ViewKind::TaskTree => task_tree::product_items(ctx),
+        ViewKind::CardList => card_view::product_items(ctx),
+        ViewKind::CheckList => check_view::product_items(ctx),
+        ViewKind::AppDemo => app_demo_view::product_items(ctx),
+    }
+}
+
+/// 左の成果物。選ばれたビューの行の組み立ては [`view_items`] が振り分ける。
 /// 親の一覧・畳み・選択のボタンはここで持つ。経路の行の組み立ては `product_rows`、文書の本文は `document_view` にある。
 struct ArtifactPart;
 
@@ -603,19 +617,10 @@ impl DisplayPart<HostModel> for ArtifactPart {
             session: model.session(),
             pinned_paths: &pinned_paths,
         };
-        // 種類ごとの差し替え口への振り分けはここ 1 か所だけにする。種類が増えたらコンパイルで気づけるよう `_` の腕は置かない。
         let ProductItems {
             rows,
             list_attrs: selected_attrs,
-        } = match selected {
-            ViewKind::FileTree => file_tree_view::product_items(&ctx),
-            ViewKind::Document => document_view::product_items(&ctx),
-            ViewKind::Diff => diff_view::product_items(&ctx),
-            ViewKind::TaskTree => task_tree::product_items(&ctx),
-            ViewKind::CardList => card_view::product_items(&ctx),
-            ViewKind::CheckList => check_view::product_items(&ctx),
-            ViewKind::AppDemo => app_demo_view::product_items(&ctx),
-        };
+        } = view_items(&ctx);
         // 目安を超えたときだけ、古い Step の行を要約 1 行へ畳む（TASK-484 1/2。D-46）。
         let log = model.session().map_or(&[][..], |s| {
             let l = s.log();

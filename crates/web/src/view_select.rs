@@ -67,10 +67,16 @@ pub const fn view_label(kind: ViewKind) -> &'static str {
 
 /// 今の Step が宣言したビュー。未解決の ID・一覧外の種類は含めない。今の Step が無ければ空。
 pub fn declared_views(session: &Session) -> Vec<DeclaredView> {
-    let Some(uid) = session.state().run.current.as_ref() else {
-        return Vec::new();
-    };
-    let ir = session.ir();
+    session
+        .state()
+        .run
+        .current
+        .as_ref()
+        .map_or_else(Vec::new, |uid| step_views(session.ir(), uid))
+}
+
+/// Step `uid` が宣言したビュー。規則は [`declared_views`] と同じ（復習画面は過ぎた Step を引く）。
+pub fn step_views(ir: &Ir, uid: &StepUid) -> Vec<DeclaredView> {
     let Some(node) = ir.nodes.iter().find(|n| n.uid == uid.0) else {
         return Vec::new();
     };
