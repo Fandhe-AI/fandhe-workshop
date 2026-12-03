@@ -208,7 +208,7 @@ impl HelloView {
                 "label",
                 vec![],
                 vec![
-                    text("お使いの OS（キーの表示用）: "),
+                    text("キーの表示"),
                     el(
                         "select",
                         vec![("data-testid", "os-select"), ("data-action-change", "os")],

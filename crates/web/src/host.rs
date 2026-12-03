@@ -104,7 +104,10 @@ use crate::action::{RuntimeAction, ESC_KEYDOWN_ATTRS};
 use crate::artifact_view::{declared_kinds, dirty_list_fields, Phase, ViewKind, VIEW_LIST_FIELDS};
 use crate::artifact_view::{PointTarget, POINT_ACTION};
 use crate::candidates;
-use crate::checkpoint_ops::{checkpoint_section, CheckpointOffer, CHECKPOINT_OPS_FIELD};
+use crate::checkpoint_ops::{
+    checkpoint_list, checkpoint_section, CheckpointOffer, CHECKPOINT_LIST_FIELD,
+    CHECKPOINT_OPS_FIELD,
+};
 use crate::engine_parts::standard_registry;
 use crate::export_notice::{chapter_end_in, ExportHint, EXPORT_NOTICE_FIELD};
 use crate::fast_forward_ops::{
@@ -133,6 +136,7 @@ use crate::stale_notice::STALE_NOTICE_FIELD;
 use crate::step_body::STEP_BODY_FIELD;
 use crate::storage_select::SyncKv;
 use crate::tick_schedule::next_tick;
+use crate::top_menu::{menu_toggle, top_menu, MENU_REVIEW_FIELD};
 use crate::view_only_notice::VIEW_ONLY_NOTICE_FIELD;
 use crate::view_select::{self, ViewChoice};
 use fandhe_workshop_contract::profile::InputFieldMode;
@@ -1297,6 +1301,8 @@ impl EngineHost {
                 || f.name == SHELL_NOTICES_FIELD.name
                 || f.name == NEXT_CHAPTER_FIELD.name
                 || f.name == CHECKPOINT_OPS_FIELD.name
+                || f.name == CHECKPOINT_LIST_FIELD.name
+                || f.name == MENU_REVIEW_FIELD.name
                 || f.name == HINT_OPS_FIELD.name
                 || f.name == FAST_FORWARD_FIELD.name
                 || f.name == TOP_PLACE_FIELD.name
@@ -2710,9 +2716,7 @@ impl EngineHost {
             self.dirty.push(NEXT_CHAPTER_FIELD.name);
         }
         // 上部のチェックポイントの操作も registry の外にある。前の教材の項目を DOM から消すため明示して積む（TASK-529）。
-        if !self.dirty.contains(&CHECKPOINT_OPS_FIELD.name) {
-            self.dirty.push(CHECKPOINT_OPS_FIELD.name);
-        }
+        self.mark_checkpoint_ops();
         // 上部のヒントの操作も registry の外にある。前の教材の項目を DOM から消すため明示して積む（TASK-530）。
         if !self.dirty.contains(&HINT_OPS_FIELD.name) {
             self.dirty.push(HINT_OPS_FIELD.name);
@@ -3159,8 +3163,8 @@ impl EngineHost {
             self.dirty.push(NEXT_CHAPTER_FIELD.name);
         }
         // チェックポイントの操作も表示だけの間は出さない。出ていたときだけ削除を通知する。
-        if ops_shown && !self.dirty.contains(&CHECKPOINT_OPS_FIELD.name) {
-            self.dirty.push(CHECKPOINT_OPS_FIELD.name);
+        if ops_shown {
+            self.mark_checkpoint_ops();
         }
         // ヒントのボタンも同じ。表示だけの間はボタンを消し、開いた段は残す。
         if self.hint_offer() != hint_before && !self.dirty.contains(&HINT_OPS_FIELD.name) {
@@ -3190,8 +3194,12 @@ impl EngineHost {
             .current
             .as_ref()
             .and_then(|uid| crate::top_position::top_position(ir, &uid.0));
-        let review = Some(self.review.is_some());
-        Some((ir.pack.title.clone(), ir.pack.id.clone(), pos, review))
+        Some((
+            ir.pack.title.clone(),
+            ir.pack.id.clone(),
+            pos,
+            self.review.is_some(),
+        ))
     }
 
     /// 復習画面を開く。session が無いときは何もしない。
@@ -3241,7 +3249,7 @@ impl EngineHost {
                 pos.as_ref().map(|(c, p)| (c.as_str(), *p)),
                 review,
             ),
-            None => crate::shell_frame::top_place_list(None, "", None, None),
+            None => crate::shell_frame::top_place_list(None, "", None, false),
         }
     }
 
@@ -3290,6 +3298,19 @@ impl EngineHost {
         }
         let s = self.model.session()?;
         chapter_end(s.ir(), s.state())
+    }
+
+    /// 保存のボタンと、メニューの中の「復習」・チェックポイントの一覧を dirty に積む。3 つとも session と表示だけのモードで出し入れが決まる。
+    fn mark_checkpoint_ops(&mut self) {
+        for f in [
+            CHECKPOINT_OPS_FIELD,
+            CHECKPOINT_LIST_FIELD,
+            MENU_REVIEW_FIELD,
+        ] {
+            if !self.dirty.contains(&f.name) {
+                self.dirty.push(f.name);
+            }
+        }
     }
 
     /// 今提示するチェックポイントの操作。表示だけの間と session が無いときは空（fail-closed。update が押下を捨てるため）。
@@ -3433,7 +3454,7 @@ impl EngineHost {
     /// 「次の章へ進む」を末尾に置く（#2295）。
     /// - 入力と送信: 入力欄の `main`（入力欄・送信・停止と押せない理由・操作の説明）
     /// - 結果: 右に置く部品を登録順に並べ、ログの部品（状態表示とログ）の直後に送信済みの一覧（`log-list`）を置く
-    /// - 設定: OS の選択（入力欄のある教材だけ）と早送りの区画（SHELL-24）を [`SETTINGS_CLASS`] の入れ物に包む
+    /// - 設定: 早送りの区画（SHELL-24）を [`SETTINGS_CLASS`] の入れ物に包む
     fn right_column(&self, parts: Vec<(PartKind, Node)>) -> Vec<Node> {
         let mut right = vec![
             self.step_text_node(),
@@ -3452,8 +3473,7 @@ impl EngineHost {
         if !log_placed {
             right.push(self.input.log_view());
         }
-        let mut settings: Vec<Node> = self.input.settings_view().into_iter().collect();
-        settings.push(fast_forward_section(&self.fast_forward_offer()));
+        let settings = vec![fast_forward_section(&self.fast_forward_offer())];
         right.push(el("div", vec![("class", SETTINGS_CLASS)], settings));
         right.push(next_chapter_list(self.chapter_end_offer().as_ref()));
         right
@@ -3688,7 +3708,7 @@ type TopPlace = (
     String,
     String,
     Option<(String, crate::shell::StepPosition)>,
-    Option<bool>,
+    bool,
 );
 
 impl Component for EngineHost {
@@ -3888,6 +3908,7 @@ impl Component for EngineHost {
             HostAction::ToggleReview => {
                 self.review_from_chapter_end = false;
                 self.open_review();
+                self.request_review_focus(false);
             }
             HostAction::ReviewChapter => {
                 if self.review.is_none() && self.chapter_end_offer().is_some() {
@@ -4079,9 +4100,8 @@ impl Component for EngineHost {
         {
             self.dirty.push(NEXT_CHAPTER_FIELD.name);
         }
-        if self.checkpoint_offer() != ops_before && !self.dirty.contains(&CHECKPOINT_OPS_FIELD.name)
-        {
-            self.dirty.push(CHECKPOINT_OPS_FIELD.name);
+        if self.checkpoint_offer() != ops_before {
+            self.mark_checkpoint_ops();
         }
         if self.hint_offer() != hint_before && !self.dirty.contains(&HINT_OPS_FIELD.name) {
             self.dirty.push(HINT_OPS_FIELD.name);
@@ -4147,7 +4167,6 @@ impl Component for EngineHost {
         let right = self.right_column(right_parts);
         let [tablist, panes] =
             crate::shell_frame::frame(left, right, self.pane, &self.pane_changed, self.wide);
-        // 履歴の書き出し・読み込みの操作は通知欄の後ろ・tablist の前に置く（仮置き。最終の配置は TASK-534・TASK-548）。
         let shown = self.export_result.as_ref().map(|r| match r {
             ExportShown::Link {
                 file_name, link, ..
@@ -4162,7 +4181,11 @@ impl Component for EngineHost {
             self.top_place_node(),
             checkpoint_section(&self.checkpoint_offer()),
             hint_section(&self.hint_offer()),
+            menu_toggle(),
         ];
+        let mut menu = vec![history_ops(shown.as_ref())];
+        menu.extend(self.input.settings_view());
+        menu.push(checkpoint_list(&self.checkpoint_offer()));
         #[allow(unused_mut, reason = "試験の設定でだけ raw-trigger を足す")]
         // 通知欄は root の先頭に置く（仮置き。配置の最終の決定は TASK-534）。tabpanel の外なので、幅 960px 未満でも見える。
         // 上部の区画（「練習用」。TASK-523）は通知欄より前に置く。tabpanel の外なので、どのタブでも・通知が出ても見える。
@@ -4181,7 +4204,7 @@ impl Component for EngineHost {
                     .as_ref()
                     .is_some_and(ExportShown::draft_notice),
             ),
-            history_ops(shown.as_ref()),
+            top_menu(self.model.session().is_some(), menu),
             // 復習画面は tablist・panes より前に置く（開いている間、後ろの 2 つを CSS が隠す）。
             match (self.model.session(), self.review.as_ref()) {
                 (Some(s), Some(Ok(steps))) if self.model.view_only.is_some() => {

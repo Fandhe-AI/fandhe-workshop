@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, openMenu,
 } from './harness.mjs';
 import {
   ledger, mouseDriver, journey, engine, at, rowSel, DRAFT, T,
@@ -213,6 +213,7 @@ test('早送りが入でも、チェックポイントへの復帰の後は入�
     };
     await journey(page, mouseDriver(page), 'R', L, 'main/st-2-1', { chaptered: true, onStep });
     L.check('R', 'st-1-5 で保存した', saved !== null);
+    await openMenu(page);
     await page.click(`${RESTORE}[data-checkpoint="${saved}"]`, { timeout: T });
     await at(page, 'main/st-1-5', 'entered');
     L.check('R', '復帰の後は st-1-5 の入力待ちのまま進まない', await holds(page, 'main/st-1-5', 'entered'));

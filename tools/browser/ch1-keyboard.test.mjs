@@ -27,7 +27,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, MENU_TOGGLE,
 } from './harness.mjs';
 import {
   engine, ledger, install, at, ports, waitCount, keyTo, rowSel, REJECTED, CLARIFIED, NEXT, T, DRAFT, SUBMIT, LOG, draftValue, CHOICE, APPROVAL,
@@ -420,6 +420,8 @@ for (const csp of [true, false]) {
       ctx.L.check(S, '対照: 誤答の後は成果物の行が保存の時点と違う', JSON.stringify(moved.rows) !== JSON.stringify(saved.rows));
       const eMoved = await engine(page);
       const restored0 = eMoved.log.filter((r) => r.kind === 'restored').length;
+      await keyTo(g.page, MENU_TOGGLE);
+      await g.page.keyboard.press('Enter');
       await keyTo(g.page, `${RESTORE}[data-checkpoint="${fresh[0]}"]`);
       await g.page.keyboard.press('Enter');
       await page.waitForFunction((n) => JSON.parse(window.__fandheTest.stateJson()).engine.log.filter((r) => r.kind === 'restored').length === n, restored0 + 1, { timeout: T });

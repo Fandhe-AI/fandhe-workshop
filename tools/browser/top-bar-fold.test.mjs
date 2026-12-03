@@ -1,14 +1,17 @@
-// 上部の帯の履歴の折りたたみと、Step に入ったときに画面を動かさないことの試験（#2293・#2294。#2277 の批評の 7・8 番）。
+// 上部の「…」のメニューと履歴の折りたたみと、Step に入ったときに画面を動かさないことの試験（#2293・#2294。#2277 の批評の 7・8 番）。
 //
 // 呼び出し元は `make test-browser`（scripts/test-browser.sh）である。試験の設定（TEST_HOOKS=1）の
 // `?fixture=ch0-3-chapters&start=s-1-1`（入力欄のある Step）を開き、DOM と寸法だけで観察する。
 // 判定の範囲:
-//   F1 幅 1280px・360px で開いた直後、履歴（書き出し・読み込み・削除）は閉じた折りたたみ（details）の中にあり、
-//      開閉（summary）だけが見えて 3 操作は見えない。帯の高さは開閉の 1 行分（開閉の高さ + 24px 以下）。
-//      開閉を押すと 3 操作が見え、削除は最後の子で、書き出しと枠の線の形が違う。Enter でも開く
+//   F0 幅 1280px・360px で「…」のメニューは閉じていて中が見えず、開くと 復習・履歴・OS の選択・チェックポイントの一覧 が
+//      この順に画面の幅に収まって並び、「復習」にフォーカスが入る。中の Esc はメニューを閉じて開くボタンへフォーカスを戻すだけで、
+//      エンジンのログを増やさない（停止・取り消しにしない）。外側を押しても閉じる
+//   F1 メニューを開いた直後、履歴（書き出し・読み込み・削除）は閉じた折りたたみ（details）の中にあり、
+//      開閉（summary）だけが見えて 3 操作は見えない。開閉を押すと 3 操作が見え、削除は最後の子で、書き出しと枠の線の形が違う。Enter でも開く
 //   F2 幅 1280px・360px で「開いたヒント N / M」とヒントのボタンの文字の縦の中心の差が 1px 以下
 //   F3 幅 360px・高さ 400px（入力欄が最初の画面の外に出る高さ。前提として確かめる）で開いた直後、入力欄にフォーカスがあり、
 //      scrollY が 0 のままで Step の題が画面に収まる。1 文字打つと、ブラウザが欄を画面に入れる
+//   F4 強制の配色（forced-colors）でも、「…」のボタンに絵が描かれる（隠したときと画像が違う）
 // 限界: Chromium だけ。試験用の教材（実教材の本文の長さではない）。F3 の高さは入力欄が画面外になる条件を作るための値で、
 //   実機の高さの網羅ではない。打った後の位置はブラウザの既定の動きに任せ、どこまで動くかは判定しない（欄が画面に入るかだけ）。
 // 範囲外: 帯のそれ以外の部品の並び・Step を進めた後のスクロール位置・960px 未満のタブの切り替え（shell-tabs）・
@@ -18,7 +21,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, HISTORY_OPS, HISTORY_TOGGLE,
+  launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, HISTORY_OPS, HISTORY_TOGGLE, openMenu, MENU, MENU_TOGGLE,
 } from './harness.mjs';
 
 const BASE = '/fandhe-top-bar-fold/';
@@ -59,20 +62,47 @@ function assertClean(rec) {
 
 // 閉じた details の中身は Chrome では box が残るため、getClientRects でなく checkVisibility で見えるかを測る。
 const shown = (page, sel) => page.locator(sel).evaluate((el) => el.checkVisibility() && el.getClientRects().length > 0);
-const height = (page, sel) => page.locator(sel).evaluate((el) => el.getBoundingClientRect().height);
 
 for (const width of [1280, 360]) {
+  test(`F0 幅 ${width}px: メニューは閉じていて、開くと 4 つが並び、Esc と外側のクリックで閉じる（#2365）`, async () => {
+    await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+      const { page, context, rec } = await open(srv, { width, height: 800 });
+      const engineLog = () => page.evaluate(() => JSON.parse(window.__fandheTest.stateJson()).engine.log.length);
+      const focused = (sel) => page.waitForFunction((q) => document.activeElement === document.querySelector(q), sel, { timeout: 5000 });
+      await page.click('[data-testid="checkpoint-save"]');
+      const items = ['review-open', 'history-toggle', 'os-select', 'checkpoint-restore'];
+      for (const id of items) assert.equal(await page.locator(`[data-testid="${id}"]`).isVisible(), false, `${id} は閉じている間は見えない`);
+
+      await openMenu(page, { keyboard: true });
+      await focused('[data-testid="review-open"]');
+      const boxes = await Promise.all(items.map((id) => page.locator(`${MENU} [data-testid="${id}"]`).boundingBox()));
+      assert.ok(boxes.every((b) => b && b.x >= 0 && b.x + b.width <= width), JSON.stringify(boxes));
+      const tops = boxes.map((b) => b.y);
+      assert.deepEqual([...tops].sort((a, b) => a - b), tops, '並びの順');
+
+      const log = await engineLog();
+      await page.keyboard.press('Escape');
+      await page.locator(MENU).waitFor({ state: 'hidden' });
+      await focused(MENU_TOGGLE);
+      assert.equal(await engineLog(), log, 'メニューの中の Esc はエンジンに届かない');
+
+      await openMenu(page);
+      await page.mouse.click(2, 790);
+      await page.locator(MENU).waitFor({ state: 'hidden' });
+      assertClean(rec);
+      await context.close();
+    });
+  });
+
   test(`F1 幅 ${width}px: 履歴は閉じた折りたたみで、開くと 3 操作が見え削除が最後になる（#2293）`, async () => {
     await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
       const { page, context, rec } = await open(srv, { width, height: 800 });
+      await openMenu(page);
       assert.equal(await page.locator(HISTORY_OPS).evaluate((el) => el.tagName), 'DETAILS', '履歴の入れ物は details');
       assert.equal(await page.locator(HISTORY_OPS).evaluate((el) => el.open), false, '開いた直後は閉じている');
       assert.equal(await page.locator(HISTORY_TOGGLE).innerText(), '履歴');
       assert.equal(await shown(page, HISTORY_TOGGLE), true, '開閉は見える');
       for (const sel of OPS) assert.equal(await shown(page, sel), false, `${sel} は閉じている間は見えない`);
-      const bar = await height(page, HISTORY_OPS);
-      const toggle = await height(page, HISTORY_TOGGLE);
-      assert.ok(bar <= toggle + 24, `閉じた帯の高さ ${bar} が開閉の 1 行分（${toggle} + 24）以下`);
 
       await page.locator(HISTORY_TOGGLE).click();
       await page.locator(OPS[0]).waitFor({ state: 'visible' });
@@ -113,6 +143,19 @@ for (const width of [1280, 360]) {
     });
   });
 }
+
+test('F4 強制の配色でも「…」のボタンが見える（#2365）', async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context, rec } = await open(srv, { width: 1280, height: 800 });
+    await page.emulateMedia({ forcedColors: 'active' });
+    const clip = await page.locator(MENU_TOGGLE).boundingBox();
+    const drawn = await page.screenshot({ clip });
+    await page.locator(MENU_TOGGLE).evaluate((e) => { e.style.visibility = 'hidden'; });
+    assert.equal(drawn.equals(await page.screenshot({ clip })), false, 'the button draws nothing in forced colors');
+    assertClean(rec);
+    await context.close();
+  });
+});
 
 test('F3 幅 360px: Step に入ってフォーカスが欄へ移っても画面は動かず、題が見え、打つと欄が画面に入る（#2294）', async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {

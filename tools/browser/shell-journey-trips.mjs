@@ -15,7 +15,7 @@ import {
   engine, at, LOG, ports,
 } from './ch0-3-journey.mjs';
 import {
-  openPage, waitMounted, summarize, collectSafety, nonZero, openHistory,
+  openPage, waitMounted, summarize, collectSafety, nonZero, openHistory, closeMenu, openMenu,
 } from './harness.mjs';
 import {
   expectedPosition, LEFT, TITLE, DO, POSITION,
@@ -154,6 +154,7 @@ export async function saveCheckpoint(page) {
 }
 
 export async function restoreTo(page, id, uid) {
+  await openMenu(page);
   await page.click(`${RESTORE}[data-checkpoint="${id}"]`);
   await at(page, uid, 'entered');
 }
@@ -175,6 +176,7 @@ export async function exportByUi(page, tmpDir) {
   fileSeq += 1;
   const file = path.join(tmpDir, `trip-${process.pid}-${fileSeq}.json`);
   await download.saveAs(file);
+  await closeMenu(page);
   return file;
 }
 

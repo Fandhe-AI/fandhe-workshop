@@ -33,7 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero, openMenu,
 } from './harness.mjs';
 import { attachEgress, egressCounts, egressFailures, egressLine } from './egress.mjs';
 import {
@@ -165,6 +165,7 @@ for (const csp of [true, false]) {
         await page.locator(RESTORE).last().waitFor({ state: 'attached', timeout: 30000 });
         const listed = await page.locator(RESTORE).count();
         assert.ok(listed >= 1, 'チェックポイントの一覧に項目がある');
+        await openMenu(page);
         await page.locator(RESTORE).last().click();
         assert.equal(await position(), posEnd, '復帰の後も位置が同じ');
         // 書き出し（ダウンロードのリンク）。
@@ -320,6 +321,7 @@ for (const csp of [true, false]) {
           await press(page);
           assert.equal(await stages(page), 3, '上限を超える押下で段が増えない');
           // 復帰。使用回数は戻らない。
+          await openMenu(page);
           await page.locator(RESTORE).last().click();
           await page.waitForTimeout(300);
           assert.equal(await stages(page), 3, '復帰で開いた段が減らない');

@@ -6,7 +6,7 @@
 // 確かめること:
 //   - Windows・macOS・Linux の UA で、説明が 1 件・右のエリアの中・role／aria なし。Linux では Cmd・Ctrl を出さない
 //   - 選ぶ欄で切り替えると、説明と貼り付けの案内の両方が新しい OS の文言になり、要素は同じノードのまま
-//   - 選ぶ欄が、アクセシビリティツリー上の名前（お使いの OS）を持ち、送信ボタンから Tab で停止の後に届く
+//   - 選ぶ欄が、アクセシビリティツリー上の名前（キーの表示）を持ち、送信ボタンから Tab で停止の後に届く
 //   - 入力欄なしの教材（`?fixture=no-input`）では説明が 0 件
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 //
@@ -20,14 +20,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, openMenu,
 } from './harness.mjs';
 
 const BASE = '/fandhe-op-guide/';
 const GUIDE = '[data-testid="op-guide"]';
 const HINT = '[data-testid="key-hint"]';
 const SELECT = '[data-testid="os-select"]';
-const SUBMIT = '[data-testid="submit-input"]';
 // 説明は 1 キー 1 項目の一覧（#2295）。textContent は項目の文字をそのままつなげたものになる。
 const OPS = 'Enter: 送信Shift+Enter: 改行Tab: 補完Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し';
 const TEXT = {
@@ -106,6 +105,7 @@ for (const csp of [true, false]) {
             step: document.querySelector(t)?.textContent ?? null,
           };
         }, [GUIDE, HINT, SELECT, '[data-testid="step-text"]']);
+        await openMenu(page);
         await page.locator(SELECT).selectOption(sw.to);
         await page.waitForFunction(([g, t]) => document.querySelector(g)?.textContent === t, [GUIDE, TEXT[sw.to]]);
         assert.equal(await page.locator(HINT).textContent(), HINT_TEXT[sw.to]);
@@ -120,21 +120,20 @@ for (const csp of [true, false]) {
     });
   }
 
-  test(`選ぶ欄は名前を持ち Tab で届く（CSP ${label}）`, async () => {
+  test(`選ぶ欄は名前を持ちメニューの中で Tab で届く（CSP ${label}）`, async () => {
     await run(csp, { ua: UA.windows }, async (page) => {
-      const byRole = page.getByRole('combobox', { name: /お使いの OS/ });
+      await openMenu(page, { keyboard: true });
+      const byRole = page.getByRole('combobox', { name: /キーの表示/ });
       assert.equal(await byRole.count(), 1);
       const same = await byRole.evaluate((el) => el === document.querySelector('[data-testid="os-select"]'));
       assert.equal(same, true);
-      // 選ぶ欄は設定の群にあり、結果（状態とログ）の後に置く（#2295）。送信から Tab を進め、停止の後に届く。
-      await page.locator(SUBMIT).focus();
+      // メニューを開くと先頭の「復習」にフォーカスが入り、そこから Tab で選ぶ欄に届く。
       const seen = [];
       for (let i = 0; i < 30 && seen.at(-1) !== 'os-select'; i += 1) {
         await page.keyboard.press('Tab');
         seen.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName));
       }
       assert.equal(seen.at(-1), 'os-select', JSON.stringify(seen));
-      assert.equal(seen[0], 'stop-btn', JSON.stringify(seen));
     });
   });
 

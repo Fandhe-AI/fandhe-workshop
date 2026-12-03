@@ -115,6 +115,7 @@ pub mod task_tree;
 pub mod terminal_area;
 pub mod tick_interval;
 pub mod tick_schedule;
+pub mod top_menu;
 pub mod top_position;
 pub mod tree_attrs;
 pub mod view_select;

@@ -260,12 +260,11 @@ input:not([type="hidden"]),
   }
 }
 
-/* 履歴の書き出し・読み込みの操作（TASK-531 1/2。仮置き。最終の配置は TASK-534・TASK-548）。
+/* 履歴の書き出し・読み込み・削除の操作。「…」のメニューの中に出る（見た目は .sh-menu の規則）。
   shell-import の入れ物は data-action を持つため、箱を持たせずクリックの起点にしない（display: contents）。
   label・input は上流の対話要素の境界で止まり、ファイル画面を開くクリックで import-history は届かない。
   操作の対象は 24px 以上（A11Y-3）。クラス名は crates/web/src/history_ops.rs と一致させる。
-  3 つの操作は details（見出し「履歴」）に畳み、既定は閉じる（#2293）。削除は最後に置き、右端へ寄せて破線にし、
-  書き出しと同じ見た目で隣に並べない。色は足さない（TASK-490・ART-20 の担当）。 */
+  3 つの操作は details（見出し「履歴」）に畳み、既定は閉じる（#2293）。削除は最後に置き、破線で囲んで書き出しと同じ見た目にしない。 */
 /* 開閉の三角（list-item の marker）を残すため display は既定のまま。 */
 .sh-history > summary {
   width: fit-content;
@@ -283,8 +282,7 @@ input:not([type="hidden"]),
 }
 
 .sh-history-body > .sh-history-delete {
-  margin-left: auto;
-  border-style: dashed;
+  border: 1px dashed var(--sub);
 }
 
 .sh-import {
@@ -395,13 +393,67 @@ button {
   cursor: pointer;
 }
 
-/* 上部の区画と履歴の操作。地の上に直に置く。 */
+/* 上部の区画。地の上に直に置く。 */
 .sh-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 /* 開いたヒントの本文は上部の 1 行全体を使う（flex の項目のままだと教材名・チェックポイントの横の狭い列に折れる）。 */
 .sh-top > .sh-hint:has([data-testid="hint-stage"]) { flex-basis: 100%; }
-.sh-history { padding: 0.25rem 0 0.5rem; color: var(--sub); }
 .sh-top { font-size: 0.875rem; }
-.sh-history { font-size: 0.8125rem; }
+
+/* 「…」のメニュー（crates/web/src/top_menu.rs）。開くボタンは上部の右端に固定し、中身は通知欄の下に重ねる（通知を隠さない）。 */
+.sh-top { position: relative; min-height: 44px; padding-right: 3.25rem; }
+.sh-menu-toggle {
+  --dot: radial-gradient(circle, var(--head) 2px, transparent 2.5px);
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: var(--dot) center / 6px 6px no-repeat, var(--dot) calc(50% - 7px) center / 6px 6px no-repeat, var(--dot) calc(50% + 7px) center / 6px 6px no-repeat;
+  anchor-name: --menu-toggle;
+}
+/* 強制の配色では背景の絵が消えるので、系統色の枠と文字で描く。 */
+@media (forced-colors: active) {
+  .sh-menu-toggle { border: 1px solid; }
+  .sh-menu-toggle::before { content: "…" / ""; }
+}
+[data-testid="workshop-root"]:has(> .sh-menu:popover-open) .sh-menu-toggle { background-color: var(--marked); }
+[data-testid="shell-notice"] { anchor-name: --notice; }
+.sh-menu {
+  position: absolute;
+  inset: anchor(--notice bottom, 4rem) anchor(--menu-toggle right, 1rem) auto auto;
+  box-sizing: border-box;
+  width: 280px;
+  max-height: calc(100dvh - 5rem);
+  margin: 0;
+  padding: 0.75rem;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 8px;
+  background: var(--marked);
+  color: var(--head);
+  font-size: 0.9375rem;
+  box-shadow: 0 16px 40px #000c;
+}
+.sh-menu :is(button, label, summary, a) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: normal;
+  text-align: left;
+  cursor: pointer;
+}
+.sh-menu p { margin: 0; }
+.sh-menu .sh-history-body { padding-left: 0.75rem; }
+.sh-menu .sh-import-label { flex-wrap: wrap; padding-block: 0.5rem; }
 .sh-title { font-weight: bold; }
 .sh-mock { letter-spacing: 0.08em; }
 /* 上部の位置（章・Step）は補いの色にし、教材名より一段下げる。ヒントは選んでいる札と同じ色の枠の文字にする（塗りは送信だけ）。 */
@@ -427,8 +479,9 @@ button {
 [data-testid="hint-open"] { color: var(--sel); border-color: var(--sel); }
 
 /* 復習画面（#1096）。クラス名は crates/web/src/review_screen.rs の SCREEN_CLASS と一致させる。
-  開いている（項目がある）間だけ、教材の画面と上部のチェックポイント・ヒントを隠す。ページではなく復習の中だけを
+  開いている（項目がある）間だけ、教材の画面・上部のチェックポイントとヒント・メニューの中の教材の操作を隠す。ページではなく復習の中だけを
   スクロールさせ、戻るボタンを画面に残し、戻ったときに教材の途中へ飛ばないようにする。 */
+[data-testid="workshop-root"]:has(> .sh-review > *) :is([data-testid="review-open"], .sh-checkpoints, .sh-menu > [data-testid="os-field"]),
 .sh-review:has(> *) ~ [data-testid="pane-tabs"],
 .sh-review:has(> *) ~ .sh-panes,
 .sh-top:has(~ .sh-review > *) :is(.sh-checkpoint, .sh-hint) { display: none; }
@@ -605,7 +658,7 @@ button {
 [data-testid="hello-root"] > textarea,
 [data-testid="hello-root"] > ul,
 [data-testid="hello-root"] > ol,
-[data-testid="hello-root"] > p:not([data-testid="os-field"]) { flex-basis: 100%; }
+[data-testid="hello-root"] > p { flex-basis: 100%; }
 /* 入力欄は暗い端末風にする。ラベルを端末の上の帯にし、欄の 1 行目の左に「›」を置く（読み上げには出さない）。
   カーソルは欄の既定のもので、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
   ラベルと欄の間の行の空き（hello-root の gap）は負の余白で打ち消し、1 つの箱に見せる。 */
@@ -705,7 +758,7 @@ button {
 [data-testid="export-notice"] { color: var(--sub); font-size: 0.75rem; }
 [data-testid="part-log-list"] { margin: 0.5rem 0; padding-left: 1.25em; }
 [data-testid="part-log-list"] > li[data-kind="received"] { font-weight: bold; }
-/* 設定（OS・早送り）は結果の後に置き、上の線で結果と分ける（#2295）。 */
+/* 設定（早送り）は結果の後に置き、上の線で結果と分ける（#2295）。 */
 .sh-settings {
   margin-top: 0.75rem;
   padding-top: 0.5rem;
@@ -776,7 +829,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   2 領域が横に並ぶこと（SHELL-1）は変えない。最後の行を 1fr にして、左の列の高さを右の列の部品の間に配らせない。 */
 @media (min-width: 1200px) {
   [data-testid="workshop-root"] { padding: 1rem 2rem 2rem; }
-  .sh-top, .sh-history { padding: 0.125rem 0 0.75rem; }
+  .sh-top { padding: 0.125rem 3.25rem 0.75rem 0; }
   .sh-checkpoint { margin-left: auto; }
   .sh-panes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.5rem; }
   [data-testid="shell-left"] { padding-top: 1.75rem; }
@@ -918,6 +971,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* 見える「上の『応答』」の配置は未決（docs/known-gaps.md SECOND-12）。 */
 .a11y-live,
 .sh-key-sep,
+.sh-menu-toggle > span,
 .sh-step .sh-same-title,
 .sh-review-name,
 .sh-review thead th:not(:last-child) > span {

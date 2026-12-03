@@ -29,7 +29,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize,
+  launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize, openReview,
 } from './harness.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -386,7 +386,7 @@ async function reviewKeyboard(irText, width) {
     const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 800 } });
     try {
       await openAndPut(page, srv, irText);
-      await page.click('[data-testid="review-toggle"]');
+      await openReview(page);
       const pres = page.locator(`[data-testid="review-screen"] ${BODY} pre`);
       await pres.first().waitFor();
       const scrollable = await pres.evaluateAll((els) => els.flatMap((e, i) => (e.scrollWidth > e.clientWidth ? [i] : [])));

@@ -1,5 +1,5 @@
 //! 右の区画の並び（#2295）と停止の見た目（#2297）の試験。右の区画が「入力と送信」→「結果（状態とログ）」→
-//! 「設定（OS・早送り）」の 3 群の順に並ぶこと、キーの説明が 1 つの一覧に 1 キー 1 項目で載ること、
+//! 「設定（早送り）」の 3 群の順に並ぶこと、キーの説明が 1 つの一覧に 1 キー 1 項目で載ること、
 //! 停止のボタンが処理中だけ押せる見た目（`data-state`）を持ち、処理中でなければ理由の文を出すことを、
 //! 描いた木（`Node`）の data-testid の出現順で確かめる。焦点の順は DOM の順に従うため、この順が Tab の順でもある。
 //! 判定の範囲: 描いた木の順と属性。見た目（CSS）と実際の Tab の移動は `tools/browser/right-pane-order.test.mjs`。
@@ -97,7 +97,7 @@ fn 右の区画は_入力と送信_結果_設定の順に並ぶ() {
     let right = find(&view, "shell-right").unwrap();
     let mut ids = Vec::new();
     testids(right, &mut ids);
-    // 入力と送信 → 結果（状態とログ）→ 設定（OS・早送り）。各群の中の順も固める。
+    // 入力と送信 → 結果（状態とログ）→ 設定（早送り）。各群の中の順も固める。
     let order = [
         "draft-input",
         "submit-input",
@@ -106,7 +106,6 @@ fn 右の区画は_入力と送信_結果_設定の順に並ぶ() {
         "op-guide",
         "run-status",
         "log-list",
-        "os-select",
         "shell-fast-forward",
     ];
     let at: Vec<usize> = order.iter().map(|id| pos(&ids, id)).collect();
@@ -118,11 +117,11 @@ fn 右の区画は_入力と送信_結果_設定の順に並ぶ() {
             w.0[1]
         );
     }
-    // 設定の 2 つは 1 つの入れ物に入り、入れ物の外に結果の部品が無い。
+    // 設定の入れ物に結果の部品が無い。
     let settings = find_class(right, SETTINGS_CLASS).unwrap();
     let mut inner = Vec::new();
     testids(settings, &mut inner);
-    assert!(inner.contains(&"os-select".to_owned()), "{inner:?}");
+    assert!(!ids.contains(&"os-select".to_owned()), "{ids:?}");
     assert!(
         inner.contains(&"shell-fast-forward".to_owned()),
         "{inner:?}"
