@@ -20,9 +20,10 @@ use fandhe_workshop_core::event::Event;
 
 use crate::list_policy::{fold_node, plan_fold_older, FoldEntry, FoldKind, LIST_ITEMS_TARGET};
 
-/// 左の 1 行。経路・キー・ノード・指せる行か否かの組。
+/// 左の 1 行。経路・キー・ノード・今の Step が指す行か否かの組。
 ///
-/// 指せる行（`PointTarget` を持つ行）は、畳むと受講者が対象を指せず Step を達成できなくなるため、畳みの対象にしない。
+/// 今の Step が指す行は、畳むと受講者が対象を指せず Step を達成できなくなるため、畳みの対象にしない。どの行も指せない
+/// 操作の「前」でも、「後」と同じ行を見比べられるように残す。
 pub type ArtifactRow = (String, String, Node, bool);
 
 /// ランの情報。

@@ -9,9 +9,11 @@ use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::{load_ir, Session};
+use fandhe_workshop_web::artifact_view::Phase;
 use fandhe_workshop_web::engine_parts::standard_registry;
-use fandhe_workshop_web::host::EngineHost;
+use fandhe_workshop_web::host::{EngineHost, HostAction};
 use fandhe_workshop_web::list_policy::{plan_fold_older, FoldEntry};
+use fandhe_workshop_web::parts::Component;
 
 fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -25,6 +27,11 @@ fn ir() -> Ir {
 
 /// `(Step, 経路の接頭辞, 件数)` の列をログに積んだホスト。
 fn host(spec: &[(&str, &str, usize)]) -> EngineHost {
+    host_with(ir(), spec, &[])
+}
+
+/// `spec` のログの後に `tail` のイベントを積んだホスト。
+fn host_with(ir: Ir, spec: &[(&str, &str, usize)], tail: &[serde_json::Value]) -> EngineHost {
     let sample: serde_json::Value = serde_json::from_slice(
         &std::fs::read(testdata().join("contract/event-sequence.json")).unwrap(),
     )
@@ -42,9 +49,10 @@ fn host(spec: &[(&str, &str, usize)]) -> EngineHost {
             }}));
         }
     }
+    log.extend_from_slice(tail);
     initial["log"] = serde_json::Value::Array(log);
     let state: SessionState = serde_json::from_value(initial).unwrap();
-    EngineHost::with_session(Session::from_state(ir(), state), standard_registry()).unwrap()
+    EngineHost::with_session(Session::from_state(ir, state), standard_registry()).unwrap()
 }
 
 /// 既定で選ばれるビューの list の本体の HTML。
@@ -203,6 +211,37 @@ fn 指せる行は古い_step_でも畳まれず残る() {
     assert!(!keys.contains(&"pa/00001"));
     assert!(keys.contains(&"pb/00400"));
     assert!(out.len() <= 1_000, "{}", out.len());
+}
+
+/// 今の Step が指す行は、左で操作の「前」を見ている間も畳まれない（#2403）。「前」ではどの行も指せない。
+#[test]
+fn 今の_step_が指す行は前に切り替えても畳まれない() {
+    let mut ir = ir();
+    let target = serde_json::json!([{ "view": "v-files", "path": "a/00000" }]);
+    ir.nodes[0].step.confirm.as_mut().unwrap()["targets"] = target;
+    let element = |state: &str| serde_json::json!({"fixture": null, "attrs": {"state": state}});
+    let at = serde_json::json!({"generation": 1, "step": "main/st-2"});
+    let mut h = host_with(
+        ir,
+        &[("main/st-1", "a", 600), ("main/st-2", "b", 401)],
+        &[
+            // 印を付け始める基準点と、印が付く変更 1 件。
+            serde_json::json!({"begun": {"at": at, "start": "s-1", "new_generation": 1}}),
+            serde_json::json!({"changed": {
+                "at": at, "path": "b/00000", "cause": "input",
+                "before": element("created"), "after": element("done"),
+            }}),
+        ],
+    );
+    for phase in [Phase::After, Phase::Before] {
+        h.update(HostAction::SelectPhase(phase));
+        assert_eq!(h.model().left_phase(), Some(phase));
+        let body = list_body(&h);
+        assert!(body.contains("data-path=\"a/00000\""), "{phase:?}");
+        assert!(!body.contains("data-path=\"a/00001\""), "{phase:?}");
+        let points = body.contains("data-action=\"ui\"");
+        assert_eq!(points, phase == Phase::After);
+    }
 }
 
 /// 最新のランが指せる行だけでも「最新」として数え、一つ前のランを畳む（大きな Step の後に指す行だけが変わる場合）。
