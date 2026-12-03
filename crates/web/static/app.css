@@ -482,11 +482,12 @@ button {
 
 /* 復習画面（#1096）。クラス名は crates/web/src/review_screen.rs の SCREEN_CLASS と一致させる。
   開いている（項目がある）間だけ、教材の画面・上部のチェックポイントとヒント・メニューの中の教材の操作を隠す。ページではなく復習の中だけを
-  スクロールさせ、戻るボタンを画面に残し、戻ったときに教材の途中へ飛ばないようにする。 */
+  スクロールさせ、戻るボタンを画面に残し、戻ったときに教材の途中へ飛ばないようにする。
+  後の節が部品の display を決めても隠れたままにするため、!important を付ける。 */
 [data-testid="workshop-root"]:has(> .sh-review > *) :is([data-testid="review-open"], .sh-checkpoints, .sh-menu > [data-testid="os-field"]),
 .sh-review:has(> *) ~ [data-testid="pane-tabs"],
 .sh-review:has(> *) ~ :is(.sh-panes, [data-testid="step-text"], .sh-chapter-end),
-.sh-top:has(~ .sh-review > *) :is(.sh-checkpoint, .sh-hint) { display: none; }
+.sh-top:has(~ .sh-review > *) :is(.sh-checkpoint, .sh-hint) { display: none !important; }
 [data-testid="workshop-root"]:has(> .sh-review > *) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }

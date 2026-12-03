@@ -16306,7 +16306,9 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
   - `tools/browser/next-chapter.test.mjs`: 「次の章へ進む」が 3 章とも最初の画面（1024x768）に収まること
   - `tools/browser/top-bar-fold.test.mjs` の F2: 1280px で、開いたヒントの数が開くまで出ないこと
   - `crates/web/tests/shell_frame_host.rs`・`step_status_contract.rs`: 題と「次の章へ進む」の場所、「次へ」の後に前の達成を出さないこと
+  - `tools/browser/step-done.test.mjs`: 完了の表示の間に復習を開くと、教材の題・「完了」・「次へ」も隠れること
+  - `tools/browser/l2-journey-calibrate.test.mjs`: 語が消えた後も、DOM だけの観察が入力待ちを正しく読むこと（5.239 の目印を改めた）
   - `tools/browser/axe-1280.test.mjs`: ログの入れ物がキーボードで届くこと（`scrollable-region-focusable`）
 - 既存の試験の追従: 幅 960px 以上で見せない部品を測る試験（`dev-leftovers`・`log-line-newline`）は、幅を狭めるか、見せてから測る
 - 限界: Chromium だけ。重なりは CH-1 を開いた直後だけを見る。実機のスクリーンリーダーでの確認はしていない
-- 範囲外: 幅 360px の配置（#2365 の計画の 9 本目）、復習の画面
+- 範囲外: 幅 360px の配置（#2365 の計画の 9 本目）、復習の画面の中の配置
