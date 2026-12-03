@@ -14,7 +14,7 @@ import { withDeliveryCopy } from './ch4-9-journey.mjs';
 import { ORDER, domObserver03, variantOf } from './author-preview.mjs';
 
 const BASE = '/fandhe-axe/';
-const IR_03 = fileURLToPath(new URL('../../crates/web/tests/data/ch0_3/ir.json', import.meta.url));
+export const IR_03 = fileURLToPath(new URL('../../crates/web/tests/data/ch0_3/ir.json', import.meta.url));
 const AXE_JS = fileURLToPath(new URL('../../node_modules/axe-core/axe.min.js', import.meta.url));
 const AXE_VERSION = '4.11.0';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -38,7 +38,7 @@ export const CHECKPOINT_POINTS = ['checkpoint:saved', 'checkpoint:advanced', 'ch
 const ckIds = (page) => page.$$eval(CK_RESTORE, (bs) => bs.map((b) => b.dataset.checkpoint));
 
 // axe を画面へ入れる。本文は版の固定（package-lock.json）の node_modules から読み、版が違えば止める。
-async function injectAxe(page) {
+export async function injectAxe(page) {
   // eslint-disable-next-line no-new-func -- ページへ関数として渡すための包み。Node の側では呼ばない
   await page.evaluate(new Function(fs.readFileSync(AXE_JS, 'utf8')));
   assert.equal(await page.evaluate(() => window.axe?.version), AXE_VERSION, 'axe-core の版');
