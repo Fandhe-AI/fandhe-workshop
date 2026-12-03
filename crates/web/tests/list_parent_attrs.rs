@@ -117,6 +117,7 @@ fn 親の属性列は_view_に書かれ_操作の前後で変わらない() {
         ("review_items", vec!["data-testid=part-review-list"]),
         ("learner_log", vec!["data-testid=log-list"]),
         ("view_select", vec!["data-testid=view-select"]),
+        ("left_phase", vec!["data-testid=left-phase"]),
     ]
     .into_iter()
     .map(|(f, a)| (f, a.into_iter().map(str::to_owned).collect()))

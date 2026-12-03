@@ -1035,6 +1035,9 @@ fn run_property(ops: Vec<Op>) -> Result<(), TestCaseError> {
             }
         }
 
+        // (c2) 「変化の印が付く前の世界状態」は、基準点の時点の世界状態に等しい（#2390）。
+        prop_assert_eq!(proj.world_before(&current), at_base);
+
         // (d) 復習のすべての変化に、同じ Step・同じ経路の Changed がログ上にある。
         for item in proj.review() {
             for c in &item.changes {

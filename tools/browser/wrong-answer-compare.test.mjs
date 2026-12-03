@@ -1,18 +1,17 @@
 // 誤答の後に前後の比較を自動では見せない現状の観察の固定（ART-19。TASK-488。D-69・TASK-509 の決定）。CSP あり・なしの両方で流す。
 //
 // 解釈: TASK-509（2026-10-31）は D-69 を追認し、(1) 前後比較は自動で開かない、(2) 拒否文で前後の切り替え（ART-2）を案内する、
-// (3) 語彙には足さない（PACK-36）、を決めた。本タスクは「足さない」側なので、実装は増やさず現状の観察だけを固定する。
+// (3) 語彙には足さない（PACK-36）、を決めた。切り替えは #2390 で製品の画面に入った（`left_phase`。docs/testing.md 5.583）。
 // ここで assert するのは「今こう見える」であり、望ましい姿ではない。ART-19 の見直しの判断は人の承認点で、この試験は決めない。
-// 製品の画面には前後の切り替え（ART-2）の口が無い（`Phase` は試験の設定の代役の部品 `view_fixture` にだけ結線されている。
-// docs/views.md・docs/known-gaps.md PACK-36）。ART-12（ビューの種類の選択）と ART-2 は別物で、ボタンを押せたことを ART-2 の証拠にしない。
-// ART-2 が製品に結線されると O3 が落ちる。落ちたときは観察と known-gaps の記述を見直す目印にする。
+// ART-12（ビューの種類の選択）と ART-2 は別物で、選択のボタンを押せたことを ART-2 の証拠にしない。
 //
 // 観察（各項目に負の対照を付け、判定の空振りを防ぐ）:
 //   O1 誤答の拒否の行が 1 件出て、理由と次の行動が IR の `message`・`next_action`（前後の切り替えの案内）と一致し見える。
 //      対照: 案内の文面を変えた変種の IR では、元の文面との一致が不合格になる
 //   O2 拒否の前後で、ビューの選択・7 本の一覧の hidden・左の行と印が一致する（比較のビューは自動では開かない）。
 //      対照 A: 選択のボタンを実際に押すと選択が変わる。対照 B: 差分を選んで戻しても拒否の行の件数は変わらない
-//   O3 前後を切り替える操作要素が #app の中に 0 件。対照: 同じ属性の要素を注入すると 1 件になる
+//   O3 前後の切り替えは誤答の前も後も「後」のままで、自動では「前」に移らない。受講者が押せば「前」になり、誤答しても「前」の
+//      ままで、正答で次の Step へ進むと消える。対照: 押すと左の行が変わる（印の付く前の行 0 件）
 //   O4 誤答の前後で、受講者が左で見られる手がかりは行と変化の印だけで、2 行とも同じ印（add）。変えた箇所を印で見分けられない
 //   O5 拒否の後も選択肢は残り、正答で達成になり次の Step へ進む。拒否の行は増えない。対照: 正答の前は達成が 0 件
 // 安全: 各場面で collectSafety の計数が 0・ページ内エラー 0。失敗の文面に本文の中身は出さない（件数・名前・合否だけ）。
@@ -41,7 +40,7 @@ const PACK = path.resolve(HERE, '../../crates/pack/tests/data/wrong-answer-compa
 const BASE = '/fandhe-wrong-answer-compare/';
 const VIEW = '[data-testid="part-artifact-view"]';
 const SELECT = '[data-testid="view-select-button"]';
-const PHASE_CONTROLS = '#app [data-action="fixture_phase"], #app [data-payload="before"], #app [data-payload="after"], #app [data-phase]';
+const PHASE = '#app [data-testid="left-phase-button"]';
 const ON_ENTER = '    on_enter: [{put: {path: f/alpha, attrs: {k: v}}}, {put: {path: f/beta, attrs: {k: v}}}]\n';
 const PUTS = '{put: {path: f/alpha, attrs: {k: v}}}, {put: {path: f/beta, attrs: {k: v}}}, ';
 const NEXT_ACTION_VARIANT = '別の案内の文面にした変種。';
@@ -194,19 +193,21 @@ for (const csp of [true, false]) {
     });
   });
 
-  test(`O3 製品の画面に前後の切り替え（ART-2）の操作要素が 0 件（${mode}）`, { timeout: 120000 }, async () => {
+  test(`O3 誤答の後も自動では「前」に移らず、押した側を保つ（${mode}）`, { timeout: 120000 }, async () => {
     await withPage(csp, async (page) => {
-      assert.equal(await page.locator(PHASE_CONTROLS).count(), 0, '誤答の前');
+      const phases = () => page.evaluate((s) => [...document.querySelectorAll(s)].map((b) => b.textContent), PHASE);
+      assert.deepEqual(await phases(), ['送信前と比べる'], '誤答の前は「後」');
       await wrong(page);
-      assert.equal(await page.locator(PHASE_CONTROLS).count(), 0, '誤答の後');
-      // 負の対照: 同じ属性の要素を属性だけで注入すると検出される。
-      await page.evaluate(() => {
-        const b = document.createElement('button');
-        b.setAttribute('data-action', 'fixture_phase');
-        b.setAttribute('data-payload', 'before');
-        document.querySelector('#app').appendChild(b);
-      });
-      assert.equal(await page.locator(PHASE_CONTROLS).count(), 1, '注入は検出される');
+      assert.deepEqual(await phases(), ['送信前と比べる'], '誤答の後も「後」のまま');
+      // 受講者が押したときだけ「前」になる（対照: 行も変わる）。
+      await page.click(PHASE);
+      await page.waitForFunction((s) => document.querySelector(s).dataset.payload === 'after', PHASE);
+      assert.deepEqual((await snap(page)).rows, [], '印が付く前は行が無い');
+      await choose(page, 'pick-alpha');
+      await page.waitForFunction((s) => document.querySelectorAll(s).length === 2, REJECTED, { timeout: 15000 });
+      assert.deepEqual(await phases(), ['送信後に戻る'], '誤答では見ている側を保つ');
+      await choose(page, 'pick-beta');
+      await page.waitForFunction((s) => document.querySelectorAll(s).length === 0, PHASE, { timeout: 15000 });
     });
   });
 
@@ -215,8 +216,7 @@ for (const csp of [true, false]) {
       const before = await snap(page);
       await wrong(page);
       const after = await snap(page);
-      // 印は review（現在の状態と基準の差）から出る。Entered・Moved が消す pending は変更の併合用の保留で、印とは別物。
-      // 実測（CI で CSP あり・なしとも合格）で誤答の前後とも 2 行が add のまま残る。
+      // 印は入力による変化（core の `Projection` の pending）から出て、誤答では変わらない。
       assert.deepEqual(before.rows, ['f/alpha:add', 'f/beta:add']);
       assert.deepEqual(after.rows, before.rows, '誤答の前後で行と印が同じ');
       // 対照: 印の判定が空でないこと（行が 0 件なら上の一致は何も見ていない）。
