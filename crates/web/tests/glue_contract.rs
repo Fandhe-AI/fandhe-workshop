@@ -135,6 +135,8 @@ const NON_DOM_CALLS: &[&str] = &[
     "set_pane_focus_request",
     // Step に入ったときの右の主操作へのフォーカスの通知先の結線（TASK-457。版 5）。DOM には触れない。
     "set_step_focus_request",
+    // 処理が終わったときの右の主操作へのフォーカスの通知先の結線（#2365。版 8）。DOM には触れない。
+    "set_busy_end_request",
     // 復習画面を開閉したときの開閉のボタンへのフォーカスの通知先の結線（#1096。版 6・7）。DOM には触れない。
     "set_review_focus_request",
     "draft_select_pending",
@@ -306,8 +308,8 @@ fn violations(src: &str) -> Vec<String> {
 }
 
 #[test]
-fn 契約の版は_7() {
-    assert_eq!(PARTS_CONTRACT_VERSION, 7);
+fn 契約の版は_8() {
+    assert_eq!(PARTS_CONTRACT_VERSION, 8);
 }
 
 #[test]

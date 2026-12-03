@@ -72,12 +72,12 @@ const accepted = (page, uid) => page.waitForFunction(([u]) => {
     && window.__fandheTest.nextTick() === 'null';
 }, [uid], { timeout: T });
 
-// 入力の口 5 種が 0 件で、停止が 1 件で見えていること。
+// 入力の口 5 種が 0 件で、停止は処理中だけ見えること（ここで見る時点はどれも待機中）。
 async function assertNoInputArea(page, at) {
   const counts = await page.evaluate((sels) => sels.map((s) => document.querySelectorAll(s).length), ABSENT);
   assert.deepEqual(counts, ABSENT.map(() => 0), `${at}: ${ABSENT.join(', ')}`);
   assert.equal(await page.locator(STOP).count(), 1, `${at}: stop`);
-  assert.equal(await page.locator(STOP).isVisible(), true, `${at}: stop is visible`);
+  assert.equal(await page.locator(STOP).isVisible(), false, `${at}: stop is hidden while idle`);
 }
 
 const count = (page, sel) => page.locator(sel).count();

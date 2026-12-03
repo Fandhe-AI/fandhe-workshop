@@ -678,6 +678,22 @@ export const observeNarrow = (page, root = ':root') => page.evaluate(([targets, 
 }, [TARGET_SIZE_SELECTOR, root]);
 
 // 上部の「…」のメニュー（`popover`。正は crates/web/src/top_menu.rs。#2365）。既定は閉じていて、外側を押すか Esc で閉じる。
+// 最小 3 Step の教材の最初の Step の進行を 40 件（通常の速さで 12 秒）に増やした IR。停止と早送りは処理中だけ見えるため、
+// 処理中の画面の操作を確かめる試験が使う。早送りで終わらせないよう、動きを抑える設定（`reduce`）と組み合わせる。
+export function longRunIrText() {
+  const file = new URL('../../testdata/engine-event-consistency/test-data/min-3step.json', import.meta.url);
+  const ir = JSON.parse(fs.readFileSync(file, 'utf8'));
+  ir.nodes[0].step.processing = Array.from({ length: 40 }, (_, i) => ({ name: `p${i + 1}`, effects: [] }));
+  return JSON.stringify(ir);
+}
+
+// 入力欄から最初の Step の入力を送り、停止のボタンが見える（処理中になる）まで待つ。
+export async function startRun(page) {
+  await page.fill('[data-testid="draft-input"]', '/make-note first-note');
+  await page.click('[data-testid="submit-input"]');
+  await page.waitForSelector('[data-testid="stop-btn"]', { state: 'visible', timeout: 15000 });
+}
+
 export const MENU = '[data-testid="top-menu"]';
 export const MENU_TOGGLE = '[data-testid="menu-toggle"]';
 

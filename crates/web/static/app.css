@@ -730,12 +730,10 @@ button {
   font-family: inherit;
   font-size: 0.95em;
 }
-/* 停止は処理中だけ押せる（#2297）。焦点の順を保つため disabled にせず、破線の枠と矢印でない指針で押せない見た目にし、
-  理由の文を下に出す。処理中は理由の文が空になり行を作らない。 */
-[data-testid="stop-btn"]:not([data-state="busy"]) { border-style: dashed; cursor: not-allowed; }
+/* 停止と、その直後の早送りの区画は、処理中だけ出す。要素は残し、停止の data-state（状態表示と同じ束縛）だけで隠す。 */
+[data-testid="stop-btn"]:not([data-state="busy"]),
+[data-testid="stop-btn"]:not([data-state="busy"]) + [data-testid="shell-fast-forward"] { display: none; }
 [data-testid="stop-btn"][data-state="busy"] { border-color: var(--alert); background: var(--alert); color: var(--on-alert); }
-[data-testid="stop-reason"] { margin-top: 0.75rem; font-size: 0.75rem; color: var(--sub); }
-[data-testid="stop-reason"]:empty { display: none; }
 [data-testid="log-list"] { margin: 0.25rem 0; padding-left: 1.75em; font-size: 0.85em; color: var(--sub); }
 /* 復習の一覧の見出し（#2288）。右の区画で目立ちすぎないように、本文と同じ大きさにする。 */
 [data-testid="part-review"] { font-size: 0.875rem; }
@@ -758,14 +756,6 @@ button {
 [data-testid="export-notice"] { color: var(--sub); font-size: 0.75rem; }
 [data-testid="part-log-list"] { margin: 0.5rem 0; padding-left: 1.25em; }
 [data-testid="part-log-list"] > li[data-kind="received"] { font-weight: bold; }
-/* 設定（早送り）は結果の後に置き、上の線で結果と分ける（#2295）。 */
-.sh-settings {
-  margin-top: 0.75rem;
-  padding-top: 0.5rem;
-  color: var(--sub);
-  font-size: 0.8125rem;
-  border-top: 1px solid var(--line);
-}
 
 /* 早送りの切り替えをスイッチの見た目にする（#2277）。部品は今のボタンのまま（a11y の閉じた一覧に role="switch"・
   aria-checked・aria-pressed が無い。fast_forward_ops.rs）で、名前「早送りを切り替える」は枠の外へ送って見た目からだけ隠す。
@@ -774,6 +764,7 @@ button {
   背景との比 3:1 以上の色（--sub・--sel・--on-sel）だけを使う。強制の配色では疑似要素の塗りが系統色に置き換わって取っ手が
   消えるため、系統色で描き直し、入の溝の枠を太くする（#2330 のタブと同じく、色でなく形で分かる）。動きは足さない。
   固定の Step・動きを抑える設定・早送り中の文言は次の行に補いの文字で出す。 */
+.sh-fast-forward { display: inline-block; margin-left: 0.5rem; color: var(--sub); font-size: 0.8125rem; vertical-align: middle; }
 .sh-fast-forward > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; }
 .sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; font-size: 0.85em; color: var(--sub); }
 [data-testid="fast-forward-toggle"] {
@@ -837,24 +828,23 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   [data-testid="shell-right"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: repeat(7, auto) 1fr;
+    grid-template-rows: repeat(6, auto) 1fr;
     column-gap: 2rem;
     align-items: start;
   }
   [data-testid="shell-right"] > [data-testid="step-text"] { grid-column: 1; grid-row: 1 / -1; margin: 0; }
   [data-testid="shell-right"] > :not([data-testid="step-text"]) { grid-column: 2; }
   /* 選択肢・承認のボタンの一覧（右の領域の直下の ul）をログより上に出し、ログが伸びても押す先が下へ逃げないように
-    する。ログと周回の一覧は普段は操作対象を持たないため、見た目の順とフォーカスの順（入力 → 選択肢 → 設定（OS・早送り）→
-    次の章へ進む）は揃う。ログの中に秘密情報の警告の選択（secret-choice）が出ている間はログが操作対象を持つため、
+    する。ログと周回の一覧は普段は操作対象を持たないため、見た目の順とフォーカスの順（入力 → 選択肢 → 次の章へ進む）は
+    揃う。ログの中に秘密情報の警告の選択（secret-choice）が出ている間はログが操作対象を持つため、
     並べ替えをやめて DOM の順に戻す（:has で判定）。選択肢の一覧は無いとき hidden でセルを占めないので、
-    後ろの設定の入れ物（.sh-settings）と「次の章へ進む」の包み（名前の無い div）も行を固定し、空いた行へ詰まらないようにする。
+    後ろの「次の章へ進む」の包み（名前の無い div）も行を固定し、空いた行へ詰まらないようにする。
     送った入力の一覧（log-list）は結果の群として状態とログの直後に置く（#2295）。 */
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > ul { grid-row: 2; }
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="part-log"] { grid-row: 3; }
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="log-list"] { grid-row: 4; }
   [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="part-review"] { grid-row: 5; }
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > .sh-settings { grid-row: 6; }
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > div:not([data-testid]):not(.sh-settings) { grid-row: 7; }
+  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > div:not([data-testid]) { grid-row: 6; }
   [data-testid="hello-root"] { padding-top: 0; border-top: 0; }
 }
 

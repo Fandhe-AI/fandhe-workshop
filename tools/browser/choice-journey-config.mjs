@@ -18,8 +18,9 @@ import {
 /** 設定の形・値が不正なとき。CLI は終了コード 2（誤用）に対応づける。 */
 export class ConfigError extends Error {}
 
-// 見える箱を持たない入れ物（`shell-import` は label と input を包み、`shell-hint` は段が無いと空）。controls は DOM にあることで判定する。
-const CONTAINERS = ['import', 'hintContainer'];
+// 見える箱を持たない入れ物（`shell-import` は label と input を包み、`shell-hint` は段が無いと空）と、処理中だけ見える停止のボタン
+// （測るのは待機中の時点）。controls は DOM にあることで判定する。
+const CONTAINERS = ['import', 'hintContainer', 'stop'];
 const STATUSES = ['entered', 'accepted', 'achieved'];
 // 操作の期待にだけ許す「拒否された（Step は動かない）」。開いた直後の initial には使えない。
 const OP_STATUSES = [...STATUSES, 'rejected'];
@@ -459,7 +460,7 @@ export function judge(config, r) {
     if (e.fileInputs !== undefined && (m.fileInputs?.visible !== e.fileInputs || m.fileInputs?.inImport !== e.fileInputs)) why.push(`fileInputs@${label}`);
     for (const [name, want] of Object.entries(e.controls ?? {})) {
       const part = m.parts?.[CONTROLS[name]] ?? { count: 0, visible: 0 };
-      // 入れ物（中身が空だと箱が 0 になる）は DOM にあること、ボタンは見えることを「ある」とする。「ない」は DOM に 0 件。
+      // CONTAINERS は DOM にあること、ほかのボタンは見えることを「ある」とする。「ない」は DOM に 0 件。
       const present = CONTAINERS.includes(name) ? part.count > 0 : part.visible > 0;
       if (present !== want || (!want && part.count !== 0)) why.push(`controls.${name}@${label}`);
     }

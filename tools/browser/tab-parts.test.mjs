@@ -47,11 +47,11 @@ const T = 30000;
 
 // 場面。start は開始点の ID、node は IR の節点。require は一巡の列挙に在るべき testid。
 const SCENES = {
-  W1: { start: 's-1-1', node: 'main/st-1-1', require: ['draft-input', 'submit-input', 'stop-btn'] },
-  W2: { start: 's-1-6', node: 'main/st-1-6', require: ['draft-input', 'submit-input', 'stop-btn', 'choice-btn'] },
-  W3: { start: 's-1-6', node: 'main/st-1-6', require: ['draft-input', 'submit-input', 'stop-btn', 'choice-btn'], prep: 'choose' },
-  W4: { start: 's-2-6', node: 'main/st-2-6', require: ['draft-input', 'submit-input', 'stop-btn', 'approval-btn'] },
-  W5: { start: 's-2-6', node: 'main/st-2-6', require: ['draft-input', 'submit-input', 'stop-btn', 'approval-btn'], prep: 'revise' },
+  W1: { start: 's-1-1', node: 'main/st-1-1', require: ['draft-input', 'submit-input'] },
+  W2: { start: 's-1-6', node: 'main/st-1-6', require: ['draft-input', 'submit-input', 'choice-btn'] },
+  W3: { start: 's-1-6', node: 'main/st-1-6', require: ['draft-input', 'submit-input', 'choice-btn'], prep: 'choose' },
+  W4: { start: 's-2-6', node: 'main/st-2-6', require: ['draft-input', 'submit-input', 'approval-btn'] },
+  W5: { start: 's-2-6', node: 'main/st-2-6', require: ['draft-input', 'submit-input', 'approval-btn'], prep: 'revise' },
 };
 
 let browser;
@@ -333,12 +333,12 @@ test('N2 承認のボタンの Tab を捕まえて自分へ戻す罠: 欄から�
   });
 });
 
-test('N3 停止のボタンの Shift+Tab を捕まえる罠: 逆向きの一巡が検出する（CSP あり）', async () => {
+test('N3 送信のボタンの Shift+Tab を捕まえる罠: 逆向きの一巡が検出する（CSP あり）', async () => {
   await withTrap(async (srv) => {
     const { page, context } = await openScene(srv, 'W1');
     await page.evaluate(() => {
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Tab' && e.shiftKey && e.target.getAttribute('data-testid') === 'stop-btn') e.preventDefault();
+        if (e.key === 'Tab' && e.shiftKey && e.target.getAttribute('data-testid') === 'submit-input') e.preventDefault();
       }, true);
     });
     await arm(page, '', false);
