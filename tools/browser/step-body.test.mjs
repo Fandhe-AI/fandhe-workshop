@@ -6,7 +6,7 @@
 // (2) 最小教材 min-3step-pack を一時ディレクトリへ写して st-1.md を構造のある Markdown に置き換え、実物の `fandhe-pack compile`
 //     で IR 版 2 を作って `loadIr` で入れ、見出し・一覧・表が構造を保って出ること、外部の画像が img にならず代替の文字になること、
 //     実行・通信・CSP 違反が全区分 0 であること、幅 360px で横スクロールが無いこと、引用の字下げが左 1.25em 以内・右 0 であること
-//     （既定の左右 40px にしない。#2298）、題と同じ本文の先頭の見出しが画面に出ず AX ツリーに残ることを確かめる。
+//     （既定の左右 40px にしない。#2298）、題と同じ本文の先頭の見出しを描かず、見出しが題の 1 つだけであることを確かめる。
 // (3) 長い行の pre・列の多い表を Step の本文に置き、横にスクロールする pre・表に Tab で届き左右の矢印キーで横に動くこと、
 //     ページと section.sh-step が横にはみ出さないことを幅 1280・360px で確かめる（S1。#2096。5.480）。負の対照: 短い本文では止まらない・
 //     app.css の overflow-x の規則を外した写しでは止まらない。
@@ -14,6 +14,7 @@
 //     付けるには spec の決定と a11y 契約の版上げが要る。docs/known-gaps.md）。対照: 固定の aria-label を付けると名前が読める。
 // (5) 本文の「例」（言語名 input-example のコードブロック）の横の「入力欄に入れる」ボタンを、実クリックとキーで押す（I1・I2。
 //     TERM-37。#997。docs/testing.md 5.581）。変換中に押しても、変換中の文字が例で置き換わらない（CDP の模擬。実 IME は範囲外。#2386）。
+// (6) `do` のある Step では本文が「解説」に畳まれて始まり、開くと本文の例を押した後も開いたまま残る（M1。#2365）。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -27,6 +28,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize,
+  openStepBody, STEP_MORE,
 } from './harness.mjs';
 import { ledger, mouseDriver, journey } from './ch0-3-journey.mjs';
 import { installTabProbe, walkCycle } from './tab-focus.mjs';
@@ -179,7 +181,7 @@ for (const csp of [true, false]) {
           });
           assert.deepEqual(
             { ...c, overflow: undefined },
-            { h1: 1, h2: 1, ul: 1, ol: 1, li: 4, th: 2, td: 4, img: 0, blockquote: 1, level: 'A', hasAlt: true, overflow: undefined },
+            { h1: 0, h2: 1, ul: 1, ol: 1, li: 4, th: 2, td: 4, img: 0, blockquote: 1, level: 'A', hasAlt: true, overflow: undefined },
             `width ${width}`,
           );
           // 引用（「注意」の囲み。#2298）の字下げ。中身の左端は本文の左端から 1.25em 以内、右端は本文の右端と同じ（既定は左右 40px）。
@@ -194,11 +196,10 @@ for (const csp of [true, false]) {
           });
           assert.ok(q.leftEm >= 0 && q.leftEm <= 1.25, `width ${width}: blockquote left indent ${q.leftEm}em`);
           assert.ok(Math.abs(q.rightGap) <= 1, `width ${width}: blockquote right indent ${q.rightGap}px`);
-          // 題と同じ先頭の見出しは、読み上げの見出しとして残し、画面には題だけを出す（#2365）。
+          // 題と同じ先頭の見出しは描かず、見出しは題の 1 つだけにする（#2365）。
           const heading = page.getByRole('heading', { level: 1, name: 'ノートを作る', exact: true });
           assert.equal(await heading.count(), 1, `width ${width}: heading in the AX tree`);
-          const box = await heading.boundingBox();
-          assert.ok(box.width <= 1 && box.height <= 1, `width ${width}: the repeated title is shown`);
+          assert.equal(await heading.getAttribute('data-testid'), 'step-title', `width ${width}: the title is the heading`);
           assert.equal(c.overflow, false, `width ${width}: horizontal scroll`);
           assert.equal(await page.evaluate(visible('[data-testid="step-body"]')), true, `width ${width}: visible`);
           const counts = await collectSafety(page, rec);
@@ -214,6 +215,33 @@ for (const csp of [true, false]) {
     }));
   });
 }
+
+test('M1 do のある Step の本文は「解説」に畳まれ、開くと本文の描き直しの後も開いたまま残る', { timeout: 60000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context } = await openPage(browser, { origin: srv.origin });
+    try {
+      await page.goto(srv.url);
+      await waitMounted(page);
+      const ir = JSON.parse(irExample);
+      ir.nodes[0].step.do = '例を送ります';
+      assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), JSON.stringify(ir)), true, 'load-ir sent');
+      await page.locator('[data-testid="step-do"]').waitFor();
+      const more = page.locator(STEP_MORE);
+      const body = page.locator('[data-testid="step-body"]');
+      assert.equal(await body.isVisible(), false, 'folded at first');
+      assert.equal(await more.locator('summary').innerText(), '解説');
+      await openStepBody(page);
+      assert.equal(await body.isVisible(), true, 'shown after opening');
+      assert.equal(await more.locator('summary').innerText(), '解説を閉じる');
+      // 例を押すと本文の束縛が描き直される（理由の文が見える）。
+      await page.locator('[data-testid="insert-example"]').first().click();
+      await page.locator('[data-testid="insert-example-reason"]').first().waitFor({ state: 'visible' });
+      assert.equal(await body.isVisible(), true, 'still open after the body is updated');
+    } finally {
+      await context.close();
+    }
+  });
+});
 
 // S1・S2 用の固定のページ内関数。教材の文字列は返さない。
 function stepOverflowProbe() {

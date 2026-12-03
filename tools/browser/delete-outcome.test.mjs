@@ -23,7 +23,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, collectSafety, nonZero, openHistory, openReview,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, collectSafety, nonZero, openHistory, openReview, closeMenu,
 } from './harness.mjs';
 import { attachEgress, egressCounts, egressFailures, egressLine } from './egress.mjs';
 import {
@@ -197,6 +197,8 @@ function waitNewPackKey(page, before, timeout) {
 
 // 削除直後の同じページで操作し、保存が再開して新しい履歴の鍵が書かれることを確かめる。
 async function resumeSamePage(page) {
+  // 削除の後もメニューは開いたままで、選択肢に重なる。Esc は入力欄の取り消しとして記録され保存が再開するため、ボタンで閉じる。
+  await closeMenu(page);
   const before = Object.keys(await localEntries(page));
   // 負の対照: 別スコープの履歴の鍵が増えただけでは、待機は成功しない。
   const decoy = `${HISTORY}zz-other-scope/${packId}/decoy`;
