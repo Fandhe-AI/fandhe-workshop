@@ -135,6 +135,23 @@ test('waitMounted: 画面が動き出した後に届く書体を、最初の表�
   });
 });
 
+// 期限が効かないと止まったままになるため、試験自体にも期限を付ける。
+test('waitMounted: 書体の応答が止まったら、期限で書体の待ちだと分かる例外にする', { timeout: 20000 }, async () => {
+  page('font-stuck.html', null, '<style>@font-face{font-family:F;src:url("./stuck.ttf")}h1{font-family:F}</style><h1>題</h1><script>document.documentElement.dataset.mounted = "true";</script>');
+  await withServer({ dir: tmp, base: '/h/' }, async (srv) => {
+    const { page: p, context } = await openPage(browser, { origin: srv.origin });
+    try {
+      const asked = p.waitForRequest('**/stuck.ttf');
+      await p.route('**/stuck.ttf', () => {}); // 応答しない
+      await p.goto(`${srv.url}font-stuck.html`, { waitUntil: 'commit' });
+      await asked;
+      await assert.rejects(() => waitMounted(p, { timeout: 1000 }), /fonts still loading after 1000ms/);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 test('packBinFromEnv: 未設定・存在しない・通常ファイルでないは FANDHE_PACK_BIN を名指して失敗し、ENOENT を漏らさない', () => {
   for (const env of [{}, { FANDHE_PACK_BIN: '' }, { FANDHE_PACK_BIN: path.join(tmp, 'no-such-bin') }, { FANDHE_PACK_BIN: tmp }]) {
     assert.throws(() => packBinFromEnv(env), (e) => /FANDHE_PACK_BIN/.test(e.message) && !/ENOENT/.test(e.message));

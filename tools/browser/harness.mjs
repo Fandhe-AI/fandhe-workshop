@@ -384,11 +384,24 @@ export function summarize(rec) {
 
 // html[data-mounted] と、出ている文字の書体の読み込みの終わりを待つ。"true" 以外（"error" を含む）は値を添えて例外にする。
 // 書体は画面が動き出した後に取得されるため、待たないと取得した資源の一覧と画面の見え方が回ごとに揺れる。
+// timeout は両方の待ちを合わせた期限。書体の応答が止まったときも、試験を止めたままにせず例外にする。
 export async function waitMounted(page, { timeout = 30000 } = {}) {
+  const deadline = Date.now() + timeout;
   await page.waitForSelector('html[data-mounted]', { state: 'attached', timeout });
   const v = await page.evaluate(() => document.documentElement.getAttribute('data-mounted'));
   if (v !== 'true') throw new Error(`mount failed: data-mounted=${JSON.stringify(v)}`);
-  await page.evaluate(async () => { await document.fonts.ready; });
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`waitMounted: fonts still loading after ${timeout}ms (document.fonts.ready)`)),
+      deadline - Date.now(),
+    );
+  });
+  try {
+    await Promise.race([page.evaluate(async () => { await document.fonts.ready; }), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // 画面（body 配下）を走査して危険な要素・属性・URL を数える。head は対象外（meta・link は画面の一部ではない）。
