@@ -436,11 +436,13 @@ button {
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }
 [data-testid="review-toggle"] { margin-left: 0.75rem; padding: 0 0.5rem; color: var(--sub); }
-.sh-review > * > h2, .sh-review h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
-.sh-review h3 { font-size: 1rem; }
-.sh-review small, .sh-review dt, .sh-review-legend { color: var(--sub); font-size: 0.875rem; font-weight: normal; }
-.sh-review h3 small { margin-left: 0.75rem; }
-.sh-review-legend { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }
+.sh-review > * > h2 { margin: 1.5rem 0 0.875rem; font-size: 1.5rem; }
+/* Step の題と位置。位置は入り切らなければ次の行へ送る。 */
+.sh-review h3:has(> small) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.75rem; margin: 0 0 0.625rem; font-family: var(--head-font); font-size: 1.0625rem; font-weight: 900; }
+.sh-review h3:only-child:has(> small) { margin: 0; }
+.sh-review td h3:has(> small) { margin-top: 1rem; }
+.sh-review :is(small, dt), .sh-review-legend { color: var(--sub); font-family: var(--sans); font-size: 0.75rem; font-weight: normal; }
+.sh-review-legend { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; font-size: 0.8125rem; }
 .sh-review-mark { display: inline-flex; align-items: center; gap: 0.375rem; }
 /* 確認結果のマーク。絵はここだけに置く。花だけ塗り、丸と三角は線、未回答は点線の丸。 */
 [class^="sh-mark-"] { flex: none; width: 1.625rem; aspect-ratio: 1; background: linear-gradient(var(--c) 0 0); }
@@ -459,7 +461,6 @@ button {
 }
 /* 周ごとの表（#1102）。周の数は review_screen.rs の ROUNDS_ATTR を読む。押して開いた中身は、その行の下に全幅で出す。 */
 .sh-review-rounds { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem 3.5rem; }
-.sh-review-rounds > * { margin-top: 0.5rem; }
 .sh-review-rounds > .sh-review-legend { display: grid; }
 .sh-review table { --k: attr(data-rounds type(<integer>), 1); display: block; flex: 1 1 18rem; min-width: 0; max-width: calc(14rem + 4.375rem * var(--k)); }
 .sh-review :is(thead, tbody) { display: block; }
@@ -476,12 +477,28 @@ button {
 .sh-review :is(thead th:last-child, td:last-child > span, td:last-child summary) { background: var(--marked); }
 .sh-review thead th:last-child { color: var(--ink); font-weight: bold; border-radius: 8px 8px 0 0; }
 .sh-review tr:last-child td:last-child :is(td > span, summary) { border-radius: 0 0 8px 8px; }
-.sh-review :is(section, .sh-review-rounds) { margin-top: 0.75rem; padding: 0.5rem 1rem 1rem; border-radius: 8px; background: var(--surface); }
-.sh-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0; }
-.sh-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sh-review :is(section, .sh-review-rounds) { margin-top: 0.75rem; padding: 1.25rem 1.5rem; border-radius: 8px; background: var(--surface); }
+/* 3 つの枠は横に並べ、狭い幅と、表を開いた中では縦に並べる。 */
+.sh-review dl { display: grid; grid-template-columns: 10fr 12fr 8fr; gap: 0.625rem 1.5rem; margin: 0; font-size: 0.875rem; }
+.sh-review dl > div { min-width: 0; }
+.sh-review td dl { grid-template-columns: 1fr; }
+@media (max-width: 40rem) { .sh-review dl { grid-template-columns: 1fr; } }
+.sh-review dd { margin: 0.125rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 絵の余白の分だけ左へ寄せ、マークを枠の名前と縦にそろえる。 */
+.sh-review dd .sh-review-mark { margin-left: -0.25rem; }
 /* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */
-.sh-review dd > div > ul { margin: 0 0 0.25rem; padding: 0; list-style: none; font-size: 0.875rem; }
-.sh-review dd > div > ul > li[data-path] { margin: 0 0 0.25rem; padding: 0.25rem 0.5rem; }
+.sh-review dd > div > ul { margin: 0; padding: 0; list-style: none; }
+.sh-review dd > div > ul > li[data-path] { margin: 0.25rem 0; padding: 0.375rem 0.75rem; border-radius: 8px; }
+/* 木とカードの行は、印・題・補いを 1 行に続ける。「前」の行は面にしない。 */
+.sh-review li:is([data-kind="task"], [data-kind="card"]) {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5rem;
+  &[data-mark=""] { padding-block: 0; background: none; }
+  > article { display: contents; }
+  > :is(.mk-glyph, .mk-text) { width: auto; min-width: 0; }
+  :is([data-testid="task-detail"], [data-testid="card-detail"], [data-testid="state-badge"], [data-part="root"]) { margin: 0; font-size: 0.75rem; }
+  [data-testid="card-label"] { color: inherit; font-size: inherit; }
+  [data-part="root"]::before { display: none; }
+}
 /* 文書の本文（#2377）は、受講中の左のビューと同じく改行を詰める。見出しは Step の題より大きくしない。 */
 .sh-review .artifact-doc-body { white-space: normal; }
 .sh-review .artifact-doc-body :is(h1, h2, h3) { margin: 0.5rem 0 0.25rem; font-size: 1rem; }
