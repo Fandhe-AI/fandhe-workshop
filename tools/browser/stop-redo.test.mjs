@@ -6,7 +6,7 @@
 //   (2) 右のログに stopped の行が 1 件、世代が +1、run が入口の状態（世代を除く）へ戻り、成果物が送信前と一致する
 //   (3) 古い世代の進行が Ignored として届いても「停止」が保たれる
 //   (4) 同じ本文を再び送信でき、「処理中」→ 新しい世代の進行 → 「待機中」になる
-//   (5) 配信設定には試験の口が無く、停止ボタンが 1 件あり、待機中に押しても何も起きない
+//   (5) 配信設定には試験の口が無く、停止ボタンは待機中に見えず、DOM から押しても何も起きない
 // 文脈: prefers-reduced-motion は no-preference で流す。reduce の側は reduced-motion-st15.test.mjs（TASK-378 1/2）が確かめる。
 // 待ちは固定の sleep ではなく、上限つきのポーリングで書く。
 //
@@ -137,7 +137,8 @@ test('配信設定には試験の口が無く、停止ボタンは待機中に�
     assert.equal(await page.evaluate(() => typeof window.__fandheTest), 'undefined');
     assert.equal(await page.locator('[data-testid="raw-trigger"]').count(), 0);
     assert.equal(await page.locator(STOP).count(), 1);
-    await page.click(STOP);
+    assert.equal(await page.locator(STOP).isVisible(), false, '待機中は停止ボタンを見せない');
+    await page.locator(STOP).evaluate((b) => b.click()); // 見えないボタンを DOM から押しても何も起きない
     assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
     const safety = await collectSafety(page, rec);
     assert.deepEqual(nonZero(safety), [], JSON.stringify({ safety, rec }));
