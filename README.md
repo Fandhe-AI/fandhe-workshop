@@ -376,6 +376,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 
 - 前提: `docker`（`CONTAINER_RUNTIME=podman` で podman）と通信。VM のメモリは 2 GiB より大きくしてください
 - 実行: `make clean-room`（既定の `HEAD` を引数なしで流します。`make` はオプションを転送しないため、対象やログの置き場を変えるときは `tools/clean-room.sh run --ref <rev> --out-dir <dir>` を直接実行します）
+- メモリの測定: `tools/clean-room.sh run --memory 2g` のように上限を付けると、swap なしで流し、区間ごとの最大のメモリも表示します
 - 定期実行: `clean-room.yml` が週 1 回と手動（`workflow_dispatch`）で流します。PR の必須チェックではありません
 - 対象は `git archive` したコミット済みの内容だけです。未コミットの変更と `docs/spec`（private）の中身は入りません
 - 所要は `cargo test` の 2 回の実行で 10 分前後です（2026-10-28 の実測は 592 秒）。結果の記録は `docs/testing.md` の 5.355 にあります

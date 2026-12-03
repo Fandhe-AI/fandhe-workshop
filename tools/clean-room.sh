@@ -8,7 +8,7 @@
 # 回帰テスト: scripts/test-clean-room.sh（make test-clean-room。docker なしで judge だけを合成のログに当てる）。
 #
 # 使い方:
-#   tools/clean-room.sh [run] [--out-dir <dir>] [--ref <rev>] [--only pack]
+#   tools/clean-room.sh [run] [--out-dir <dir>] [--ref <rev>] [--only pack] [--memory <n>g]
 #   tools/clean-room.sh judge <dir> [--mode all|pack]
 #
 #   run（既定）: git archive <rev>（既定 HEAD）の tar だけを、認証情報・ホームの設定・環境変数・bind mount を持たない
@@ -20,6 +20,9 @@
 #     第 2 教材の区間（pack）は、fandhe-pack のビルド（build）・`validate`（診断 0 件）・`compile` の出力と基準の IR
 #     （tests/ir.json）のバイト一致（ir-match）・`test`（全件合格）の 4 段を流す。
 #   --only pack: 第 2 教材の区間だけを流す（既定は default・workspace・pack の 3 区間。3 区間は前景の 10 分を超えうるため分けられる）。
+#   --memory <n>g: コンテナのメモリを n GiB に制限し（swap は使わせない）、区間ごとの最大のメモリを run.log に残して表示する（BUILD-21）。
+#     anon_max_bytes は 0.5 秒ごとに見た匿名メモリの最大（その区間の中だけ。短い山は見落とす）。cgroup_peak_bytes は開始からの最大で、
+#     捨てられるファイルのキャッシュを含むため上限に張り付きやすい。oom_kill は開始からの累計。cgroup v2 が要る。
 #   judge <dir>: run が保存した <dir>/run.log を判定だけする（ログの再判定と回帰テスト用）。
 #     --mode は期待する区間の組（既定 all。meta.txt があるときは meta.txt の mode を使い、mode が無い・未知なら判定不能）。
 #   --out-dir: ログの置き場（存在しないか空であること。既定は mktemp -d。パスは標準エラーに出す）。
@@ -72,7 +75,7 @@ readonly ALLOWED_IGNORED=(emit_histories_for_browser emit_broken_histories_for_b
 readonly M="### clean-room:"
 
 usage() {
-  echo "usage: $(basename "$0") [run] [--out-dir <dir>] [--ref <rev>] [--only pack]" >&2
+  echo "usage: $(basename "$0") [run] [--out-dir <dir>] [--ref <rev>] [--only pack] [--memory <n>g]" >&2
   echo "       $(basename "$0") judge <dir> [--mode all|pack]" >&2
 }
 
@@ -85,6 +88,7 @@ pre_fail() { echo "${M} precondition fail $1"; exit 1; }
 # 実行の範囲。ホスト側でも許可リストで検査済みだが、コンテナ側でも再確認する（eval しない）。
 MODE="${1:-}"
 case "${MODE}" in all | pack) ;; *) pre_fail "bad-mode" ;; esac
+MEASURE="${2:-}"
 PACK=template-workshop/examples/review-request
 mkdir /w
 tar -x -C /w
@@ -109,6 +113,34 @@ rustup toolchain install stable --profile minimal || pre_fail "toolchain-install
 rustup toolchain install || pre_fail "toolchain-install"
 bash scripts/ci-rust-toolchain.sh || pre_fail "toolchain-mismatch"
 echo "${M} rustc $(rustc --version)"
+CG=/sys/fs/cgroup
+# --memory の報告で読む値（<表示名>=<ファイル>）。ファイルの中身が「名前 値」の行なら、表示名と同じ名前の値を取る。
+MEM_FIELDS="max=memory.max swap_max=memory.swap.max anon=memory.stat cgroup_peak_bytes=memory.peak oom_kill=memory.events"
+# mem_read: MEM_FIELDS を全部読んで MEM に入れる。1 つでも無い・読めない・空なら、測れないので失敗で終わる。
+mem_read() {
+  MEM=""
+  for f in ${MEM_FIELDS}; do
+    v="$(awk -v k="${f%%=*}" 'NF == 1 || $1 == k { print $NF }' "${CG}/${f#*=}")" || v=""
+    if [ -z "${v}" ]; then pre_fail "memory-unreadable-${f#*=}"; fi
+    if [ "${f%%=*}" = "anon" ]; then echo "${v}" >>/tmp/anon.log; fi
+    MEM="${MEM} ${f%%=*}=${v}"
+  done
+}
+if [ "${MEASURE}" = "measure" ]; then
+  mem_read
+  echo "${M} memory limit${MEM} cpus=$(nproc)"
+  while :; do
+    awk '$1 == "anon" { print $2 }' "${CG}/memory.stat" >>/tmp/anon.log || true
+    sleep 0.5 || true
+  done &
+fi
+# mem_report <name>: 直前の報告からの匿名メモリの最大と、cgroup の値を 1 行で出す（--memory のときだけ）。
+mem_report() {
+  if [ "${MEASURE}" != "measure" ]; then return 0; fi
+  mem_read
+  echo "${M} memory ${1} anon_max_bytes=$(sort -n /tmp/anon.log | tail -n 1)${MEM}"
+  : >/tmp/anon.log
+}
 run_cargo() {
   name="$1"; shift
   echo "${M} begin ${name}"
@@ -120,6 +152,7 @@ run_cargo() {
   echo
   echo "${M} seconds ${name} $(( $(date +%s) - s ))"
   echo "${M} end ${name} exit=${rc}"
+  mem_report "${name}"
 }
 # 第 2 教材（SECOND-18・TASK-754）。各段は失敗しても次へ進み、段ごとの終了コードを区切りの行に残す。
 pack_step() {
@@ -155,6 +188,7 @@ run_pack() {
   echo
   echo "${M} seconds pack $(( $(date +%s) - s ))"
   echo "${M} end pack exit=${worst}"
+  mem_report pack
 }
 if [ "${MODE}" = "all" ]; then
   run_cargo default
@@ -388,7 +422,7 @@ runtime_cmd() {
 }
 
 do_run() {
-  local out_dir="" ref="HEAD" rt mode="all" only_seen=0
+  local out_dir="" ref="HEAD" rt mode="all" only_seen=0 memory=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --out-dir)
@@ -409,6 +443,12 @@ do_run() {
           pack) mode="pack" ;;
           *) usage; exit 2 ;;
         esac
+        shift 2
+        ;;
+      --memory)
+        [ "$#" -ge 2 ] || { usage; exit 2; }
+        [[ "$2" =~ ^[1-9][0-9]{0,2}g$ ]] || { usage; exit 2; }
+        memory="$2"
         shift 2
         ;;
       *)
@@ -474,10 +514,14 @@ do_run() {
     echo "image=${IMAGE}"
     echo "host_arch=$(uname -m)"
     echo "mode=${mode}"
+    if [ -n "${memory}" ]; then echo "memory=${memory}"; fi
   } >"${out_dir}/meta.txt"
 
+  # --memory-swap を --memory と同じ値にすると swap を使えない
+  local -a args=(run --rm -i --pull=missing)
+  if [ -n "${memory}" ]; then args+=(--memory "${memory}" --memory-swap "${memory}"); fi
   local started="${SECONDS}" drc=0
-  "${rt}" run --rm -i --pull=missing "${IMAGE}" bash -euo pipefail -c "${INNER}" bash "${mode}" \
+  "${rt}" "${args[@]}" "${IMAGE}" bash -euo pipefail -c "${INNER}" bash "${mode}" "${memory:+measure}" \
     <"${out_dir}/source.tar" >"${out_dir}/run.log" 2>&1 || drc=$?
   echo "container_exit=${drc}" >>"${out_dir}/meta.txt"
   echo "wall_seconds=$((SECONDS - started))" >>"${out_dir}/meta.txt"
@@ -488,6 +532,7 @@ do_run() {
   done
   "${rt}" image inspect --format '{{index .RepoDigests 0}}' "${IMAGE}" >>"${out_dir}/meta.txt" 2>/dev/null || true
   cat "${out_dir}/meta.txt"
+  grep -E -- "^${M} memory " "${out_dir}/run.log" || true
   local code=0
   judge_dir "${out_dir}" || code=$?
   exit "${code}"
