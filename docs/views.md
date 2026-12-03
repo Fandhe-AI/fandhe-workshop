@@ -15,8 +15,8 @@
 |---|---|---|
 | 7 種の綴りと、Step が宣言したビューから種類を決める規則 | 実装済み | `crates/web/src/artifact_view.rs`・`view_select.rs`・`crates/contract/src/view_kind.rs`（綴りの正） |
 | 綴りの検査（`E-VIEW-KIND-UNKNOWN`） | 実装済み（2026-11-03） | `crates/pack/src/view_kind.rs`・`crates/contract/src/view_kind.rs`・`crates/pack/tests/view_kind.rs` |
-| 7 種ごとの描画部品（ファイルツリー・文書・差分・タスクツリー・カード・チェック・アプリのデモ） | 結線済み（2026-11-05。#2062〜#2068）。製品は後の状態（`Phase::After`）の変種 (b) だけを出す | `engine_parts.rs` の `ArtifactPart::view`（種類の `match`）、`crates/web/src/product_rows.rs`（振り分け）、各 `*_view.rs` の `product_items`、`crates/web/tests/product_rows.rs` と `tests/data/product_view_html/*.html`、`tools/browser/choice-journey/review-request-*.json`・`task-breakdown*.json` |
-| 製品の画面が見せる左エリア | 種類ごとの行（読み方は 4 節の仮置き）。ファイルツリーは `dir`・`file` のラベルと補足、文書は題・状態・補足の 3 つの文字（`body: shown` のときは練習データの本文の区画も）、差分は行番号・記号つきの `pre`、タスクツリーはラベル・補足・状態のバッジ、カードはラベル・状態のバッジ・補足、チェックは記号つきの状態、アプリのデモは `kind` ごとのワイヤー。木の種類（ファイルツリー・タスクツリー）は入れ子の属性も付く。行の検査に通らない行は、経路だけの行（`path_rows`）に退く（fail-closed）。前後の切り替え（ART-2）の口は無く、変種 (a) は製品から呼ばれない。変化の印は行単位のまま（ART-17） | `engine_parts.rs`・`product_rows.rs`・`document_element_rows.rs`・`task_tree_product.rs`・`card_list_product.rs`・`file_tree_product.rs`・`diff_product.rs`・`check_list_product.rs`・`app_demo_product.rs`（いずれも `crates/web/tests/`） |
+| 7 種ごとの描画部品（ファイルツリー・文書・差分・タスクツリー・カード・チェック・アプリのデモ） | 結線済み（2026-11-05。#2062〜#2068）。製品は変種 (b) だけを出す | `engine_parts.rs` の `ArtifactPart::view`（種類の `match`）、`crates/web/src/product_rows.rs`（振り分け）、各 `*_view.rs` の `product_items`、`crates/web/tests/product_rows.rs` と `tests/data/product_view_html/*.html`、`tools/browser/choice-journey/review-request-*.json`・`task-breakdown*.json` |
+| 製品の画面が見せる左エリア | 種類ごとの行（読み方は 4 節の仮置き）。ファイルツリーは `dir`・`file` のラベルと補足、文書は題・状態・補足の 3 つの文字（`body: shown` のときは練習データの本文の区画も）、差分は行番号・記号つきの `pre`、タスクツリーはラベル・補足・状態のバッジ、カードはラベル・状態のバッジ・補足、チェックは記号つきの状態、アプリのデモは `kind` ごとのワイヤー。木の種類（ファイルツリー・タスクツリー）は入れ子の属性も付く。行の検査に通らない行は、経路だけの行（`path_rows`）に退く（fail-closed）。印が 1 つ以上ある間は、操作の前と後の切り替え（ART-2）が出る。「前」は印が付く前の行で、印も指せる行も無い（`docs/testing.md` の 5.583）。変種 (a) は製品から呼ばれない。変化の印は行単位のまま（ART-17） | `engine_parts.rs`・`product_rows.rs`・`document_element_rows.rs`・`task_tree_product.rs`・`card_list_product.rs`・`file_tree_product.rs`・`diff_product.rs`・`check_list_product.rs`・`app_demo_product.rs`（いずれも `crates/web/tests/`） |
 | 変種の使い分けの規則 | 7 種すべてが変種 (b)（D-108。2026-11-08。暫定）。製品の 7 種の `product_items` は (b) の関数だけを呼び、変種を選ぶ口（`VariantPolicy`）を製品は持たない。変種 (a) は代役の部品（`view_fixture`）の対照としてだけ残る。規則の下での ART-1〜ART-10 の再通しは 2026-11-30 に通った（`docs/testing.md` 5.566） | `artifact_view.rs` の `Variant::DEFAULT`・`crates/web/tests/artifact_view_binding_contract.rs`・各 `*_view.rs` の `product_items` |
 | 選択のボタン（ビューの切り替え） | `view_tabs` に従う（5 節）。既定の `all` は 7 種すべてを出して選べる | `view_select.rs`・`engine_parts.rs`（2026-10-25。TASK-481 1/2） |
 | `pack.left_pane` の画面への結線 | 結線済み（2026-10-25）。ホストが設定を読み、読めない設定は既定（`shown`・`all`）で動く | `host.rs`・`crates/web/tests/left_pane_view.rs`・`tools/browser/left-pane.test.mjs` |
@@ -24,7 +24,7 @@
 
 この文書の 2 節以降の「画面での見え方」は、契約と部品の実装に基づく説明です。結線の後の製品の画面で人が確かめたのは、第 2・第 3 教材が使う文書・タスクツリー・カードの 3 種だけです（#2060・#2080）。教材の書き方（宣言・検査）は結線の前後で変わりません。
 
-文書のビューは、他の 6 種と読み方が違います。製品は、世界状態の要素ごとの行（`document_view.rs` の `doc_element_item`）に題・状態・補足と本文の区画を出します。ブロックを行にする部品（`doc_item`・`doc_items`・変種 (a)）は製品から使いません。ブロックの行の識別子（文書の経路 + `#` + 位置）が、「指す」入力の宛先（世界状態の経路。6 節）と食い違い、対応が決まっていないためです（`docs/testing.md` の 5.111 の判断 4）。前後の切り替えの口も製品にはありません。
+文書のビューは、他の 6 種と読み方が違います。製品は、世界状態の要素ごとの行（`document_view.rs` の `doc_element_item`）に題・状態・補足と本文の区画を出します。ブロックを行にする部品（`doc_item`・`doc_items`・変種 (a)）は製品から使いません。ブロックの行の識別子（文書の経路 + `#` + 位置）が、「指す」入力の宛先（世界状態の経路。6 節）と食い違い、対応が決まっていないためです（`docs/testing.md` の 5.111 の判断 4）。操作の前と後の切り替えも、要素ごとの行で行います。
 
 ## 2. ビューの種類（7 種）
 

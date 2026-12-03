@@ -58,7 +58,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::addr::{Stamp, StepUid};
 use crate::event::{Cause, Event};
-use crate::world::Element;
+use crate::world::{Element, World};
 
 /// ログ 1 行。表示文字列は持たず、イベントへの位置だけを持つ。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -839,6 +839,21 @@ impl Projection {
     /// 変化の印。
     pub fn marks(&self) -> &[Mark] {
         &self.marks
+    }
+
+    /// 変化の印が付く前の世界状態。`world` のうち印の元にある経路だけを、最初の変更前の値へ戻す。
+    ///
+    /// `world` は、この `Projection` と同じログから導いた世界状態を渡す。印と同じ元（`pending`）から作るため、印の無い
+    /// 経路は `world` と同じで、印が 1 つも無ければ `world` と等しい。
+    pub fn world_before(&self, world: &World) -> World {
+        let mut out = world.clone();
+        for (path, (first, _)) in &self.pending {
+            match first {
+                Some(element) => out.insert(path.clone(), element.clone()),
+                None => out.remove(path),
+            };
+        }
+        out
     }
 
     /// 復習の項目。

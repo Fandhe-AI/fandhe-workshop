@@ -210,7 +210,7 @@ export function defineTamperSuite({ csp, part, controls }) {
         await page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k + 1, [RESTORE, n0]);
       };
       await journey(page, d, 'A', L, 'main/st-1-4', { chaptered: true, onStep });
-      await sweep(page, L, true, 'A2', [...BASE_ACTIONS, 'ui', 'restore-checkpoint'], [
+      await sweep(page, L, true, 'A2', [...BASE_ACTIONS, 'select-phase', 'ui', 'restore-checkpoint'], [
         { name: 'submit-input', selector: SUBMIT, cls: 'I' },
       ]);
       // 直前の送信の確認で積んだ履歴の保存（遅延して書かれる）が、候補の対照の click の前後に混ざらないよう待つ。
@@ -329,7 +329,7 @@ export function defineTamperSuite({ csp, part, controls }) {
         await page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k + 1, [RESTORE, n0]);
       };
       await journey(page, d, 'PA', L, 'main/st-1-4', { chaptered: true, observe: domObserver03(), onStep });
-      await sweep(page, L, false, 'PA2', [...BASE_ACTIONS, 'ui', 'restore-checkpoint'], [
+      await sweep(page, L, false, 'PA2', [...BASE_ACTIONS, 'select-phase', 'ui', 'restore-checkpoint'], [
         { name: 'submit-input', selector: SUBMIT, cls: 'I' },
       ]);
       await page.waitForTimeout(1500);

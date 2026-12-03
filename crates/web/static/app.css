@@ -517,6 +517,8 @@ button {
 @media (forced-colors: active) {
   [data-testid="view-select"] [data-selected="true"] { border-width: 2px; }
 }
+/* 操作の前と後の切り替え（#2390）。見た目は素のボタンのままで、行の点と字下げだけを外す。 */
+[data-testid="left-phase"] { margin: 0; padding: 0; list-style: none; }
 [data-testid="pane-tab"][aria-selected="true"] { border-width: 2px; }
 [data-testid="pane-tab"] + [data-testid="pane-tab"] { margin-left: 0.5rem; }
 /* 見えていない側に変化があったタブ（SHELL-5）。名前の「（変化あり）」に加え、点線の下線でも示す（色に頼らない）。 */

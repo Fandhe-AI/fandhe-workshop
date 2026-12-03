@@ -554,11 +554,11 @@ fn rounds_table_has_named_marks_that_open_the_touched_steps() {
         [
             "変化を見つける、1 周目、まだ",
             "変化を見つける、2 周目、選び直して正解",
-            "変化を見つける、3 周目、未回答",
             "変化を見つける、4 周目、未回答",
             "変化を見つける、5 周目、1 回で正解",
         ]
     );
+    assert_eq!(row.matches("記録なし").count(), 1, "触れていない 3 周目");
     assert_eq!(row.matches("<summary>").count(), 4, "{row}");
     assert_eq!(row.matches("<dt>左の変化</dt>").count(), 4, "{row}");
     assert!(
@@ -574,6 +574,44 @@ fn rounds_table_has_named_marks_that_open_the_touched_steps() {
         !h.contains("<table"),
         "周の始まりが無い教材では出さない: {h}"
     );
+}
+
+/// 途中から始めて飛ばした確認は、前の章の確認も含めて、同じ周の結果に数えない（#2399）。
+#[test]
+fn omitted_checks_do_not_change_the_mark_of_the_round() {
+    let mut ir = session().ir().clone();
+    ir.pack.round_starts = ["ch-next".to_owned()].into();
+    for n in &mut ir.nodes {
+        n.step.lo = vec!["LO-1".into()];
+        n.step.confirm = Some(serde_json::json!({ "kind": "answer" }));
+    }
+    let mut touched = step(
+        CheckMethod::Answer,
+        FirstAnswer::Correct,
+        Reselection::None,
+        0,
+    );
+    touched.step = StepUid("main/st-3".into());
+    // 章の途中から・先頭から・次の章の頭から始める。
+    for (start, next_chapter, want) in [
+        ("main/st-3", false, "1 回で正解"),
+        ("main/st-1", false, "まだ"),
+        ("main/st-3", true, "1 回で正解"),
+        ("main/st-1", true, "まだ"),
+    ] {
+        ir.starts[0].node = start.into();
+        if next_chapter {
+            let last = ir.nodes.iter_mut().find(|n| n.uid == "main/st-3").unwrap();
+            last.unit = "ch-later".into();
+        }
+        let (s, _) = Session::begun_at(ir.clone(), "s-1").unwrap();
+        let h = render(&review_screen(
+            Some(&s),
+            Some(&Ok(vec![touched.clone()])),
+            false,
+        ));
+        assert!(h.contains(&format!("LO-1、1 周目、{want}")), "{start}: {h}");
+    }
 }
 
 #[test]

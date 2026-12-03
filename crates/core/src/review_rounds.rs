@@ -3,7 +3,7 @@
 //! 呼び出し元は web の復習画面。返す文字列は教材に由来する未信頼の値で、HTML へのエスケープは web の責務である。
 //! 契約の版（`CONTRACT_VERSION`）の対象外。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::lo_check::CheckMethod;
@@ -26,8 +26,8 @@ pub struct ReviewRow {
 /// 1 周の確認の結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewRound {
-    /// その周の確認をまとめた結果。
-    pub outcome: FirstAnswerOutcome,
+    /// その周の確認をまとめた結果。数える確認が無ければ（記録なし）`None`。
+    pub outcome: Option<FirstAnswerOutcome>,
     /// その周の確認のうち、受講者が触れた Step。
     pub steps: Vec<StepUid>,
 }
@@ -59,16 +59,21 @@ fn chapter_rounds(ir: &Ir) -> BTreeMap<&str, usize> {
 /// 学習目標（教材に現れる順）ごとの結果を、受講者が触れた最後の周まで返す。
 ///
 /// `steps` は [`crate::review_content::review_content`] の結果。正誤を問わない承認だけの Step は数えない。
+/// 触れていない確認は、`omitted`（途中の開始で飛ばした Step か）が真のときと、その周のどの Step にも触れていないときは数えない。
 /// 周の始まりを書いていない教材では空を返す。
 #[must_use]
-pub fn review_rounds(ir: &Ir, steps: &[ReviewStep]) -> Vec<ReviewRow> {
+pub fn review_rounds(
+    ir: &Ir,
+    steps: &[ReviewStep],
+    omitted: impl Fn(&StepUid) -> bool,
+) -> Vec<ReviewRow> {
     if ir.pack.round_starts.is_empty() {
         return Vec::new();
     }
     let chapters = chapter_rounds(ir);
     let round_of = |uid: &str| chapters.get(round_anchor(ir, uid)?.unit.as_str()).copied();
-    let last = steps.iter().filter_map(|s| round_of(&s.step.0)).max();
-    let last = last.unwrap_or(0);
+    let seen: BTreeSet<_> = steps.iter().filter_map(|s| round_of(&s.step.0)).collect();
+    let last = seen.last().copied().unwrap_or(0);
     let mut rows: Vec<(&str, ReviewRow)> = Vec::new();
     for n in &ir.nodes {
         if check_method(&n.step).is_none_or(|m| m == CheckMethod::Approve) {
@@ -79,8 +84,13 @@ pub fn review_rounds(ir: &Ir, steps: &[ReviewStep]) -> Vec<ReviewRow> {
         };
         let touched = steps.iter().find(|s| s.step.0 == n.uid);
         let outcome = match touched.and_then(|s| s.check.as_ref()).map(classify) {
-            None => FirstAnswerOutcome::Unanswered,
-            Some(Ok(o)) => o,
+            None if touched.is_none()
+                && (!seen.contains(&round) || omitted(&StepUid(n.uid.clone()))) =>
+            {
+                None
+            }
+            None => Some(FirstAnswerOutcome::Unanswered),
+            Some(Ok(o)) => Some(o),
             Some(Err(_)) => continue,
         };
         for lo in &n.step.lo {
@@ -100,7 +110,10 @@ pub fn review_rounds(ir: &Ir, steps: &[ReviewStep]) -> Vec<ReviewRow> {
                 outcome,
                 steps: Vec::new(),
             });
-            cell.outcome = merge(cell.outcome, outcome);
+            cell.outcome = match (cell.outcome, outcome) {
+                (Some(a), Some(b)) => Some(merge(a, b)),
+                (a, b) => a.or(b),
+            };
             cell.steps.extend(touched.map(|s| s.step.clone()));
         }
     }

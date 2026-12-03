@@ -44,6 +44,7 @@ const LEFT_FILES: &[&str] = &[
     "diff_view.rs",
     "document_view.rs",
     "file_tree_view.rs",
+    "left_phase.rs",
     "product_rows.rs",
     "task_tree.rs",
     "tree_attrs.rs",

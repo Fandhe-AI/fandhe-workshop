@@ -170,7 +170,7 @@ pub fn path_depth(path: &str) -> u8 {
 /// `artifact_rows` の結果（経路の辞書順、印つき）と世界状態から、前後の組の行を作る。
 ///
 /// 印の出所を `world_rows` の 1 つにするため、`shown(Phase::After).mark` は `world_rows` の印と行ごとに必ず一致する。
-/// 製品は `Phase::Before` を出さず、前の中身は印を導くためだけに使う。`kind_of` は経路から行の種類を決める
+/// 前の中身は印を導くためだけに使う（製品の「前」は、前の世界状態を渡して `shown(Phase::After)` で描く）。`kind_of` は経路から行の種類を決める
 /// （差し替え口が決める）。空の経路など行の検査に通らないものは `Err` で返し、黙って落とさない。
 pub fn item_rows(
     world: &World,
