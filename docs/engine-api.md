@@ -231,3 +231,6 @@
 - 2026-11-17: エンジンが読める語彙の上限 `history_open::VOCAB_MAX` を 1.7 から 1.8 に上げ、IR の `Step` に任意の欄 `normal_speed`（真偽値。`false` は書き出さない）を足した（#1043・SHELL-26）。core の型・署名・直列化・世代の表は変わらず、core は欄を読まないため、文書の版・`CONTRACT_VERSION` は据え置いた。語彙 1.8 の履歴は開き、1.9 の履歴は `vocab_newer` で開かない
 - 2026-11-17: エンジンが読める語彙の上限 `history_open::VOCAB_MAX` を 1.8 から 1.9 に上げ、IR の `PackInfo` に任意の欄 `fast_forward`（真偽値。`false` は書き出さない）を足した（#1045・SHELL-25・SESS-3）。core の型・署名・直列化・世代の表は変わらず、core は欄を読まない（web が早送りの初期値に使う）ため、文書の版・`CONTRACT_VERSION` は据え置いた。語彙 1.9 の履歴は開き、1.10 の履歴は `vocab_newer` で開かない
 - 2026-11-25: エンジンの版（ルートの `[workspace.package]` の `version`。`version_record::ENGINE_VERSION`）を `0.0.0` から `0.1.0` に上げた（#2207）。`wait` の Step の処理中と受付（EP-1）で、同じ操作列を適用し直した結果が変わるため。`0.0.0` で保存した履歴は、同じ主版で開く側が新しい組として変換して開き、写しが合わなければ表示だけ（`replay_diverged`）になる（VER-4・#2246）。型・署名・世代の表は変えないため、文書の版・`CONTRACT_VERSION` は据え置いた
+- 2026-12-03: エンジンが読める語彙の上限 `history_open::VOCAB_MAX` を 1.9 から 1.10 に上げ、
+  IR の `PackInfo` に任意の欄 `round_starts`・`lo_titles`（空は書き出さない）を足した（#1102・REVIEW-11）。
+  core の型・署名・直列化・世代の表は変わらず、core は欄を読まないため、文書の版・`CONTRACT_VERSION` は据え置いた。語彙 1.10 の履歴は開き、1.11 の履歴は `vocab_newer` で開かない

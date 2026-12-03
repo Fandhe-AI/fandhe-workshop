@@ -178,6 +178,22 @@ fn ver4_content_patch_only_is_converted() {
     assert_eq!(o.state(), Some(&h.snapshot));
 }
 
+/// 周の印と学習目標の短い名前（語彙 v1.10）を足した教材でも、前の履歴は続きから開く（#1102）。
+#[test]
+fn ver4_round_fields_added_by_minor_are_converted() {
+    let old = ir_of(&base_json());
+    let h = envelope(&old, beyond_st1(&old));
+    let new = variant(|v| {
+        v["pack"]["version"] = json!("0.1.0");
+        v["pack"]["vocab"] = json!("1.10");
+        v["pack"]["round_starts"] = json!(["ch-2"]);
+        v["pack"]["lo_titles"] = json!({ "LO-1": "変化を見つける" });
+    });
+    let o = open(&new, &h);
+    assert_eq!(axes(&o), set(&["Content", "ContentHash", "Vocab"]));
+    assert_eq!(o.state(), Some(&h.snapshot));
+}
+
 #[test]
 fn ver4_vocab_declaration_is_converted() {
     let old = ir_of(&base_json());
@@ -325,7 +341,7 @@ fn fail_closed_for_versions_that_must_not_open() {
     check(&|h| h.versions.engine.clone_from(&newer_major), &ir);
     check(&|h| h.versions.engine.clone_from(&newer_patch), &ir);
     check(&|h| h.versions.ir_format = 3, &ir);
-    check(&|h| h.versions.vocab = "1.10".to_owned(), &ir);
+    check(&|h| h.versions.vocab = "1.11".to_owned(), &ir);
     check(&|h| h.versions.vocab = "x".to_owned(), &ir);
     // 開く側の教材の主版が違う。
     let major = variant(|v| v["pack"]["version"] = json!("1.0.0"));
@@ -591,7 +607,7 @@ fn ver7_view_only_order_follows_the_contract() {
         .insert(StepUid("main/st-1".to_owned()).root(), "改ざん".to_owned());
     view(&open(&major, &tampered), LoadReason::ContentMajor);
     // 「新しい」側は 3 種より先（厳密な試験は 3/3）。
-    let vocab = edited(&older, |h| h.versions.vocab = "1.10".to_owned());
+    let vocab = edited(&older, |h| h.versions.vocab = "1.11".to_owned());
     assert_closed(
         &open(&old, &vocab),
         Disposition::Refused,
@@ -704,10 +720,10 @@ fn ver7_vocab_newer_is_refused() {
         LoadReason::VocabNewer,
     );
     // 副版・主版が新しい。
-    refused(&open(&ir, &hv("1.10")), LoadReason::VocabNewer);
+    refused(&open(&ir, &hv("1.11")), LoadReason::VocabNewer);
     refused(&open(&ir, &hv("2.0")), LoadReason::VocabNewer);
     // 等しい版は開く側に入り、段 6 を通って写しと一致すれば変換して開く。
-    assert!(axes(&open(&ir, &hv("1.9"))).contains("Vocab"));
+    assert!(axes(&open(&ir, &hv("1.10"))).contains("Vocab"));
     // 数値の比較（文字列の辞書順ではない）。
     assert!(axes(&open_with_vocab_max(&ir, vocab(1, 10), &hv("1.9"))).contains("Vocab"));
     refused(
@@ -722,7 +738,7 @@ fn ver7_vocab_newer_on_the_opening_side_is_refused() {
     let h = envelope(&ir, within_st1(&ir));
     // 履歴は 1.0 のままで、開く側の語彙の版だけが上限を超える（作り物）。
     let mut opening = versions_of(&ir);
-    opening.vocab = "1.10".to_owned();
+    opening.vocab = "1.11".to_owned();
     let o = open_history(&ir, &opening, &OpeningCaps::current(), initial(), &h);
     refused(&o, LoadReason::VocabNewer);
 }
@@ -817,7 +833,7 @@ fn ver7_stage6_order_follows_history_load_order() {
     let mut h = edited(&base, |h| {
         h.versions.content = "x".to_owned();
         h.versions.ir_format = 3;
-        h.versions.vocab = "1.10".to_owned();
+        h.versions.vocab = "1.11".to_owned();
         h.versions.engine = "9.9.9".to_owned();
     });
     let mut got = Vec::new();
@@ -838,7 +854,7 @@ fn ver7_stage6_order_follows_history_load_order() {
     // 3 種は段 7（開始点）・段 8（写しの照合）より先に当たる。
     let no_start = edited(&base, |h| {
         h.start = "s-none".to_owned();
-        h.versions.vocab = "1.10".to_owned();
+        h.versions.vocab = "1.11".to_owned();
     });
     refused(&open(&ir, &no_start), LoadReason::VocabNewer);
     let mut tampered = edited(&base, |h| h.versions.engine = "9.9.9".to_owned());
@@ -859,7 +875,7 @@ fn refused_reasons_are_non_empty_and_classified() {
             ReasonKind::HistoryNewer(VersionAxis::IrFormat),
         ),
         (
-            open(&ir, &edited(&h, |h| h.versions.vocab = "1.10".to_owned())),
+            open(&ir, &edited(&h, |h| h.versions.vocab = "1.11".to_owned())),
             ReasonKind::HistoryNewer(VersionAxis::Vocab),
         ),
         (

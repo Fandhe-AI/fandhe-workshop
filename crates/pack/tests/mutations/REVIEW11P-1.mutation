@@ -1,0 +1,8 @@
+id: REVIEW11P-1
+package: fandhe-workshop-pack
+test: round_fields
+target: crates/contract/src/ir.rs
+find:     #[serde(skip_serializing_if = "BTreeSet::is_empty", default)]
+replace:     #[serde(default)]
+expect-fail: absent_or_empty_round_fields_keep_the_same_bytes_and_hash
+note: 空の `pack.round_starts` を IR に書き出す（使わない教材の IR が変わる）

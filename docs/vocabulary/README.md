@@ -13,7 +13,7 @@
 | 語の一覧と、語ごとの語彙の版 | `vocabulary.md` の 7 節 |
 | 名前つき拡張点の名前・種別・語彙の版 | `vocabulary.md` の 2 節 |
 | 語彙の版と拡張点の対応 | `vocabulary.md` の 8 節 |
-| 語彙 v1〜v1.3 の写し | 別にありません。`vocabulary.md` が v1〜v1.9 の全体を、語ごとの版つきで固定しています |
+| 語彙 v1〜v1.3 の写し | 別にありません。`vocabulary.md` が v1〜v1.10 の全体を、語ごとの版つきで固定しています |
 | 欄の名前・型・必須 | `docs/schema-format-b.md` |
 | 書き方の詳細 | `docs/pack-authoring.md` |
 | 拡張点を足す手続き | `docs/extension-point-procedure.md` |
@@ -57,6 +57,8 @@
 - `param_types`（v1.7、PACK-51）: `params` の引数ごとの型と範囲の宣言です。`type` は `bool`・`int`・`enum` で、`enum` は `values`、`int` は `min`・`max`（両端を含む）を書けます。宣言に合わない既定値と呼び出しの引数は `E-STRUCTURE` で拒否します。拡張点の番号は持たず、IR には載りません。書き方は `docs/pack-authoring.md` の「学習モジュールの呼び出し」を見てください
 - `normal_speed`（v1.8、SHELL-26）: Step の欄で、`true` なら、処理中の進行そのものが学習内容の Step として、早送りの設定にかかわらず通常の速さで動かす印です。省略と `false` は従来どおりです。`processing` を持たない Step に `true` を書くと `E-STRUCTURE` で拒否します。拡張点の番号は持たず、`vocab` コマンドは数えません。書き方は `docs/pack-authoring.md` にあります
 - `pack.fast_forward`（v1.9、SHELL-25）: 教材の欄で、`true` なら、教材を開いたときの早送りを入で始めます。省略と `false` は切です。受講者が切り替えた入・切は保存せず、読み込み直すとこの初期値に戻ります（SESS-3）。拡張点の番号は持たず、`vocab` コマンドは数えません。書き方は `docs/pack-authoring.md` にあります
+- `pack.round_starts`・`pack.lo_titles`（v1.10、REVIEW-11）: 次の周が始まる章の印と、学習目標の短い名前です。どちらも省略できます。
+  拡張点の番号は持たず、`vocab` コマンドは数えません。書き方は `docs/pack-authoring.md` にあります
 - `pack.vocab` 自体は宣言の欄で、語には数えません（PACK-31）
 
 ## 5. 足さないと決まっている語

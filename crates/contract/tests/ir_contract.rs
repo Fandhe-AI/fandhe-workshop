@@ -9,7 +9,7 @@
 //! `crates/pack/tests/ir_compat.rs`（`load_ir` の水準）が扱う。
 //! 試験では `unwrap` を使ってよい（失敗はそのまま試験の失敗になる）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use fandhe_workshop_contract::doc::{Block, Doc, Inline, TREE_VERSION};
@@ -41,6 +41,8 @@ fn pack() -> PackInfo {
         appearance: None,
         left_pane: None,
         fast_forward: false,
+        round_starts: BTreeSet::new(),
+        lo_titles: BTreeMap::new(),
     }
 }
 
@@ -347,7 +349,7 @@ fn explicit_defaults_equal_omitted() {
         json!({"id": "p", "title": "t", "version": "0", "ir_format": 1, "guidance": "A"}),
         json!({"id": "p", "title": "t", "version": "0", "ir_format": 1, "guidance": "A",
             "vocab": null, "guidance_levels": null, "profile": null, "appearance": null,
-            "left_pane": null, "fast_forward": false}),
+            "left_pane": null, "fast_forward": false, "round_starts": [], "lo_titles": {}}),
     );
     assert_default_equiv::<Node>(
         json!({"uid": "main/a", "scope": "main", "unit": "u", "step": {"id": "a", "title": "t"}}),

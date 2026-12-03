@@ -194,6 +194,7 @@ pub fn compile(pack: &LoadedPack) -> Result<Ir, Vec<Diagnostic>> {
     diags.extend(crate::guidance::check_do_levels(&pack.scopes));
     // `processing` の無い Step の `normal_speed` も IR に載せない（SHELL-26。語彙 v1.8）。
     diags.extend(crate::guidance::check_normal_speed(&pack.scopes));
+    diags.extend(crate::round_check::check_rounds(pack));
     // 引数の型と範囲の宣言（既定値を含む）の誤りも IR に載せない（PACK-51。TASK-71 2/3）。
     diags.extend(crate::param_check::check_param_types(&pack.scopes));
     // 拒否の分類の語（`rejections`・`defaults`・`on_reject`）を contract の 8 語で検査する（TASK-45）。
