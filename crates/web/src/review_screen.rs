@@ -420,21 +420,35 @@ fn rounds_table(s: &Source<'_>, steps: &[ReviewStep], rows: &[ReviewRow]) -> Nod
     )
 }
 
-/// 記録の始まりより前の章。記録の始まりは、ログの先頭の開始で決まる。
-fn earlier_chapters<'a>(s: &'a Source<'_>) -> BTreeSet<&'a str> {
-    let ir = s.ir;
+/// 記録の始まりの Step。ログの先頭の開始で決まる。
+fn began_at<'a>(s: &Source<'a>) -> Option<&'a str> {
     let Some(Event::Begun { start, .. }) = s.state.log.first() else {
-        return BTreeSet::new();
+        return None;
     };
-    let began = ir.starts.iter().find(|x| &x.id == start);
-    let Some((began, _)) = began.and_then(|x| top_position(ir, &x.node)) else {
-        return BTreeSet::new();
-    };
-    let chapters = ir.nodes.iter().filter(|n| n.scope == "main");
-    chapters
-        .map(|n| n.unit.as_str())
-        .take_while(|c| *c != began)
-        .collect()
+    let start = s.ir.starts.iter().find(|x| &x.id == start)?;
+    Some(&start.node)
+}
+
+/// 記録の始まりより前に章があるか。
+fn lacks_earlier_chapters(ir: &Ir, began: &str) -> bool {
+    let first = ir.nodes.iter().find(|n| n.scope == "main");
+    top_position(ir, began).is_some_and(|(c, _)| first.is_some_and(|n| n.unit != c))
+}
+
+/// 教材の中の順。章の Step から `uid` まで、呼び出しの Step をたどった位置の列で、展開した Step も比べられる。
+fn order_of<'a>(ir: &'a Ir, mut uid: &'a str) -> Option<Vec<usize>> {
+    let mut order = Vec::new();
+    // たどる回数の上限。循環する IR でも止まる。
+    for _ in 0..=ir.instances.len() {
+        let (i, node) = ir.nodes.iter().enumerate().find(|(_, n)| n.uid == uid)?;
+        order.insert(0, i);
+        if node.scope == "main" {
+            return Some(order);
+        }
+        let instance = ir.instances.iter().find(|x| x.id == node.scope)?;
+        uid = instance.caller.as_deref()?;
+    }
+    None
 }
 
 /// 今の章の最初の項目の位置。
@@ -493,8 +507,8 @@ fn message(words: &str) -> Vec<Node> {
 /// 周ごとの表・凡例と、Step の枠の並び。
 fn step_list(s: &Source<'_>, steps: &[ReviewStep], from_chapter_end: bool) -> Vec<Node> {
     let mut body = Vec::new();
-    let earlier = earlier_chapters(s);
-    if !earlier.is_empty() {
+    let began = began_at(s);
+    if began.is_some_and(|b| lacks_earlier_chapters(s.ir, b)) {
         body.push(el("p", vec![], vec![text("これより前の記録はありません")]));
     }
     let legend = el(
@@ -502,9 +516,13 @@ fn step_list(s: &Source<'_>, steps: &[ReviewStep], from_chapter_end: bool) -> Ve
         vec![("class", "sh-review-legend")],
         MARKS.into_iter().map(mark_node).collect(),
     );
+    let began = began.and_then(|b| order_of(s.ir, b));
+    let before_began = |uid: &str| {
+        let order = order_of(s.ir, uid);
+        order.zip(began.as_ref()).is_some_and(|(o, b)| o < *b)
+    };
     let rows = review_rounds(s.ir, steps, |uid| {
-        is_omitted(s, uid)
-            || top_position(s.ir, &uid.0).is_some_and(|(c, _)| earlier.contains(c.as_str()))
+        is_omitted(s, uid) || before_began(&uid.0)
     });
     body.push(if rows.is_empty() {
         legend

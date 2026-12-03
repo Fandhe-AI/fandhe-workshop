@@ -25,6 +25,7 @@ use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::Element;
 use fandhe_workshop_core::{lo_first_answer, lo_self_reliant, load_ir, Session};
+use fandhe_workshop_pack::compile::compile_dir;
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
@@ -618,6 +619,47 @@ fn omitted_checks_do_not_change_the_mark_of_the_round() {
             false,
         ));
         assert!(h.contains(&format!("LO-1、1 周目、{want}")), "{start}: {h}");
+    }
+}
+
+/// 展開した確認も、記録の始まりより前なら数えない。始まりより後と、先頭から始めたときは数える（#2402）。
+#[test]
+fn expanded_checks_before_the_start_do_not_change_the_mark_of_the_round() {
+    let pack = "module-reuse-rounds/test-data/pack";
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+    let mut ir = load_ir(&compile_dir(&dir.join(pack)).unwrap()).unwrap();
+    ir.pack.round_starts = ["ch-round2".to_owned()].into();
+    let mut touched = step(
+        CheckMethod::Answer,
+        FirstAnswer::Correct,
+        Reselection::None,
+        0,
+    );
+    touched.step = StepUid("issue-to-merge@round1/st-6-1".into());
+    for (start, other, want) in [
+        ("main/r1-impl", "idea-cycle@round1/st-2-1", "1 回で正解"),
+        (
+            "issue-to-merge@round1/st-6-1",
+            "idea-cycle@round1/st-2-1",
+            "1 回で正解",
+        ),
+        ("main/r1-impl", "issue-to-merge@round1/st-7-1", "まだ"),
+        ("main/r1-idea", "idea-cycle@round1/st-2-1", "まだ"),
+    ] {
+        for n in &mut ir.nodes {
+            n.step.lo.clear();
+            if n.uid == other || n.uid == touched.step.0 {
+                n.step.lo = vec!["LO-X".into()];
+                n.step.confirm = Some(serde_json::json!({ "kind": "answer" }));
+            }
+        }
+        let first = ir.starts.iter_mut().find(|s| s.id == "s-r1").unwrap();
+        first.node = start.into();
+        let (s, _) = Session::begun_at(ir.clone(), "s-r1").unwrap();
+        let steps = Ok(vec![touched.clone()]);
+        let h = render(&review_screen(Some(&s), Some(&steps), false));
+        let want = format!("LO-X、1 周目、{want}");
+        assert!(h.contains(&want), "{start} {other}: {want}");
     }
 }
 
