@@ -128,11 +128,16 @@ fn changed(changes: Vec<(&str, Option<Element>, Option<Element>)>) -> ReviewStep
 
 /// 左の変化の枠の一覧ごとの、見出し（前・後）と行の HTML。
 fn lists(h: &str) -> Vec<(&str, Vec<&str>)> {
-    h.split("<small>")
-        .filter_map(|part| part.split_once("</small><ul "))
-        .map(|(name, rest)| {
+    h.split("<dd><div>")
+        .skip(1)
+        .map(|part| {
+            let (name, rest) = part.split_once("<ul ").unwrap();
+            let name = name.trim_start_matches("<small>");
             let ul = rest.split_once("</ul></div>").unwrap().0;
-            (name, ul.split("<li ").skip(1).collect())
+            (
+                name.trim_end_matches("</small>"),
+                ul.split("<li ").skip(1).collect(),
+            )
         })
         .collect()
 }
@@ -166,7 +171,7 @@ fn left_changes_are_drawn_with_the_left_view_before_and_after() {
 
     let h = html_in(&s, changed(vec![("a", None, element("甲", "新規"))]));
     let names: Vec<_> = lists(&h).iter().map(|(n, _)| *n).collect();
-    assert_eq!(names, ["後"], "前が無ければ後だけ: {h}");
+    assert_eq!(names, [""], "前が無ければ見出しの無い一覧が 1 つ: {h}");
 }
 
 /// 左のビューで前と後の違いが見えない変化と、行を出さない教材・アプリのデモは、文字で出す。
@@ -405,7 +410,9 @@ fn empty_frames_say_so_and_untrusted_text_is_escaped() {
     let h = html(s.clone());
     assert!(!h.contains("<img"), "{h}");
     assert!(h.contains("未着手 → 完了"), "{h}");
-    assert!(h.contains("選んだ答え: "), "{h}");
+    let choice = r#"<span class="sh-review-name">選んだ答え: </span>c-1"#;
+    assert!(h.contains(choice), "種類は読み上げにだけ出す: {h}");
+    assert!(h.contains("<small>Step 1 / "), "章の ID は出さない: {h}");
     assert_eq!(h.matches("&lt;img").count(), 2, "{h}");
 
     let h = html_in(&session_with("card_list", "shown"), s);

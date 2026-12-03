@@ -115,7 +115,7 @@ for (const csp of [true, false]) {
         await openReview(page);
         const bodies = page.locator(`[data-testid="review-screen"] ${BODY}`);
         await bodies.first().waitFor();
-        assert.deepEqual(await bodies.evaluateAll((els) => els.map((el) => el.closest('div:has(> small)').querySelector('small').textContent)), ['後', '前', '後']);
+        assert.deepEqual(await bodies.evaluateAll((els) => els.map((el) => el.closest('div:has(> small)')?.querySelector('small').textContent)), [undefined, '前', '後']);
         for (const [i, want] of [draft, draft, second].entries()) assert.deepEqual(await bodies.nth(i).evaluate(looks), want, `復習の本文 ${i}`);
         assert.equal(await page.locator('[data-testid="review-screen"] [data-action]').count(), 0, '復習の行は指せない');
         for (const width of [360, 1280]) {
