@@ -406,6 +406,7 @@ pub(crate) fn draft_snapshot() -> Option<(usize, bool, String)> {
 /// 下書きの欄・送信ボタンのセレクタ（`hello.rs` の `data-testid` と対応する）。
 const DRAFT_SELECTOR: &str = "[data-testid=\"draft-input\"]";
 const SELECTED_TAB_SELECTOR: &str = "[role=\"tab\"][aria-selected=\"true\"]";
+const REVIEW_TOGGLE_SELECTOR: &str = "[data-testid=\"review-toggle\"]";
 const SUBMIT_SELECTOR: &str = "[data-testid=\"submit-input\"]";
 /// Step に入ったときにフォーカスを置く右の主操作。先に見つかったものを使う（[`on_step_focus_request`]）。
 const MAIN_OP_SELECTORS: [&str; 3] = [
@@ -835,6 +836,10 @@ pub(crate) fn mount_host(root_id: &str, mut host: EngineHost) -> Result<(), JsVa
         host.set_composing_probe(Box::new(is_composing));
         host.set_pane_focus_request(Box::new(on_pane_focus_request));
         host.set_step_focus_request(Box::new(on_step_focus_request));
+        // 復習画面を Esc で閉じたら、開閉のボタンへフォーカスを戻す（#1096）。
+        host.set_review_focus_request(Box::new(|| {
+            schedule_focus(&[REVIEW_TOGGLE_SELECTOR], false)
+        }));
         host.set_save_request(Box::new(on_save_request));
         host.set_save_cancel(Box::new(on_save_cancel));
         // 書き出しの URL は `blob:`（履歴の中身を URL に載せない。SAVE-16）。drop で破棄する。作れなければリンクを出さない。

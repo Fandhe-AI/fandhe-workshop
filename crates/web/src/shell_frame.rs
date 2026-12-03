@@ -34,6 +34,7 @@ use crate::a11y::{PaneTab, PANE_ROLE_BIND, TABLIST_LABEL, TABLIST_TESTID, TAB_TE
 use crate::artifact_view::{ACTION_ATTR, PAYLOAD_ATTR};
 use crate::list_policy::keyed_view_or_notice;
 use crate::parts::{FieldKind, PartField, PartKind};
+use crate::review_screen::ACTION_TOGGLE_REVIEW;
 use crate::shell::{PaneMount, StepPosition, TopSection, MOCK_LABEL};
 
 /// タブのクリック（と Enter・Space による click）の action 名。payload は [`PaneTab::id`] の完全一致だけを受ける。
@@ -288,6 +289,15 @@ pub const TOP_PLACE_FIELD: PartField = PartField {
     kind: FieldKind::KeyedList,
 };
 
+/// 復習画面の開閉のボタンの `data-testid`（0 か 1 個）。
+pub const REVIEW_TOGGLE_TESTID: &str = "review-toggle";
+
+/// 復習画面を開くボタンの文言。
+pub const REVIEW_OPEN_LABEL: &str = "復習";
+
+/// 復習画面から戻るボタンの文言。
+pub const REVIEW_CLOSE_LABEL: &str = "教材に戻る";
+
 /// 位置の文字。章の ID と「Step M / K」を全角空白 1 つで区切る（D-72 の例 `CH-1　Step 3 / 6`）。Step の ID は出さない。
 pub fn position_label(chapter: &str, p: StepPosition) -> String {
     format!("{chapter}\u{3000}Step {} / {}", p.m(), p.k())
@@ -295,13 +305,15 @@ pub fn position_label(chapter: &str, p: StepPosition) -> String {
 
 /// 上部の教材名・位置（TASK-524。SHELL-8・D-72）。呼び出し元は `host::EngineHost::view` で、[`top_bar`] の `rest` に渡す。
 ///
-/// registry の外の keyed list で、項目は 0〜2 件（教材名・位置）。親は常に描き、項目の出し入れと差し替えだけで表す
+/// registry の外の keyed list で、項目は 0〜3 件（教材名・位置・復習の開閉のボタン）。親は常に描き、項目の出し入れと差し替えだけで表す
 /// （要素の同一性・全再描画の回避。FEND-3・FEND-15）。値は文字ノードにだけ入れ、`RawHtml` を使わない（教材由来の値）。
 /// 位置は導けないときに出さない（`shell::check_position` の違反を作らない）。
+/// `review` は復習画面を開いているかで、`None` はボタンを出さない。ボタンは鍵を固定し、開閉でフォーカスを保つ。
 pub fn top_place_list(
     title: Option<&str>,
     pack_id: &str,
     pos: Option<(&str, StepPosition)>,
+    review: Option<bool>,
 ) -> Node {
     let mut items = Vec::new();
     if let Some(t) = title {
@@ -331,6 +343,24 @@ pub fn top_place_list(
                     (ka, kv.as_str()),
                 ],
                 vec![text(&label)],
+            ),
+        ));
+    }
+    if let Some(open) = review {
+        items.push((
+            "review".to_owned(),
+            el(
+                "button",
+                vec![
+                    ("type", "button"),
+                    ("data-testid", REVIEW_TOGGLE_TESTID),
+                    (ACTION_ATTR, ACTION_TOGGLE_REVIEW),
+                ],
+                vec![text(if open {
+                    REVIEW_CLOSE_LABEL
+                } else {
+                    REVIEW_OPEN_LABEL
+                })],
             ),
         ));
     }

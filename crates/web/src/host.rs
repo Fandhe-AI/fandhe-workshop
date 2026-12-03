@@ -80,6 +80,7 @@ use fandhe_workshop_core::history_export::{bytes_include_unsent_draft, export_by
 use fandhe_workshop_core::history_limit;
 use fandhe_workshop_core::history_load::load_session;
 use fandhe_workshop_core::history_open::OpeningCaps;
+use fandhe_workshop_core::history_replay::ReplayError;
 use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::ir_load::IrLoadError;
 use fandhe_workshop_core::learner_os::LearnerOs;
@@ -115,6 +116,7 @@ use crate::live_region::{LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use crate::next_chapter::{next_chapter, next_chapter_list, NextChapter, NEXT_CHAPTER_FIELD};
 use crate::parts::{FieldKind, PartKind, PartRegistry};
 use crate::profile::{InputField, LeftPane};
+use crate::review_screen::{review_screen, REVIEW_SCREEN_FIELD};
 use crate::secret_notice::{unacknowledged, SECRET_CHOICE_FIELD, SECRET_NOTICE_FIELD};
 use crate::shell_frame::TOP_PLACE_FIELD;
 use crate::shell_frame::{
@@ -129,6 +131,7 @@ use crate::tick_schedule::next_tick;
 use crate::view_only_notice::VIEW_ONLY_NOTICE_FIELD;
 use crate::view_select::{self, ViewChoice};
 use fandhe_workshop_contract::profile::InputFieldMode;
+use fandhe_workshop_core::review_content::{review_content, ReviewStep};
 use fandhe_workshop_core::secret_scan::{shapes_of, Finding, SecretShape};
 
 /// 部品が読む表示用の値。読み出しの口だけを持ち、可変の口は持たない。
@@ -334,6 +337,8 @@ pub enum HostAction {
     OpenHint,
     /// 早送りの入・切の切り替え（`toggle-fast-forward`。SHELL-24。TASK-540 1/2）。処理中でなくても切り替えられ、`ops`・履歴・保存先には書かない（D-54）。
     ToggleFastForward,
+    /// 復習画面の開閉（`toggle-review`。REVIEW-13）。表示の状態だけを変え、`ops`・履歴・保存先には書かない。
+    ToggleReview,
     /// チェックポイントの一覧のページ送り（`checkpoint-page`。FEND-22）。payload は正規形のページ番号で、ページ数との照合は `update` が行う。
     CheckpointPage(usize),
     /// 960px 未満のタブのクリック（`select-pane`。TASK-517 2/2）。表示の状態だけを変える。
@@ -926,6 +931,8 @@ pub struct EngineHost {
     pane_focus_request: Option<DraftSyncRequest>,
     /// Step に入ったとき、右の主操作へフォーカスを移す要求の通知先。未設定なら通知しない（TASK-379 の決定。TASK-457）。
     step_focus_request: Option<DraftSyncRequest>,
+    /// 復習画面を Esc で閉じたとき、開閉のボタンへフォーカスを戻す要求の通知先。未設定なら通知しない。
+    review_focus_request: Option<DraftSyncRequest>,
     /// この `update` の中で Step に入ったか（`step_engine` と `install_recorded` が立てる。spec の D-119）。
     step_entered: bool,
     /// 履歴が変わったときの通知先（変更の後の遅延保存。TASK-318）。未設定なら通知しない。
@@ -990,6 +997,8 @@ pub struct EngineHost {
     /// 【推論】`Control::Begin` と `start` からの初期状態の構築（TASK-217・TASK-294）が入るまでは、
     /// 組み立て時の状態を出発点にする。
     initial: Option<SessionState>,
+    /// 復習画面の中身。開いた時点で 1 回だけ導き、閉じている間は `None`。
+    review: Option<Result<Vec<ReviewStep>, ReplayError>>,
     /// 直近に `ops` へ記録した下書き。入力欄の値がこれと違うときだけ、下書きを記録する（未操作の入力欄は記録しない）。
     draft_recorded: String,
     /// 保存を止める印。起動時に保存済みの履歴を開けなかった（上書きすると失う）、または読めなかったときに立てる（fail-closed）。
@@ -1088,6 +1097,7 @@ impl EngineHost {
             draft_select_pending: false,
             pane_focus_request: None,
             step_focus_request: None,
+            review_focus_request: None,
             step_entered: false,
             save_request: None,
             save_cancel: None,
@@ -1119,6 +1129,7 @@ impl EngineHost {
             first_save_hinted: false,
             command_prefix: None,
             initial: None,
+            review: None,
             draft_recorded: String::new(),
             save_blocked: false,
             view_only_bytes: None,
@@ -1210,6 +1221,7 @@ impl EngineHost {
                 || f.name == HINT_OPS_FIELD.name
                 || f.name == FAST_FORWARD_FIELD.name
                 || f.name == TOP_PLACE_FIELD.name
+                || f.name == REVIEW_SCREEN_FIELD.name
                 || f.name == STEP_BODY_FIELD.name
                 || f.name == EXPORT_RESULT_FIELD.name
                 || f.name == LIVE_RESPONSE_FIELD.name
@@ -1267,6 +1279,7 @@ impl EngineHost {
             draft_select_pending: false,
             pane_focus_request: None,
             step_focus_request: None,
+            review_focus_request: None,
             step_entered: false,
             save_request: None,
             save_cancel: None,
@@ -1298,6 +1311,7 @@ impl EngineHost {
             first_save_hinted: false,
             command_prefix: d.command_prefix,
             initial,
+            review: None,
             draft_recorded: String::new(),
             save_blocked: false,
             view_only_bytes: None,
@@ -1731,6 +1745,11 @@ impl EngineHost {
     /// Step に入った `update` の末尾から呼ばれ、Runtime にも App にも触れてはならない。
     pub fn set_step_focus_request(&mut self, f: DraftSyncRequest) {
         self.step_focus_request = Some(f);
+    }
+
+    /// 復習画面を Esc で閉じたとき、開閉のボタンへフォーカスを戻す通知先を結ぶ。閉じる `update` の中から呼ばれ、Runtime にも App にも触れてはならない。
+    pub fn set_review_focus_request(&mut self, f: DraftSyncRequest) {
+        self.review_focus_request = Some(f);
     }
 
     /// 拒否で残した下書きを、まだ選択するべきか。glue が選択の直前に読む（読み取り専用）。
@@ -2585,6 +2604,8 @@ impl EngineHost {
             self.live_response = (0, String::new());
             self.dirty.push(LIVE_RESPONSE_FIELD.name);
         }
+        // 復習画面も前の履歴のものなので閉じる。
+        self.close_review();
         // タブの変化の印も前の履歴のもの（SHELL-5）。この action の前後の比較もしない（`update`）。
         self.clear_pane_marks();
         self.pane_baseline_reset = true;
@@ -3002,6 +3023,11 @@ impl EngineHost {
         let hint_before = self.hint_offer();
         let ff_before = self.fast_forward_offer();
         self.model.view_only = Some(code);
+        // 復習は表示だけの間は出さない。`update` を経由しない切り替えでも、出ていた画面とボタンを消す。
+        self.close_review();
+        if !self.dirty.contains(&TOP_PLACE_FIELD.name) {
+            self.dirty.push(TOP_PLACE_FIELD.name);
+        }
         self.view_only_has_draft = bytes_include_unsent_draft(&bytes);
         self.view_only_bytes = Some(bytes);
         self.clear_export_result();
@@ -3049,18 +3075,42 @@ impl EngineHost {
             .current
             .as_ref()
             .and_then(|uid| crate::top_position::top_position(ir, &uid.0));
-        Some((ir.pack.title.clone(), ir.pack.id.clone(), pos))
+        let review = self
+            .model
+            .view_only
+            .is_none()
+            .then_some(self.review.is_some());
+        Some((ir.pack.title.clone(), ir.pack.id.clone(), pos, review))
+    }
+
+    /// 復習画面を開く。session が無いときは何もしない。
+    fn open_review(&mut self) {
+        let (Some(rec), Some(initial)) = (self.model.recorded.as_ref(), self.initial.as_ref())
+        else {
+            return;
+        };
+        let ir = rec.session().ir();
+        self.review = Some(review_content(ir, initial.clone(), rec.ops()));
+        self.dirty.push(REVIEW_SCREEN_FIELD.name);
+    }
+
+    /// 復習画面を閉じる。閉じているときは何もしない。
+    fn close_review(&mut self) {
+        if self.review.take().is_some() {
+            self.dirty.push(REVIEW_SCREEN_FIELD.name);
+        }
     }
 
     /// [`Self::top_place`] を描く keyed list。session が無いときは項目 0 件。
     fn top_place_node(&self) -> Node {
         match self.top_place() {
-            Some((title, id, pos)) => crate::shell_frame::top_place_list(
+            Some((title, id, pos, review)) => crate::shell_frame::top_place_list(
                 Some(title.as_str()),
                 &id,
                 pos.as_ref().map(|(c, p)| (c.as_str(), *p)),
+                review,
             ),
-            None => crate::shell_frame::top_place_list(None, "", None),
+            None => crate::shell_frame::top_place_list(None, "", None, None),
         }
     }
 
@@ -3483,8 +3533,13 @@ fn keeps_text(j: &Judgment) -> bool {
     )
 }
 
-/// 上部の教材名・教材の ID・位置。前後で比べて dirty を積むための値。
-type TopPlace = (String, String, Option<(String, crate::shell::StepPosition)>);
+/// 上部の教材名・教材の ID・位置・復習画面を開いているか。前後で比べて dirty を積むための値。
+type TopPlace = (
+    String,
+    String,
+    Option<(String, crate::shell::StepPosition)>,
+    Option<bool>,
+);
 
 impl Component for EngineHost {
     type Action = HostAction;
@@ -3581,6 +3636,14 @@ impl Component for EngineHost {
                 self.secret_discard_read(ok, generation)
             }
             HostAction::Input(HelloAction::Submit) => self.submit(),
+            // 復習画面の Esc は閉じるだけで、停止・取り消しを core へ送らない。
+            // フォーカスのある本文ごと消えるため、残るボタンへ戻させる。
+            HostAction::Input(HelloAction::Esc) if self.review.is_some() => {
+                self.close_review();
+                if let Some(f) = self.review_focus_request.as_ref() {
+                    f();
+                }
+            }
             HostAction::Input(HelloAction::Esc) => {
                 let busy = self.is_busy();
                 let composing = self.composing_marker();
@@ -3669,6 +3732,8 @@ impl Component for EngineHost {
                     }
                 }
             }
+            HostAction::ToggleReview if self.review.is_some() => self.close_review(),
+            HostAction::ToggleReview => self.open_review(),
             HostAction::CheckpointPage(page) => {
                 if let Some(page) =
                     crate::checkpoint_ops::page_target(&self.checkpoint_offer(), page)
@@ -3937,6 +4002,8 @@ impl Component for EngineHost {
                     .is_some_and(ExportShown::draft_notice),
             ),
             history_ops(shown.as_ref()),
+            // 復習画面は tablist・panes より前に置く（開いている間、後ろの 2 つを CSS が隠す）。
+            review_screen(self.model.session(), self.review.as_ref()),
             tablist,
             panes,
         ];
@@ -4047,6 +4114,9 @@ impl Component for EngineHost {
         }
         if name == crate::fast_forward_ops::ACTION_TOGGLE_FAST_FORWARD {
             return payload.is_empty().then_some(HostAction::ToggleFastForward);
+        }
+        if name == crate::review_screen::ACTION_TOGGLE_REVIEW {
+            return payload.is_empty().then_some(HostAction::ToggleReview);
         }
         if name == crate::checkpoint_ops::ACTION_CHECKPOINT_PAGE {
             return crate::checkpoint_ops::parse_page_payload(payload)
