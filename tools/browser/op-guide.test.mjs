@@ -28,7 +28,7 @@ const GUIDE = '[data-testid="op-guide"]';
 const HINT = '[data-testid="key-hint"]';
 const SELECT = '[data-testid="os-select"]';
 // 説明は 1 キー 1 項目の一覧（#2295）。textContent は項目の文字をそのままつなげたものになる。
-const OPS = 'Enter: 送信Shift+Enter: 改行Tab: 補完Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し';
+const OPS = 'Enter: 送信Shift+Enter: 改行Tab: 補完Esc: 停止・取り消し';
 const TEXT = {
   mac: `${OPS}コピー: Cmd+C貼り付け: Cmd+V`,
   windows: `${OPS}コピー: Ctrl+C貼り付け: Ctrl+V`,

@@ -199,8 +199,7 @@ fn 本文は見出し_一覧_表の構造を保ち外部の画像は出ない() 
 }
 
 #[test]
-fn 題は見出しにせず_本文の_h1_が_step_の最初の見出しになる() {
-    // 教材の本文は `# 題` で始まることが多い。題を見出しにすると同じ題を h2・h1 の順で 2 回聞く（#2292）。
+fn 題が_step_の最初の見出しで_題と同じ本文の先頭の見出しは描かない() {
     let mut v = ir_json();
     let title = v["nodes"]
         .as_array()
@@ -209,49 +208,58 @@ fn 題は見出しにせず_本文の_h1_が_step_の最初の見出しになる
         .find(|n| n["uid"] == UID)
         .unwrap()["step"]["title"]
         .clone();
-    let body = json!({"version":1,"blocks":[
-        {"t":"heading","level":1,"children":[{"t":"text","text":title}]},
-        {"t":"paragraph","children":[{"t":"text","text":"本文"}]}
-    ]});
-    set_node(&mut v, UID, |n| n["body_doc"] = body);
-    let view = host(load(&v), UID, GuidanceLevel::A).view();
-    assert_frame_ok(&view);
-    let t = only(&view, "step-title").expect("題が出る");
-    assert!(
-        matches!(t, Node::Element { tag, .. } if *tag == "p"),
-        "題は p"
-    );
-    let sec = only(&view, "step-text").expect("区画");
-    let heads: usize = ["h1", "h2", "h3", "h4", "h5", "h6"]
-        .iter()
-        .map(|h| count_tag(sec, h))
-        .sum();
-    assert_eq!(
-        (count_tag(sec, "h1"), heads),
-        (1, 1),
-        "見出しは本文の h1 だけ"
-    );
-    // 題と同じ見出しは、見出しのまま見た目からだけ隠す（#2365）。違う文字・リンク入り・先頭でない見出しは隠さない。
-    let head = &kids(only(&view, "step-body").expect("本文"))[0];
-    assert_eq!(attr(head, "class"), Some("sh-same-title"));
     let same = json!({"t":"heading","level":1,"children":[{"t":"text","text":title}]});
-    for blocks in [
-        json!([{"t":"heading","level":1,"children":[{"t":"text","text":"別の見出し"}]}]),
-        json!([{"t":"heading","level":1,"children":[
-            {"t":"link","href":"a.html","children":[{"t":"text","text":title}]}]}]),
-        json!([{"t":"paragraph","children":[{"t":"text","text":"前置き"}]}, same]),
+    let para = json!({"t":"paragraph","children":[{"t":"text","text":"本文"}]});
+    // (本文, 見出しの数)。違う文字・リンク入り・先頭でない見出しは残す。
+    for (blocks, heads) in [
+        (json!([same, para]), 1),
+        (
+            json!([{"t":"heading","level":1,"children":[{"t":"text","text":"別の見出し"}]}]),
+            2,
+        ),
+        (
+            json!([{"t":"heading","level":1,"children":[
+                {"t":"link","href":"a.html","children":[{"t":"text","text":title}]}]}]),
+            2,
+        ),
+        (json!([para, same]), 2),
     ] {
         let mut v = ir_json();
         set_node(&mut v, UID, |n| {
             n["body_doc"] = json!({"version":1,"blocks":blocks})
         });
         let view = host(load(&v), UID, GuidanceLevel::A).view();
-        let body = only(&view, "step-body").expect("本文");
-        assert_eq!(count_tag(body, "h1"), 1);
-        assert!(kids(body).iter().all(|n| attr(n, "class").is_none()));
+        assert_frame_ok(&view);
+        let t = only(&view, "step-title").expect("題が出る");
+        assert!(matches!(t, Node::Element { tag: "h1", .. }));
+        assert_eq!(count_tag(only(&view, "step-text").unwrap(), "h1"), heads);
+        // 達成して入った直後でない Step には知らせが出ない。
+        assert!(only(&view, "step-achieved").is_none());
     }
-    // 達成して入った直後でない Step には知らせが出ない。
-    assert!(only(&view, "step-achieved").is_none());
+    // 題と同じ見出しだけの本文では、空の「解説」を出さない。
+    set_node(&mut v, UID, |n| {
+        n["body_doc"] = json!({"version":1,"blocks":[same]})
+    });
+    let view = host(load(&v), UID, GuidanceLevel::A).view();
+    assert!(only(&view, "step-more").is_none());
+}
+
+#[test]
+fn 本文は解説に畳まれ_do_の無い_step_だけ最初から開く() {
+    let mut v = ir_json();
+    set_node(&mut v, UID, |n| n["body_doc"] = doc("本文"));
+    let open = |v: &Value| {
+        let view = host(load(v), UID, GuidanceLevel::A).view();
+        let more = only(&view, "step-more").expect("解説");
+        assert!(matches!(more, Node::Element { tag: "details", .. }));
+        assert!(only(more, "step-body").is_some());
+        attr(more, "open").is_some()
+    };
+    assert!(!open(&v));
+    set_node(&mut v, UID, |n| {
+        n["step"].as_object_mut().unwrap().remove("do");
+    });
+    assert!(open(&v));
 }
 
 #[test]

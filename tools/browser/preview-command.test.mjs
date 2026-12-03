@@ -85,7 +85,7 @@ async function withPreviewPage(packDir, query, fn) {
     try {
       await page.goto(srv.url + query);
       await waitMounted(page);
-      await page.waitForSelector(BODY);
+      await page.waitForSelector(BODY, { state: 'attached' });
       return await fn({ page, rec, srv });
     } finally {
       await context.close();
