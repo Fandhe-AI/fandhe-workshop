@@ -119,6 +119,7 @@ FILES=(
   "${ROOT_DIR}/tools/browser/choice-journey-config.test.mjs"
   "${ROOT_DIR}/tools/browser/preview-command.test.mjs"
   "${ROOT_DIR}/tools/browser/versioned-url.test.mjs"
+  "${ROOT_DIR}/tools/browser/delivery-keys.test.mjs"
   "${ROOT_DIR}/tools/browser/keydown-action.test.mjs"
   "${ROOT_DIR}/tools/browser/esc-attr.test.mjs"
   "${ROOT_DIR}/tools/browser/esc-once.test.mjs"
