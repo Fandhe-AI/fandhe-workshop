@@ -107,6 +107,8 @@ fn content_type_of(path: &str) -> &'static str {
         "svg" => "image/svg+xml",
         "json" => "application/json",
         "wasm" => "application/wasm",
+        "ttf" => "font/ttf",
+        "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }

@@ -446,5 +446,7 @@ fn app_css_はタブの横並びの規則を持ち_外部の読み込みを持�
     assert!(APP_CSS.contains("[data-view=\"app_demo\"] input"));
     assert!(APP_CSS.contains("min-height: 24px"));
     assert!(!APP_CSS.contains("@import"));
-    assert!(!APP_CSS.contains("url("));
+    // 読み込むのは同梱した見出しの書体の 1 件だけ。
+    assert_eq!(APP_CSS.matches("url(").count(), 1);
+    assert!(APP_CSS.contains("url(\"./fonts/"));
 }

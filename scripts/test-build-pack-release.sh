@@ -388,6 +388,8 @@ mkdir -p "${NT}/tools/pack-release"
 cp -R "${DIR}/../tools/pack-release/licenses" "${NT}/tools/pack-release/licenses"
 cp -R "${DIR}/../docs/examples" "${NT}/docs/examples"
 cp "${DIR}/../LICENSE-MIT" "${DIR}/../LICENSE-APACHE" "${NT}/"
+mkdir -p "${NT}/crates/web/static"
+cp -R "${DIR}/../crates/web/static/fonts" "${NT}/crates/web/static/"
 rm -rf "${OUT}"
 RC=0
 PATH="${SHIM}:${PATH}" FAKE_FILE_DESC="${MACHO}" "${NT}/scripts/build-pack-release.sh" --metadata-dir "${META_OK}" --out "${OUT}" --bin "${FAKE_BIN}" >/dev/null 2>"${TMP_DIR}/nt.err" || RC=$?
@@ -409,6 +411,8 @@ cp "${DIR}/build-pack-release.sh" "${DIR}/gen-third-party-licenses.sh" "${DIR}/l
 cp -R "${DIR}/../tools/pack-release" "${VT}/tools/pack-release"
 cp -R "${DIR}/../docs/examples" "${VT}/docs/examples"
 cp "${DIR}/../LICENSE-MIT" "${DIR}/../LICENSE-APACHE" "${VT}/"
+mkdir -p "${VT}/crates/web/static"
+cp -R "${DIR}/../crates/web/static/fonts" "${VT}/crates/web/static/"
 # cargo metadata の rustc の版を本体と同じに固める（固定版だけの環境で rustup が別の版を選ばないように）
 cp "${DIR}/../rust-toolchain.toml" "${VT}/"
 for c in "${DIR}"/../crates/*/; do

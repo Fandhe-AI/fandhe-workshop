@@ -18,8 +18,9 @@
   - 限界: 上流の Cargo.lock の 457 件の全件の走査は完了していない。他の取り下げ済みの有無は未確認である。
 
 3. 本配布物のエンジン
-  - site/ の中身（fandhe-workshop のエンジン）のライセンスは MIT OR Apache-2.0 である。
+  - site/ の中身（fandhe-workshop のエンジン）のライセンスは、書体を除き MIT OR Apache-2.0 である。
   - 本文は https://github.com/Fandhe-AI/fandhe-workshop の LICENSE-MIT と LICENSE-APACHE にある。
+  - 見出しの書体 Zen Kaku Gothic New のライセンスは SIL Open Font License 1.1 で、本文は site/fonts/OFL.txt にある。
 
 4. この告知の限界
   - miniserve の実行ファイルに静的にリンクされた依存 crate の個別のライセンス文は、この zip に同梱していない。

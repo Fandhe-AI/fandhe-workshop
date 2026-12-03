@@ -46,12 +46,14 @@ macro_rules! embed {
 }
 
 /// 同梱したエンジンの配信物。`ir/main.json` は含めない（関門の IR を実行時に配る）。
-/// 6 ファイルは `scripts/check-no-egress.sh` の `DIST_FILES` と同じ。
+/// 一覧は `scripts/check-no-egress.sh` の `DIST_FILES` と同じ。
 #[cfg(feature = "embed-web")]
 pub const EMBEDDED_WEB: Option<&[Asset]> = Some(&[
     embed!("index.html"),
     embed!("app.js"),
     embed!("app.css"),
+    embed!("fonts/OFL.txt"),
+    embed!("fonts/ZenKakuGothicNew-Black.ttf"),
     embed!("icon.svg"),
     embed!("wasm/fandhe_workshop_web.js"),
     embed!("wasm/fandhe_workshop_web_bg.wasm"),

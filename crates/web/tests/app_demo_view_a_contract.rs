@@ -299,5 +299,7 @@ fn 項目が_0_件か選ばれていない一覧には_role_が付かない() {
 fn app_css_はタブの横並びの規則を持ち_外部の読み込みを持たない() {
     assert!(APP_CSS.contains("[data-view=\"app_demo\"] > li[data-kind=\"tab\"]"));
     assert!(!APP_CSS.contains("@import"));
-    assert!(!APP_CSS.contains("url("));
+    // 読み込むのは同梱した見出しの書体の 1 件だけ。
+    assert_eq!(APP_CSS.matches("url(").count(), 1);
+    assert!(APP_CSS.contains("url(\"./fonts/"));
 }

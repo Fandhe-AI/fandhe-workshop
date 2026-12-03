@@ -17,7 +17,7 @@ const BINDING = '__fandheEgress';
 
 // 配信元（base の下）で要求してよいパス。空文字は base 直下（ディレクトリ）。
 export const ALLOWED_PATHS = new Set([
-  '', 'index.html', 'app.js', 'app.css', 'icon.svg',
+  '', 'index.html', 'app.js', 'app.css', 'icon.svg', 'fonts/ZenKakuGothicNew-Black.ttf',
   'wasm/fandhe_workshop_web.js', 'wasm/fandhe_workshop_web_bg.wasm', 'ir/main.json', 'test-hooks.js',
 ]);
 // 実行時の fetch で許す宛先（配信元への GET だけ）。wasm の取得は wasm-bindgen の初期化、IR は app.js。

@@ -12,7 +12,8 @@
 //!   `role`・`aria-*` も付けない（a11y 契約の閉じた一覧を増やさない）。
 //! - 節点が無い・現在の Step が無いときは何も出さない（fail-closed）。
 //! - 題は見出しにしない（`p`）。教材の本文は `# 題` で始まることが多く、題を `h2` にすると同じ題が `h2`・`h1` の順で
-//!   2 回読み上げられる（#2292）。見出しは本文の木だけが持つ。
+//!   2 回読み上げられる（#2292）。見出しは本文の木だけが持つ。本文の先頭の見出しが題と同じときは、見出しを残したまま
+//!   見た目からだけ隠す（[`SAME_TITLE_CLASS`]）。
 //! - 前の Step を達成して入った直後は、題の前に「Step M を達成しました」を出す（#2291）。出す・消す規則は右の「達成」と
 //!   同じ `step_status::last_achieved` で、動きは付けない。
 //! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
@@ -72,6 +73,8 @@ pub const DO_LABEL: &str = "いまやること";
 pub const STEP_CLASS: &str = "sh-step";
 /// 題の CSS クラス（見出しではないが見出しの大きさで出す）。
 pub const TITLE_CLASS: &str = "sh-step-title";
+/// 題と同じ文字の、本文の先頭の見出しに付ける CSS クラス（視覚的にだけ隠す）。
+pub const SAME_TITLE_CLASS: &str = "sh-same-title";
 /// 達成の知らせの CSS クラス。
 pub const ACHIEVED_CLASS: &str = "sh-achieved";
 /// `do` の見出しの CSS クラス。
@@ -213,6 +216,22 @@ pub fn example_text(s: &Session, index: usize) -> Option<String> {
     found.into_iter().nth(index)
 }
 
+/// 本文の先頭が題と同じ文字の見出しなら、見た目からだけ隠す印を付ける。
+/// 文字だけの見出しに限る（リンクなどの操作対象を、見えないままフォーカスできる所に残さない）。
+fn mark_same_title(body: &mut [Node], title: &str) {
+    let Some(Node::Element {
+        tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6",
+        attrs,
+        children,
+    }) = body.first_mut()
+    else {
+        return;
+    };
+    if matches!(children.as_slice(), [Node::Text(t)] if t.trim() == title.trim()) {
+        attrs.push(("class".to_owned(), SAME_TITLE_CLASS.to_owned()));
+    }
+}
+
 /// 題・`do`・本文を描く keyed list。親は常に描き、項目の出し入れだけで表す（要素の同一性。FEND-3）。
 /// `insert` は「入力欄に入れる」ボタンが使えるか。`None`（入力欄なし・表示だけ）ではボタンを出さない。
 pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
@@ -260,6 +279,7 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
         }
         if let Some((found, doc)) = t.body {
             let mut body = crate::doc_view::render_doc(doc);
+            mark_same_title(&mut body, t.title);
             if let Some(ready) = insert {
                 let mut examples = Vec::new();
                 place_insert_buttons(&mut body, &mut examples);

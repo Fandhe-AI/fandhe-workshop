@@ -9,12 +9,12 @@
 //   - 処理中でないとき、停止は焦点を受けたまま（disabled にしない）押せない見た目（破線・not-allowed）で、理由の文が見える。
 //     処理中は実線・pointer になり、理由の文が見えない。進行が最後まで届くと元に戻る
 //   - 見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
-//     左のビューの選択の選んでいる丸いタブ（#2277）は選択の状態の印で主の操作ではないため除き、墨の塗りであることを別に確かめる。
-//     Tab で送信に届いたとき、焦点の輪は墨の色（--ink）の実線で、白い地の上で見える
+//     左のビューの選択の選んでいる丸いタブ（#2277）は選択の状態の印で主の操作ではないため除き、選択の塗り（--sel）であることを別に確かめる。
+//     Tab で送信に届いたとき、焦点の輪は文字の色（--ink）の実線で、地の上で見える
 //   - 強制の配色（forced-colors: active）でも、選んでいる丸いタブは太字と太い枠で、選んでいないタブと見た目が違う。
 //     強制の配色では塗りと文字の色が系統色に置き換わり、色では区別できないため、形（太さ）で確かめる
 //   - 早送りの切り替え（#2277）はボタンのまま、見た目だけスイッチになる。ボタン自身の背景は透明で（塗りは送信だけ）、
-//     名前「早送りを切り替える」は残し、溝と取っ手（::before・::after）は切で左・入で右に取っ手が来て、入は溝が差し色で塗られる。
+//     名前「早送りを切り替える」は残し、溝と取っ手（::before・::after）は切で左・入で右に取っ手が来て、入は溝が選択の塗り（--sel）になる。
 //     強制の配色でも取っ手が描かれ（系統色の塗り）、入の溝の枠が 2px・切が 1px で、取っ手の位置とあわせて形で見分けられる
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
 // 限界: 見た目は計算した style の値で確かめ、人の目で「押せない」と読めるかは確かめない。
@@ -27,13 +27,16 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, appColors,
 } from './harness.mjs';
 
 const BASE = '/fandhe-right-pane-order/';
 const STOP = '[data-testid="stop-btn"]';
 const REASON = '[data-testid="stop-reason"]';
 const UA_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+
+// app.css の色を getComputedStyle の形（rgb(r, g, b)）で返す。
+const rgb = (name) => `rgb(${appColors(process.env.FANDHE_WEB_TEST_DIR)[name].match(/[0-9a-f]{2}/g).map((h) => parseInt(h, 16)).join(', ')})`;
 
 let browser;
 
@@ -167,8 +170,8 @@ for (const csp of [true, false]) {
       });
       assert.ok(r.total >= 5, `見えているボタンが 5 個以上（空振りの防止）: ${r.total}`);
       assert.deepEqual(r.filled, ['submit-input']);
-      assert.deepEqual(r.submit, { bg: 'rgb(15, 118, 110)', color: 'rgb(255, 255, 255)' });
-      assert.deepEqual(r.tabs, [{ bg: 'rgb(29, 33, 37)', color: 'rgb(255, 255, 255)' }]);
+      assert.deepEqual(r.submit, { bg: rgb('accent'), color: rgb('on-accent') });
+      assert.deepEqual(r.tabs, [{ bg: rgb('sel'), color: rgb('on-sel') }]);
       await page.locator('[data-testid="draft-input"]').focus();
       await page.keyboard.press('Tab');
       const ring = await page.evaluate(() => {
@@ -176,7 +179,7 @@ for (const csp of [true, false]) {
         const st = getComputedStyle(a);
         return { id: a.dataset.testid, style: st.outlineStyle, color: st.outlineColor, visible: a.matches(':focus-visible') };
       });
-      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: 'rgb(29, 33, 37)', visible: true });
+      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: rgb('head'), visible: true });
     });
   });
 
@@ -239,7 +242,7 @@ for (const csp of [true, false]) {
         if (forced) {
           assert.deepEqual([off.track.border, on.track.border], ['1px', '2px']);
         } else {
-          assert.equal(on.track.bg, 'rgb(15, 118, 110)', '入の溝は差し色');
+          assert.equal(on.track.bg, rgb('sel'), '入の溝は選択の塗り');
           assert.notEqual(off.track.bg, on.track.bg);
         }
       });

@@ -288,6 +288,11 @@ emit_file() {
   fi
 }
 
+readonly FONT_LICENSE="${ROOT_DIR}/crates/web/static/fonts/OFL.txt"
+[ -f "${FONT_LICENSE}" ] || {
+  echo "error: font license not found: ${FONT_LICENSE}" >&2
+  exit 2
+}
 : >"${TMP_DIR}/body"
 : >"${TMP_DIR}/fallback"
 COUNT=0
@@ -412,6 +417,9 @@ fi
   fi
   echo
   cat "${TMP_DIR}/body"
+  echo "==== Zen Kaku Gothic New（埋め込んだ web の配信物の書体） ===="
+  echo "license: OFL-1.1"
+  emit_file "${FONT_LICENSE}" "OFL.txt"
 } >"${TMP_DIR}/out.txt"
 
 mkdir -p "$(dirname "${OUT}")"
