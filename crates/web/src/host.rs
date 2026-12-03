@@ -649,9 +649,15 @@ struct Derived {
 }
 
 /// 教材の `pack.left_pane` を読む。読めない設定（未知の値・型違い）は既定に倒す（fail-closed）。
+/// ビューの種類が 1 つだけの教材は、`view_tabs` の値によらず切り替えを出さない（[`crate::view_select::single_kind`]）。
 fn read_left_pane_setting(session: &Session) -> LeftPane {
-    fandhe_workshop_contract::left_pane::read_left_pane(session.ir().pack.left_pane.as_ref())
-        .unwrap_or_default()
+    let mut pane =
+        fandhe_workshop_contract::left_pane::read_left_pane(session.ir().pack.left_pane.as_ref())
+            .unwrap_or_default();
+    if crate::view_select::single_kind(session.ir()) {
+        pane.view_tabs = fandhe_workshop_contract::left_pane::ViewTabs::Hidden;
+    }
+    pane
 }
 
 /// 教材の `pack.profile.input_field` を表示層の型で返す。契約の `Hidden` のときだけ `Hidden` で、
@@ -4071,7 +4077,7 @@ impl Component for EngineHost {
     fn view(&self) -> Node {
         // 教材を読めずに起動したホストは、教材を描かず通知だけを出す（入力欄・部品・raw-trigger は描かない）。
         if let (None, Some(code)) = (self.model.session(), self.ir_refusal) {
-            // 上部の区画は「模擬」だけを置く。通知欄の `pack-unloadable` 項目が文を持つ（SHELL-31。TASK-545）。
+            // 上部の区画は「練習用」だけを置く。通知欄の `pack-unloadable` 項目が文を持つ（SHELL-31。TASK-545）。
             return el(
                 "div",
                 vec![("data-testid", "workshop-root")],
@@ -4123,7 +4129,7 @@ impl Component for EngineHost {
         ];
         #[allow(unused_mut, reason = "試験の設定でだけ raw-trigger を足す")]
         // 通知欄は root の先頭に置く（仮置き。配置の最終の決定は TASK-534）。tabpanel の外なので、幅 960px 未満でも見える。
-        // 上部の区画（「模擬」。TASK-523）は通知欄より前に置く。tabpanel の外なので、どのタブでも・通知が出ても見える。
+        // 上部の区画（「練習用」。TASK-523）は通知欄より前に置く。tabpanel の外なので、どのタブでも・通知が出ても見える。
         let mut children = vec![
             crate::shell_frame::top_bar(top_children),
             crate::shell_notice::notice_area(

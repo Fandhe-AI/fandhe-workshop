@@ -511,3 +511,31 @@ mod views_fixture {
         }
     }
 }
+
+/// 全部の Step の宣言を `decl` に差し替えた IR（`view_tabs` は既定の `all` のまま）。
+fn all_steps_ir(decl: [&[&str]; 3]) -> Ir {
+    let mut v = base_json();
+    v["views"] = serde_json::json!({
+        "v-a": {"kind": "file_tree"},
+        "v-a2": {"kind": "file_tree"},
+        "v-b": {"kind": "diff"},
+    });
+    for (node, d) in v["nodes"].as_array_mut().unwrap().iter_mut().zip(decl) {
+        node["step"]["views"] = serde_json::json!(d);
+    }
+    load_ir(&serde_json::to_vec(&v).unwrap()).unwrap()
+}
+
+#[test]
+fn 種類が1つだけの教材では切り替えのボタンを出さない() {
+    let buttons = |ir: Ir| {
+        render_component_html(&host_of(ir))
+            .matches("data-testid=\"view-select-button\"")
+            .count()
+    };
+    // 別の ID でも種類が同じなら 1 種類。
+    assert_eq!(buttons(all_steps_ir([&["v-a"], &["v-a2"], &["v-a"]])), 0);
+    // 対照: 別の種類が 1 つの Step にでもある・宣言の無い Step がある教材は、今の設定のまま 7 種を出す。
+    assert_eq!(buttons(all_steps_ir([&["v-a"], &["v-a"], &["v-b"]])), 7);
+    assert_eq!(buttons(all_steps_ir([&["v-a"], &[], &["v-a"]])), 7);
+}

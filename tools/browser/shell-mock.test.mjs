@@ -1,10 +1,10 @@
-// 「模擬」の常時表示の試験（SHELL-6・D-72。TASK-523）。
+// 「練習用」の常時表示の試験（SHELL-6・D-72。TASK-523）。
 //
-// 画面の枠の上部（shell-top）の「模擬」（shell-mock）が、どの場面でも 1 個だけ見えており、アクセシビリティツリーにも
+// 画面の枠の上部（shell-top）の「練習用」（shell-mock）が、どの場面でも 1 個だけ見えており、アクセシビリティツリーにも
 // 出ることを確かめる。場面: CH-0 から CH-3 の 20 Step の通しと章の移動（CSP あり・なし）、幅 360px・959px・1280px の
 // タブの切り替え、通知が出ている間、再読み込みの後、配信する設定（FANDHE_WEB_DIR）。
 // 解釈: spec の検証方法は「全 22 Step」だが、試験用の教材 `ch0-3` は 20 Step（本物の CH-0〜CH-3 は TASK-642）。
-// 対照: 「模擬」を display: none にすると、可視の判定とアクセシビリティツリーの判定の両方が不合格になる。
+// 対照: 「練習用」を display: none にすると、可視の判定とアクセシビリティツリーの判定の両方が不合格になる。
 // 試験の出力に、入力した値は出さない。入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_WEB_DIR（配信する設定）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,7 +36,7 @@ after(async () => {
   if (browser) await browser.close();
 });
 
-// 「模擬」の判定。返すのは失敗した項目の名前の配列（空なら合格）。
+// 「練習用」の判定。返すのは失敗した項目の名前の配列（空なら合格）。
 async function probe(page) {
   const failed = [];
   const dom = await page.evaluate((sel) => {
@@ -55,18 +55,18 @@ async function probe(page) {
   }, MOCK);
   if (dom.count !== 1) failed.push('個数が 1');
   else {
-    if (dom.text !== '模擬') failed.push('文字が「模擬」');
+    if (dom.text !== '練習用') failed.push('文字が「練習用」');
     if (!dom.visible) failed.push('見えている');
     if (dom.inPanel) failed.push('tabpanel の外');
     if (!dom.inTop) failed.push('shell-top の中');
     const tree = await page.locator(MOCK).ariaSnapshot().catch(() => '');
-    if (!tree.includes('模擬')) failed.push('アクセシビリティツリーに出る');
+    if (!tree.includes('練習用')) failed.push('アクセシビリティツリーに出る');
   }
   return failed;
 }
 
 function check(L, scene, name, failed) {
-  L.check(scene, `${name}: 「模擬」の表示`, failed.length === 0);
+  L.check(scene, `${name}: 「練習用」の表示`, failed.length === 0);
   if (failed.length) console.log(`失敗 ${scene} ${name}: ${failed.join(' / ')}`);
 }
 
@@ -81,7 +81,7 @@ async function openScene(csp, viewport, fn) {
     const s = summarize(rec);
     L.check('共通', 'ページ内のエラーが 0 件', s.pageErrors === 0);
     L.check('共通', 'CSP 違反が 0 件', s.csp === 0);
-    console.log(`模擬 (CSP ${csp ? 'あり' : 'なし'}, ${viewport.width}px): ${L.summary()} 項目`);
+    console.log(`練習用 (CSP ${csp ? 'あり' : 'なし'}, ${viewport.width}px): ${L.summary()} 項目`);
     assert.deepEqual(L.failed(), [], JSON.stringify({ rec }));
     await context.close();
   }));
@@ -90,7 +90,7 @@ async function openScene(csp, viewport, fn) {
 for (const csp of [true, false]) {
   const mode = `CSP ${csp ? 'あり' : 'なし'}`;
 
-  test(`CH-0 から CH-3 の全 Step と章の移動で「模擬」が残る（${mode}）`, { timeout: 300000 }, async () => {
+  test(`CH-0 から CH-3 の全 Step と章の移動で「練習用」が残る（${mode}）`, { timeout: 300000 }, async () => {
     await openScene(csp, { width: 1280, height: 800 }, async (page, L) => {
       const seen = new Set();
       check(L, '開いた直後', '初期', await probe(page));
@@ -106,7 +106,7 @@ for (const csp of [true, false]) {
 }
 
 for (const width of [360, 959, 1280]) {
-  test(`幅 ${width}px でタブを切り替えても「模擬」が残る`, async () => {
+  test(`幅 ${width}px でタブを切り替えても「練習用」が残る`, async () => {
     await openScene(true, { width, height: 800 }, async (page, L) => {
       const scene = `${width}px`;
       check(L, scene, '初期', await probe(page));
@@ -128,7 +128,7 @@ for (const width of [360, 959, 1280]) {
   });
 }
 
-test('通知が出ている間と閉じた後も「模擬」が残る', async () => {
+test('通知が出ている間と閉じた後も「練習用」が残る', async () => {
   await openScene(true, { width: 360, height: 800 }, async (page, L) => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shell-mock-'));
     try {
@@ -149,7 +149,7 @@ test('通知が出ている間と閉じた後も「模擬」が残る', async ()
   });
 });
 
-test('再読み込みの後も「模擬」が残る', async () => {
+test('再読み込みの後も「練習用」が残る', async () => {
   await openScene(true, { width: 1280, height: 800 }, async (page, L) => {
     await journey(page, mouseDriver(page), '途中', L, 'main/st-1-4', { chaptered: true });
     await page.reload();
@@ -158,7 +158,7 @@ test('再読み込みの後も「模擬」が残る', async () => {
   });
 });
 
-test('配信する設定でも「模擬」が出る', async () => {
+test('配信する設定でも「練習用」が出る', async () => {
   const dir = process.env.FANDHE_WEB_DIR;
   assert.ok(dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_DIR must point to a delivery build');
   await withServer({ dir, base: BASE }, async (srv) => {

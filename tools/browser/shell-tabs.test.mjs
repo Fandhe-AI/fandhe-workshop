@@ -1,12 +1,12 @@
 // 幅 960px 未満のタブの切り替えの試験（SHELL-1・A11Y-5。TASK-517 2/2）。
 //
 // 配信する設定の web を幅 959px と 360px で開き、次を確かめる。
-//   - tablist（pane-tabs）が見え、tab が 2 つ（24×24px 以上）あり、既定は「操作」で、見える領域は操作（shell-right）だけである
-//   - 「成果物」のクリックで成果物（shell-left）だけが見え、aria-selected・tabindex が入れ替わる
+//   - tablist（pane-tabs）が見え、tab が 2 つ（24×24px 以上）あり、既定は「入力」で、見える領域は操作（shell-right）だけである
+//   - 「結果」のクリックで成果物（shell-left）だけが見え、aria-selected・tabindex が入れ替わる
 //   - 矢印（左右。端は巡回）・Home・End で切り替わり、フォーカスも選んだタブへ移る（続けて Enter・Space を押しても選択は戻らない）。Home・End はページを動かさない
 //     （keydown の defaultPrevented が真）。対照として Alt+ArrowRight では何も変わらない
 //   - 境目: 959px で成果物を選んだ後に 960px へ広げると、両方が見えて tablist が隠れ、959px へ戻すと選んだ側だけが見える
-//   - 既定と保持（SHELL-2・#1013 の決定。#1037）: 試験の設定の ?fixture=ch0-3-chapters で、開いた直後は「操作」。成果物のタブで行を指して
+//   - 既定と保持（SHELL-2・#1013 の決定。#1037）: 試験の設定の ?fixture=ch0-3-chapters で、開いた直後は「入力」。成果物のタブで行を指して
 //     Step が変わっても成果物のまま、操作のタブで選んで Step が変わっても操作のまま（自動で切り替わらない）
 //   - Step に入ったときのフォーカス（FEND-20・D-119。TASK-457）: 操作のタブで Step が変わると右の主操作へ移り、成果物のタブで
 //     変わると移らず、後から操作のタブを選んでもタブに留まる（自動で主操作へ移らない）。移らないことは、ページのタイマーの
@@ -249,18 +249,18 @@ for (const width of [959, 360]) {
       const tabs = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid="pane-tab"]')]
         .map((t) => [t.id, { text: t.textContent, changed: t.classList.contains('sh-tab-changed') }])));
       assert.deepEqual(await tabs(), {
-        'pane-tab-ops': { text: '操作', changed: false },
-        'pane-tab-artifacts': { text: '成果物', changed: false },
+        'pane-tab-ops': { text: '入力', changed: false },
+        'pane-tab-artifacts': { text: '結果', changed: false },
       }, '開いた直後');
       await page.click('[data-testid="choice-btn"][data-choice="opt-right"]');
-      await page.waitForFunction(() => document.getElementById('pane-tab-artifacts')?.textContent === '成果物（変化あり）', null, { timeout: 30000 });
+      await page.waitForFunction(() => document.getElementById('pane-tab-artifacts')?.textContent === '結果（変化あり）', null, { timeout: 30000 });
       assert.deepEqual(await tabs(), {
-        'pane-tab-ops': { text: '操作', changed: false },
-        'pane-tab-artifacts': { text: '成果物（変化あり）', changed: true },
+        'pane-tab-ops': { text: '入力', changed: false },
+        'pane-tab-artifacts': { text: '結果（変化あり）', changed: true },
       }, '左が変わった後');
       await page.click(TAB_ART);
       await expectSelected(page, 'pane-tab-artifacts', ['left'], '成果物を選んだ後');
-      assert.deepEqual((await tabs())['pane-tab-artifacts'], { text: '成果物', changed: false }, '選ぶと消える');
+      assert.deepEqual((await tabs())['pane-tab-artifacts'], { text: '結果', changed: false }, '選ぶと消える');
       noErrors(rec);
       await context.close();
     });
@@ -282,13 +282,13 @@ for (const [open, label] of [[1280, '1280px で答えて 959px へ狭めても�
       await page.click('[data-testid="choice-btn"][data-choice="opt-right"]');
       await page.waitForFunction((b) => document.querySelector('[data-testid="shell-left"]').innerHTML !== b, before, { timeout: 30000 });
       if (open < 960) {
-        await page.waitForFunction(() => document.getElementById('pane-tab-artifacts')?.textContent === '成果物（変化あり）', null, { timeout: 30000 });
+        await page.waitForFunction(() => document.getElementById('pane-tab-artifacts')?.textContent === '結果（変化あり）', null, { timeout: 30000 });
         await page.setViewportSize({ width: 960, height: 800 });
         await wideIs(true);
       }
       await page.setViewportSize({ width: 959, height: 800 });
       await wideIs(false);
-      assert.deepEqual(await texts(), ['操作', '成果物'], label);
+      assert.deepEqual(await texts(), ['入力', '結果'], label);
       noErrors(rec);
       await context.close();
     });

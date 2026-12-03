@@ -133,7 +133,7 @@ fn mock_ancestors(n: &Node, path: &mut Vec<String>) -> Option<Vec<String>> {
     None
 }
 
-/// 「模擬」の構造（SHELL-6・D-72）を確かめる。
+/// 「練習用」の構造（SHELL-6・D-72）を確かめる。
 fn assert_mock_ok(view: &Node) {
     let mocks = find(view, "shell-mock");
     assert_eq!(mocks.len(), 1, "shell-mock はちょうど 1 個");

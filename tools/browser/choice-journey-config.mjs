@@ -498,7 +498,7 @@ function judgeAppearance(config, r) {
 }
 
 /**
- * 幅 960px 未満の「操作」「成果物」タブの照合（TASK-749 3/3）。narrowTabs が真なら、操作タブでは右だけ・成果物タブでは左だけが見え、
+ * 幅 960px 未満の「入力」「結果」タブの照合（TASK-749 3/3）。narrowTabs が真なら、操作タブでは右だけ・成果物タブでは左だけが見え、
  * 成果物タブの時点にも入力の領域の期待を当てる。偽なら tablist が出ないこと。宣言が無ければ何も見ない。
  */
 function judgeTabs(config, r) {

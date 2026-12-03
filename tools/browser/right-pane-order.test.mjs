@@ -50,10 +50,13 @@ after(async () => {
   if (browser) await browser.close();
 });
 
-async function run(csp, body, viewport = undefined) {
+// ビューの切り替えのボタンを測る試験が開く教材（ビューの種類が 2 つ以上）。既定の教材は 1 種類なのでボタンが出ない。
+const MULTI_VIEW = '?fixture=ch0-3-chapters&start=s-1-1';
+
+async function run(csp, body, viewport = undefined, query = '') {
   await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
     const { page, context, rec } = await openPage(browser, { origin: srv.origin, userAgent: UA_MAC, ...(viewport ? { viewport } : {}) });
-    await page.goto(srv.url);
+    await page.goto(`${srv.url}${query}`);
     await waitMounted(page);
     await body(page);
     const counts = await collectSafety(page, rec);
@@ -180,7 +183,7 @@ for (const csp of [true, false]) {
         return { id: a.dataset.testid, style: st.outlineStyle, color: st.outlineColor, visible: a.matches(':focus-visible') };
       });
       assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: rgb('head'), visible: true });
-    });
+    }, undefined, MULTI_VIEW);
   });
 
   test(`強制の配色でも、選んでいるビューの丸いタブは選んでいないものと形で見分けられる（CSP ${label}）`, async () => {
@@ -202,7 +205,7 @@ for (const csp of [true, false]) {
       assert.ok(r.others.length >= 1, `選んでいないタブが 1 個以上（空振りの防止）: ${JSON.stringify(r)}`);
       assert.deepEqual(r.selected, [{ weight: '700', border: '2px' }]);
       assert.deepEqual(r.others, r.others.map(() => ({ weight: '400', border: '1px' })));
-    });
+    }, undefined, MULTI_VIEW);
   });
 
   for (const forced of [false, true]) {

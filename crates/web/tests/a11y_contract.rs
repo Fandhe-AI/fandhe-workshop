@@ -165,7 +165,7 @@ fn constants_match_spec() {
     assert_eq!(TAB_TESTID, "pane-tab");
     assert_eq!(PaneTab::ALL, [PaneTab::Ops, PaneTab::Artifacts]);
     assert_eq!(PaneTab::Ops.id(), "ops");
-    assert_eq!(PaneTab::Artifacts.label(), "成果物");
+    assert_eq!(PaneTab::Artifacts.label(), "結果");
     for t in PaneTab::ALL {
         assert_eq!(t.tab_id(), format!("pane-tab-{}", t.id()));
         assert_eq!(t.panel_id(), format!("pane-{}", t.id()));

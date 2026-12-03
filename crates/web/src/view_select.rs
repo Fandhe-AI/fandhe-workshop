@@ -116,6 +116,24 @@ pub fn tab_kinds(tabs: ViewTabs, declared: &[(ViewKind, &str)]) -> Vec<ViewKind>
     }
 }
 
+/// 教材のすべての Step がビューを宣言し、その種類が教材の全体で 1 つだけか。切り替える先が無い教材の判定。
+/// 宣言の無い Step（未解決の ID・一覧外の種類だけの Step を含む）が 1 つでもあれば偽。
+pub fn single_kind(ir: &Ir) -> bool {
+    let mut only = None;
+    for node in &ir.nodes {
+        let views = step_views(ir, &StepUid(node.uid.clone()));
+        if views.is_empty() {
+            return false;
+        }
+        for v in views {
+            if *only.get_or_insert(v.kind) != v.kind {
+                return false;
+            }
+        }
+    }
+    only.is_some()
+}
+
 /// 選ばれていないときのビュー。
 ///
 /// 宣言があれば先頭の種類。宣言が無いとき、`tabs` が `All` ならファイルツリー、`Declared`・`Hidden` なら
