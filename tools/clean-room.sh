@@ -114,18 +114,31 @@ rustup toolchain install || pre_fail "toolchain-install"
 bash scripts/ci-rust-toolchain.sh || pre_fail "toolchain-mismatch"
 echo "${M} rustc $(rustc --version)"
 CG=/sys/fs/cgroup
+# --memory の報告で読む値（<表示名>=<ファイル>）。ファイルの中身が「名前 値」の行なら、表示名と同じ名前の値を取る。
+MEM_FIELDS="max=memory.max swap_max=memory.swap.max anon=memory.stat cgroup_peak_bytes=memory.peak oom_kill=memory.events"
+# mem_read: MEM_FIELDS を全部読んで MEM に入れる。1 つでも無い・読めない・空なら、測れないので失敗で終わる。
+mem_read() {
+  MEM=""
+  for f in ${MEM_FIELDS}; do
+    v="$(awk -v k="${f%%=*}" 'NF == 1 || $1 == k { print $NF }' "${CG}/${f#*=}")" || v=""
+    if [ -z "${v}" ]; then pre_fail "memory-unreadable-${f#*=}"; fi
+    if [ "${f%%=*}" = "anon" ]; then echo "${v}" >>/tmp/anon.log; fi
+    MEM="${MEM} ${f%%=*}=${v}"
+  done
+}
 if [ "${MEASURE}" = "measure" ]; then
-  if [ ! -r "${CG}/memory.stat" ] || [ ! -r "${CG}/memory.max" ]; then pre_fail "no-cgroup-v2-memory"; fi
-  echo "${M} memory limit max=$(cat "${CG}/memory.max") swap_max=$(cat "${CG}/memory.swap.max") cpus=$(nproc)"
+  mem_read
+  echo "${M} memory limit${MEM} cpus=$(nproc)"
   while :; do
     awk '$1 == "anon" { print $2 }' "${CG}/memory.stat" >>/tmp/anon.log || true
     sleep 0.5 || true
   done &
 fi
-# mem_report <name>: 直前の報告からの匿名メモリの最大と、cgroup の累計を 1 行で出す（--memory のときだけ）。
+# mem_report <name>: 直前の報告からの匿名メモリの最大と、cgroup の値を 1 行で出す（--memory のときだけ）。
 mem_report() {
   if [ "${MEASURE}" != "measure" ]; then return 0; fi
-  echo "${M} memory ${1} anon_max_bytes=$(sort -n /tmp/anon.log | tail -n 1) cgroup_peak_bytes=$(cat "${CG}/memory.peak") oom_kill=$(awk '$1 == "oom_kill" { print $2 }' "${CG}/memory.events")"
+  mem_read
+  echo "${M} memory ${1} anon_max_bytes=$(sort -n /tmp/anon.log | tail -n 1)${MEM}"
   : >/tmp/anon.log
 }
 run_cargo() {

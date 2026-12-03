@@ -261,6 +261,49 @@ FAKE_ARGS="${TMP}/args-none" PATH="${FAKE}:${PATH}" CONTAINER_RUNTIME=docker \
   "${TOOL}" run --out-dir "${TMP}/run-none" >/dev/null 2>&1 || true
 expect "no --memory passes no limit" "run --rm -i --pull=missing last=" "$(cat "${TMP}/args-none")"
 
+# メモリの報告で読むファイルが 1 つでも無い・空なら、空の値を出さず失敗で終わる（コンテナの中で動く部分を、偽の cgroup のファイルに当てる）。
+CG="${TMP}/cgroup"
+mkdir -p "${CG}"
+{
+  cat <<'EOF'
+pre_fail() { echo "precondition fail $1"; exit 1; }
+nproc() { echo 4; }
+M=m
+MEASURE="$1"
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+EOF
+  sed -n '/^CG=/,/^run_cargo() {/p' "${TOOL}" | sed -e '$d' -e "s#/sys/fs/cgroup#${CG}#" -e "s#/tmp/anon.log#${TMP}/anon.log#g"
+  cat <<'EOF'
+if [ -n "${2:-}" ]; then rm "${CG}/$2"; fi
+mem_report x
+EOF
+} >"${TMP}/mem.sh"
+fill_cgroup() {
+  echo 2147483648 >"${CG}/memory.max"
+  echo 0 >"${CG}/memory.swap.max"
+  printf 'anon 100\nfile 5\n' >"${CG}/memory.stat"
+  echo 200 >"${CG}/memory.peak"
+  printf 'oom 1\noom_kill 3\n' >"${CG}/memory.events"
+}
+# mem_run <args...>: 最後の行と終了コードを出す。
+mem_run() {
+  local rc=0
+  bash -euo pipefail "${TMP}/mem.sh" "$@" >"${TMP}/mem.out" 2>/dev/null || rc=$?
+  echo "$(tail -n 1 "${TMP}/mem.out") rc=${rc}"
+}
+fill_cgroup
+expect "memory report has every value" \
+  "m memory x anon_max_bytes=100 max=2147483648 swap_max=0 anon=100 cgroup_peak_bytes=200 oom_kill=3 rc=0" "$(mem_run measure)"
+for f in memory.max memory.swap.max memory.stat memory.peak memory.events; do
+  fill_cgroup
+  expect "${f} lost before the report fails" "precondition fail memory-unreadable-${f} rc=1" "$(mem_run measure "${f}")"
+  expect "missing ${f} fails" "precondition fail memory-unreadable-${f} rc=1" "$(mem_run measure)"
+  : >"${CG}/${f}"
+  expect "empty ${f} fails" "precondition fail memory-unreadable-${f} rc=1" "$(mem_run measure)"
+done
+rm -f "${CG}"/memory.*
+expect "no --memory reads no memory files" " rc=0" "$(mem_run "")"
+
 # docker が PATH に無い環境では、未検査のまま成功にしない。
 BIN="${TMP}/bin"
 mkdir -p "${BIN}"
