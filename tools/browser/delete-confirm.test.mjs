@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory, closeMenu,
 } from './harness.mjs';
 import { stepOrder, inspectDom, domObserver } from './l2-journey.mjs';
 import { mouseDriver } from './ch0-3-journey.mjs';
@@ -171,6 +171,7 @@ for (const csp of [true, false]) {
       await openHistory(page);
       await page.locator(DELETE).click();
       await page.locator(NOTICE).waitFor({ state: 'visible', timeout: T });
+      await closeMenu(page); // メニューがタブを覆っている。
       const tab = page.locator('[role="tab"]').first();
       if (await tab.count()) await tab.click();
       assert.ok(await page.locator(NOTICE).isVisible(), 'notice visible at 360px');

@@ -1,4 +1,4 @@
-//! チェックポイントの保存（上部の区画 `shell-checkpoint`）と復帰（「…」のメニュー。`top_menu`）の操作（SHELL-13。TASK-529 1/2）の導出・復号・描画。
+//! チェックポイントの保存（端末の枠の上の区画 `shell-checkpoint`）と復帰（「…」のメニュー。`top_menu`）の操作（SHELL-13。TASK-529 1/2）の導出・復号・描画。
 //!
 //! 呼び出し元は `host::EngineHost` だけで、`view` が [`checkpoint_section`] と [`checkpoint_list`] を置き、`update` が
 //! 前後の [`offer`] を比べて [`CHECKPOINT_OPS_FIELD`]・[`CHECKPOINT_LIST_FIELD`] を dirty に積み、押下を [`parse_restore_payload`] と今の提示で照合して

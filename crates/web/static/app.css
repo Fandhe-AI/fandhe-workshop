@@ -176,30 +176,7 @@
   display: inline;
 }
 
-/* 上部の部品は文字とボタンの縦の中心をそろえる（#2293。既定の stretch だと「開いたヒント 0 / 3」がボタンより上に寄る）。 */
-.sh-checkpoint,
-.sh-checkpoint > div {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: 0.75rem;
-}
-
-.sh-hint,
-.sh-hint > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-  margin-left: 0.75rem;
-  max-width: 100%;
-}
-
-.sh-hint [data-testid="hint-stage"] {
-  flex-basis: 100%;
-  overflow-wrap: anywhere;
-}
+.sh-hint [data-testid="hint-stage"] { overflow-wrap: anywhere; }
 
 .sh-title,
 .sh-position {
@@ -397,8 +374,6 @@ button {
 
 /* 上部の区画。地の上に直に置く。 */
 .sh-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* 開いたヒントの本文は上部の 1 行全体を使う（flex の項目のままだと教材名・チェックポイントの横の狭い列に折れる）。 */
-.sh-top > .sh-hint:has([data-testid="hint-stage"]) { flex-basis: 100%; }
 .sh-top { font-size: 0.875rem; }
 
 /* 「…」のメニュー（crates/web/src/top_menu.rs）。開くボタンは上部の右端に固定し、中身は通知欄の下に重ねる（通知を隠さない）。 */
@@ -481,13 +456,12 @@ button {
 [data-testid="hint-open"] { color: var(--sel); border-color: var(--sel); }
 
 /* 復習画面（#1096）。クラス名は crates/web/src/review_screen.rs の SCREEN_CLASS と一致させる。
-  開いている（項目がある）間だけ、教材の画面・上部のチェックポイントとヒント・メニューの中の教材の操作を隠す。ページではなく復習の中だけを
+  開いている（項目がある）間だけ、教材の画面（題・ヒント・保存・2 つの領域）とメニューの中の教材の操作を隠す。ページではなく復習の中だけを
   スクロールさせ、戻るボタンを画面に残し、戻ったときに教材の途中へ飛ばないようにする。
   後の節が部品の display を決めても隠れたままにするため、!important を付ける。 */
 [data-testid="workshop-root"]:has(> .sh-review > *) :is([data-testid="review-open"], .sh-checkpoints, .sh-menu > [data-testid="os-field"]),
 .sh-review:has(> *) ~ [data-testid="pane-tabs"],
-.sh-review:has(> *) ~ :is(.sh-panes, [data-testid="step-text"], .sh-chapter-end),
-.sh-top:has(~ .sh-review > *) :is(.sh-checkpoint, .sh-hint) { display: none !important; }
+.sh-review:has(> *) ~ :is(.sh-panes, [data-testid="step-text"], .sh-chapter-end, .sh-checkpoint, .sh-hint) { display: none !important; }
 [data-testid="workshop-root"]:has(> .sh-review > *) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }
@@ -599,6 +573,10 @@ button {
 [data-testid="pane-tab"] + [data-testid="pane-tab"] { margin-left: 0.5rem; }
 /* 見えていない側に変化があったタブ（SHELL-5）。名前の「（変化あり）」に加え、点線の下線でも示す（色に頼らない）。 */
 [data-testid="pane-tab"].sh-tab-changed { text-decoration: underline dotted; text-underline-offset: 3px; }
+/* ビューの選択を出さない教材では、結果の上端を端末の枠にそろえる。 */
+[data-testid="view-select"][hidden] { display: none; }
+[data-testid="view-select"][hidden] ~ [data-testid="view-list"] { margin-top: 0; }
+[data-testid="view-select"][hidden] ~ [data-testid="view-list"]:empty { margin: 0; }
 [data-testid="view-list"] > li { padding: 0.2rem 0; }
 /* 指せる行（押すと確かめになる行）。文字だけでは押せると分からず、タッチにはホバーも無いため、右端の「›」と枠で
   押せることを示す（#2290。面を持つカードは「›」だけ）。背景との比 3:1（WCAG 1.4.11）は contrast.test.mjs の P3 が測る。
@@ -675,7 +653,7 @@ button {
 [data-testid="hello-root"] > [data-testid="shell-fast-forward"] { grid-row: 1; }
 /* 早送りの文言で行が高くなっても、ラベルは行いっぱいに伸ばし、下端を基準に置く「›」を欄の 1 行目に合わせる。 */
 [data-testid="draft-label"] { align-self: stretch; min-height: 2rem; color: var(--sub); font-size: 0.875rem; }
-[data-testid="hello-root"] > [data-testid="shell-fast-forward"] { justify-self: end; align-self: start; margin-top: 0.25rem; }
+[data-testid="hello-root"] > [data-testid="shell-fast-forward"] { justify-self: end; align-self: start; margin-block: 0.25rem; }
 [data-testid="hello-root"] > :is([data-testid="draft-input"], [data-testid="submit-input"]) { grid-row: 2; }
 [data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1; }
 [data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: start; min-height: 2.75rem; }
@@ -777,7 +755,7 @@ button {
 .sh-fast-forward > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem 0.75rem; }
 /* 幅 320px で、左のラベルと重ねない。 */
 @media (max-width: 22rem) { .sh-fast-forward > div { column-gap: 0.25rem; } }
-.sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; font-size: 0.85em; color: var(--sub); text-align: right; }
+.sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; margin-bottom: 0.25rem; font-size: 0.85em; color: var(--sub); text-align: right; }
 [data-testid="fast-forward-toggle"] {
   position: relative;
   flex: none;
@@ -822,134 +800,186 @@ button {
 
 /* 選択肢・承認のボタンは押しやすい大きさにする。 */
 [data-testid="choice-btn"],
-[data-testid="approval-btn"] { padding: 0.35rem 1rem; }
+[data-testid="approval-btn"] { padding: 0.35rem 1rem; overflow-wrap: anywhere; }
 ul:has(> li > [data-testid="choice-btn"]),
 ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
 
-/* 幅 960px 未満では、いまやること・「次の章へ進む」と操作の領域を 1 枚の面に続けて見せ、結果のタブの間は隠す。 */
-@media not all and (min-width: 960px) {
-  [data-testid="pane-tabs"][data-pane="artifacts"] ~ :is([data-testid="step-text"], .sh-chapter-end) { display: none; }
-  [data-testid="step-text"] { max-width: none; margin: 0.75rem 0 0; padding: 1rem 1rem 0; border-radius: 8px 8px 0 0; }
-  .sh-chapter-end:not(:empty) { margin: 0; padding: 0.75rem 1rem 0; }
-  :is([data-testid="step-text"], .sh-chapter-end) { background: var(--surface); }
-  [data-testid="shell-right"] { margin-top: 0; border-radius: 0 0 8px 8px; }
+/* 教材の画面の配置（#2365）。上から、教材名と「…」・題といまやること・「解説」とヒント・入力と結果のタブ・端末の枠を 1 列に流す。
+  広い幅の差分はこの節の最後にまとめる。復習を開いている間は復習の配置のままにする。 */
+[data-testid="workshop-root"]:not(:has(> .sh-review > *)) {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 0.75rem;
+  padding: 0.75rem 1rem 1.5rem;
+  > * { grid-column: 1 / -1; order: 8; min-width: 0; }
+  > .sh-top, .sh-hint, .sh-hint > div { display: contents; }
+  .sh-place { order: 1; grid-column: 1; align-self: center; }
+  .sh-title { margin-left: 0; }
+  .sh-position { display: flex; margin: 0; font-size: 0.75rem; }
+  .sh-position::before { display: none; }
+  .sh-mock { order: 2; grid-column: 2; place-self: center start; white-space: nowrap; }
+  .sh-menu-toggle { position: static; order: 3; grid-column: 3; place-self: center end; margin-right: -0.75rem; }
+  > [data-testid="shell-notice"] { order: 4; }
+  > [data-testid="step-text"] { grid-row: 3; }
+  [data-testid="hint-open"] { z-index: 1; order: 5; grid-column: 1 / -1; place-self: end; min-height: 2.75rem; margin-top: 0.5rem; padding-inline: 1.25rem; border-color: var(--edge); }
+  /* 「解説」を閉じている間は、ヒントをその右に並べる。 */
+  &:has([data-testid="step-more"]:not([open])) [data-testid="hint-open"] { grid-row: 3; margin: 0; }
+  :is([data-testid="hint-status"], [data-testid="hint-stage"]) { order: 7; grid-column: 1 / -1; margin: 0.75rem 0 0; }
+  [data-testid="hint-status"][data-hint-opened="0"] { display: none; }
+}
+[data-testid="workshop-root"]:has([data-testid="next-step"]) :is([data-testid="hint-open"], [data-testid="hint-status"], [data-testid="hint-stage"]) { display: none; }
+[data-testid="hint-stage"] > :first-child { margin-right: 1em; color: var(--sub); }
+
+/* 題といまやること。 */
+[data-testid="step-text"] { max-width: none; margin: 1.25rem 0 0; }
+.sh-step .sh-step-title { margin: 0; font-size: clamp(2.0625rem, 4vw, 3.25rem); line-height: 1.2; letter-spacing: -0.01em; }
+[data-testid="step-do"] { margin: 0.5rem 0 0; color: var(--ink); font-size: 0.9375rem; font-weight: normal; }
+.sh-step .sh-do-label { font-size: 0; }
+[data-testid="step-more"] { margin-top: 1rem; }
+[data-testid="step-more"] > summary { min-height: 2.75rem; line-height: 2.75rem; list-style: none; }
+[data-testid="step-more"] > summary::after { content: "" / ""; display: inline-block; width: 0.375rem; height: 0.375rem; margin: 0 0 0.1875rem 0.625rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+[data-testid="step-more"][open] > summary::after { margin-bottom: -0.0625rem; rotate: 225deg; }
+[data-testid="step-body"] { columns: 3 18rem; column-gap: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+[data-testid="step-body"] > * { break-inside: avoid; }
+[data-testid="step-body"] > :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+/* 達成の後は「完了」を題の大きさで先に見せ、Step の題はその下の一言にする。「次へ」はヒントのあった場所に出す。 */
+[data-testid="step-text"]:has([data-testid="step-done"]) { display: grid; grid-template-columns: 1fr auto; }
+[data-testid="step-text"]:has([data-testid="step-done"]) > :not([data-testid="step-more"]:not([open])) { grid-column: 1 / -1; }
+[data-testid="step-done"] { display: contents; }
+[data-testid="step-done"] > p { order: -1; grid-column: 1 / -1; font: 900 clamp(2.0625rem, 4vw, 3.25rem)/1.2 var(--head-font); letter-spacing: -0.01em; }
+[data-testid="step-text"]:has([data-testid="step-done"]) .sh-step-title { margin-top: 0.5rem; color: var(--ink); font: 0.9375rem/1.65 var(--sans); letter-spacing: 0; }
+[data-testid="next-step"] { grid-column: 2; align-self: end; min-height: 2.75rem; margin-top: 1rem; }
+
+.sh-chapter-end:not(:empty) { margin-top: 1.25rem; }
+.sh-chapter-end button { min-height: 2.75rem; padding-inline: 1.25rem; }
+
+.sh-panes { margin-top: 1rem; }
+[data-testid="shell-left"] { display: flex; flex-direction: column; box-sizing: border-box; min-height: 20rem; margin: 0; }
+[data-testid="shell-left"]:has([data-testid="view-list"]:not([hidden]):empty)::after {
+  content: "結果はここに表示されます";
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 13.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.sh-panes:has([data-testid="stop-btn"][data-state="busy"]) [data-testid="shell-left"]::after { content: "処理中"; }
+
+/* 端末の枠。上から、状態の行・ログ・入力の順に見せる。 */
+[data-testid="shell-right"] {
+  anchor-name: --ops;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 21.5rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--term);
+}
+[data-testid="shell-right"] > :is([data-testid="log-list"], [data-testid="part-review"]) { display: none; }
+/* 状態の行・ログ・知らせの高さを決めておき、行が増えても入力の位置を動かさない。余りが足りないときはログの中を送る。 */
+[data-testid="part-log"] { display: grid; grid-template-columns: auto 1fr; align-content: start; height: 14.375rem; margin: 0; padding: 0; border: 0; }
+[data-testid="part-log"]:has([data-testid="secret-choice"]:not([hidden])) { height: auto; }
+[data-testid="part-log"] > :not([data-testid="run-status"], [data-testid="step-status"]) { grid-column: 1 / -1; }
+[data-testid="part-log"] > p { margin: 0; }
+[data-testid="part-log"] > p:not(:empty) { margin-top: 0.5rem; }
+:is([data-testid="run-status"], [data-testid="step-status"]) { line-height: 2.5rem; font-family: inherit; font-size: inherit; color: var(--sub); }
+.sh-log { display: flex; flex-direction: column-reverse; margin-top: 0.5rem; overflow-y: auto; }
+.sh-log::after { content: "練習用の環境です。実際のファイルは変わりません。"; color: var(--sub); }
+[data-testid="part-log-list"] { margin: 0; padding: 0; color: var(--sub); list-style: none; overflow-wrap: anywhere; }
+[data-testid="part-log-list"] > li { margin-top: 0.5rem; }
+[data-testid="part-log-list"] > li[data-kind="received"] { color: var(--head); }
+[data-testid="part-log-list"] > li[data-input="command"] { font-family: var(--mono); }
+[data-testid="part-log-list"] > li[data-input="command"]::before { content: "› " / ""; color: var(--sub); }
+[data-testid="hello-root"] { padding: 0; border: 0; }
+/* ログの中に操作（秘密情報の警告の選択）が出ている間は、見た目の順を Tab の順に戻す。 */
+[data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > :not([data-testid="part-log"]) { order: 1; }
+[data-testid="shell-right"]:has([data-testid="secret-choice"]:not([hidden])) { padding-top: 4.5rem; }
+/* 「ここまでを保存」は状態の行の右端に重ね、枠の線が無いので文字の右端を入力の枠の右端にそろえる。 */
+.sh-checkpoint { position: absolute; inset: anchor(--ops top) anchor(--ops right) auto auto; margin: 0.875rem 0.1875rem 0 0; }
+.sh-checkpoint button { min-height: 2.75rem; padding-inline: 0.875rem; border-color: transparent; }
+#pane-ops { container-type: inline-size; }
+/* 入力は 1 つの枠に見せ、送信をその右端に重ねる。停止はキーの案内の右に出し、その高さをいつも空けて送信を動かさない。 */
+[data-testid="draft-label"] { font-size: 0; }
+[data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1 / -1; min-height: 3.75rem; padding: 1rem 7rem 1rem 2.25rem; border: 2px solid var(--accent); resize: none; }
+[data-testid="hello-root"] > [data-testid="submit-input"] { z-index: 1; min-height: 3rem; margin: 0.375rem; }
+[data-testid="draft-label"]::after { top: calc(100% + 1rem); left: 1rem; }
+[data-testid="hello-root"] > [data-testid="op-guide"] { grid-column: 1; align-content: start; min-height: 2.75rem; margin-top: 1rem; }
+[data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 6; margin: 1rem 0.375rem 0; }
+/* キーボードの無い端末には、キーの案内を出さない。 */
+@media (hover: none) and (pointer: coarse) { [data-testid="hello-root"] > [data-testid="op-guide"] { display: none; } }
+/* 狭い枠では、キーの案内を枠の幅いっぱいに流し、停止をその下に出す。 */
+@container (width < 24rem) {
+  [data-testid="hello-root"] > [data-testid="draft-input"] { padding-right: 6rem; }
+  [data-testid="hello-root"] > [data-testid="op-guide"] { grid-column: 1 / -1; min-height: 0; }
+  [data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 7; }
+  /* 「受付済み（確認待ち）」は保存と並ばないので、次の行に出す。 */
+  [data-testid="shell-right"]:has([data-testid="stop-btn"][data-state="busy"], .step-next:not(:empty)) [data-testid="step-status"] { grid-column: 1 / -1; margin: -0.5rem 0 0; line-height: 1.5; }
+}
+/* 文字が大きくて横に並ばない枠では、保存に 1 行を空け、送信を入力の枠の下側に重ねる。 */
+@container (width < 17.5rem) {
+  [data-testid="shell-right"] { padding-top: 4.5rem; }
+  [data-testid="hello-root"] > [data-testid="draft-input"] { padding: 1rem 1rem 4.25rem 2.25rem; }
+  [data-testid="hello-root"] > [data-testid="submit-input"] { align-self: end; }
 }
 
-.sh-log { display: contents; }
+@media not all and (min-width: 960px) {
+  /* 「入力」と「結果」のタブ。幅を 2 つに分け、選んでいるほうを白い太字と下線で示す。 */
+  [data-testid="pane-tabs"] { display: grid; grid-template-columns: 1fr 1fr; margin-top: 1.25rem; border-bottom: 1px solid var(--line); }
+  [data-testid="pane-tabs"] > [data-testid="pane-tab"] { min-height: 2.875rem; margin: 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--sub); font-size: 0.9375rem; font-weight: normal; }
+  [data-testid="pane-tabs"] > [aria-selected="true"] { border-color: var(--sel); color: var(--head); font-weight: bold; }
+  [data-testid="pane-tabs"][data-pane="artifacts"] ~ .sh-checkpoint { display: none; }
+  /* 押す所を 44px 以上にする。早送りのスイッチは見た目の高さを変えない。 */
+  :is([data-testid="view-select-button"], [data-testid="choice-btn"], [data-testid="approval-btn"], [data-testid="os-select"]) { min-height: 2.75rem; }
+  .sh-history[open] ~ [data-testid="os-field"] { margin-top: 0.75rem; }
+  [data-testid="fast-forward-toggle"] { height: 2.75rem; margin-block: -0.625rem; }
+  [data-testid="fast-forward-toggle"]::before { inset: 0.625rem 0; }
+  [data-testid="fast-forward-toggle"]::after { top: 0.875rem; }
+}
 
-/* 幅 960px 以上の配置（#2365）。上に題、左に結果、右に端末の枠を置く。文字を大きくしていて 60em に足りない幅では使わず、
-  上から順に流れる 2 列に戻す。DOM の順は変えず、上部の部品（練習用・ヒント・「…」）と題を 1 つの格子に並べる。
-  復習を開いている間は復習の配置のままにする。 */
-@media (min-width: 960px) and (min-width: 60em) {
+/* 題の右に場所があれば、ヒントと「次へ」を題の行の右端に置く。 */
+@media (min-width: 40em) {
   [data-testid="workshop-root"]:not(:has(> .sh-review > *)) {
-    display: grid;
-    grid-template-columns: auto minmax(4rem, 1fr) auto;
     column-gap: 0.875rem;
     padding: 1rem clamp(1.5rem, 3.125vw, 2.5rem) 2.5rem;
-    > * { grid-column: 1 / -1; order: 8; }
-    > .sh-top, .sh-hint, .sh-hint > div { display: contents; }
-    .sh-place { order: 1; grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; }
-    .sh-mock { order: 2; grid-column: 2; place-self: center start; }
-    .sh-menu-toggle { position: static; order: 3; grid-column: 3; place-self: center end; }
-    > [data-testid="shell-notice"] { order: 4; }
-    > [data-testid="step-text"] { grid-row: 3; }
-    [data-testid="hint-open"] { z-index: 1; grid-area: 3 / 3; align-self: start; margin-top: 2rem; }
-    :is([data-testid="hint-status"], [data-testid="hint-stage"]) { order: 7; grid-column: 1 / -1; margin: 0.75rem 0 0; }
-    [data-testid="hint-status"][data-hint-opened="0"] { display: none; }
+    .sh-place { display: flex; flex-wrap: wrap; align-items: center; }
+    .sh-position { margin-left: 0.75rem; font-size: inherit; }
+    .sh-position::before { display: inline-block; }
+    .sh-menu-toggle { margin: 0; }
+    [data-testid="hint-open"], &:has([data-testid="step-more"]:not([open])) [data-testid="hint-open"] { grid-area: 3 / 3; align-self: start; min-height: 3rem; margin: 2rem 0 0; padding-inline: 1.5rem; }
   }
-  [data-testid="workshop-root"]:has([data-testid="next-step"]) :is([data-testid="hint-open"], [data-testid="hint-status"], [data-testid="hint-stage"]) { display: none; }
-  .sh-title { margin-left: 0; }
-
-  /* 題といまやること。 */
-  [data-testid="step-text"] { max-width: none; margin: 2rem 0 0; }
-  .sh-step .sh-step-title { margin: 0; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.2; letter-spacing: -0.01em; }
-  [data-testid="step-do"] { margin: 0.75rem 0 0; color: var(--ink); font-weight: normal; }
-  .sh-step .sh-do-label { font-size: 0; }
+  [data-testid="step-text"] { margin-top: 2rem; }
+  [data-testid="step-do"] { margin-top: 0.75rem; font-size: 1.0625rem; }
   .sh-step .sh-step-title, [data-testid="step-do"] { padding-right: 8rem; }
-  [data-testid="step-more"] { margin-top: 0.75rem; }
-  [data-testid="step-more"] > summary { list-style: none; }
-  [data-testid="step-more"] > summary::after { content: "" / ""; display: inline-block; width: 0.375rem; height: 0.375rem; margin: 0 0 0.1875rem 0.625rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
-  [data-testid="step-more"][open] > summary::after { margin-bottom: -0.0625rem; rotate: 225deg; }
-  /* 達成の後は「完了」を題の大きさで先に見せ、Step の題はその下の一言にする。 */
   [data-testid="step-text"]:has([data-testid="step-done"]) { display: flex; flex-direction: column; }
-  [data-testid="step-done"] { order: -1; align-items: flex-start; margin: 0; }
-  [data-testid="step-done"] > p { font: 900 clamp(2rem, 4vw, 3.25rem)/1.2 var(--head-font); letter-spacing: -0.01em; }
-  [data-testid="step-done"] + * { margin-top: 0.75rem; }
-  .sh-step :has(+ [data-testid="step-done"]) { margin-top: 0.75rem; color: var(--ink); font: 1.0625rem/1.65 var(--sans); letter-spacing: 0; }
-  [data-testid="next-step"] { min-height: 3rem; padding-inline: 1.5rem; }
-  [data-testid="step-body"] { columns: 3 18rem; column-gap: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-  [data-testid="step-body"] > * { break-inside: avoid; }
-  [data-testid="hint-stage"] > :first-child { margin-right: 1em; color: var(--sub); }
-  [data-testid="hint-open"] { min-height: 3rem; padding-inline: 1.5rem; border-color: var(--edge); }
+  [data-testid="step-done"] { display: flex; order: -1; align-items: flex-start; margin: 0; }
+  [data-testid="step-done"] > p { flex: 1; }
+  [data-testid="step-text"]:has([data-testid="step-done"]) .sh-step-title { margin-top: 0.75rem; font-size: 1.0625rem; }
+  [data-testid="next-step"] { align-self: auto; min-height: 3rem; margin: 0; padding-inline: 1.5rem; }
+}
 
-  .sh-chapter-end:not(:empty) { margin-top: 1.25rem; }
-  .sh-chapter-end button { min-height: 2.75rem; padding-inline: 1.25rem; }
-
+/* 幅 960px 以上では、左に結果、右に端末の枠を並べる。 */
+@media (width >= 960px) {
+  .sh-title { margin-left: 0; }
+  [data-testid="step-more"] { margin-top: 0.75rem; }
+  [data-testid="step-more"] > summary { min-height: 24px; line-height: inherit; }
   .sh-panes { gap: 1.5rem; margin-top: 2rem; align-items: stretch; }
-  [data-testid="shell-left"] { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; margin: 0; }
-  [data-testid="shell-left"]:has([data-testid="view-list"]:not([hidden]):empty)::after {
-    content: "結果はここに表示されます";
-    display: grid;
-    flex: 1;
-    place-items: center;
-    min-height: 13.75rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    color: var(--sub);
-    font-size: 0.875rem;
-  }
-  .sh-panes:has([data-testid="stop-btn"][data-state="busy"]) [data-testid="shell-left"]::after { content: "処理中"; }
-
-  /* 端末の枠。上から、状態の行・ログ・入力の順に見せる。 */
-  [data-testid="shell-right"] {
-    anchor-name: --ops;
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    min-height: 27rem;
-    margin: 0;
-    padding: 1.5rem;
-    border: 1px solid var(--line);
-    background: var(--term);
-  }
-  [data-testid="shell-right"] > :is([data-testid="log-list"], [data-testid="part-review"]) { display: none; }
-  /* 状態の行・ログ・知らせの高さを決めておき、行が増えても入力の位置を動かさない。余りが足りないときはログの中を送る。 */
-  [data-testid="part-log"] { display: grid; grid-template-columns: auto 1fr; align-content: start; height: 14.375rem; margin: 0; padding: 0; border: 0; }
-  [data-testid="part-log"]:has([data-testid="secret-choice"]:not([hidden])) { height: auto; }
-  [data-testid="part-log"] > :not([data-testid="run-status"], [data-testid="step-status"]) { grid-column: 1 / -1; }
-  [data-testid="part-log"] > p { margin: 0; }
-  [data-testid="part-log"] > p:not(:empty) { margin-top: 0.5rem; }
-  :is([data-testid="run-status"], [data-testid="step-status"]) { line-height: 2.5rem; font-family: inherit; font-size: inherit; color: var(--sub); }
-  .sh-log { display: flex; flex-direction: column-reverse; margin-top: 0.5rem; overflow-y: auto; }
-  .sh-log::after { content: "練習用の環境です。実際のファイルは変わりません。"; color: var(--sub); }
-  [data-testid="part-log-list"] { margin: 0; padding: 0; color: var(--sub); list-style: none; }
-  [data-testid="part-log-list"] > li { margin-top: 0.5rem; }
-  [data-testid="part-log-list"] > li[data-kind="received"] { color: var(--head); }
-  [data-testid="part-log-list"] > li[data-input="command"] { font-family: var(--mono); }
-  [data-testid="part-log-list"] > li[data-input="command"]::before { content: "› " / ""; color: var(--sub); }
-  [data-testid="hello-root"] { padding: 0; border: 0; }
-  /* ログの中に操作（秘密情報の警告の選択）が出ている間は、見た目の順を Tab の順に戻す。 */
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > :not([data-testid="part-log"]) { order: 1; }
-  [data-testid="shell-right"]:has([data-testid="secret-choice"]:not([hidden])) { padding-top: 4.5rem; }
-  /* 「ここまでを保存」は状態の行の右端に重ね、枠の線が無いので文字の右端を入力の枠の右端にそろえる。 */
-  .sh-checkpoint { position: absolute; inset: anchor(--ops top) anchor(--ops right) auto auto; margin: 1.5rem 0.5625rem 0 0; }
-  /* 文字が大きくて状態の語と並ばない枠では、保存に 1 行を空ける。 */
-  #pane-ops { container-type: inline-size; }
+  [data-testid="shell-left"] { height: 100%; }
+  [data-testid="shell-right"] { min-height: 27rem; padding: 1.5rem; }
+  .sh-checkpoint { margin: 1.5rem 0.5625rem 0 0; }
+  .sh-checkpoint button { min-height: 2.5rem; }
   @container (width < 24rem) { [data-testid="shell-right"] { padding-top: 4.5rem; } }
-  .sh-checkpoint button { min-height: 2.5rem; padding-inline: 0.875rem; border-color: transparent; }
-
-  /* 入力は 1 つの枠に見せ、送信をその右端に重ねる。停止はキーの案内の右に出し、その高さをいつも空けて送信を動かさない。 */
-  [data-testid="draft-label"] { font-size: 0; }
-  [data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1 / -1; min-height: 3.75rem; padding: 1rem 7rem 1rem 2.25rem; border: 2px solid var(--accent); resize: none; }
-  [data-testid="hello-root"] > [data-testid="submit-input"] { z-index: 1; min-height: 3rem; margin: 0.375rem; }
-  [data-testid="draft-label"]::after { top: calc(100% + 1rem); left: 1rem; }
-  [data-testid="hello-root"] > [data-testid="op-guide"] { grid-column: 1; align-content: start; min-height: 2.75rem; margin-top: 1rem; }
-  [data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 6; margin: 1rem 0.375rem 0; }
 }
 
 /* ==== ここまで画面全体 ==== */
 
 /* ==== 左のビュー: ファイルツリー（file_tree）。種類ごとの結線の規則はこの節にだけ足す ==== */
+
+[data-view="file_tree"] > li { overflow-wrap: anywhere; }
 
 /* ==== ここまで file_tree ==== */
 
@@ -977,6 +1007,10 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 
 /* ==== 左のビュー: 差分（diff）。種類ごとの結線の規則はこの節にだけ足す ==== */
 
+/* 長いコードは空白を保ったまま折り返す。行ごとに横へ送る箱にすると、行の数だけ Tab が止まる。 */
+.df-code { min-width: 0; overflow-wrap: anywhere; }
+pre.df-code { white-space: pre-wrap; }
+
 /* ==== ここまで diff ==== */
 
 /* ==== 左のビュー: タスクツリー（task_tree）。種類ごとの結線の規則はこの節にだけ足す ==== */
@@ -984,7 +1018,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* ラベル・補足・状態のバッジは span が余白なしに並ぶため、文書のビューと同じ 0.5rem を空ける（#2078） */
 [data-view="task_tree"] [data-testid="task-detail"],
 [data-view="task_tree"] [data-testid="state-badge"] { margin-left: 0.5rem; }
-[data-view="task_tree"] [data-testid="task-detail"] { overflow-wrap: anywhere; }
+[data-view="task_tree"] > li { overflow-wrap: anywhere; }
 
 /* ==== ここまで task_tree ==== */
 

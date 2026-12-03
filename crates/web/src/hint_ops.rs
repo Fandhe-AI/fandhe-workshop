@@ -1,6 +1,6 @@
-//! 上部の区画 `shell-hint` に置く、ヒントを 1 段ずつ開く操作と開いた段の表示（SHELL-14・GUIDE-17。TASK-530 1/2）の導出・復号・描画。
+//! 題の下の区画 `shell-hint` に置く、ヒントを 1 段ずつ開く操作と開いた段の表示（SHELL-14・GUIDE-17。TASK-530 1/2）の導出・復号・描画。
 //!
-//! 呼び出し元は `host::EngineHost` だけで、`view` が [`hint_section`] を上部の区画に置き、`update` が前後の [`offer`] を比べて
+//! 呼び出し元は `host::EngineHost` だけで、`view` が [`hint_section`] を題の下に置き、`update` が前後の [`offer`] を比べて
 //! [`HINT_OPS_FIELD`] を dirty に積み、押下を `Control::OpenHint` として core へ送る。段数の上限（現在の案内レベルで出せる数。
 //! D-55）と鍵（Step の実体 ID）の規則は core の `hint_open` が 1 か所で持つので、ここでは上限を先に判定しない。
 //! 3 段の意味（repo・工程／skill 名／完全なコマンド）は教材側の約束で、エンジンの文言・コードには書かない。

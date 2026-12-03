@@ -1,7 +1,8 @@
 // 完了の表示と「次へ」の画面の試験（#2365。docs/testing.md 5.587）。CSP あり・なし、幅 1280px・360px で流す。
 //
-// - 判定の範囲: 達成した Step の題のまま「次へ」が出てフォーカスが入ること（360px では隠れた側へ移さないこと）、表示の間の操作で
-//   ログが増えないこと、復習の間は教材の画面ごと隠れ、閉じると残っていること、「次へ」の後の題とフォーカス、再読み込みで消えて次の Step から始まること
+// - 判定の範囲: 達成した Step の題のまま「次へ」が出てフォーカスが入ること（360px の「結果」のタブでは、見えるだけで動かさない。
+//   spec の D-119）、表示の間の操作でログが増えないこと、復習の間は教材の画面ごと隠れ、閉じると残っていること、「次へ」の後の題と
+//   フォーカス、再読み込みで消えて次の Step から始まること
 // - 限界: Chromium だけ
 // - 範囲外: 出す場面と出さない場面・保存と復帰と読み込み（crates/web/tests/step_done_host.rs）
 //
@@ -42,7 +43,8 @@ async function scene(page, narrow) {
   await page.waitForSelector(NEXT_STEP, { state: 'attached', timeout: T });
   assert.equal((await engine(page)).current, 'main/st-0-2a', '記録は次の Step にいる');
   if (narrow) {
-    assert.equal(await activeMatches(page, NEXT_STEP), false, '隠れた側へ移さない');
+    assert.equal(await page.isVisible(NEXT_STEP), true, '「結果」のタブのまま見える');
+    assert.equal(await activeMatches(page, NEXT_STEP), false, '「結果」のタブではフォーカスを動かさない');
     await tab('ops');
     await page.focus(NEXT_STEP);
   } else {

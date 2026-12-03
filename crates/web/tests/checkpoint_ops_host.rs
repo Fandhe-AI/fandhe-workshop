@@ -211,7 +211,7 @@ fn 現在の_step_が無いときは保存も復帰も何もしない() {
 }
 
 #[test]
-fn 項目のある_view_は検査器を通り上部の中に1個だけある() {
+fn 項目のある_view_は検査器を通り保存の区画が1個だけある() {
     let mut h = host_at("main/st-1-1");
     save(&mut h);
     let v = h.view();
@@ -224,9 +224,8 @@ fn 項目のある_view_は検査器を通り上部の中に1個だけある() {
         }
         kids(n).iter().find_map(|c| find(c, id))
     }
-    let top = find(&v, TopSection::Top.testid()).unwrap();
-    assert_eq!(count(top, TopSection::Checkpoint.testid()), 1);
-    assert_eq!(count(top, SAVE_TESTID), 1);
+    let section = find(&v, TopSection::Checkpoint.testid()).unwrap();
+    assert_eq!(count(section, SAVE_TESTID), 1);
     assert_eq!(count(&v, TopSection::Checkpoint.testid()), 1);
 }
 

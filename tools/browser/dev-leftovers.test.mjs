@@ -109,8 +109,12 @@ for (const csp of [true, false]) {
         assert.deepEqual(bad, [], '見える・読み上げに出る時点');
         const values = await page.evaluate((ids) => ids.map((id) => Number(document.querySelector(`[data-testid="${id}"]`).textContent)), CONSUMED);
         assert.ok(values.every((v) => v > 0), '通しの後に値が 0 より大きい');
-        // 「Step ごとに変わったもの」は、幅 960px 以上では見せない。
-        await page.setViewportSize({ width: 900, height: 800 });
+        // 「Step ごとに変わったもの」は画面では見せないので、見せてから測る。
+        await page.evaluate(() => {
+          const s = new CSSStyleSheet();
+          s.replaceSync('[data-testid="part-review"] { display: block !important; }');
+          document.adoptedStyleSheets = [s];
+        });
         const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="part-review"] li')]
           .map((e) => [e.dataset.changeCount !== '0', e.checkVisibility()]));
         assert.ok(rows.some(([changed]) => changed) && rows.some(([changed]) => !changed), '変わった Step と変わらない Step の両方がある');
@@ -147,7 +151,7 @@ test('C: 負の対照。hidden を外す・Hello を差し込むと探針が不�
       assert.deepEqual(await probe(page), [], '対照の前は合格');
       await page.evaluate((ids) => {
         for (const id of ids) document.querySelector(`[data-testid="${id}"]`).removeAttribute('hidden');
-        // 欄の 1 つは、幅 960px 以上で見せない「Step ごとに変わったもの」の中にある。
+        // 欄の 1 つは、画面で見せない「Step ごとに変わったもの」の中にある。
         document.querySelector('[data-testid="part-review"]').style.display = 'block';
       }, CONSUMED);
       const unhidden = await probeConsumed(page);

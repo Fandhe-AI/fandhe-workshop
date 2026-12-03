@@ -108,11 +108,11 @@ for (const csp of [true, false]) {
         if (uid !== 'main/st-1-1' || status !== 'entered') return;
         L.check('A', '保存のボタンが 1 個・復帰のボタンは章の終わりの自動保存の分だけ',
           (await page.locator(SAVE).count()) === 1);
-        const place = await page.evaluate((s) => {
+        const inPanel = await page.evaluate((s) => {
           const b = document.querySelector(s);
-          return { inTop: !!b.closest('[data-testid="shell-top"]'), inPanel: !!b.closest('#pane-ops, #pane-artifacts, [role="tabpanel"]') };
+          return !!b.closest('#pane-ops, #pane-artifacts, [role="tabpanel"]');
         }, SAVE);
-        L.check('A', '保存のボタンが shell-top の中・tabpanel の外', place.inTop && !place.inPanel);
+        L.check('A', '保存のボタンが tabpanel の外', !inPanel);
         const autoCount = (await engine(page)).stateWithoutLog.checkpoints;
         autoN = Object.keys(autoCount).length;
         cpId = await manualSave(page);

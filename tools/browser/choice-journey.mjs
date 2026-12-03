@@ -194,7 +194,7 @@ export async function measureScreen(page) {
     const sels = q('[data-testid="view-select"]');
     const btns = q('[data-testid="view-select-button"]');
     const desc = (b) => [b.dataset.testid ?? '', b.dataset.decision ?? '', b.dataset.choice ?? ''].join('|');
-    const rightBtns = [...document.querySelectorAll(`${tid('shell-right')} button, ${tid('shell-top')} button`)].filter(vis);
+    const rightBtns = [...document.querySelectorAll(['shell-right', 'shell-top', 'shell-hint', 'shell-checkpoint'].map((t) => `${tid(t)} button`).join())].filter(vis);
     const parts = Object.fromEntries(ids.map((id) => {
       const els = q(tid(id));
       return [id, { count: els.length, visible: els.filter(vis).length }];

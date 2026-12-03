@@ -4,7 +4,7 @@
 // 上部の区画に出ることを確かめる（TASK-530 1/2）。上限を超える押下の断りと開いた回数の履歴への記録は場面 G・H（TASK-530 2/2。
 // docs/testing.md 5.393）、通信の計数は egress-count.test.mjs の G4 の担当である。
 //   場面 A  st-0-1（ヒント 1 つ）で押すと段が 1 つ出て、文面が IR の `text` と一致し、状態の文字が 1 / 1。ボタンの要素は同じノードのまま。
-//           区画は shell-top の中・tabpanel の外
+//           区画は tabpanel の外
 //   場面 B  キーボード（Tab でボタンへ移り Enter）で開け、押した後もフォーカスがボタンに残る
 //   場面 C  Step を進めると前の Step の段が消え、ヒントの無い Step ではボタンも 0 件。ヒントのある次の Step では段が 0 件から始まる
 //   場面 D  幅 360px・959px でも区画が見え、横スクロールが無い
@@ -96,11 +96,11 @@ for (const csp of [true, false]) {
       const place = await page.evaluate(([b, s]) => {
         const e = document.querySelector(b);
         return {
-          inTop: !!e.closest('[data-testid="shell-top"]') && !!e.closest(s),
+          inSection: !!e.closest(s),
           inPanel: !!e.closest('#pane-ops, #pane-artifacts, [role="tabpanel"]'),
         };
       }, [OPEN, SECTION]);
-      L.check('A', 'ボタンが shell-top の shell-hint の中・tabpanel の外', place.inTop && !place.inPanel);
+      L.check('A', 'ボタンが shell-hint の中・tabpanel の外', place.inSection && !place.inPanel);
       await page.evaluate((b) => { window.__hintBtn = document.querySelector(b); }, OPEN);
       await page.click(OPEN);
       await page.waitForSelector(STAGE);

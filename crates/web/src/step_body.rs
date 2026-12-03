@@ -286,9 +286,7 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                 vec![text(t.title)],
             ),
         ));
-        if t.done {
-            items.push((format!("done:{}", t.uid), done_node()));
-        } else if let Some(d) = t.do_text {
+        if let Some(d) = t.do_text.filter(|_| !t.done) {
             items.push((
                 format!("do:{}:{lv}", t.uid),
                 el(
@@ -325,6 +323,10 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                     fold(el("div", attrs, body), t.do_text.is_none()),
                 ));
             }
+        }
+        // 「次へ」は「解説」の右に見せるので、その後ろに置く。
+        if t.done {
+            items.push((format!("done:{}", t.uid), done_node()));
         }
     }
     keyed_view_or_notice("section", attrs, &STEP_BODY_FIELD, items)

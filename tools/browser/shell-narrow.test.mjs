@@ -93,10 +93,13 @@ async function measure(page, scene, parts, L) {
 }
 
 // 両タブで測ってから、メニューと履歴を開いて中を測り、閉じる。tablist が見えているので、選んでから測る。
+// 保存は端末の枠の中にあり、「入力」のタブでだけ見える。
 async function measureBothPanes(page, scene, parts, L, inMenu = []) {
+  // 直前の場面で開いたメニューが、タブを覆っている。
+  if (await page.locator(EXPORT_BTN).isVisible()) await page.click(MENU_TOGGLE);
   for (const pane of ['ops', 'artifacts']) {
     await page.click(`#pane-tab-${pane}`);
-    await measure(page, `${scene}/${pane}`, parts, L);
+    await measure(page, `${scene}/${pane}`, parts.filter((p) => pane === 'ops' || p !== SAVE), L);
   }
   await openHistory(page);
   await measure(page, `${scene}/menu`, [...IN_MENU, ...inMenu], L);
@@ -123,6 +126,7 @@ test('幅 360px で枠の部品が欠けない（N1〜N4・N6）', { timeout: 30
     const onStep = async (uid, status) => {
       if (status !== 'entered') return;
       if (saves < 2) {
+        await page.click('#pane-tab-ops');
         await page.click(SAVE);
         saves += 1;
       }

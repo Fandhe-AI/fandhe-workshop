@@ -361,10 +361,12 @@ fn tablist_is_keyed_list_before_panes() {
         .iter()
         .position(|c| attr(c, "data-testid") == Some("pane-tabs"))
         .unwrap();
-    // 題と「次の章へ進む」は 2 つの領域の上に全幅で置く（#2365）。領域の並びには入れない。
-    assert_eq!(attr(&kids[i + 1], "data-testid"), Some("step-text"));
-    assert_eq!(attr(&kids[i + 2], "class"), Some("sh-chapter-end"));
-    assert_eq!(attr(&kids[i + 3], "class"), Some(PANES_CLASS));
+    // 題・ヒント・「次の章へ進む」は 2 つの領域の上に全幅で置く（#2365）。領域の並びには入れない。
+    assert_eq!(attr(&kids[i - 3], "data-testid"), Some("step-text"));
+    assert_eq!(attr(&kids[i - 2], "data-testid"), Some("shell-hint"));
+    assert_eq!(attr(&kids[i - 1], "class"), Some("sh-chapter-end"));
+    assert_eq!(attr(&kids[i + 1], "data-testid"), Some("shell-checkpoint"));
+    assert_eq!(attr(&kids[i + 2], "class"), Some(PANES_CLASS));
 }
 
 #[test]
