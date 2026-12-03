@@ -183,10 +183,18 @@ run_build() {
   PATH="${SHIM}:${PATH}" FAKE_FILE_DESC="${FAKE_FILE_DESC:-${MACHO}}" "${BUILD}" --metadata-dir "${META_USE:-${META_OK}}" "$@" >"${TMP_DIR}/stdout" 2>"${TMP_DIR}/stderr" || RC=$?
 }
 
+# expect_built <name>: 成功するはずのビルドの終了コード（RC）を確かめる。失敗なら、その出力を見せて止まる（#2404）
+expect_built() {
+  expect "$1" 0 "${RC}"
+  [ "${RC}" -ne 0 ] || return 0
+  sed 's/^/  | /' "${TMP_DIR}/stderr" >&2
+  exit 1
+}
+
 # 1. 合格
 rm -rf "${OUT}"
 run_build --out "${OUT}" --bin "${FAKE_BIN}"
-expect "passes with an arm64 Mach-O fake" 0 "${RC}"
+expect_built "passes with an arm64 Mach-O fake"
 for needle in "dylibs ok" "extracted archive ok: validate minimal-pack" "extracted archive ok: test choice-only-pack"; do
   rc=0
   grep -qF -- "${needle}" "${TMP_DIR}/stderr" || rc=$?
@@ -233,6 +241,7 @@ if [ -n "${ARCHIVE}" ]; then
   # 決定性: もう一度作って同じバイト列になる
   rm -rf "${TMP_DIR}/out2"
   run_build --out "${TMP_DIR}/out2" --bin "${FAKE_BIN}"
+  expect_built "second build passes"
   mkdir -p "${TMP_DIR}/x2"
   tar -xzf "$(find "${TMP_DIR}/out2" -name '*.tar.gz' | head -n 1)" -C "${TMP_DIR}/x2"
   rc=0
@@ -247,6 +256,28 @@ if [ -n "${ARCHIVE}" ]; then
 else
   expect "archive was created" "yes" "no"
 fi
+
+# preview の出力のファイルがまだ無い時点で読んでも、待ち続けて合格する（#2404）。
+# 子プロセスの遅れは狙って作れないため、URL を読む最初の sed だけを「ファイルが無い」で失敗させる
+REAL_SED="$(command -v sed)"
+cat >"${SHIM}/sed" <<EOF
+#!/bin/sh
+case "\$*" in
+  *'^URL: '*)
+    if [ ! -e "${TMP_DIR}/url-read" ]; then
+      : >"${TMP_DIR}/url-read"
+      exec "${REAL_SED}" -n p "${TMP_DIR}/no-such-file"
+    fi
+    ;;
+esac
+exec "${REAL_SED}" "\$@"
+EOF
+chmod +x "${SHIM}/sed"
+rm -rf "${OUT}"
+run_build --out "${OUT}" --bin "${FAKE_BIN}"
+rm -f "${SHIM}/sed"
+expect "the first URL read hits the missing file" yes "$([ -e "${TMP_DIR}/url-read" ] && echo yes || echo no)"
+expect_built "passes when the preview output file does not exist yet"
 
 # 2. 検査の失敗（1）。成果物が出ないことも確かめる
 fail_case() {
@@ -297,8 +328,8 @@ if ! command -v otool >/dev/null 2>&1; then
   # linux の target は依存を記録するだけなので、otool が無くても通る
   rm -rf "${OUT}"
   RC=0
-  PATH="${TMP_DIR}/shim-nootool:${PATH}" FAKE_FILE_DESC="ELF 64-bit LSB executable, x86-64" "${BUILD}" --target x86_64-unknown-linux-gnu --metadata-dir "${META_OK}" --out "${OUT}" --bin "${FAKE_BIN}" >/dev/null 2>&1 || RC=$?
-  expect "linux target without otool passes (record only)" 0 "${RC}"
+  PATH="${TMP_DIR}/shim-nootool:${PATH}" FAKE_FILE_DESC="ELF 64-bit LSB executable, x86-64" "${BUILD}" --target x86_64-unknown-linux-gnu --metadata-dir "${META_OK}" --out "${OUT}" --bin "${FAKE_BIN}" >/dev/null 2>"${TMP_DIR}/stderr" || RC=$?
+  expect_built "linux target without otool passes (record only)"
 fi
 # 展開した配布物の試験（TASK-416）。偽の実行ファイルの写しで、cwd が repo の外（Makefile が無い）のときだけ validate が失敗する
 FAKE_CWD="${TMP_DIR}/fake-cwd/fandhe-pack"
@@ -431,8 +462,8 @@ crate_ver="$(cd "${VT}" && cargo metadata --no-deps --format-version 1 --locked 
 expect "copy has the pack crate at the test version" "${TEST_VER}" "${crate_ver}"
 VOUT="${TMP_DIR}/vout"
 RC=0
-PATH="${SHIM}:${PATH}" FAKE_FILE_DESC="${MACHO}" "${VT}/scripts/build-pack-release.sh" --metadata-dir "${META_OK}" --out "${VOUT}" --bin "${FAKE_BIN}" >/dev/null 2>"${TMP_DIR}/vt.err" || RC=$?
-expect "passes with the crate at the test version" 0 "${RC}"
+PATH="${SHIM}:${PATH}" FAKE_FILE_DESC="${MACHO}" "${VT}/scripts/build-pack-release.sh" --metadata-dir "${META_OK}" --out "${VOUT}" --bin "${FAKE_BIN}" >/dev/null 2>"${TMP_DIR}/stderr" || RC=$?
+expect_built "passes with the crate at the test version"
 names="$( [ ! -d "${VOUT}" ] || find "${VOUT}" -type f -exec basename {} \; | sort | tr '\n' ' ')"
 expect "archive name stays at 0.0.0 when the crate is at the test version" "fandhe-pack-0.0.0-aarch64-apple-darwin.tar.gz fandhe-pack-0.0.0-aarch64-apple-darwin.tar.gz.sha256 " "${names}"
 
