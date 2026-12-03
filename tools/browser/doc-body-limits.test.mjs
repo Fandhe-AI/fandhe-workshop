@@ -16,6 +16,8 @@
 //      負の対照: 短い本文（はみ出さない）の pre には Tab で止まらない。overflow-x を外した写しでも止まらない（#2094）
 //   L9 L8 で届いた pre の AX の役割・名前の観察（今こう見える）。名前は付けていない。付けるには spec の決定と a11y 契約の版上げが要る
 //      （docs/known-gaps.md）。対照: 固定の aria-label を付けると名前が読める（#2096。5.480）
+//   L10 復習画面の本文の pre も L8 と同じ（#2381）。axe の scrollable-region-focusable は tabindex の無い pre を違反に数えるが、
+//      Chromium では実際に届くため、製品に tabindex は足さない。Chromium 以外のブラウザは範囲外（5.479）
 // 試験用の教材は crates/web/tests/data/doc_body_limits_pack を一時ディレクトリへ写して実物の `fandhe-pack compile` で IR にする。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_PACK_BIN（前提バイナリ）。未設定・不在は skip にせず失敗にする。
@@ -376,6 +378,49 @@ test('L9 文書の本文のスクロールする pre の AX の役割・名前�
     assert.equal(control.nameLen, '対照'.length, `${row}: 対照: 固定の aria-label を付けると名前が読める`);
   }
 });
+
+// L10 用。復習画面を開いて Tab を一巡以上押し、止まった本文の pre ごとに右矢印の後の scrollLeft を返す（番号は画面での並び順）。
+async function reviewKeyboard(irText, width) {
+  let out;
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 800 } });
+    try {
+      await openAndPut(page, srv, irText);
+      await page.click('[data-testid="review-toggle"]');
+      const pres = page.locator(`[data-testid="review-screen"] ${BODY} pre`);
+      await pres.first().waitFor();
+      const scrollable = await pres.evaluateAll((els) => els.flatMap((e, i) => (e.scrollWidth > e.clientWidth ? [i] : [])));
+      const moved = {};
+      for (let i = 0; i < MAX_TABS; i += 1) {
+        await page.keyboard.press('Tab');
+        const at = await pres.evaluateAll((els) => els.indexOf(document.activeElement));
+        if (at < 0 || at in moved) continue;
+        await page.keyboard.press('ArrowRight');
+        await page.waitForFunction(() => document.activeElement.scrollLeft > 0, null, { timeout: 5000 }).catch(() => {});
+        moved[at] = await page.evaluate(() => document.activeElement.scrollLeft);
+      }
+      out = { pres: await pres.count(), scrollable, moved };
+      await safe(page, rec, true);
+    } finally {
+      await context.close();
+    }
+  });
+  return out;
+}
+
+for (const w of [1280, 360]) {
+  test(`L10 復習画面でも、横にスクロールする本文の pre にだけ Tab で届き、右矢印で横に動く（${w}px）`, { timeout: 180000 }, async (t) => {
+    const long = await reviewKeyboard(irLong, w);
+    t.diagnostic(`browser=${browser.version()} channel=${channelFromEnv() ?? 'default'} width=${w} ${JSON.stringify(long)}`);
+    assert.ok(long.scrollable.length >= 2, '横にスクロールする pre を測った（空振りの防止）');
+    assert.deepEqual(Object.keys(long.moved).map(Number), long.scrollable, '横にスクロールする pre にだけ届く');
+    assert.ok(Object.values(long.moved).every((left) => left > 0), '右矢印で横に動く');
+
+    const short = await reviewKeyboard(irShown, w);
+    assert.ok(short.pres >= 1, '短い本文でも pre を測った（空振りの防止）');
+    assert.deepEqual([short.scrollable, short.moved], [[], {}], '対照: はみ出さない pre には止まらない');
+  });
+}
 
 test('L8 負の対照: はみ出さない短い本文の pre には Tab で止まらない', { timeout: 120000 }, async () => {
   const m = await keyboardAt(irShown, 1280);
