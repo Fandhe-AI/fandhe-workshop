@@ -46,6 +46,8 @@ thread_local! {
     /// 印の寿命は書き戻し 1 回分に限る。立てるのは `on_draft_sync_request` だけで、下ろすのは
     /// `clear_draft_sync_pending` だけ。残ると、後の通常の変換の終わりに変換前の下書きを欄へ書き、確定した文字を消す。
     static DRAFT_SYNC_PENDING: RefCell<bool> = const { RefCell::new(false) };
+    /// 拒否の後の全選択をまだ付けていないか。Enter の直後に付けたら、後から走るタイマーは選び直さない（#2264）。
+    static DRAFT_SELECT_QUEUED: RefCell<bool> = const { RefCell::new(false) };
     /// 変更の後の遅延保存の畳み込み（TASK-318）。古いタイマーは `clearTimeout` でなく token で捨てる。
     static SAVE_DEBOUNCE: RefCell<SaveDebounce> = const { RefCell::new(SaveDebounce::new()) };
 }
@@ -264,6 +266,7 @@ fn on_draft_select_request() {
     let Some(window) = web_sys::window() else {
         return;
     };
+    queue_draft_select(true);
     let callback = Closure::once_into_js(move || {
         if let Some(root) = DRAFT_ROOT.with(|r| r.try_borrow().ok().and_then(|slot| slot.clone())) {
             sync_draft(&root, true);
@@ -454,15 +457,23 @@ fn sync_draft(root: &web_sys::Element, select: bool) {
             }
             // 拒否で残した下書きの全体を選ぶ（D-67）。終端は欄の長さへ丸められるので、長さを数えない。
             // 打鍵が先に届いて印が下りていれば選ばない（打った文字を消さない）。
-            if select && app.draft_select_pending() {
+            if select && queue_draft_select(false) && app.draft_select_pending() {
                 let _ = field.set_selection_range(0, u32::MAX);
             }
         });
     }
-    // 選択の要求は書き戻しの保留を立てないので、下ろさない（別の書き戻しの印を消さない）。
-    if !select {
-        clear_draft_sync_pending();
-    }
+    clear_draft_sync_pending();
+}
+
+/// 全選択の予約を立てる・下ろす。戻り値は直前の値。借用中は `false`（選ばない側＝打った文字を消さない側）。
+fn queue_draft_select(on: bool) -> bool {
+    DRAFT_SELECT_QUEUED.with(|q| {
+        q.try_borrow_mut().is_ok_and(|mut b| {
+            let queued = *b;
+            *b = on;
+            queued
+        })
+    })
 }
 
 /// 書き戻しの保留があるかどうか。借用中は `false`（変換の終わりに書かない側＝確定した入力を消さない側）。
@@ -688,6 +699,9 @@ fn wire_enter_submit(root: &web_sys::Element) -> Result<(), JsValue> {
                 .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
             {
                 button.click();
+                // 次の打鍵・変換は書き戻しのタイマーより先に届きうる。送信済みの本文に続いたり消えたりしないよう、
+                // 待たずに反映する（#2264）。
+                sync_draft(&target, true);
             }
         }
     });
