@@ -35,10 +35,14 @@ jobs:
     # fork では動かさない。値はリポジトリ名の固定の比較にする（scripts/check-fork-ci.sh の C5 が完全一致で検査する）
     if: github.repository == 'Fandhe-AI/fandhe-workshop'
     # ruleset の必須チェックには登録しない（PR に報告されないため）
-    name: "clean-room (fresh container: cargo test + second pack)"
+    name: "clean-room (memory ${{ matrix.memory }})"
     runs-on: ubuntu-latest
     # 手元の実測は cargo の 2 区間で 592 秒。冷えた runner でのイメージの取得と pack の区間を見込む。初回の実測で見直す
-    timeout-minutes: 60
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        memory: [2g, 3g, 4g, 8g]
     permissions:
       contents: read
     steps:
@@ -47,14 +51,14 @@ jobs:
           persist-credentials: false
       # ホストに要るのは git・docker・awk・grep・sed・sha256sum だけ（ubuntu-latest にある）。clean-room.sh は cargo を呼ばないので
       # ホストに Rust を入れない。ログの置き場を TMPDIR で runner の一時領域に寄せ、artifact の対象を予測できる場所にする
-      - name: make clean-room
-        run: TMPDIR="${RUNNER_TEMP}" make clean-room
+      - name: measure memory
+        run: TMPDIR="${RUNNER_TEMP}" tools/clean-room.sh run --memory ${{ matrix.memory }}
       # ログは試験の出力だけ（コンテナには secret らしい環境変数が無いことを clean-room.sh が検査する）。
       # public repo の artifact はログインした利用者が取得できる。source.tar は入れない
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: clean-room-logs
+          name: clean-room-logs-${{ matrix.memory }}
           path: |
             ${{ runner.temp }}/fandhe-clean-room.*/run.log
             ${{ runner.temp }}/fandhe-clean-room.*/meta.txt
