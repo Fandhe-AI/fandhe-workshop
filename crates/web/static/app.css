@@ -317,7 +317,7 @@ input:not([type="hidden"]),
 .sh-example { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 1rem 0; }
 .sh-example pre { flex: 1 1 auto; min-width: 0; margin: 0; }
 [data-insert-state="blocked"] [data-testid="insert-example"] { border-style: dashed; cursor: not-allowed; }
-[data-testid="insert-example-reason"] { flex-basis: 100%; font-size: 0.85em; color: var(--sub); }
+[data-testid="insert-example-reason"] { flex-basis: 100%; font-size: 0.85em; color: var(--sub); text-align: right; }
 [data-insert-state="ready"] [data-testid="insert-example-reason"] { display: none; }
 
 /* 文書ビューの練習データの本文（ART-18）。クラスだけで装飾し、style 属性は使わない。 */
@@ -664,8 +664,9 @@ button {
 [data-testid="hello-root"] > * { grid-column: 1 / -1; margin: 0; }
 [data-testid="draft-label"],
 [data-testid="hello-root"] > [data-testid="shell-fast-forward"] { grid-row: 1; }
-[data-testid="draft-label"] { min-height: 2rem; color: var(--sub); font-size: 0.875rem; }
-[data-testid="hello-root"] > [data-testid="shell-fast-forward"] { justify-self: end; }
+/* 早送りの文言で行が高くなっても、ラベルは行いっぱいに伸ばし、下端を基準に置く「›」を欄の 1 行目に合わせる。 */
+[data-testid="draft-label"] { align-self: stretch; min-height: 2rem; color: var(--sub); font-size: 0.875rem; }
+[data-testid="hello-root"] > [data-testid="shell-fast-forward"] { justify-self: end; align-self: start; margin-top: 0.25rem; }
 [data-testid="hello-root"] > :is([data-testid="draft-input"], [data-testid="submit-input"]) { grid-row: 2; }
 [data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1; }
 [data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: start; min-height: 2.75rem; }
@@ -759,8 +760,10 @@ button {
   消えるため、系統色で描き直し、入の溝の枠を太くする（#2330 のタブと同じく、色でなく形で分かる）。動きは足さない。
   固定の Step・動きを抑える設定・早送り中の文言は次の行に補いの文字で出す。 */
 .sh-fast-forward { display: inline-block; margin-left: 0.5rem; color: var(--sub); font-size: 0.8125rem; vertical-align: middle; }
-.sh-fast-forward > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; }
-.sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; font-size: 0.85em; color: var(--sub); }
+.sh-fast-forward > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem 0.75rem; }
+/* 幅 320px で、左のラベルと重ねない。 */
+@media (max-width: 22rem) { .sh-fast-forward > div { column-gap: 0.25rem; } }
+.sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; font-size: 0.85em; color: var(--sub); text-align: right; }
 [data-testid="fast-forward-toggle"] {
   position: relative;
   flex: none;

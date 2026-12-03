@@ -5,6 +5,7 @@
 //   - 幅 1024px・1280px で見た目の縦の順も 2 群の順で、群どうしが重ならない
 //   - 停止と早送りは処理中だけ見え、終わると消える（SHELL-24）。処理中の Tab は送信 → 停止 → 早送りの順に届き、待機中は届かない
 //   - 処理中の停止は、幅 1280px・360px で送信の下に重ならずに出て、送信の左右の場所を動かさない
+//   - 早送りの文言が出て上の行が高くなっても、幅 1280px・360px・320px で早送りがラベルの文字に重ならず、「›」が欄の 1 行目に残る
 //   - 処理が終わって停止・早送りのボタンが消えるとき、そのボタンにフォーカスがあれば入力欄へ移り、別の所にあれば動かない（FEND-20）
 //   - キーの説明が 1 つの一覧に 1 キー 1 項目で載り、「貼り付け」の語が右の区画に 1 か所だけ出る
 //   - 待機中に見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
@@ -97,6 +98,32 @@ for (const width of [1280, 360]) {
       assert.deepEqual([submit.x, submit.width], [before.x, before.width], detail);
       assert.ok(stop.y >= submit.y + submit.height, detail);
       assert.ok(stop.x >= frame.x && stop.x + stop.width <= frame.x + frame.width, detail);
+    }, { width, height: 800 });
+  });
+}
+
+// 早送りの文言が次の行に出て枠の上の行が高くなった画面で確かめる。「›」はラベルの下端を基準に置いている（app.css）。
+for (const width of [1280, 360, 320]) {
+  test(`処理中の早送りはラベルに重ならず、「›」は欄の 1 行目に残る（${width}px）`, async () => {
+    await run(true, async (page) => {
+      const tab = async () => { if (width < 960) await page.locator('#pane-tab-ops').click(); };
+      await startLong(page);
+      await tab();
+      await page.click(TOGGLE);
+      await page.waitForSelector('[data-testid="fast-forward-reduced"]', { state: 'visible' });
+      const r = await page.evaluate(() => {
+        const el = (id) => document.querySelector(`[data-testid="${id}"]`);
+        const text = document.createRange();
+        text.selectNodeContents(el('draft-label'));
+        return {
+          textRight: text.getBoundingClientRect().right,
+          statusLeft: el('fast-forward-status').getBoundingClientRect().left,
+          labelBottom: el('draft-label').getBoundingClientRect().bottom,
+          inputTop: el('draft-input').getBoundingClientRect().top,
+        };
+      });
+      assert.ok(r.textRight <= r.statusLeft, JSON.stringify(r));
+      assert.ok(Math.abs(r.labelBottom - r.inputTop) < 1, JSON.stringify(r));
     }, { width, height: 800 });
   });
 }
