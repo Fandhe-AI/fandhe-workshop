@@ -50,16 +50,16 @@ const leftPrint = (page) => page.evaluate(([left]) => [...document.querySelector
 
 const logCount = (page) => page.evaluate((sel) => document.querySelectorAll(`${sel} li`).length, LOG);
 
-// 取り付け点の数。左右の逆側に載っていないことも数える。
+// 取り付け点の数。左右の逆側に載っていないことと、題が左右の上に 1 つだけあることも数える。
 const anchorCounts = (page) => page.evaluate(([left, right, art, log, title]) => {
   const n = (root, sel) => document.querySelector(root)?.querySelectorAll(sel).length ?? -1;
   return {
-    leftArt: n(left, art), rightLog: n(right, log), rightTitle: n(right, title),
+    leftArt: n(left, art), rightLog: n(right, log), titles: n('body', title), rightTitle: n(right, title), leftTitle: n(left, title),
     leftLog: n(left, log), rightArt: n(right, art),
   };
 }, [LEFT, RIGHT, ARTIFACT, LOG, TITLE]);
 
-export const anchorsOk = (a) => a.leftArt === 1 && a.rightLog === 1 && a.rightTitle === 1 && a.leftLog === 0 && a.rightArt === 0;
+export const anchorsOk = (a) => a.leftArt === 1 && a.rightLog === 1 && a.titles === 1 && a.rightTitle === 0 && a.leftTitle === 0 && a.leftLog === 0 && a.rightArt === 0;
 
 const isVisible = (page, sel) => page.evaluate((s) => {
   const e = document.querySelector(s);

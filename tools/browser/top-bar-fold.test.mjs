@@ -8,7 +8,7 @@
 //      エンジンのログを増やさない（停止・取り消しにしない）。外側を押しても閉じる
 //   F1 メニューを開いた直後、履歴（書き出し・読み込み・削除）は閉じた折りたたみ（details）の中にあり、
 //      開閉（summary）だけが見えて 3 操作は見えない。開閉を押すと 3 操作が見え、削除は最後の子で、書き出しと枠の線の形が違う。Enter でも開く
-//   F2 幅 1280px・360px で「開いたヒント N / M」とヒントのボタンの文字の縦の中心の差が 1px 以下
+//   F2 幅 360px で「開いたヒント N / M」とヒントのボタンの文字の縦の中心の差が 1px 以下。幅 1280px では、開くまで数を出さず、開くと出る（#2365）
 //   F3 幅 360px・高さ 400px（入力欄が最初の画面の外に出る高さ。前提として確かめる）で開いた直後、入力欄にフォーカスがあり、
 //      scrollY が 0 のままで Step の題が画面に収まる。1 文字打つと、ブラウザが欄を画面に入れる
 //   F4 強制の配色（forced-colors）でも、「…」のボタンに絵が描かれる（隠したときと画像が違う）
@@ -125,7 +125,7 @@ for (const width of [1280, 360]) {
     });
   });
 
-  test(`F2 幅 ${width}px: 開いたヒントの数とヒントのボタンの文字の縦の中心がそろう（#2293）`, async () => {
+  test(`F2 幅 ${width}px: ${width >= 960 ? '開いたヒントの数は、開くまで出さない（#2365）' : '開いたヒントの数とヒントのボタンの文字の縦の中心がそろう（#2293）'}`, async () => {
     await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
       const { page, context, rec } = await open(srv, { width, height: 800 });
       // 入れ物の箱は flex の既定（stretch）でボタンの高さに伸びるため、箱でなく文字（Range）の位置で測る。
@@ -135,6 +135,14 @@ for (const width of [1280, 360]) {
         const r = range.getBoundingClientRect();
         return r.top + r.height / 2;
       });
+      if (width >= 960) {
+        assert.equal(await page.locator('[data-testid="hint-status"]').isVisible(), false);
+        await page.locator('[data-testid="hint-open"]').click();
+        await page.locator('[data-testid="hint-status"]').waitFor({ state: 'visible' });
+        assertClean(rec);
+        await context.close();
+        return;
+      }
       const status = await mid('[data-testid="hint-status"]');
       const button = await mid('[data-testid="hint-open"]');
       assert.ok(Math.abs(status - button) <= 1, `縦の中心の差 ${Math.abs(status - button)}px が 1px 以下`);

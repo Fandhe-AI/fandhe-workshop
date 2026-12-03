@@ -241,7 +241,7 @@ fn one_line(l: Node) -> Node {
 
 #[test]
 fn version_and_values_are_fixed() {
-    assert_eq!(TERMINAL_AREA_CONTRACT_VERSION, 4);
+    assert_eq!(TERMINAL_AREA_CONTRACT_VERSION, 5);
     let kinds: Vec<_> = LineKind::ALL.iter().map(|k| k.as_str()).collect();
     assert_eq!(
         kinds,
@@ -272,7 +272,11 @@ fn version_and_values_are_fixed() {
         .collect();
     assert_eq!(
         st,
-        [("idle", "待機中"), ("busy", "処理中"), ("stopped", "停止")]
+        [
+            ("idle", "入力待ち"),
+            ("busy", "処理中"),
+            ("stopped", "停止")
+        ]
     );
     for s in RunStatus::ALL {
         assert_eq!(RunStatus::parse(s.data_state()), Some(s));
@@ -813,7 +817,7 @@ fn run_status_violations() {
     let bad_state = el(
         "span",
         vec![(TESTID_ATTR, RUN_STATUS_TESTID), ("data-state", "x")],
-        vec![text("待機中")],
+        vec![text("入力待ち")],
     );
     assert_eq!(first_rule(&area(vec![bad_state])), "run-status-state");
     let bad_word = el(
@@ -825,13 +829,13 @@ fn run_status_violations() {
     let split_word = el(
         "span",
         vec![(TESTID_ATTR, RUN_STATUS_TESTID), ("data-state", "idle")],
-        vec![text("待機中"), el("span", vec![], vec![text("処理中")])],
+        vec![text("入力待ち"), el("span", vec![], vec![text("処理中")])],
     );
     assert_eq!(first_rule(&area(vec![split_word])), "run-status-word");
     let wrapped_word = el(
         "span",
         vec![(TESTID_ATTR, RUN_STATUS_TESTID), ("data-state", "idle")],
-        vec![el("span", vec![], vec![text("待機中")])],
+        vec![el("span", vec![], vec![text("入力待ち")])],
     );
     assert_eq!(first_rule(&area(vec![wrapped_word])), "run-status-word");
 }

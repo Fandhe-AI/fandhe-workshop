@@ -7,6 +7,7 @@
 // 確かめること（CSP あり・なしの両方。1 回ごとに新しい画面を開く）:
 //   - 通し（実クリック）: CH-0 → CH-1 → CH-2 → CH-3 を、各章の完了後に出る 1 個のボタンだけで越えて最後の達成まで進む。
 //     各章の完了後にちょうど 1 個、「移動」ボタンは 0 件、押すと次の章の先頭へ入り世代が進む。最後の章の後と各章の途中では 0 件
+//   - 各章の終わりのボタンが、スクロールしない最初の画面（1024x768）に収まる（#2365）
 //   - キーボードだけ: CH-0 から CH-1 の途中（`main/st-1-4`）まで `page.keyboard` だけで境目を越える。信頼されたマウスのイベントは 0 件
 //   - 再読み込み: 章を越えて `main/st-1-4` まで進んだ後に再読み込みしても、同じ Step に戻りボタンは 0 件（移動は ops から再現する）
 //   - 安全の計数・配信元の外への通信・エンジンの警告と無視が 0 件
@@ -86,7 +87,16 @@ for (const csp of [true, false]) {
       const onStep = async () => {
         if ((await page.locator(NEXT).count()) !== 0) midNonZero += 1;
       };
-      await journey(page, mouseDriver(page), scene, L, null, { chaptered: true, onStep });
+      // 章の終わりの続きのボタンは、スクロールしない最初の画面（1024x768）に収まる（#2365）。
+      const d = mouseDriver(page);
+      const { nextChapter } = d;
+      const bottoms = [];
+      d.nextChapter = async () => {
+        bottoms.push(await page.locator(NEXT).evaluate((b) => b.getBoundingClientRect().bottom + window.scrollY));
+        await nextChapter();
+      };
+      await journey(page, d, scene, L, null, { chaptered: true, onStep });
+      L.check(scene, '次の章へ進むが 3 回とも最初の画面に収まる', bottoms.length === 3 && bottoms.every((b) => b <= 768));
       L.check(scene, '各章の途中の Step でボタンが 0 件', midNonZero === 0);
       const e = await finish(page, rec, scene, L, { expectMouse: true });
       const status = e.stateWithoutLog.run.slices.main.status;

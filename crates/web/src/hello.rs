@@ -40,6 +40,7 @@ use crate::terminal_area::{InputPort, RunStatus, RUN_STATE_FIELD, STATE_ATTR};
 /// 右の入力欄の `id` と、見える名前（`<label for>`）の文字。名前は教材に依らない固定の文字（#2284）。
 const DRAFT_INPUT_ID: &str = "draft-input";
 const DRAFT_LABEL: &str = "コマンドや文の入力";
+const DRAFT_PLACEHOLDER: &str = "コマンドを入力";
 
 /// 案内欄が束縛される field 名。
 const FIELD_NOTICE: &str = "input_notice";
@@ -279,6 +280,7 @@ impl HelloView {
                     ("id", DRAFT_INPUT_ID),
                     ("data-testid", "draft-input"),
                     ("data-action-input", "draft"),
+                    ("placeholder", DRAFT_PLACEHOLDER),
                 ],
                 // 再描画で欄が作り直されても、状態の下書きを初期内容として復元する。
                 vec![text(&self.draft)],

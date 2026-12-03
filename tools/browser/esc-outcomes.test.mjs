@@ -196,7 +196,7 @@ for (const csp of [true, false]) {
       await page.focus(DRAFT);
       await page.keyboard.press('Escape');
       assert.equal(await isHidden(page), true);
-      assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
+      assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '入力待ち' });
       const e = await engine(page);
       assert.equal(e.logLen, before0.logLen);
       assert.equal(e.generation, before0.generation);
@@ -249,7 +249,7 @@ for (const csp of [true, false]) {
         await page.focus(DRAFT);
         await page.keyboard.press('Escape');
         await assertCancelRejected(page, before0, draft);
-        assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
+        assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '入力待ち' });
         assert.equal((await engine(page)).runStatus, 'idle');
         const safety = await collectSafety(page, rec);
         assert.deepEqual(nonZero(safety), [], JSON.stringify({ safety, rec }));
@@ -271,7 +271,7 @@ for (const csp of [true, false]) {
       assert.equal(await page.locator(REJECTED).count(), 0);
       await page.keyboard.press('Escape');
       await assertCancelRejected(page, before0, '/he');
-      assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
+      assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '入力待ち' });
       const safety = await collectSafety(page, rec);
       assert.deepEqual(nonZero(safety), [], JSON.stringify({ safety, rec }));
       await context.close();
@@ -297,7 +297,7 @@ for (const csp of [true, false]) {
       assert.equal(after.generation, stopped.generation);
       assert.equal(await page.locator(STOPPED).count(), 1, '停止の行は 1 件のまま');
       assert.equal(await page.locator(REJECTED).count(), 1);
-      assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
+      assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '入力待ち' });
       assert.equal(after.runStatus, 'idle');
       assert.equal(await page.inputValue(DRAFT), '');
       const safety = await collectSafety(page, rec);

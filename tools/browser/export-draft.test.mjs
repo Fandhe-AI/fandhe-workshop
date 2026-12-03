@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory } from './harness.mjs';
+import { launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize, openHistory, closeMenu } from './harness.mjs';
 
 const BASE = '/fandhe-export-draft/';
 const INPUT = '[data-testid="draft-input"]';
@@ -210,6 +210,8 @@ for (const csp of [true, false]) {
       await page.fill(INPUT, DRAFT);
       await waitFlag(page, true, 'D-5 typed');
       const opsBefore = (await exportByUi(page)).ops.length;
+      // 開いた「…」のメニューは保存のボタンに重なる。
+      await closeMenu(page);
       await page.click(SAVE_BTN);
       await page.fill(INPUT, '');
       await page.locator(LINK).waitFor({ state: 'detached', timeout: 10000 });

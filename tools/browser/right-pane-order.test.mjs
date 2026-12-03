@@ -2,7 +2,7 @@
 //
 // 判定の範囲:
 //   - 右の区画が「入力と送信」→「結果（状態とログ）」の 2 群の DOM の順に並び、OS の選択は右の区画に無い（「…」のメニューの中。#2365）
-//   - 幅 1024px・1280px で見た目の縦の順も 2 群の順で、群どうしが重ならない
+//   - 幅 1024px・1280px では見た目の縦の順が「結果」→「入力と送信」になり（端末の枠。#2365）、群どうしが重ならない
 //   - 停止と早送りは処理中だけ見え、終わると消える（SHELL-24）。処理中の Tab は送信 → 停止 → 早送りの順に届き、待機中は届かない
 //   - 処理中の停止は、幅 1280px・360px で送信の下に重ならずに出て、送信の左右の場所を動かさない
 //   - 早送りの文言が出て上の行が高くなっても、幅 1280px・360px・320px で早送りがラベルの文字に重ならず、「›」が欄の 1 行目に残る
@@ -155,10 +155,9 @@ for (const csp of [true, false]) {
     });
   });
 
-  // 幅 1200px 以上は右の区画を 2 列の grid にし、行を app.css で指定する。DOM の順だけでなく見た目の縦の順も 2 群の順で、
-  // 群どうしが重ならないことを確かめる（1024px は grid の外、1280px は grid の中）。
+  // 幅 960px 以上は端末の枠に見せるため、入力の上にログを置く（app.css の order）。DOM の順（入力 → 結果）は変えない。
   for (const width of [1024, 1280]) {
-    test(`幅 ${width}px で見た目の縦の順も 2 群の順で重ならない（CSP ${label}）`, async () => {
+    test(`幅 ${width}px で見た目は結果の下に入力が並び重ならない（CSP ${label}）`, async () => {
       await run(csp, async (page) => {
         const box = await page.evaluate(() => {
           const r = (sel) => {
@@ -168,13 +167,9 @@ for (const csp of [true, false]) {
           return {
             input: r('[data-testid="hello-root"]'),
             result: r('[data-testid="part-log"]'),
-            log: r('[data-testid="log-list"]'),
           };
         });
-        const seq = ['input', 'result', 'log'];
-        for (let i = 1; i < seq.length; i += 1) {
-          assert.ok(box[seq[i - 1]].bottom <= box[seq[i]].top + 0.5, JSON.stringify({ width, box }));
-        }
+        assert.ok(box.result.bottom > box.result.top && box.result.bottom <= box.input.top + 0.5, JSON.stringify({ width, box }));
       }, { width, height: 900 });
     });
   }

@@ -3,10 +3,10 @@
 // 試験の設定（TEST_HOOKS=1）の画面で、見えない `raw-trigger` から入力を 1 件送ると処理中の Step（5 段）になる
 // （tick-dispatch.test.mjs と同じ経路。送信ボタンの結線は TASK-438 の持ち分）。以降の進行は実タイマーが届ける。
 // 確かめること:
-//   (1) 開始直後は「待機中」（data-state=idle）
+//   (1) 開始直後は「入力待ち」（data-state=idle）
 //   (2) 入力の後に「処理中」（busy）になり、処理中に progress の行が増え、data-index は 0,1,2,… の順で data-total は一定
-//   (3) 完了の後に「待機中」へ戻り、DOM の data-state と engine 側の導出（stateJson の runStatus）が一致する
-//   (4) CSP 違反・ページ内エラー・コンソールのエラーが 0 件。配信設定には試験の口が無く、状態表示は「待機中」
+//   (3) 完了の後に「入力待ち」へ戻り、DOM の data-state と engine 側の導出（stateJson の runStatus）が一致する
+//   (4) CSP 違反・ページ内エラー・コンソールのエラーが 0 件。配信設定には試験の口が無く、状態表示は「入力待ち」
 // 文脈: prefers-reduced-motion は no-preference で流す。reduce の側（段階の省略）は TASK-372 の持ち分で、本件は前提にしない。
 // 待ちは固定の sleep ではなく、上限つきのポーリングで書く。
 //
@@ -81,7 +81,7 @@ test('入力の後に処理中になり、段階が進み、完了で待機中�
     await page.goto(srv.url);
     await waitMounted(page);
 
-    assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
+    assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '入力待ち' });
     assert.equal((await progressRows(page)).length, 0);
 
     await sendRaw(page, INPUT);
@@ -107,7 +107,7 @@ test('入力の後に処理中になり、段階が進み、完了で待機中�
     assert.equal(eng.ticks.filter(([g]) => g === 1).length, rows.length, '進行の記録と行の数が一致');
 
     const done = await waitUntil('idle', () => statusOf(page), (s) => s.state === 'idle');
-    assert.deepEqual(done, { count: 1, state: 'idle', word: '待機中' });
+    assert.deepEqual(done, { count: 1, state: 'idle', word: '入力待ち' });
     assert.equal((await engine(page)).runStatus, 'idle');
     assert.equal((await progressRows(page)).length, TOTAL_TICKS, '戻った後も段階の行は残る');
 
@@ -124,7 +124,7 @@ test('配信設定には試験の口が無く、状態表示は待機中であ�
     await waitMounted(page);
     assert.equal(await page.evaluate(() => typeof window.__fandheTest), 'undefined');
     assert.equal(await page.locator(RAW).count(), 0);
-    assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '待機中' });
+    assert.deepEqual(await statusOf(page), { count: 1, state: 'idle', word: '入力待ち' });
     await context.close();
   });
 });

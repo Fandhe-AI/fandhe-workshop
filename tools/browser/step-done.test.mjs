@@ -1,7 +1,7 @@
 // 完了の表示と「次へ」の画面の試験（#2365。docs/testing.md 5.587）。CSP あり・なし、幅 1280px・360px で流す。
 //
 // - 判定の範囲: 達成した Step の題のまま「次へ」が出てフォーカスが入ること（360px では隠れた側へ移さないこと）、表示の間の操作で
-//   ログが増えないこと、復習の開閉で残ること、「次へ」の後の題とフォーカス、再読み込みで消えて次の Step から始まること
+//   ログが増えないこと、復習の間は教材の画面ごと隠れ、閉じると残っていること、「次へ」の後の題とフォーカス、再読み込みで消えて次の Step から始まること
 // - 限界: Chromium だけ
 // - 範囲外: 出す場面と出さない場面・保存と復帰と読み込み（crates/web/tests/step_done_host.rs）
 //
@@ -59,6 +59,9 @@ async function scene(page, narrow) {
   await page.fill(DRAFT, '');
 
   await openReview(page);
+  const lesson = page.locator('[data-testid="step-text"], .sh-panes, .sh-chapter-end, .sh-checkpoint, .sh-hint, [data-testid="pane-tabs"]');
+  const leaked = await lesson.evaluateAll((els) => els.flatMap((el) => [el, ...el.querySelectorAll('*')]).filter((el) => el.checkVisibility()).map((el) => el.outerHTML.slice(0, 80)));
+  assert.deepEqual(leaked, [], '復習の間は教材の画面が見えない');
   await page.keyboard.press('Escape');
   await page.waitForSelector(NEXT_STEP, { state: 'visible', timeout: T });
   assert.equal(await activeMatches(page, NEXT_STEP), false, '復習を閉じるとフォーカスは開閉のボタンへ戻る');

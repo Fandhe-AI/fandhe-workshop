@@ -16,10 +16,12 @@
 pub const EXPORT_NOTICE_FIELD: &str = "export_notice";
 
 /// 初回の保存時の案内の文（仮置き）。
-pub const FIRST_SAVE_TEXT: &str = "履歴はこのブラウザの中にだけ保存されます。保存領域が消えると戻せないため、履歴を書き出して手元に残してください。";
+pub const FIRST_SAVE_TEXT: &str =
+    "記録はこのブラウザにだけ残ります。「…」の「履歴」から書き出せます。";
 
 /// 章の終わりの案内の文（仮置き）。
-pub const CHAPTER_END_TEXT: &str = "章の終わりです。ここまでの履歴を書き出して手元に残してください（このブラウザの保存領域が消えると戻せません）。";
+pub const CHAPTER_END_TEXT: &str =
+    "章の終わりです。「…」の「履歴」から、ここまでの記録を書き出せます。";
 
 /// 案内の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

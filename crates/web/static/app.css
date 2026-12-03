@@ -482,11 +482,12 @@ button {
 
 /* 復習画面（#1096）。クラス名は crates/web/src/review_screen.rs の SCREEN_CLASS と一致させる。
   開いている（項目がある）間だけ、教材の画面・上部のチェックポイントとヒント・メニューの中の教材の操作を隠す。ページではなく復習の中だけを
-  スクロールさせ、戻るボタンを画面に残し、戻ったときに教材の途中へ飛ばないようにする。 */
+  スクロールさせ、戻るボタンを画面に残し、戻ったときに教材の途中へ飛ばないようにする。
+  後の節が部品の display を決めても隠れたままにするため、!important を付ける。 */
 [data-testid="workshop-root"]:has(> .sh-review > *) :is([data-testid="review-open"], .sh-checkpoints, .sh-menu > [data-testid="os-field"]),
 .sh-review:has(> *) ~ [data-testid="pane-tabs"],
-.sh-review:has(> *) ~ .sh-panes,
-.sh-top:has(~ .sh-review > *) :is(.sh-checkpoint, .sh-hint) { display: none; }
+.sh-review:has(> *) ~ :is(.sh-panes, [data-testid="step-text"], .sh-chapter-end),
+.sh-top:has(~ .sh-review > *) :is(.sh-checkpoint, .sh-hint) { display: none !important; }
 [data-testid="workshop-root"]:has(> .sh-review > *) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 0; }
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }
@@ -715,7 +716,7 @@ button {
 [data-testid="submit-input"],
 [data-testid="next-step"] { padding-inline: 1.25rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: bold; }
 /* 「次へ」が出ている間は送信を受け付けないので、送信の塗りを引っ込める。 */
-.sh-panes:has([data-testid="next-step"]) [data-testid="submit-input"] { background: var(--line); border-color: var(--line); }
+[data-testid="workshop-root"]:has([data-testid="next-step"]) [data-testid="submit-input"] { background: var(--line); border-color: var(--line); }
 /* キーの案内は 1 キー 1 項目の一覧で、枠の下に横に並べる（#2295）。OS を選ぶ前のコピーの項目は空なので場所を取らない。
   区切りの「:」は見た目からだけ隠す（.sh-key-sep）。 */
 [data-testid="op-guide"] {
@@ -825,36 +826,125 @@ button {
 ul:has(> li > [data-testid="choice-btn"]),
 ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
 
-/* 幅 1200px 以上では、操作の領域の中を 2 列にし、Step の文（題・いまやること・本文）を左の列、入力・ログ・選択肢を
-  右の列に置く。本文が長くても、入力欄と送った結果がスクロールせずに見える。DOM の順番は変えない。成果物と操作の
-  2 領域が横に並ぶこと（SHELL-1）は変えない。最後の行を 1fr にして、左の列の高さを右の列の部品の間に配らせない。 */
-@media (min-width: 1200px) {
-  [data-testid="workshop-root"] { padding: 1rem 2rem 2rem; }
-  .sh-top { padding: 0.125rem 3.25rem 0.75rem 0; }
-  .sh-checkpoint { margin-left: auto; }
-  .sh-panes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.5rem; }
-  [data-testid="shell-left"] { padding-top: 1.75rem; }
-  [data-testid="shell-right"] { padding: 1.75rem; }
-  [data-testid="shell-right"] {
+/* 幅 960px 未満では、いまやること・「次の章へ進む」と操作の領域を 1 枚の面に続けて見せ、結果のタブの間は隠す。 */
+@media not all and (min-width: 960px) {
+  [data-testid="pane-tabs"][data-pane="artifacts"] ~ :is([data-testid="step-text"], .sh-chapter-end) { display: none; }
+  [data-testid="step-text"] { max-width: none; margin: 0.75rem 0 0; padding: 1rem 1rem 0; border-radius: 8px 8px 0 0; }
+  .sh-chapter-end:not(:empty) { margin: 0; padding: 0.75rem 1rem 0; }
+  :is([data-testid="step-text"], .sh-chapter-end) { background: var(--surface); }
+  [data-testid="shell-right"] { margin-top: 0; border-radius: 0 0 8px 8px; }
+}
+
+.sh-log { display: contents; }
+
+/* 幅 960px 以上の配置（#2365）。上に題、左に結果、右に端末の枠を置く。文字を大きくしていて 60em に足りない幅では使わず、
+  上から順に流れる 2 列に戻す。DOM の順は変えず、上部の部品（練習用・ヒント・「…」）と題を 1 つの格子に並べる。
+  復習を開いている間は復習の配置のままにする。 */
+@media (min-width: 960px) and (min-width: 60em) {
+  [data-testid="workshop-root"]:not(:has(> .sh-review > *)) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: repeat(6, auto) 1fr;
-    column-gap: 2rem;
-    align-items: start;
+    grid-template-columns: auto minmax(4rem, 1fr) auto;
+    column-gap: 0.875rem;
+    padding: 1rem clamp(1.5rem, 3.125vw, 2.5rem) 2.5rem;
+    > * { grid-column: 1 / -1; order: 8; }
+    > .sh-top, .sh-hint, .sh-hint > div { display: contents; }
+    .sh-place { order: 1; grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; }
+    .sh-mock { order: 2; grid-column: 2; place-self: center start; }
+    .sh-menu-toggle { position: static; order: 3; grid-column: 3; place-self: center end; }
+    > [data-testid="shell-notice"] { order: 4; }
+    > [data-testid="step-text"] { grid-row: 3; }
+    [data-testid="hint-open"] { z-index: 1; grid-area: 3 / 3; align-self: start; margin-top: 2rem; }
+    :is([data-testid="hint-status"], [data-testid="hint-stage"]) { order: 7; grid-column: 1 / -1; margin: 0.75rem 0 0; }
+    [data-testid="hint-status"][data-hint-opened="0"] { display: none; }
   }
-  [data-testid="shell-right"] > [data-testid="step-text"] { grid-column: 1; grid-row: 1 / -1; margin: 0; }
-  [data-testid="shell-right"] > :not([data-testid="step-text"]) { grid-column: 2; }
-  /* 選択肢・承認のボタンの一覧（右の領域の直下の ul）をログより上に出し、ログが伸びても押す先が下へ逃げないように
-    する。ログと周回の一覧は普段は操作対象を持たないため、見た目の順とフォーカスの順（入力 → 選択肢 → 次の章へ進む）は
-    揃う。ログの中に秘密情報の警告の選択（secret-choice）が出ている間はログが操作対象を持つため、
-    並べ替えをやめて DOM の順に戻す（:has で判定）。選択肢の一覧は無いとき hidden でセルを占めないので、
-    後ろの「次の章へ進む」の包み（名前の無い div）も行を固定し、空いた行へ詰まらないようにする。
-    送った入力の一覧（log-list）は結果の群として状態とログの直後に置く（#2295）。 */
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > ul { grid-row: 2; }
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="part-log"] { grid-row: 3; }
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="log-list"] { grid-row: 4; }
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > [data-testid="part-review"] { grid-row: 5; }
-  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > div:not([data-testid]) { grid-row: 6; }
+  [data-testid="workshop-root"]:has([data-testid="next-step"]) :is([data-testid="hint-open"], [data-testid="hint-status"], [data-testid="hint-stage"]) { display: none; }
+  .sh-title { margin-left: 0; }
+
+  /* 題といまやること。 */
+  [data-testid="step-text"] { max-width: none; margin: 2rem 0 0; }
+  .sh-step .sh-step-title { margin: 0; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.2; letter-spacing: -0.01em; }
+  [data-testid="step-do"] { margin: 0.75rem 0 0; color: var(--ink); font-weight: normal; }
+  .sh-step .sh-do-label { font-size: 0; }
+  .sh-step .sh-step-title, [data-testid="step-do"] { padding-right: 8rem; }
+  [data-testid="step-more"] { margin-top: 0.75rem; }
+  [data-testid="step-more"] > summary { list-style: none; }
+  [data-testid="step-more"] > summary::after { content: "" / ""; display: inline-block; width: 0.375rem; height: 0.375rem; margin: 0 0 0.1875rem 0.625rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+  [data-testid="step-more"][open] > summary::after { margin-bottom: -0.0625rem; rotate: 225deg; }
+  /* 達成の後は「完了」を題の大きさで先に見せ、Step の題はその下の一言にする。 */
+  [data-testid="step-text"]:has([data-testid="step-done"]) { display: flex; flex-direction: column; }
+  [data-testid="step-done"] { order: -1; align-items: flex-start; margin: 0; }
+  [data-testid="step-done"] > p { font: 900 clamp(2rem, 4vw, 3.25rem)/1.2 var(--head-font); letter-spacing: -0.01em; }
+  [data-testid="step-done"] + * { margin-top: 0.75rem; }
+  .sh-step :has(+ [data-testid="step-done"]) { margin-top: 0.75rem; color: var(--ink); font: 1.0625rem/1.65 var(--sans); letter-spacing: 0; }
+  [data-testid="next-step"] { min-height: 3rem; padding-inline: 1.5rem; }
+  [data-testid="step-body"] { columns: 3 18rem; column-gap: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  [data-testid="step-body"] > * { break-inside: avoid; }
+  [data-testid="hint-stage"] > :first-child { margin-right: 1em; color: var(--sub); }
+  [data-testid="hint-open"] { min-height: 3rem; padding-inline: 1.5rem; border-color: var(--edge); }
+
+  .sh-chapter-end:not(:empty) { margin-top: 1.25rem; }
+  .sh-chapter-end button { min-height: 2.75rem; padding-inline: 1.25rem; }
+
+  .sh-panes { gap: 1.5rem; margin-top: 2rem; align-items: stretch; }
+  [data-testid="shell-left"] { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; margin: 0; }
+  [data-testid="shell-left"]:has([data-testid="view-list"]:not([hidden]):empty)::after {
+    content: "結果はここに表示されます";
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-height: 13.75rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--sub);
+    font-size: 0.875rem;
+  }
+  .sh-panes:has([data-testid="stop-btn"][data-state="busy"]) [data-testid="shell-left"]::after { content: "処理中"; }
+
+  /* 端末の枠。上から、状態の行・ログ・入力の順に見せる。 */
+  [data-testid="shell-right"] {
+    anchor-name: --ops;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 27rem;
+    margin: 0;
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    background: var(--term);
+  }
+  [data-testid="shell-right"] > :is([data-testid="log-list"], [data-testid="part-review"]) { display: none; }
+  /* 状態の行・ログ・知らせの高さを決めておき、行が増えても入力の位置を動かさない。余りが足りないときはログの中を送る。 */
+  [data-testid="part-log"] { display: grid; grid-template-columns: auto 1fr; align-content: start; height: 14.375rem; margin: 0; padding: 0; border: 0; }
+  [data-testid="part-log"]:has([data-testid="secret-choice"]:not([hidden])) { height: auto; }
+  [data-testid="part-log"] > :not([data-testid="run-status"], [data-testid="step-status"]) { grid-column: 1 / -1; }
+  [data-testid="part-log"] > p { margin: 0; }
+  [data-testid="part-log"] > p:not(:empty) { margin-top: 0.5rem; }
+  :is([data-testid="run-status"], [data-testid="step-status"]) { line-height: 2.5rem; font-family: inherit; font-size: inherit; color: var(--sub); }
+  .sh-log { display: flex; flex-direction: column-reverse; margin-top: 0.5rem; overflow-y: auto; }
+  .sh-log::after { content: "練習用の環境です。実際のファイルは変わりません。"; color: var(--sub); }
+  [data-testid="part-log-list"] { margin: 0; padding: 0; color: var(--sub); list-style: none; }
+  [data-testid="part-log-list"] > li { margin-top: 0.5rem; }
+  [data-testid="part-log-list"] > li[data-kind="received"] { color: var(--head); }
+  [data-testid="part-log-list"] > li[data-input="command"] { font-family: var(--mono); }
+  [data-testid="part-log-list"] > li[data-input="command"]::before { content: "› " / ""; color: var(--sub); }
+  [data-testid="hello-root"] { padding: 0; border: 0; }
+  /* ログの中に操作（秘密情報の警告の選択）が出ている間は、見た目の順を Tab の順に戻す。 */
+  [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > :not([data-testid="part-log"]) { order: 1; }
+  [data-testid="shell-right"]:has([data-testid="secret-choice"]:not([hidden])) { padding-top: 4.5rem; }
+  /* 「ここまでを保存」は状態の行の右端に重ね、枠の線が無いので文字の右端を入力の枠の右端にそろえる。 */
+  .sh-checkpoint { position: absolute; inset: anchor(--ops top) anchor(--ops right) auto auto; margin: 1.5rem 0.5625rem 0 0; }
+  /* 文字が大きくて状態の語と並ばない枠では、保存に 1 行を空ける。 */
+  #pane-ops { container-type: inline-size; }
+  @container (width < 24rem) { [data-testid="shell-right"] { padding-top: 4.5rem; } }
+  .sh-checkpoint button { min-height: 2.5rem; padding-inline: 0.875rem; border-color: transparent; }
+
+  /* 入力は 1 つの枠に見せ、送信をその右端に重ねる。停止はキーの案内の右に出し、その高さをいつも空けて送信を動かさない。 */
+  [data-testid="draft-label"] { font-size: 0; }
+  [data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1 / -1; min-height: 3.75rem; padding: 1rem 7rem 1rem 2.25rem; border: 2px solid var(--accent); resize: none; }
+  [data-testid="hello-root"] > [data-testid="submit-input"] { z-index: 1; min-height: 3rem; margin: 0.375rem; }
+  [data-testid="draft-label"]::after { top: calc(100% + 1rem); left: 1rem; }
+  [data-testid="hello-root"] > [data-testid="op-guide"] { grid-column: 1; align-content: start; min-height: 2.75rem; margin-top: 1rem; }
+  [data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 6; margin: 1rem 0.375rem 0; }
 }
 
 /* ==== ここまで画面全体 ==== */
@@ -874,8 +964,8 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 .dr-title, .dr-state { max-width: 100%; overflow-wrap: anywhere; }
 .dr-detail { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
 /* 指せる行（#2290）は枠と右端の「›」の分だけ中が狭く、幅 960px の左の領域では 8rem の下限だと補足が次の行へ落ちる
-  （2026-11-28 の測定で余りは 9px）。指せる行に限って下限を 1rem 下げる。 */
-[data-view="document"] > li[data-action="ui"] > .dr-detail { flex-basis: 7rem; }
+  （2026-12-04 の測定で、行の中は 378px）。指せる行に限って下限を 2rem 下げる。 */
+[data-view="document"] > li[data-action="ui"] > .dr-detail { flex-basis: 6rem; }
 
 /* 本文の区画（ART-18）は行の flex の項目で、既定の `min-width: auto` が長い行の幅まで広がるため、`pre` の `overflow-x: auto` だけでは
   効かず行とページが横にはみ出す（#2092）。`min-width: 0` で区画を行の幅に収め、`pre` を区画の中で横にスクロールさせる。

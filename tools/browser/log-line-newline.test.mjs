@@ -69,6 +69,8 @@ for (const csp of [true, false]) {
       assert.equal(two.ws, 'pre-wrap');
       assert.ok(two.h >= one.h * 1.8, `2 行の本文は 1 行の約 2 倍の高さ: ${two.h} / ${one.h}`);
 
+      // 送信済みの一覧は、幅 960px 以上では見せない。
+      await page.setViewportSize({ width: 900, height: 800 });
       const sent = await bodies(page, SENT);
       assert.equal(sent.length, 2, '送信済みの一覧に 2 件');
       assert.equal(sent[1].shown, '一行目のメモ\n二行目のメモ', '送信済みの一覧でも改行が見える');
