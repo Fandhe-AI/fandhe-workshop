@@ -1,5 +1,6 @@
 //! 復習画面（REVIEW-13。#1096）。受講者が触れた Step ごとに、入力・左の変化・確認結果の 3 つの枠を並べる。
 //!
+//! 周の始まりを書いた教材では、その上に学習目標ごと・周ごとのマークの表を置く（REVIEW-11。#1102）。
 //! 呼び出し元は `host::EngineHost` だけで、開いた時点の `review_content` の結果を受けて描く。点数・合否は出さない。
 //! 開く操作は、上部（[`ACTION_TOGGLE_REVIEW`]。`shell_frame::top_place_list`）と章の終わり（[`ACTION_REVIEW_CHAPTER`]。
 //! `next_chapter::next_chapter_list`）に置く。開く画面は同じで、教材の画面は `static/app.css` が隠す。
@@ -16,6 +17,7 @@ use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
 use fandhe_workshop_core::projection::ReviewChange;
 use fandhe_workshop_core::review_content::{ReviewInput, ReviewStep};
+use fandhe_workshop_core::review_rounds::{review_rounds, ReviewRound, ReviewRow};
 use fandhe_workshop_core::world::{Element, World};
 use fandhe_workshop_core::Session;
 
@@ -61,33 +63,45 @@ pub const SCREEN_CLASS: &str = "sh-review";
 /// 開いたときに見せ始める Step の CSS クラス（`scroll-initial-target`）。`static/app.css` の同名のクラスと一致させる。
 pub const START_CLASS: &str = "sh-review-start";
 
-/// 確認結果のマークと読み。一覧（凡例）もこの順に出す。
-const MARKS: [(&str, &str); 4] = [
-    ("◎", "1 回目で正解"),
-    ("○", "選び直して正解"),
-    ("△", "まだ正解していない"),
-    ("−", "未回答"),
+/// 周ごとの表の `data-testid`。
+pub const ROUNDS_TESTID: &str = "review-rounds";
+
+/// 周の数の属性。`static/app.css` が列の数として読む。
+pub const ROUNDS_ATTR: &str = "data-rounds";
+
+type Mark = (&'static str, &'static str);
+
+/// 確認結果のマーク（CSS クラス・読み）。凡例もこの順に出す。絵は `static/app.css` の同名のクラスが描く。
+const MARKS: [Mark; 4] = [
+    ("sh-mark-flower", "1 回で正解"),
+    ("sh-mark-circle", "選び直して正解"),
+    ("sh-mark-triangle", "まだ"),
+    ("sh-mark-dots", "未回答"),
 ];
+
+/// 確認の結果のマーク。
+fn mark_of(outcome: FirstAnswerOutcome) -> Mark {
+    MARKS[match outcome {
+        FirstAnswerOutcome::SelfReliant => 0,
+        FirstAnswerOutcome::Reselected { .. } => 1,
+        FirstAnswerOutcome::NotCorrect => 2,
+        FirstAnswerOutcome::Unanswered => 3,
+    }]
+}
 
 /// 確認結果 1 件。承認だけの Step は正誤を問わないので「確認なし」にする。
 fn check_node(check: Option<&LoCheckRecord>) -> Node {
     let Some(c) = check.filter(|c| c.method != CheckMethod::Approve) else {
         return text("確認なし");
     };
-    match classify(c) {
-        Ok(FirstAnswerOutcome::SelfReliant) => mark_node(MARKS[0]),
-        Ok(FirstAnswerOutcome::Reselected { .. }) => mark_node(MARKS[1]),
-        Ok(FirstAnswerOutcome::NotCorrect) => mark_node(MARKS[2]),
-        Ok(FirstAnswerOutcome::Unanswered) => mark_node(MARKS[3]),
-        Err(_) => text("表示できません"),
-    }
+    classify(c).map_or_else(|_| text("表示できません"), |o| mark_node(mark_of(o)))
 }
 
-fn mark_node((glyph, word): (&str, &str)) -> Node {
+fn mark_node((class, word): Mark) -> Node {
     el(
         "span",
         vec![("class", "sh-review-mark")],
-        vec![el("span", vec![], vec![text(glyph)]), text(word)],
+        vec![el("span", vec![("class", class)], vec![]), text(word)],
     )
 }
 
@@ -222,7 +236,8 @@ fn frame(name: &str, mut lines: Vec<Node>, empty: &str) -> Node {
     el("div", vec![], children)
 }
 
-fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
+/// Step 1 つの題と 3 つの枠。
+fn step_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
     let wanted: BTreeSet<u32> = step.inputs.iter().map(|i| i.event).collect();
     let labels = ui_labels(s.log(), &wanted);
     let inputs = step
@@ -247,23 +262,88 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
     if let Some((chapter, p)) = top_position(s.ir(), uid) {
         heading.push(el("small", vec![], vec![text(position_label(&chapter, p))]));
     }
+    vec![
+        el("h3", vec![], heading),
+        el(
+            "dl",
+            vec![],
+            vec![
+                frame("入力", inputs, "入力なし"),
+                frame("左の変化", change_nodes(s, step), "変化なし"),
+                frame("確認結果", vec![el("span", vec![], check)], ""),
+            ],
+        ),
+    ]
+}
+
+fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
     el(
         "section",
         vec![
             ("data-testid", STEP_TESTID),
             ("class", if start { START_CLASS } else { "" }),
         ],
+        step_nodes(s, step),
+    )
+}
+
+/// 表のマーク 1 つ。受講者が触れた Step があれば、押すとその中身が行の下に開く。
+fn round_node(s: &Session, steps: &[ReviewStep], name: &str, round: &ReviewRound) -> Node {
+    let (class, word) = mark_of(round.outcome);
+    let name = format!("{name}、{word}");
+    let mark = vec![
+        el("span", vec![("class", "sh-review-name")], vec![text(name)]),
+        el("span", vec![("class", class)], vec![]),
+    ];
+    if round.steps.is_empty() {
+        return el("span", vec![], mark);
+    }
+    let body = steps
+        .iter()
+        .filter(|x| round.steps.contains(&x.step))
+        .flat_map(|x| step_nodes(s, x))
+        .collect();
+    el(
+        "details",
+        vec![("name", ROUNDS_TESTID)],
+        vec![el("summary", vec![], mark), el("div", vec![], body)],
+    )
+}
+
+/// 学習目標を行、周を列にした表（REVIEW-11）。
+fn rounds_table(s: &Session, steps: &[ReviewStep], rows: &[ReviewRow]) -> Node {
+    let rounds = rows.first().map_or(0, |r| r.rounds.len());
+    let mut head = vec![el("td", vec![], vec![])];
+    head.extend((1..=rounds).map(|n| {
+        let unit = el("span", vec![], vec![text(" 周目")]);
+        el(
+            "th",
+            vec![("scope", "col")],
+            vec![text(n.to_string()), unit],
+        )
+    }));
+    let body = rows.iter().map(|row| {
+        let title = text(row.title.as_str());
+        let mut cells = vec![el("th", vec![("scope", "row")], vec![title])];
+        cells.extend(row.rounds.iter().zip(1..).map(|(round, n)| {
+            let name = format!("{}、{n} 周目", row.title);
+            let cell = round.as_ref().map_or_else(
+                || el("span", vec![], vec![]),
+                |round| round_node(s, steps, &name, round),
+            );
+            el("td", vec![], vec![cell])
+        }));
+        el("tr", vec![], cells)
+    });
+    el(
+        "table",
         vec![
-            el("h3", vec![], heading),
-            el(
-                "dl",
-                vec![],
-                vec![
-                    frame("入力", inputs, "入力なし"),
-                    frame("左の変化", change_nodes(s, step), "変化なし"),
-                    frame("確認結果", vec![el("span", vec![], check)], ""),
-                ],
-            ),
+            ("data-testid", ROUNDS_TESTID),
+            (ROUNDS_ATTR, &rounds.to_string()),
+        ],
+        vec![
+            el("thead", vec![], vec![el("tr", vec![], head)]),
+            el("tbody", vec![], body.collect()),
         ],
     )
 }
@@ -289,11 +369,22 @@ pub fn review_screen(
         let mut body = vec![el("h2", vec![], vec![text("復習")])];
         match content {
             Ok(steps) if !steps.is_empty() => {
-                body.push(el(
+                let legend = el(
                     "p",
                     vec![("class", "sh-review-legend")],
                     MARKS.into_iter().map(mark_node).collect(),
-                ));
+                );
+                let rows = review_rounds(s.ir(), steps);
+                body.push(if rows.is_empty() {
+                    legend
+                } else {
+                    let table = rounds_table(s, steps, &rows);
+                    el(
+                        "div",
+                        vec![("class", "sh-review-rounds")],
+                        vec![table, legend],
+                    )
+                });
                 let start = from_chapter_end.then(|| chapter_start(s, steps)).flatten();
                 body.extend(
                     steps

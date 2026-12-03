@@ -407,13 +407,47 @@ button {
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }
 [data-testid="review-toggle"] { margin-left: 0.75rem; padding: 0 0.5rem; border-color: var(--line); color: var(--sub); }
-.sh-review > * > h2, .sh-review section > h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
-.sh-review section > h3 { font-size: 1rem; }
+.sh-review > * > h2, .sh-review h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
+.sh-review h3 { font-size: 1rem; }
 .sh-review small, .sh-review dt, .sh-review-legend { color: var(--sub); font-size: 0.875rem; font-weight: normal; }
 .sh-review h3 small { margin-left: 0.75rem; }
 .sh-review-legend { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }
-.sh-review-mark span { margin-right: 0.375rem; }
-.sh-review section { margin-top: 0.75rem; padding: 0.25rem 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); }
+.sh-review-mark { display: inline-flex; align-items: center; gap: 0.375rem; }
+/* 確認結果のマーク。絵はここだけに置く。花だけ塗り、丸と三角は線、未回答は点線の丸。 */
+[class^="sh-mark-"] { flex: none; width: 1.625rem; aspect-ratio: 1; background: linear-gradient(var(--c) 0 0); }
+.sh-mark-flower {
+  --c: var(--mark, var(--accent));
+  clip-path: shape(evenodd from 35.9% 25.6%, arc to 64.1% 25.6% of 14.25% cw, arc to 78.2% 50% of 14.25% cw, arc to 64.1% 74.4% of 14.25% cw, arc to 35.9% 74.4% of 14.25% cw, arc to 21.8% 50% of 14.25% cw, arc to 35.9% 25.6% of 14.25% cw, close, move to 40.75% 50%, arc to 59.25% 50% of 9.25%, arc to 40.75% 50% of 9.25%);
+}
+.sh-mark-circle { --c: var(--accent); mask: radial-gradient(closest-side, #0000 51%, #000 54% 68%, #0000 71%); }
+.sh-mark-triangle {
+  --c: var(--sel, var(--ink));
+  clip-path: shape(evenodd from 53.8% 21.5%, line to 82.5% 70.3%, arc to 78.8% 76.9% of 4.4% cw, line to 21.2% 76.9%, arc to 17.5% 70.3% of 4.4% cw, line to 46.2% 21.5%, arc to 53.8% 21.5% of 4.4% cw, close, move to 50% 32.4%, line to 71.1% 68.1%, line to 28.9% 68.1%);
+}
+.sh-mark-dots { --c: var(--sub); mask: radial-gradient(closest-side, #0000 56%, #000 58% 67%, #0000 69%) intersect, repeating-conic-gradient(#000 0 9deg, #0000 10deg 24deg); }
+@media (forced-colors: active) {
+  [class^="sh-mark-"] { --c: CanvasText; }
+}
+/* 周ごとの表（#1102）。周の数は review_screen.rs の ROUNDS_ATTR を読む。押して開いた中身は、その行の下に全幅で出す。 */
+.sh-review-rounds { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem 3.5rem; }
+.sh-review-rounds > * { margin-top: 0.5rem; }
+.sh-review-rounds > .sh-review-legend { display: grid; }
+.sh-review table { --k: attr(data-rounds type(<integer>), 1); display: block; flex: 1 1 18rem; min-width: 0; max-width: calc(14rem + 4.375rem * var(--k)); }
+.sh-review :is(thead, tbody) { display: block; }
+.sh-review tr { display: grid; grid-template-columns: minmax(7.25rem, 1fr) repeat(var(--k), minmax(1.5rem, 4.375rem)); align-items: center; }
+.sh-review th { font-size: 0.9375rem; font-weight: normal; text-align: left; }
+.sh-review thead th { position: relative; padding: 0.375rem 0; color: var(--sub); font-size: 0.8125rem; text-align: center; white-space: nowrap; }
+.sh-review tbody td, .sh-review details { display: contents; }
+.sh-review details::details-content { grid-column: 1 / -1; order: 1; min-width: 0; }
+.sh-review :is(td > span, summary) { position: relative; display: grid; place-items: center; height: 3rem; }
+.sh-review :is(td > span, summary) > [class^="sh-mark-"] { width: min(2.125rem, 100%); }
+.sh-review summary { cursor: pointer; }
+.sh-review :is(summary:hover, details[open] > summary) { background: var(--line); }
+/* 最新の周だけ色の面にする。 */
+.sh-review :is(thead th:last-child, td:last-child > span, td:last-child summary) { background: var(--add, var(--accent-soft)); }
+.sh-review thead th:last-child { color: var(--ink); font-weight: bold; border-radius: 1rem 1rem 0 0; }
+.sh-review tr:last-child td:last-child :is(td > span, summary) { border-radius: 0 0 1rem 1rem; }
+.sh-review :is(section, .sh-review-rounds) { margin-top: 0.75rem; padding: 0.25rem 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); }
 .sh-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0; }
 .sh-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */
@@ -830,7 +864,9 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* 視覚的にだけ隠す。`hidden`・`display: none` は AX ツリーから消えて読み上げられないため使わない。 */
 /* 見える「上の『応答』」の配置は未決（docs/known-gaps.md SECOND-12）。 */
 .a11y-live,
-.sh-key-sep {
+.sh-key-sep,
+.sh-review-name,
+.sh-review thead th:not(:last-child) > span {
   position: absolute;
   width: 1px;
   height: 1px;
