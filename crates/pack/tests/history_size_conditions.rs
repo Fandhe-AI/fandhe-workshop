@@ -53,6 +53,16 @@ const SOURCE: &str = "testdata/module-reuse-rounds/test-data/pack";
 const SAVE26_THRESHOLD_BYTES: u64 = 5 * 1024 * 1024;
 const SEEDS: u64 = 5;
 
+/// 復習画面を足す前（a16fb6c1。2026-12-03 に測定）の、条件ごとの `total_bytes` の最大（#1100）。
+/// 復習の表示のために履歴へ値を足すと超える。復習と別の理由で履歴が増える変更では、理由を `docs/testing.md` の 5.344 に書いて更新する。
+fn max_bytes_before_review(cond: Cond) -> u64 {
+    match cond {
+        Cond::A => 60_546,
+        Cond::B => 81_073,
+        Cond::C => 253_133,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cond {
     A,
@@ -317,6 +327,13 @@ fn three_conditions_within_5mb() {
             size.total_bytes,
             size.checkpoints,
             size.checkpoint_bytes
+        );
+        assert!(
+            size.total_bytes <= max_bytes_before_review(o.cond),
+            "history grew since before the review screen: cond {} seed {} total_bytes {}",
+            o.cond.name(),
+            o.seed_idx,
+            size.total_bytes
         );
         assert_eq!(
             size.changed_entries, f.base_changed,

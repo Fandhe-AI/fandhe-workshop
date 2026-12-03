@@ -11,7 +11,7 @@
 // 受講者が入力欄から注入の文字列（testdata の E4 の 14 件）を送った後、上部の「復習」と「この章を振り返る」のどちらから開いても
 // （CSP あり・なし。受講した画面と、書き出した履歴を別の context で読み込んだ画面）
 //   7. 送った文字列が「入力」の枠に書いたとおりの文字で出て、実行・危険な要素が 0 件、幅 1280px・360px で axe の違反と横スクロールが無い
-//   8. 「左の変化」の枠に、受講中の左のビューの行が「前」「後」の順に並び、前に無かった行は「後」だけに出る（#1099）
+//   8. 「左の変化」の枠に、受講中の左のビューの行が「前」「後」の順に並び、前に無かった行は「後」だけに出る（#1099）。「前」の行に印の分の空きが無い
 //   9. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
 // 限界: Chromium だけ。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
@@ -142,6 +142,8 @@ async function assertReview(page, rec, eg, sent, label) {
     const lines = await page.$$eval(`${STEP} dd`, (els) => els.map((el) => (el.childElementCount === 0 ? el.textContent : null)));
     assert.deepEqual(sent.map((c) => c.id).filter((_, i) => !lines.includes(sent[i].text)), [], `${at}: 文字のまま出ない件`);
     assert.deepEqual(await leftChanges(page, 1), [['前', 'cards/help-1 shown'], ['後', 'cards/help-1 done', 'cards/help-2 shown']], `${at}: 前と後`);
+    const marks = page.locator(STEP).nth(2).locator('li[data-path="cards/help-1"] > [data-testid="mark-text"]');
+    assert.deepEqual(await marks.evaluateAll((els) => els.map((el) => [el.textContent, el.checkVisibility()])), [['', false], ['【変更】', true]], `${at}: 前の行に印の分の空きが無い`);
     assert.deepEqual((await controls(page)).filter((c) => !before.includes(c)), ['button 教材に戻る'], `${at}: 増えた操作`);
     for (const width of [360, 1280]) {
       await page.setViewportSize({ width, height: 800 });
@@ -165,6 +167,11 @@ for (const csp of [true, false]) {
         const ir = variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')));
         ir.nodes.find((n) => n.uid === 'main/st-1-2').step.rules[0].outcome.effects
           .push({ set_attr: { path: 'cards/help-1', attr: 'state', value: 'done' } });
+        // Step 3 では同じカードをタスクツリーで見せる。カードのビューは受講中も印の無い行の印を出さないため。
+        ir.views['v-tasks'] = { kind: 'task_tree' };
+        const third = ir.nodes.find((n) => n.uid === 'main/st-1-3').step;
+        third.views = ['v-tasks'];
+        third.rules[0].outcome.effects.push({ set_attr: { path: 'cards/help-1', attr: 'state', value: 'shown' } });
         fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir));
         await withServer({ dir, base }, async (srv) => {
           const open = async (fn) => {

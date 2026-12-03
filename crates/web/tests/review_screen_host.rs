@@ -1,7 +1,7 @@
 //! 復習画面と開閉のボタンの試験（REVIEW-13、#1096）。
 //!
 //! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、左の変化が `ReviewChange` の前・後の値と同じ行で並ぶこと
-//!   （#1099）、文字のエスケープ、開閉で状態とログが変わらないこと、章の終わりのボタンで開いて戻ること
+//!   （#1099）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
 //! - 限界: 履歴を開いて閉じることは `version_notice.rs`、中身の導出は `crates/core/tests/review_content.rs` が確かめる
 //! - 範囲外: 見た目・幅・隠す範囲（`tools/browser/review-screen.test.mjs`）
 //!
@@ -24,6 +24,7 @@ use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::Element;
 use fandhe_workshop_core::{load_ir, Session};
 use fandhe_workshop_web::engine_parts::standard_registry;
+use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
 use fandhe_workshop_web::parts::Component;
 use fandhe_workshop_web::review_screen::review_screen;
@@ -264,10 +265,13 @@ fn toggle_and_esc_only_change_what_is_shown() {
     ))));
     let state = h.model().session().unwrap().state().clone();
     let log = h.model().session().unwrap().log().len();
+    let exported = h.export_live();
+    assert!(matches!(exported, ExportGate::Ready(_)), "{exported:?}");
     let open = |h: &EngineHost| render_component_html(h).contains("review-step");
     assert!(!open(&h));
     h.update(HostAction::ToggleReview);
     assert!(open(&h));
+    assert_eq!(h.export_live(), exported, "開いても履歴は変わらない");
     assert!(render_component_html(&h).contains("教材に戻る"));
     assert_eq!(a11y::check_no_undefined(&h.view()), Ok(()));
     assert_eq!(shell::check_no_undefined(&h.view()), Ok(()));
@@ -280,6 +284,7 @@ fn toggle_and_esc_only_change_what_is_shown() {
     assert_eq!(*focus.borrow(), [false, false], "閉じたら上部のボタンへ");
     let s = h.model().session().unwrap();
     assert_eq!((s.state(), s.log().len()), (&state, log));
+    assert_eq!(h.export_live(), exported, "閉じても履歴は変わらない");
 }
 
 /// 最後の Step を達成した（章の終わりの）ホスト。次の章は無い。
