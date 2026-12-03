@@ -1,5 +1,7 @@
 //! 右の区画 `shell-fast-forward` に置く、早送りの入・切の切り替えと状態の文字（SHELL-24。TASK-540 1/2）の定数・提示・描画。
 //!
+//! 見えるのは処理中だけである。区画は常に描き、直前の停止ボタンの `data-state` が `busy` でない間は CSS（`static/app.css`）が
+//! 停止と一緒に `display: none` にする（要素を置き換えず、束縛点を増やさないため）。
 //! 呼び出し元は `host::EngineHost` だけで、`view` が [`fast_forward_section`] を停止ボタン（入力欄の `main`）の直後に置き、
 //! `update` が前後の提示を比べて [`FAST_FORWARD_FIELD`] を dirty に積む。入・切はホストの表示の状態で、`ops`・履歴・保存先には
 //! 書かない（SHELL-27・D-54。`contract::history::OPS_RECORDS_FAST_FORWARD`）。入の間の連続適用は core の

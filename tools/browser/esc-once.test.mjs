@@ -2,7 +2,7 @@
 //
 // 受け持ち: root（#app）の外の Esc は glue が document の keydown で受けて届ける。root の中は上流の属性が届ける
 // （main と workshop-root の両方に付くが、上流は最も近い 1 つにだけ届けるので入れ子でも 1 回）。
-// 処理中か否か × フォーカス先（body・root の外のボタン・入力欄・root の中のボタン（main の中の停止ボタン）・
+// 処理中か否か × フォーカス先（body・root の外のボタン・入力欄・root の中のボタン（main の中の、処理中は停止ボタン・それ以外は送信ボタン）・
 // main の外の部品（workshop-parts の中の左の成果物の行））のそれぞれで、
 //   - Esc の受信回数（stateJson().escCount）の増分がちょうど 1
 //   - 処理中でなければ取り消しの入力（input_received と judged（拒否）が各 1 件。停止は 0 件）
@@ -103,7 +103,7 @@ async function open(srv) {
 }
 
 // フォーカスを作る。body は blur、outside-button は root の外にボタンを足して focus する。
-async function focusAt(page, where) {
+async function focusAt(page, where, busy) {
   if (where === 'outside-button') {
     await page.evaluate(() => {
       const b = document.createElement('button');
@@ -122,7 +122,9 @@ async function focusAt(page, where) {
     await page.focus(DRAFT);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'draft-input', 'フォーカスが入力欄にない');
   } else if (where === 'inside-button' || where === 'parts-row') {
-    const sel = where === 'inside-button' ? STOP : ROW;
+    // 停止ボタンは処理中だけ見える。
+    const button = busy ? STOP : SUBMIT;
+    const sel = where === 'inside-button' ? button : ROW;
     await page.waitForSelector(sel);
     await page.focus(sel);
     const info = await page.evaluate((s) => {
@@ -177,7 +179,7 @@ for (const csp of [true, false]) {
           assert.equal(await page.inputValue(DRAFT), '', '下書きが空でない');
           assert.equal(await page.locator(`${CAND}:not([hidden])`).count(), 0, '候補が開いている');
         }
-        await focusAt(page, scene.where);
+        await focusAt(page, scene.where, scene.busy);
         if (scene.busy) {
           assert.equal(await statusState(page), 'busy', 'Esc の前に処理中でない');
           assert.ok((await count(page, PROGRESS)) < 5, 'Esc の前に完了してしまった');

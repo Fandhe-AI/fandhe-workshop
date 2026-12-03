@@ -51,7 +51,7 @@ const VIEW_PAIRS = {
 const PAIRS = {
   ...VIEW_PAIRS,
   'ink on surface': '右の領域と復習の面の文字',
-  'sub on surface': '右の領域の補いの文字。停止の理由・キーの説明',
+  'sub on surface': '右の領域の補いの文字。キーの説明',
   'sub on paper': '上部の補いの文字。位置・開いたヒントの数・選んでいない札',
   'head on paper': '教材名と復習の見出し',
   'head on surface': 'Step の題・いまやること・本文の見出し',

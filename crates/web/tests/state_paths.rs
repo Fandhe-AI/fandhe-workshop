@@ -422,6 +422,14 @@ const INIT_ALLOWED: &[(&str, &str, &str, usize, &str)] = &[
         1,
         "Runtime::mount(",
     ),
+    // 処理が終わったときの右の主操作へのフォーカスの通知先（#2365）。通知先はタイマーを予約するだけで、Runtime・App に触れない。
+    (
+        "glue",
+        "mount_host(",
+        "set_busy_end_request",
+        1,
+        "Runtime::mount(",
+    ),
     // 復習画面を Esc で閉じたときの開閉のボタンへのフォーカスの通知先（#1096）。通知先はタイマーを予約するだけで、Runtime・App に触れない。
     (
         "glue",
@@ -709,6 +717,7 @@ fn mount_host(root_id: &str, mut host: EngineHost) -> R {
     host.set_composing_probe(c3);
     host.set_pane_focus_request(c3);
     host.set_step_focus_request(c3);
+    host.set_busy_end_request(c3);
     host.set_review_focus_request(c3);
     host.set_save_request(d);
     host.set_save_cancel(e);

@@ -2,13 +2,15 @@
 //
 // 試験の設定（TEST_HOOKS=1）の既定の教材で、見えない `raw-trigger` から `/make-note`（進行 5 件）を送り、早送りの切り替えを
 // 実際のボタンの click・キーだけで押す。native の同一性・区切りの間の停止は crates/web/tests/fast_forward_host.rs の担当である。
-//   場面 A  状態の文字が「早送り: 切」（data-fast-forward=off）で、区画は shell-right の中・停止ボタンの後ろ・状態表示（run-status）の後ろの設定の群（.sh-settings。#2295）
-//   場面 B  click と Enter・Space で入・切が替わり、ボタンの要素が同じノードのまま・押した後もフォーカスがボタンに残り、読み込み直していない
+// 切り替えは処理中だけ見える。処理中の操作は場面 A・B・E・C4 が本物の click・キーで確かめ、ほかの場面は、送る前に入・切を
+// 決めておく前提づくりとして、隠れているボタンの `click()` を DOM から呼ぶ（`clickRaw`。受講者の操作ではない）。
+//   場面 A  待機中は区画が見えない。処理中は「早送り: 切」（data-fast-forward=off）が見え、区画は shell-right の中・停止ボタンの直後・状態表示（run-status）の前
+//   場面 B  処理中（動きを抑える設定で、進行 40 件）に click と Enter・Space で入・切が替わり、ボタンの要素が同じノードのまま・押した後もフォーカスがボタンに残り、読み込み直していない
 //   場面 C  入で `/make-note` を送ると「早送り中」が出て消え、送ってから待機中に戻るまで 1000ms 未満（通常の速さは 5 × 300ms）
 //   場面 D  入と切で、最後の状態（ログを除く）・進行の記録・書き出しの ops と snapshot が一致する（SHELL-27）
 //   場面 E  処理中に切→入にすると残りがすぐ終わり、ignored が増えない（予約済みのタイマーは捨てる）
 //   場面 G  通常の速さに固定した Step（SHELL-26。`normal_speed`）に入のまま入ると、ボタン 0・文言 1・「早送り中」0 で 1 件ずつ 300ms で進む
-//   場面 H  切り替えにフォーカスを置いたまま固定の Step に入ると、フォーカスは右の主操作に移り（TASK-457）、処理中の Esc で止まる
+//   場面 H  入のまま固定の Step に入ると、フォーカスは右の主操作に移り（TASK-457）、処理中の Esc で止まる
 //   場面 F  配信する設定（IR を同梱した写し）でも A・B が動き、試験用の口が無い
 //   場面 I  試験の設定で、設定なしは切で開き、入にしても保存先が変わらず読み込み直すと切。`pack.fast_forward: true` の IR に差し替えると入（SHELL-25・SESS-3）
 //   場面 J  配信する設定で、設定あり・なしの IR を同梱して開くとそれぞれ入・切で、切り替えても保存先が変わらず、読み込み直すと初期値に戻る
@@ -25,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, summarize, waitMounted, collectSafety, nonZero,
+  longRunIrText, startRun,
 } from './harness.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
 import { exportByUi } from './shell-journey-trips.mjs';
@@ -134,17 +137,16 @@ function pinnedIrText() {
 const clickRaw = (page, sel) => page.evaluate((x) => document.querySelector(x).click(), sel);
 
 // 差し替え → 入 → st-1 を進めて確認し、固定の st-2 の入力待ちに入る。フォーカスは click 以外では動かさない。
-async function enterPinned(page, { focusToggle = false } = {}) {
+async function enterPinned(page) {
   assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), pinnedIrText()), true, 'load-ir sent');
   await waitMounted(page);
-  await page.click(TOGGLE);
+  await clickRaw(page, TOGGLE);
   await waitStatus(page, 'on');
   await sendRaw(page, INPUT);
   await waitRun(page, 'idle');
   await page.waitForFunction((p) => document.querySelectorAll(p).length === 5, PROGRESS, { timeout: 15000 });
-  if (focusToggle) await page.focus(TOGGLE);
   await clickRaw(page, ROW);
-  await page.waitForSelector(PINNED, { timeout: 15000 });
+  await page.waitForSelector(PINNED, { state: 'attached', timeout: 15000 });
 }
 
 // `pack.fast_forward` を `on` にした min-3step の IR（SHELL-25）。`false` は省略と同じ（書き出さない）。
@@ -160,7 +162,7 @@ const storage = (page) => page.evaluate(() => JSON.stringify(Object.keys(localSt
 // 切り替えを 1 回押し、保存の遅延（1 秒以内。SAVE-7）を過ぎても保存先が変わらないことを確かめる。
 async function toggleKeepsStorage(page, want) {
   const before = await storage(page);
-  await page.click(TOGGLE);
+  await clickRaw(page, TOGGLE);
   await waitStatus(page, want);
   await page.waitForTimeout(1500);
   assert.equal(await storage(page), before, '切り替えで保存先が変わらない');
@@ -171,8 +173,11 @@ async function reloadMounted(page) {
   await waitMounted(page);
 }
 
-// A と B。試験の設定と配信する設定で共通。
+// A と B。試験の設定と配信する設定で共通（`longRunIrText` の教材を `reduce` で開いておく）。
 async function checkPlaceAndToggle(page) {
+  assert.equal(await page.locator(SECTION).isVisible(), false, 'A: 待機中は見えない');
+  await startRun(page);
+  assert.equal(await page.locator(SECTION).isVisible(), true, 'A: 処理中は見える');
   assert.deepEqual(await status(page), { count: 1, text: '早送り: 切', state: 'off' }, 'A: 開いた直後は切');
   assert.equal(await page.locator(SECTION).count(), 1);
   assert.equal(await page.locator(TOGGLE).count(), 1);
@@ -182,13 +187,11 @@ async function checkPlaceAndToggle(page) {
     const before = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
     return {
       inRight: !!s.closest('[data-testid="shell-right"]'),
-      afterStop: before(document.querySelector(stop), s),
-      // 早送りは設定の群（.sh-settings）に入り、結果（状態とログ）の後に来る（#2295）。
-      afterRun: before(document.querySelector(run), s),
-      inSettings: !!s.closest('.sh-settings'),
+      nextToStop: document.querySelector(stop).nextElementSibling === s,
+      beforeRun: before(s, document.querySelector(run)),
     };
   }, [SECTION, STOP, RUN]);
-  assert.deepEqual(place, { inRight: true, afterStop: true, afterRun: true, inSettings: true }, 'A: 区画の位置');
+  assert.deepEqual(place, { inRight: true, nextToStop: true, beforeRun: true }, 'A: 区画の位置');
 
   await page.evaluate((t) => { window.__ffBtn = document.querySelector(t); window.__ffNoReload = 1; }, TOGGLE);
   await page.click(TOGGLE);
@@ -205,12 +208,13 @@ async function checkPlaceAndToggle(page) {
   assert.ok(await page.evaluate((t) => window.__ffBtn === document.querySelector(t) && window.__ffBtn.isConnected, TOGGLE), 'B: ボタンは同じノード');
   assert.ok(await page.evaluate((t) => document.activeElement === document.querySelector(t), TOGGLE), 'B: フォーカスがボタンに残る');
   assert.equal(await page.evaluate(() => window.__ffNoReload), 1, 'B: 読み込み直していない');
+  assert.equal(await runState(page), 'busy', 'B: ここまで処理中のまま');
 }
 
 // make-note を送って待機中に戻るまで流し、ログを除いた状態・進行の記録・書き出しを返す。
 async function runToIdle(page, { on }) {
   if (on) {
-    await page.click(TOGGLE);
+    await clickRaw(page, TOGGLE);
     await waitStatus(page, 'on');
   }
   await sendRaw(page, INPUT);
@@ -227,12 +231,16 @@ for (const csp of [true, false]) {
   const mode = `CSP ${csp ? 'あり' : 'なし'}`;
 
   test(`A・B: 状態の文字と区画の位置、click とキーで切り替わる（${mode}）`, { timeout: 300000 }, async () => {
-    await openScene(csp, checkPlaceAndToggle);
+    await openScene(csp, async (page) => {
+      assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), longRunIrText()), true, 'load-ir sent');
+      await waitMounted(page);
+      await checkPlaceAndToggle(page);
+    }, { motion: 'reduce' });
   });
 
   test(`C: 入で「早送り中」が出て消え、1000ms 未満で終わる（${mode}）`, { timeout: 300000 }, async () => {
     await openScene(csp, async (page) => {
-      await page.click(TOGGLE);
+      await clickRaw(page, TOGGLE);
       await waitStatus(page, 'on');
       assert.equal(await page.locator(ACTIVE).count(), 0, '処理中でなければ出ない');
       await watchActive(page);
@@ -287,6 +295,7 @@ for (const csp of [true, false]) {
       const before = await page.locator(PROGRESS).count();
       const t0 = Date.now();
       await sendRaw(page, CHOICE);
+      await page.waitForSelector(PINNED, { state: 'visible', timeout: 15000 });
       await page.waitForFunction(([p, n]) => document.querySelectorAll(p).length === n, [PROGRESS, before + PINNED_TICKS], { timeout: 15000 });
       await waitRun(page, 'idle');
       const elapsed = Date.now() - t0;
@@ -296,9 +305,9 @@ for (const csp of [true, false]) {
     });
   });
 
-  test(`H: 切り替えにフォーカスを置いたまま固定の Step に入り、Esc で止まる（${mode}）`, { timeout: 300000 }, async () => {
+  test(`H: 入のまま固定の Step に入り、Esc で止まる（${mode}）`, { timeout: 300000 }, async () => {
     await openScene(csp, async (page) => {
-      await enterPinned(page, { focusToggle: true });
+      await enterPinned(page);
       assert.equal(await page.locator(TOGGLE).count(), 0);
       // Step に入るとフォーカスは右の主操作（入力欄、無ければ最初の選択肢）へ移る（TASK-457。TASK-379 の決定）。glue は描画の後のタイマーで移す。
       await page.waitForFunction((sels) => {
@@ -353,12 +362,12 @@ for (const csp of [true, false]) {
 
   test(`F: 配信する設定でも状態の文字と切り替えが動く（${mode}）`, { timeout: 300000 }, async () => {
     await withDeliveryCopy(async (copy) => {
-      fs.copyFileSync(MIN_IR, path.join(copy, 'ir', 'main.json'));
+      fs.writeFileSync(path.join(copy, 'ir', 'main.json'), longRunIrText());
       await openScene(csp, async (page) => {
         assert.equal(await page.evaluate(() => typeof window.__fandheTest), 'undefined', '試験用の口が無い');
         assert.equal(await page.locator(RAW).count(), 0);
         await checkPlaceAndToggle(page);
-      }, { dir: copy, hooks: false });
+      }, { dir: copy, hooks: false, motion: 'reduce' });
     });
   });
 }
@@ -515,7 +524,7 @@ async function runSt15(motion, on) {
   await openScene(true, async (page) => {
     assert.equal((await engine(page)).reducedMotion, motion === 'reduce');
     if (on) {
-      await page.click(TOGGLE);
+      await clickRaw(page, TOGGLE);
       await waitStatus(page, 'on');
     }
     await page.evaluate(OBSERVE);
@@ -550,7 +559,7 @@ test('C3: reduce の normal_speed の Step は SHELL-26 の表示だけで、通
   for (const [motion, on] of [['reduce', true], ['reduce', false], ['no-preference', true]]) {
     await openScene(true, async (page) => {
       assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), st15IrText({ pinned: true })), true);
-      await page.waitForSelector(PINNED, { timeout: 15000 });
+      await page.waitForSelector(PINNED, { state: 'attached', timeout: 15000 });
       assert.equal((await engine(page)).reducedMotion, motion === 'reduce', 'loadIr の後も動きの設定を保つ');
       // 固定の Step では切り替えのボタンが無い。入は教材の初期値ではなく、固定の前（差し替えの直後）に決まらないため、
       // 入の行は `pack.fast_forward: true` の IR で開き直す。
@@ -581,7 +590,7 @@ test('C4: reduce の処理中の切り替えは文字だけを替え、通常の
   for (const on of [false, true]) {
     await openScene(true, async (page) => {
       if (on) {
-        await page.click(TOGGLE);
+        await clickRaw(page, TOGGLE);
         await waitStatus(page, 'on');
       }
       await page.evaluate(OBSERVE);
@@ -637,7 +646,7 @@ for (const how of ['button', 'esc']) {
     for (const on of [true, false]) {
       await openScene(true, async (page) => {
         if (on) {
-          await page.click(TOGGLE);
+          await clickRaw(page, TOGGLE);
           await waitStatus(page, 'on');
         }
         res[on] = await stopSt15(page, how);
@@ -650,7 +659,7 @@ for (const how of ['button', 'esc']) {
 test('C6: reduce で入の normal_speed の Step の処理中に Esc で止まる', { timeout: 300000 }, async () => {
   await openScene(true, async (page) => {
     assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), st15IrText({ pinned: true, ff: true })), true);
-    await page.waitForSelector(PINNED, { timeout: 15000 });
+    await page.waitForSelector(PINNED, { state: 'attached', timeout: 15000 });
     await waitStatus(page, 'on');
     const r = await stopSt15(page, 'esc');
     assert.equal(r.runStatus, 'stopped');
@@ -666,7 +675,7 @@ test('C7: reduce で教材の初期値が入の教材を切にして処理中に
         await page.evaluate(() => localStorage.clear());
         await reloadMounted(page);
         assert.equal((await status(page)).state, 'on', '教材の初期値は入');
-        await page.click(TOGGLE);
+        await clickRaw(page, TOGGLE);
         await waitStatus(page, 'off');
         await page.evaluate(OBSERVE);
         if (!reload) {
