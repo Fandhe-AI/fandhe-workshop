@@ -1,7 +1,7 @@
 //! 復習画面と開閉のボタンの試験（REVIEW-13、#1096）。
 //!
 //! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、左の変化が `ReviewChange` の前・後の値と同じ行で並ぶこと
-//!   （#1099）、文書の行の本文（#2377）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
+//!   （#1099）、途中の章から始めた記録の断り（#1109）、文書の行の本文（#2377）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
 //! - 限界: 履歴を開いて閉じることは `version_notice.rs`、中身の導出は `crates/core/tests/review_content.rs` が確かめる
 //! - 範囲外: 見た目・幅・隠す範囲（`tools/browser/review-screen.test.mjs`）
 //!
@@ -464,4 +464,38 @@ fn chapter_end_button_opens_the_same_screen_and_returns_to_itself() {
 
     h.update(HostAction::ToggleReview);
     assert!(!render_component_html(&h).contains("sh-review-start"));
+}
+
+#[test]
+fn a_record_begun_in_a_later_chapter_says_there_is_nothing_earlier() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/ch0_3/ir.json");
+    let mut ir: Ir = load_ir(&std::fs::read(path).unwrap()).unwrap();
+    let mut add = |id: &str, node: &str| {
+        let mut start = ir.starts[0].clone();
+        start.id = id.into();
+        start.node = node.into();
+        start.requires = None;
+        start.effects.clear();
+        ir.starts.push(start);
+    };
+    add("first", "main/st-0-1");
+    add("first-midway", "main/st-0-2a");
+    add("later", "main/st-1-1");
+    let said = |s: &Session| {
+        let one = step(
+            CheckMethod::Approve,
+            FirstAnswer::Correct,
+            Reselection::None,
+            0,
+        );
+        render(&review_screen(Some(s), Some(&Ok(vec![one])), false))
+            .contains("これより前の記録はありません")
+    };
+    for (id, want) in [("first", false), ("first-midway", false), ("later", true)] {
+        let (mut s, _) = Session::begun_at(ir.clone(), id).unwrap();
+        assert_eq!(said(&s), want, "{id}");
+        // 次の章へ進んでも、記録の始まりは変わらない。
+        s.apply(Op::Control(Control::Begin("later".into())));
+        assert_eq!(said(&s), want, "{id} の後に次の章");
+    }
 }
