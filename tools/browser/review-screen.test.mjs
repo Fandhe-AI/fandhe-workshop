@@ -130,6 +130,8 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
       await reopen();
       const body = page.locator('[data-testid="review-screen"] > [tabindex="0"]');
       await body.waitFor();
+      // 開いた後のフォーカスの移動より先に Tab を打つと、途中でボタンへ戻される。
+      await focused(TOGGLE, `${width}px で復習を開き直した後、フォーカスが戻るボタンに移らない`);
       // ボタンと本文の間にある上部の操作の数は場面で変わるため、本文に着くまで Tab を押す。
       const inBody = () => body.evaluate((el) => el === document.activeElement);
       for (let i = 0; i < 30 && !(await inBody()); i += 1) await page.keyboard.press('Tab');
