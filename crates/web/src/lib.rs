@@ -47,6 +47,7 @@
 //! 枠の通知欄（`shell-notice`）の描画（変換して開いたときの版の違いの通知。TASK-535 1/2。SHELL-20）は `shell_notice` に置く。
 //! 画面の枠の組み立て（幅 960px 以上の 2 列の骨格・`tablist`・部品の左右の振り分け・960px 未満のタブの切り替え。TASK-517）は `shell_frame` に置く。
 //! 上部の教材名・章の ID・Step の位置（M / K）の導出（TASK-524。SHELL-8）は `top_position` に、描画は `shell_frame::top_place_list` に置く。
+//! 復習画面（REVIEW-13。#1096）の描画は `review_screen` に置く。
 #![forbid(unsafe_code)]
 
 pub mod a11y;
@@ -95,6 +96,7 @@ pub mod offers;
 pub mod parts;
 pub mod product_rows;
 pub mod profile;
+pub mod review_screen;
 pub mod row_title;
 pub mod run_status;
 pub mod save_notice;

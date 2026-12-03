@@ -173,6 +173,21 @@ fn a_same_version_open_marks_the_notice_list_dirty_so_the_dom_drops_it() {
 }
 
 #[test]
+fn opening_a_history_closes_the_review_screen() {
+    for (version, shows_toggle) in [("1.0.0", true), ("2.0.0", false)] {
+        let mut h = host("1.0.0");
+        h.update(HostAction::ToggleReview);
+        assert!(!children(all(&h.view(), "review-screen")[0]).is_empty());
+        h.open_history(&history(version));
+        assert!(children(all(&h.view(), "review-screen")[0]).is_empty());
+        assert!(h.dirty_fields().contains(&"review_screen"));
+        // 表示だけの履歴では開くボタンも出さない。
+        let toggles = all(&h.view(), "review-toggle").len();
+        assert_eq!(toggles, usize::from(shows_toggle), "{version}");
+    }
+}
+
+#[test]
 fn a_closed_open_does_not_touch_the_notice() {
     let mut h = host("1.0.0");
     let before = log_len(&h);
@@ -181,10 +196,11 @@ fn a_closed_open_does_not_touch_the_notice() {
         ImportOutcome::ViewOnly(_)
     ));
     assert_eq!(items(&h), 0);
-    // 表示だけの理由の欄（VER-8）と、出ていた保存・ヒント・早送りのボタンの取り下げ（TASK-529・TASK-530・SHELL-24）だけが動く。枠の通知・ログ・状態は変えない（SAVE-19）。
+    // 表示だけの理由の欄（VER-8）と、出ていた復習・保存・ヒント・早送りのボタンの取り下げだけが動く。枠の通知・ログ・状態は変えない（SAVE-19）。
     assert_eq!(
         h.dirty_fields(),
         vec![
+            "top_place",
             "view_only_notice",
             "checkpoint_ops",
             "hint_ops",

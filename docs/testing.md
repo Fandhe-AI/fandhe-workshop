@@ -15950,3 +15950,16 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
 - 限界: 学習目標（`lo`）の無い Step の確認は結果を返さない（確認の記録の契約が `lo` を必須にするため）。復帰で戻した操作の入力は残り、
   左の変化は保存の時点に戻る
 - 範囲外: 画面の部品・開く操作・文言・1 周目と 2 周目の見比べ
+
+### 5.579 復習画面と上部の「復習」のボタン（REVIEW-13。#1096）
+
+- 実装は `crates/web/src/review_screen.rs`。開いた時点の `review_content`（5.578）を描くだけで、開閉は履歴・保存先に書かない
+- 判定の範囲
+  - `crates/web/tests/review_screen_host.rs`: 枠の中の文字・マークと言葉・承認だけの Step は「確認なし」・注入の文字が文字として出る・
+    開閉で状態とログが変わらない
+  - `crates/web/tests/version_notice.rs`: 別の履歴を開くと復習画面が閉じる
+  - `tools/browser/review-screen.test.mjs`: 20 Step を通した後、1280px・360px で 3 つの枠が Step ごとに並び、axe の違反と横スクロールが無く、
+    「教材に戻る」と Esc で開く前の画面に戻る
+  - `tools/browser/delete-outcome.test.mjs` の「復習中」: 復習画面を開いたまま、履歴の削除の「やめる」「削除する」が 5.406 と同じ結果になる
+- 限界: Chromium だけ。実機のスクリーンリーダーでの確認はしていない
+- 範囲外: 章の終わりの「この章を振り返る」・1 周目と 2 周目の見比べ

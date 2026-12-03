@@ -223,6 +223,7 @@ FILES=(
   "${ROOT_DIR}/tools/browser/checkpoint-restore.test.mjs"
   "${ROOT_DIR}/tools/browser/checkpoint-list.test.mjs"
   "${ROOT_DIR}/tools/browser/hint-open.test.mjs"
+  "${ROOT_DIR}/tools/browser/review-screen.test.mjs"
   "${ROOT_DIR}/tools/browser/fast-forward-toggle.test.mjs"
   "${ROOT_DIR}/tools/browser/esc-window.test.mjs"
   "${ROOT_DIR}/tools/browser/fast-forward-journey.test.mjs"

@@ -267,12 +267,14 @@ fn run_pane() -> Run {
     r
 }
 
-/// 早送りの入・切の切り替えの列（SHELL-24）。33 回の列は早送りを切のまま流すので、`fast_forward` は別に流す。
+/// 早送りの入・切と復習画面の開閉の列（SHELL-24・REVIEW-13）。33 回の列はどちらも使わないので別に流す。
 /// 各回で束縛点への対応・目印の集合の不変・値を答えない束縛点なしを確かめる。
 fn run_fast_forward() -> Run {
     let mut r = Run::new(multi_view_host());
     r.step(HostAction::ToggleFastForward, "toggle-fast-forward");
     r.step(HostAction::ToggleFastForward, "toggle-fast-forward");
+    r.step(HostAction::ToggleReview, "toggle-review");
+    r.step(HostAction::ToggleReview, "toggle-review");
     r
 }
 

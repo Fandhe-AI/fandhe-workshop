@@ -15,8 +15,7 @@
 //     記録器が付いていることは、起動時の wasm・IR の取得が数えられている（allowedFetch > 0）ことで示す。
 //   場面の途中場面だけ、ボタンの操作をキーボード（focus して Enter）で行う。ほかはマウスの click である。
 //
-// 「復習中」の代役（自動運転での判断。人の承認は無い）: 復習の画面（REVIEW-10）は未実装のため、20 Step をすべて達成し、復習の一覧が全件達成で、
-// 「次の章へ進む」が 0 件の状態を「復習中」とみなす。REVIEW-10 の実画面ができたら確かめ直す（docs/known-gaps.md）。
+// 「復習中」は、20 Step をすべて達成した後に、上部の「復習」で復習画面を開いた状態。
 //
 // 範囲外: 削除の失敗の表示をブラウザで起こす確認（native の試験が持つ）。別のタブとの合流（SAVE-12）。
 // 試験の出力・失敗の文に、保存した値・鍵の文字列を出さない（有無・本数・比較の結果・区分の件数だけを出す）。
@@ -336,7 +335,7 @@ for (const csp of [true, false]) {
     });
   });
 
-  test(`復習中（代役）で、やめるは何も変えず、削除するはこの教材だけを消し、通信が 0 件（${mode}）`, { timeout: 600000 }, async () => {
+  test(`復習中で、やめるは何も変えず、削除するはこの教材だけを消し、通信が 0 件（${mode}）`, { timeout: 600000 }, async () => {
     await scene(csp, 'delete-outcome 復習中', async ({ page, eg }) => {
       await journey(page, mouseDriver(page), 'delete-outcome 復習中', ledger(), null, { chaptered: true, observe: domObserver03() });
       await seed(page, await waitSaved(page));
@@ -344,6 +343,8 @@ for (const csp of [true, false]) {
       assert.equal(o.dom.review, ORDER.length, '前提: 復習の一覧に 20 項目がある');
       assert.equal(o.dom.achieved, ORDER.length, '前提: 全 Step が達成');
       assert.equal(o.dom.next, 0, '前提: 次の章へ進むが 0 件');
+      await page.click('[data-testid="review-toggle"]');
+      await page.locator('[data-testid="review-step"]').first().waitFor();
       await cancelCheck(page, eg);
       await deleteCheck(page, eg);
     });
