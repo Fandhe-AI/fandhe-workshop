@@ -10,7 +10,8 @@
 // 押す所が 44px 以上で、Tab の順が見た目の上から下への順と同じことを見る。
 // 長い行（空白が無く、折り返す位置の無い 300 文字）を、題・選択肢・ログ・左の 7 種のビューの行に足しても、ページとログが横にはみ出さないことも見る。
 // 足すのは表示した後の DOM の文字で、教材のデータからは作らない。文書の本文の pre と表は doc-body-limits の担当。
-// 限界: CH-1 を開いた直後だけ。処理中・完了の画面の重なりは見ない。文字の 200% は html の font-size で作る。
+// 確かめが承認の Step の確認待ちで、幅 320px・360px の状態の語と「ここまでを保存」が重ならず、幅 320px の題が 1 文字だけ次の行に落ちないことも見る（#2366）。
+// 限界: 部品の重なりは CH-1 を開いた直後と、承認の確認待ちの状態の語だけ。処理中・完了の画面は見ない。文字の 200% は html の font-size で作る。
 //
 // 入力: 環境変数 FANDHE_WEB_DIR（tools/build-web.sh が出力した配信設定のディレクトリ）と FANDHE_WEB_TEST_DIR（TEST_HOOKS=1。題のある教材を
 // 開く）。未設定・不在は失敗にする。
@@ -151,6 +152,41 @@ for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2], [900, 1], [360, 1]
     });
   });
 }
+
+test('狭い幅で、確認待ちの語が「ここまでを保存」と重ならず、題が 1 文字だけ次の行に落ちない（#2366）', async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 320, height: 800 } });
+    await page.goto(`${srv.url}?fixture=ch0-3-chapters&start=s-2-1`);
+    await waitMounted(page);
+    const lines = await page.evaluate(() => {
+      const text = document.querySelector('[data-testid="step-title"]').firstChild;
+      const range = document.createRange();
+      const tops = [...text.data].map((_, i) => {
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        return Math.round(range.getBoundingClientRect().top);
+      });
+      return [...new Set(tops)].map((top) => tops.filter((t) => t === top).length);
+    });
+    assert.ok(lines.length > 1 && lines.at(-1) > 1, `題の行ごとの文字数: ${lines}`);
+
+    await page.goto(`${srv.url}?fixture=ch0-3-reapprove&start=s-2-6`);
+    await waitMounted(page);
+    await page.locator('[data-testid="approval-btn"][data-revise-target="t-expect"]').click();
+    const status = page.locator('[data-testid="step-status"]');
+    await status.getByText('受付済み（確認待ち）').waitFor();
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const [a, b] = await Promise.all([status, page.locator('[data-testid="checkpoint-save"]')].map((l) => l.evaluate((e) => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return range.getBoundingClientRect().toJSON();
+      })));
+      assert.ok(a.width > 0 && b.width > 0 && (a.right <= b.left || a.top >= b.bottom), `${width}px: ${JSON.stringify([a, b])}`);
+    }
+    await context.close();
+  });
+});
 
 // 選択子に合う要素の中の文字へ長い行を足し、足した数を返す。変化の印と行番号は長くならないので除く。
 const lengthen = (page, sel) => page.evaluate((q) => {
