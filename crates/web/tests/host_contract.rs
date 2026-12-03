@@ -348,8 +348,8 @@ fn consumed_of(host: &EngineHost, field: &str) -> String {
 fn 標準の登録簿は_4_部品で_入力欄の_field_と衝突しない() {
     let r = standard_registry();
     assert_eq!(r.len(), 4);
-    // ログ 13（通知欄 `view_only_notice`・ `log_notice`・`export_notice`・`stale_notice`・`secret_notice` と選択のボタンの list `secret_choice` と確認待ちの次の一手 `step_next_hint` と停止の押せない理由 `stop_reason` を含む）・成果物 10（ビューごとの list 7 + 選択のボタン + 読み終えた長さ + 前後の切り替え）・復習 2・選択肢 1。
-    assert_eq!(r.fields().count(), 26);
+    // ログ 12（通知欄 `view_only_notice`・ `log_notice`・`export_notice`・`stale_notice`・`secret_notice` と選択のボタンの list `secret_choice` と確認待ちの次の一手 `step_next_hint` を含む）・成果物 10（ビューごとの list 7 + 選択のボタン + 読み終えた長さ + 前後の切り替え）・復習 2・選択肢 1。
+    assert_eq!(r.fields().count(), 25);
     assert!(r
         .fields()
         .all(|f| !["input_notice", "learner_log"].contains(&f.name)));

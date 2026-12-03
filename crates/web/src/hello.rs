@@ -35,10 +35,7 @@ use crate::modifier_key::{
 };
 use crate::parts::{FieldKind, PartField};
 use crate::profile::InputField;
-use crate::terminal_area::{
-    stop_reason, InputPort, RunStatus, RUN_STATE_FIELD, STATE_ATTR, STOP_REASON_FIELD,
-    STOP_REASON_TESTID,
-};
+use crate::terminal_area::{InputPort, RunStatus, RUN_STATE_FIELD, STATE_ATTR};
 
 /// 右の入力欄の `id` と、見える名前（`<label for>`）の文字。名前は教材に依らない固定の文字（#2284）。
 const DRAFT_INPUT_ID: &str = "draft-input";
@@ -223,10 +220,11 @@ impl HelloView {
         )
     }
 
-    /// 右の列の「入力と送信」の群（`main`）。入力欄・候補・案内欄・送信・停止と押せない理由・操作の説明の順（#2295）。
-    /// `run` は描画の時点の処理の状態で、停止の見た目（`data-state`）と理由の文の初期値に使う。以後は束縛点が追う。
-    pub(crate) fn input_main(&self, run: RunStatus) -> Node {
-        main_of(self.input_children(run))
+    /// 右の列の「入力と送信」の群（`main`）。入力欄・候補・案内欄・送信・停止・早送り・操作の説明の順（#2295）。
+    /// `run` は描画の時点の処理の状態で、停止の `data-state` の初期値に使う。以後は束縛点が追う。
+    /// `busy_tail` は、停止と同じく処理中だけ見せる区画（早送り）で、停止の直後に置く。
+    pub(crate) fn input_main(&self, run: RunStatus, busy_tail: Node) -> Node {
+        main_of(self.input_children(run, Some(busy_tail)))
     }
 
     /// 送信済みの一覧（`log-list`）。右の列の「結果」の群に置く（#2295）。
@@ -242,12 +240,12 @@ impl HelloView {
         keyed_view_or_notice("ol", attrs, &LEARNER_LOG_FIELD, items)
     }
 
-    /// 右の列の「設定」の群に置く OS の選択欄（TERM-38）。入力欄なしの教材では出さない（キーの案内と同じ判定）。
+    /// 上部の「…」のメニューに置く OS の選択欄（TERM-38）。入力欄なしの教材では出さない（キーの案内と同じ判定）。
     pub(crate) fn settings_view(&self) -> Option<Node> {
         self.shows_input_area().then(|| self.os_field())
     }
 
-    fn input_children(&self, run: RunStatus) -> Vec<Node> {
+    fn input_children(&self, run: RunStatus, busy_tail: Option<Node>) -> Vec<Node> {
         // 最小の画面だった頃の「Hello」の文字は置かない（#2081。受講者に意味の分からない表示のため）。
         let mut children: Vec<Node> = Vec::new();
         // フォーカスできる要素にするのは、上流の配線が keydown の target から closest で属性を探すため。
@@ -334,8 +332,8 @@ impl HelloView {
             ));
         }
         // 停止ボタン（TERM-33）。ラベルは固定の文字だけで、payload・教材の文字列は持たない。
-        // 処理中でないときも `disabled` にしない（Tab の順から外さず、焦点の位置を変えない。#2297）。押せないことは
-        // `data-state`（状態表示と同じ field に束縛。CSS が見た目を変える）と、直後の理由の文で示す。
+        // 見えるのは処理中だけである。要素は残し、`data-state`（状態表示と同じ field に束縛）が `busy` でない間は CSS が
+        // `display: none` にする（Tab の順と読み上げからも外れる）。直後の早送りの区画も、この属性で一緒に隠す。
         let state_bind = bind_attr_token(STATE_ATTR, RUN_STATE_FIELD);
         children.push(el(
             "button",
@@ -348,12 +346,7 @@ impl HelloView {
             ],
             vec![text("停止")],
         ));
-        children.push(bind_text(
-            "p",
-            vec![("data-testid", STOP_REASON_TESTID)],
-            STOP_REASON_FIELD,
-            stop_reason(run),
-        ));
+        children.extend(busy_tail);
         if shows_input {
             children.push(self.operation_guide());
         }
@@ -569,7 +562,7 @@ impl Component for HelloView {
     /// `main` に包む。処理の状態を持たないので停止は待機中として描く。ホストは [`HelloView::input_main`]・
     /// [`HelloView::log_view`]・[`HelloView::settings_view`] を右の列の 3 群へ別々に置く（#2295）。
     fn view(&self) -> Node {
-        let mut children = self.input_children(RunStatus::Idle);
+        let mut children = self.input_children(RunStatus::Idle, None);
         children.extend(self.settings_view());
         children.push(self.log_view());
         main_of(children)

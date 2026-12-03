@@ -13,7 +13,7 @@
 //! 外観は見た目だけを変え、入力判定・状態変化・遷移・履歴に影響しない（PACK-21）。外観は `main` の
 //! `data-theme` 属性だけで表し、`style` 属性・`<style>` 要素は使わない。
 //!
-//! 契約の版は `parts::PARTS_CONTRACT_VERSION`（版 7）である。
+//! 契約の版は `parts::PARTS_CONTRACT_VERSION`（版 8）である。
 //!
 //! `pack.left_pane` はホスト（`host::HostModel::left_pane`）が読み、`world_list`・`view_tabs` を左のビューに効かせる（TASK-481 1/2）。
 //!

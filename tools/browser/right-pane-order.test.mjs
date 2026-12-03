@@ -1,14 +1,12 @@
-// 右の区画の並び（#2295）と停止の見た目（#2297）のブラウザ試験。
+// 右の区画の並び（#2295）と、処理中だけ出す停止・早送りのブラウザ試験。
 //
 // 判定の範囲:
-//   - 右の区画が「入力と送信」→「結果（状態とログ）」→「設定（早送り）」の 3 群の DOM の順に並び、OS の選択は
-//     右の区画に無い（「…」のメニューの中。#2365）
-//   - 幅 1024px・1280px で見た目の縦の順も 3 群の順で、群どうしが重ならない
-//   - Tab の順が DOM の順に従い、送信 → 停止 → … → 早送りの切り替えの順で届く
+//   - 右の区画が「入力と送信」→「結果（状態とログ）」の 2 群の DOM の順に並び、OS の選択は右の区画に無い（「…」のメニューの中。#2365）
+//   - 幅 1024px・1280px で見た目の縦の順も 2 群の順で、群どうしが重ならない
+//   - 停止と早送りは処理中だけ見え、終わると消える（SHELL-24）。処理中の Tab は送信 → 停止 → 早送りの順に届き、待機中は届かない
+//   - 処理が終わって停止・早送りのボタンが消えるとき、そのボタンにフォーカスがあれば入力欄へ移り、別の所にあれば動かない（FEND-20）
 //   - キーの説明が 1 つの一覧に 1 キー 1 項目で載り、「貼り付け」の語が右の区画に 1 か所だけ出る
-//   - 処理中でないとき、停止は焦点を受けたまま（disabled にしない）押せない見た目（破線・not-allowed）で、理由の文が見える。
-//     処理中は実線・pointer になり、理由の文が見えない。進行が最後まで届くと元に戻る
-//   - 見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
+//   - 待機中に見えているボタンのうち送信だけが塗りの背景（主の操作の見た目。#2296）を持ち、ほかの見えているボタンは背景が透明。
 //     左のビューの選択の選んでいる丸いタブ（#2277）は選択の状態の印で主の操作ではないため除き、選択の塗り（--sel）であることを別に確かめる。
 //     Tab で送信に届いたとき、焦点の輪は文字の色（--ink）の実線で、地の上で見える
 //   - 強制の配色（forced-colors: active）でも、選んでいる丸いタブは太字と太い枠で、選んでいないタブと見た目が違う。
@@ -17,7 +15,7 @@
 //     名前「早送りを切り替える」は残し、溝と取っ手（::before・::after）は切で左・入で右に取っ手が来て、入は溝が選択の塗り（--sel）になる。
 //     強制の配色でも取っ手が描かれ（系統色の塗り）、入の溝の枠が 2px・切が 1px で、取っ手の位置とあわせて形で見分けられる
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
-// 限界: 見た目は計算した style の値で確かめ、人の目で「押せない」と読めるかは確かめない。
+// 限界: ウィンドウが前面に無いときのフォーカスは確かめない。
 // 範囲外: 停止の動作そのもの（stop-redo.test.mjs）・説明の OS ごとの文言（op-guide.test.mjs）。
 // 範囲外（主の操作の見た目）: 文字と背景の比（contrast.test.mjs の P2 が測る）・選択肢や承認のボタンが出る Step の画面。
 // 待ちは固定の sleep ではなく、上限つきのポーリング（waitForFunction）で書く。
@@ -28,11 +26,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, appColors,
+  longRunIrText, startRun,
 } from './harness.mjs';
 
 const BASE = '/fandhe-right-pane-order/';
 const STOP = '[data-testid="stop-btn"]';
-const REASON = '[data-testid="stop-reason"]';
+const TOGGLE = '[data-testid="fast-forward-toggle"]';
 const UA_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
 // app.css の色を getComputedStyle の形（rgb(r, g, b)）で返す。
@@ -65,49 +64,40 @@ async function run(csp, body, viewport = undefined, query = '') {
   }));
 }
 
-const stopLook = (page) => page.evaluate(([s, r]) => {
-  const b = document.querySelector(s);
-  const reason = document.querySelector(r);
-  const st = getComputedStyle(b);
-  return {
-    state: b.getAttribute('data-state'),
-    disabled: b.disabled,
-    border: st.borderTopStyle,
-    cursor: st.cursor,
-    reason: reason.textContent,
-    reasonShown: reason.getClientRects().length > 0,
-  };
-}, [STOP, REASON]);
+// 進行の多い教材で処理を始める。`reduce` なので、早送りを入にしても処理中のままになる。
+async function startLong(page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await waitMounted(page);
+  assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), longRunIrText()), true, 'load-ir sent');
+  await waitMounted(page);
+  await startRun(page);
+}
 
-const IDLE_LOOK = {
-  state: 'idle', disabled: false, border: 'dashed', cursor: 'not-allowed', reason: '処理中ではないため、停止は使えません', reasonShown: true,
-};
+// 停止と早送りの切り替えが見えているか。
+const busyShown = (page) => page.evaluate((sels) => sels.map((s) => document.querySelector(s).getClientRects().length > 0), [STOP, TOGGLE]);
+
+const activeId = (page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
 
 for (const csp of [true, false]) {
   const label = csp ? 'あり' : 'なし';
 
-  test(`右の区画は入力と送信・結果・設定の 3 群の順に並ぶ（CSP ${label}）`, async () => {
+  test(`右の区画は入力と送信・結果の 2 群の順に並ぶ（CSP ${label}）`, async () => {
     await run(csp, async (page) => {
       const r = await page.evaluate(() => {
         const right = document.querySelector('[data-testid="shell-right"]');
         const ids = [...right.querySelectorAll('[data-testid]')].map((e) => e.dataset.testid);
-        const settings = right.querySelectorAll('.sh-settings');
-        const inSettings = (id) => settings[0]?.querySelector(`[data-testid="${id}"]`) !== null;
         return {
           ids,
-          settings: settings.length,
-          os: ids.includes('os-select'),
-          ff: inSettings('shell-fast-forward'),
-          log: inSettings('log-list') || inSettings('run-status'),
           paste: (right.textContent.match(/貼り付け/g) ?? []).length,
           guideItems: [...right.querySelectorAll('[data-testid="op-guide"] > li')].map((li) => li.textContent),
         };
       });
-      const order = ['draft-input', 'submit-input', 'stop-btn', 'stop-reason', 'op-guide', 'run-status', 'log-list', 'shell-fast-forward'];
+      const order = ['draft-input', 'submit-input', 'stop-btn', 'shell-fast-forward', 'op-guide', 'run-status', 'log-list'];
       const at = order.map((id) => r.ids.indexOf(id));
       assert.ok(at.every((i) => i >= 0), JSON.stringify({ order, at, ids: r.ids }));
       assert.deepEqual([...at].sort((a, b) => a - b), at, JSON.stringify({ order, at, ids: r.ids }));
-      assert.deepEqual({ settings: r.settings, os: r.os, ff: r.ff, log: r.log }, { settings: 1, os: false, ff: true, log: false });
+      assert.ok(!r.ids.includes('os-select'), JSON.stringify(r.ids));
       assert.equal(r.paste, 1, JSON.stringify(r.guideItems));
       assert.deepEqual(r.guideItems, [
         'Enter: 送信', 'Shift+Enter: 改行', 'Tab: 補完', 'Esc: 処理中は停止、候補が開いていれば閉じる、それ以外は取り消し',
@@ -116,10 +106,10 @@ for (const csp of [true, false]) {
     });
   });
 
-  // 幅 1200px 以上は右の区画を 2 列の grid にし、行を app.css で指定する。DOM の順だけでなく見た目の縦の順も 3 群の順で、
+  // 幅 1200px 以上は右の区画を 2 列の grid にし、行を app.css で指定する。DOM の順だけでなく見た目の縦の順も 2 群の順で、
   // 群どうしが重ならないことを確かめる（1024px は grid の外、1280px は grid の中）。
   for (const width of [1024, 1280]) {
-    test(`幅 ${width}px で見た目の縦の順も 3 群の順で重ならない（CSP ${label}）`, async () => {
+    test(`幅 ${width}px で見た目の縦の順も 2 群の順で重ならない（CSP ${label}）`, async () => {
       await run(csp, async (page) => {
         const box = await page.evaluate(() => {
           const r = (sel) => {
@@ -130,10 +120,9 @@ for (const csp of [true, false]) {
             input: r('[data-testid="hello-root"]'),
             result: r('[data-testid="part-log"]'),
             log: r('[data-testid="log-list"]'),
-            settings: r('.sh-settings'),
           };
         });
-        const seq = ['input', 'result', 'log', 'settings'];
+        const seq = ['input', 'result', 'log'];
         for (let i = 1; i < seq.length; i += 1) {
           assert.ok(box[seq[i - 1]].bottom <= box[seq[i]].top + 0.5, JSON.stringify({ width, box }));
         }
@@ -141,18 +130,22 @@ for (const csp of [true, false]) {
     });
   }
 
-  test(`Tab は送信・停止・早送りの順に届く（CSP ${label}）`, async () => {
+  test(`処理中の Tab は送信・停止・早送りの順に届き、待機中は停止と早送りに届かない（CSP ${label}）`, async () => {
     await run(csp, async (page) => {
-      await page.locator('[data-testid="draft-input"]').focus();
-      const seen = [];
-      for (let i = 0; i < 40 && seen.at(-1) !== 'fast-forward-toggle'; i += 1) {
-        await page.keyboard.press('Tab');
-        seen.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName));
-      }
-      const at = ['submit-input', 'stop-btn', 'fast-forward-toggle'].map((id) => seen.indexOf(id));
-      assert.equal(at[0], 0, JSON.stringify(seen));
-      assert.equal(at[1], 1, JSON.stringify(seen));
-      assert.ok(at[1] < at[2], JSON.stringify(seen));
+      const walk = async (n) => {
+        await page.locator('[data-testid="draft-input"]').focus();
+        const seen = [];
+        for (let i = 0; i < n; i += 1) {
+          await page.keyboard.press('Tab');
+          seen.push(await activeId(page));
+        }
+        return seen;
+      };
+      const idle = await walk(20);
+      assert.equal(idle[0], 'submit-input', JSON.stringify(idle));
+      assert.ok(!idle.includes('stop-btn') && !idle.includes('fast-forward-toggle'), JSON.stringify(idle));
+      await startLong(page);
+      assert.deepEqual(await walk(3), ['submit-input', 'stop-btn', 'fast-forward-toggle']);
     });
   });
 
@@ -212,6 +205,7 @@ for (const csp of [true, false]) {
     test(`早送りの切り替えは入・切で取っ手の位置と溝が変わるスイッチの見た目になる（${forced ? '強制の配色・' : ''}CSP ${label}）`, async () => {
       await run(csp, async (page) => {
         if (forced) await page.emulateMedia({ forcedColors: 'active' });
+        await startLong(page);
         const look = () => page.evaluate(() => {
           const b = document.querySelector('[data-testid="fast-forward-toggle"]');
           const box = b.getBoundingClientRect();
@@ -252,26 +246,22 @@ for (const csp of [true, false]) {
     });
   }
 
-  test(`停止は処理中だけ押せる見た目になり、処理中でなければ理由を出す（CSP ${label}）`, async () => {
-    await run(csp, async (page) => {
-      assert.deepEqual(await stopLook(page), IDLE_LOOK);
-      // 処理中でないときも焦点は受ける（Tab の順を変えない）。
-      await page.locator(STOP).focus();
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'stop-btn');
-
-      await page.fill('[data-testid="draft-input"]', '/make-note first-note');
-      await page.click('[data-testid="submit-input"]');
-      // 処理中になった時点の見た目を、同じ評価の中で読む（読み取りの間に進行が終わる競合を避ける）。
-      const handle = await page.waitForFunction(([s, r]) => {
-        const b = document.querySelector(s);
-        if (b?.getAttribute('data-state') !== 'busy') return null;
-        const st = getComputedStyle(b);
-        const reason = document.querySelector(r);
-        return { border: st.borderTopStyle, cursor: st.cursor, reason: reason.textContent, reasonShown: reason.getClientRects().length > 0 };
-      }, [STOP, REASON], { timeout: 8000, polling: 'raf' });
-      assert.deepEqual(await handle.jsonValue(), { border: 'solid', cursor: 'pointer', reason: '', reasonShown: false });
-      await page.waitForFunction((s) => document.querySelector(s)?.getAttribute('data-state') === 'idle', STOP, { timeout: 15000 });
-      assert.deepEqual(await stopLook(page), IDLE_LOOK);
+  // 消えるボタンにフォーカスがあるときだけ、フォーカスが入力欄へ移る。
+  for (const [from, to] of [['stop-btn', 'draft-input'], ['fast-forward-toggle', 'draft-input'], ['submit-input', 'submit-input']]) {
+    test(`停止と早送りは処理中だけ見え、終わると ${from} のフォーカスは ${to} にある（CSP ${label}）`, async () => {
+      await run(csp, async (page) => {
+        assert.deepEqual(await busyShown(page), [false, false], '待機中');
+        await startRun(page);
+        assert.deepEqual(await busyShown(page), [true, true], '処理中');
+        await page.focus(`[data-testid="${from}"]`);
+        assert.equal(await activeId(page), from);
+        await page.waitForFunction((s) => document.querySelector(s)?.getAttribute('data-state') === 'idle', STOP, { timeout: 15000 });
+        // glue のフォーカスの予約（setTimeout(0)。入れ子の下限で最大 4ms）より後に、同じ長さ以上のタイマーを積む。
+        // タイマーは期限の順に呼ばれるため、戻った時点で予約は済んでいる（時間の長さには頼らない）。
+        await page.evaluate(() => new Promise((r) => { setTimeout(r, 4); }));
+        assert.deepEqual(await busyShown(page), [false, false], '終わった後');
+        assert.equal(await activeId(page), to);
+      });
     });
-  });
+  }
 }

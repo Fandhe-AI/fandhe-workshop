@@ -287,7 +287,6 @@ const EXPECTED_SEEN: &[&str] = &[
     "engine_log_consumed",
     "run_status_word",
     "run_status_state",
-    "stop_reason",
     "artifact_consumed",
     "review_items",
     "review_consumed",
