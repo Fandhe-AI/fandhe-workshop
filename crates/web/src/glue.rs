@@ -291,6 +291,16 @@ fn on_step_focus_request() {
     schedule_focus(&MAIN_OP_SELECTORS, true);
 }
 
+/// ホストが通知する「処理が終わった」を受ける（`EngineHost::set_busy_end_request` の通知先。spec の FEND-20・SHELL-24）。
+/// 描画の前なので、消えるボタン（停止・早送り）はまだ見えている。どちらかにフォーカスがあるときだけ右の主操作へ移す。
+/// 主操作が無い画面では移さない（ブラウザは消えたボタンの位置から次の Tab を続ける）。
+fn on_busy_end_request() {
+    let root = DRAFT_ROOT.with(|r| r.try_borrow().ok().and_then(|slot| slot.clone()));
+    if root.is_some_and(|r| find_in_root(&r, BUSY_FOCUS_SELECTOR).is_some()) {
+        schedule_focus(&MAIN_OP_SELECTORS, true);
+    }
+}
+
 /// `set_timeout(0)` で、`selectors` の先に見つかった要素へフォーカスを移す。予約するだけにして再入を避ける。
 /// コールバックの時点で描画は済んでいる。要素が無い・フォーカスできないときは何もしない（安全側）。
 /// `prevent_scroll` が真なら、フォーカスを移しても画面を動かさない。
@@ -414,6 +424,9 @@ const REVIEW_SELECTORS: &[&str] = &[
     "[data-testid=\"review-chapter\"]",
     "[data-testid=\"review-toggle\"], [data-testid=\"menu-toggle\"]",
 ];
+/// 処理中だけ見えるボタンのうち、フォーカスを持つもの。
+const BUSY_FOCUS_SELECTOR: &str =
+    "[data-testid=\"stop-btn\"]:focus, [data-testid=\"fast-forward-toggle\"]:focus";
 const SUBMIT_SELECTOR: &str = "[data-testid=\"submit-input\"]";
 /// Step に入ったときにフォーカスを置く右の主操作。先に見つかったものを使う（[`on_step_focus_request`]）。
 const MAIN_OP_SELECTORS: [&str; 3] = [
@@ -854,6 +867,7 @@ pub(crate) fn mount_host(root_id: &str, mut host: EngineHost) -> Result<(), JsVa
         host.set_composing_probe(Box::new(is_composing));
         host.set_pane_focus_request(Box::new(on_pane_focus_request));
         host.set_step_focus_request(Box::new(on_step_focus_request));
+        host.set_busy_end_request(Box::new(on_busy_end_request));
         // 復習画面を開いたら戻るボタンへ、閉じたら開いたボタン（メニューの中ならメニューのボタン）へフォーカスを移す（#1096）。
         host.set_review_focus_request(Box::new(|chapter_end| {
             let from = if chapter_end { 0 } else { 1 };

@@ -145,7 +145,8 @@ async function openOn(srv, { on = true } = {}) {
   await page.goto(`${srv.url}${QUERY}`);
   await waitMounted(page);
   if (on) {
-    await page.click(TOGGLE);
+    // 切り替えは処理中だけ見える。通しの前に入にしておく前提づくりなので、DOM から押す。
+    await page.evaluate((s) => document.querySelector(s).click(), TOGGLE);
     await page.waitForFunction((s) => document.querySelector(s)?.getAttribute('data-fast-forward') === 'on', STATUS, { timeout: T });
   }
   return opened;

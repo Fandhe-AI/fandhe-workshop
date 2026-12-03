@@ -1,11 +1,13 @@
-//! 右の区画の並び（#2295）と停止の見た目（#2297）の試験。右の区画が「入力と送信」→「結果（状態とログ）」→
-//! 「設定（早送り）」の 3 群の順に並ぶこと、キーの説明が 1 つの一覧に 1 キー 1 項目で載ること、
-//! 停止のボタンが処理中だけ押せる見た目（`data-state`）を持ち、処理中でなければ理由の文を出すことを、
-//! 描いた木（`Node`）の data-testid の出現順で確かめる。焦点の順は DOM の順に従うため、この順が Tab の順でもある。
+//! 右の区画の並び（#2295）と停止の見た目（#2297）の試験。右の区画が「入力と送信」→「結果（状態とログ）」の
+//! 2 群の順に並ぶこと、キーの説明が 1 つの一覧に 1 キー 1 項目で載ること、停止と早送りを処理中だけ見せる CSS の前提
+//! （停止の `data-state` と、早送りの区画が停止の直後にあること）、処理が終わる通知の回数を確かめる。
+//! 焦点の順は DOM の順に従うため、描いた木（`Node`）の data-testid の出現順が Tab の順でもある。
 //! 判定の範囲: 描いた木の順と属性。見た目（CSS）と実際の Tab の移動は `tools/browser/right-pane-order.test.mjs`。
 //! 試験では `unwrap` を使ってよい。
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use fandhe_frontend_core::Node;
 use fandhe_frontend_interactive::Component;
@@ -13,10 +15,9 @@ use fandhe_workshop_core::addr::{Generation, StepUid, TickAddr};
 use fandhe_workshop_core::input::{Input, Op};
 use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::{load_ir, Session};
-use fandhe_workshop_web::a11y::TESTID_ATTR;
+use fandhe_workshop_web::a11y::{PaneTab, TESTID_ATTR};
 use fandhe_workshop_web::engine_parts::standard_registry;
-use fandhe_workshop_web::host::{EngineHost, HostAction, SETTINGS_CLASS};
-use fandhe_workshop_web::terminal_area::{stop_reason, RunStatus, STOP_REASON_TESTID};
+use fandhe_workshop_web::host::{EngineHost, HostAction};
 
 fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -54,16 +55,6 @@ fn find<'a>(n: &'a Node, testid: &str) -> Option<&'a Node> {
     }
 }
 
-fn find_class<'a>(n: &'a Node, class: &str) -> Option<&'a Node> {
-    if attr(n, "class") == Some(class) {
-        return Some(n);
-    }
-    match n {
-        Node::Element { children, .. } => children.iter().find_map(|c| find_class(c, class)),
-        _ => None,
-    }
-}
-
 /// 木を文書順に辿り、data-testid を並べる。
 fn testids(n: &Node, out: &mut Vec<String>) {
     if let Some(id) = attr(n, TESTID_ATTR) {
@@ -91,22 +82,21 @@ fn pos(ids: &[String], id: &str) -> usize {
 }
 
 #[test]
-fn 右の区画は_入力と送信_結果_設定の順に並ぶ() {
+fn 右の区画は_入力と送信_結果の順に並ぶ() {
     let host = begun_host();
     let view = host.view();
     let right = find(&view, "shell-right").unwrap();
     let mut ids = Vec::new();
     testids(right, &mut ids);
-    // 入力と送信 → 結果（状態とログ）→ 設定（早送り）。各群の中の順も固める。
+    // 入力と送信（停止と早送りを含む）→ 結果（状態とログ）。各群の中の順も固める。
     let order = [
         "draft-input",
         "submit-input",
         "stop-btn",
-        STOP_REASON_TESTID,
+        "shell-fast-forward",
         "op-guide",
         "run-status",
         "log-list",
-        "shell-fast-forward",
     ];
     let at: Vec<usize> = order.iter().map(|id| pos(&ids, id)).collect();
     for w in order.windows(2).zip(at.windows(2)) {
@@ -117,17 +107,7 @@ fn 右の区画は_入力と送信_結果_設定の順に並ぶ() {
             w.0[1]
         );
     }
-    // 設定の入れ物に結果の部品が無い。
-    let settings = find_class(right, SETTINGS_CLASS).unwrap();
-    let mut inner = Vec::new();
-    testids(settings, &mut inner);
     assert!(!ids.contains(&"os-select".to_owned()), "{ids:?}");
-    assert!(
-        inner.contains(&"shell-fast-forward".to_owned()),
-        "{inner:?}"
-    );
-    assert!(!inner.contains(&"log-list".to_owned()), "{inner:?}");
-    assert!(!inner.contains(&"run-status".to_owned()), "{inner:?}");
 }
 
 #[test]
@@ -156,50 +136,79 @@ fn キーの説明は_1_つの一覧にまとまり_貼り付けの案内は右�
     assert_eq!(all.matches("貼り付け").count(), 1, "{all}");
 }
 
-#[test]
-fn 停止は処理中でないとき押せない見た目と理由を出し_処理中は押せる見た目になる() {
-    let mut host = begun_host();
-    let idle = host.view();
-    let stop = find(&idle, "stop-btn").unwrap();
-    // 焦点の順を保つため disabled にしない。見た目は data-state、理由は文で出す。
-    assert_eq!(attr(stop, "disabled"), None);
-    assert_eq!(attr(stop, "data-state"), Some("idle"));
-    assert_eq!(
-        attr(stop, "data-bind-attr"),
-        Some("data-state:run_status_state")
-    );
-    let reason = find(&idle, STOP_REASON_TESTID).unwrap();
-    assert_eq!(text_of(reason), "処理中ではないため、停止は使えません");
-    assert_eq!(text_of(reason), stop_reason(RunStatus::Idle));
-
+fn start(host: &mut EngineHost) {
     host.update(HostAction::Engine(Op::Input(Input::Command(
         "/make-note first-note".to_owned(),
     ))));
-    let busy = host.view();
-    let stop = find(&busy, "stop-btn").unwrap();
-    assert_eq!(attr(stop, "data-state"), Some("busy"));
-    assert_eq!(text_of(find(&busy, STOP_REASON_TESTID).unwrap()), "");
+}
 
-    // 進行が最後まで届くと待機中に戻り、理由が戻る。
+fn tick(host: &mut EngineHost, index: u32) {
+    host.update(HostAction::Engine(Op::Tick(TickAddr {
+        generation: Generation(1),
+        step: StepUid::parse("main/st-1").unwrap(),
+        index,
+        started: 0,
+    })));
+}
+
+#[test]
+fn 停止の_data_state_は処理中だけ_busy_で_直後に早送りの区画がある() {
+    let mut host = begun_host();
+    let state = |host: &EngineHost| {
+        let view = host.view();
+        let stop = find(&view, "stop-btn").unwrap();
+        // 隠すのは CSS で、`disabled` は付けない。束縛は状態表示と同じ field。
+        assert_eq!(attr(stop, "disabled"), None);
+        assert_eq!(
+            attr(stop, "data-bind-attr"),
+            Some("data-state:run_status_state")
+        );
+        // CSS は「停止の直後の兄弟」で早送りを隠すため、`main` の子として隣り合うことを固める。
+        let Node::Element { children, .. } = find(&view, "hello-root").unwrap() else {
+            panic!("main が要素でない");
+        };
+        let at = children
+            .iter()
+            .position(|c| attr(c, TESTID_ATTR) == Some("stop-btn"))
+            .unwrap();
+        assert_eq!(
+            attr(&children[at + 1], TESTID_ATTR),
+            Some("shell-fast-forward")
+        );
+        attr(stop, "data-state").unwrap().to_owned()
+    };
+    assert_eq!(state(&host), "idle");
+    start(&mut host);
+    assert_eq!(state(&host), "busy");
     for index in 0..5 {
-        host.update(HostAction::Engine(Op::Tick(TickAddr {
-            generation: Generation(1),
-            step: StepUid::parse("main/st-1").unwrap(),
-            index,
-            started: 0,
-        })));
+        tick(&mut host, index);
     }
-    let back = host.view();
-    assert_eq!(
-        attr(find(&back, "stop-btn").unwrap(), "data-state"),
-        Some("idle")
-    );
-    assert_eq!(
-        text_of(find(&back, STOP_REASON_TESTID).unwrap()),
-        stop_reason(RunStatus::Idle)
-    );
-    assert_eq!(
-        stop_reason(RunStatus::Stopped),
-        stop_reason(RunStatus::Idle)
-    );
+    assert_eq!(state(&host), "idle");
+}
+
+#[test]
+fn 処理が終わる通知は_処理中から待機中になった_update_で_1_回だけ届く() {
+    for (wide, pane, want) in [
+        (true, PaneTab::Ops, 1),
+        (true, PaneTab::Artifacts, 1),
+        (false, PaneTab::Ops, 1),
+        // 操作の領域がタブで隠れている間は動かさない。
+        (false, PaneTab::Artifacts, 0),
+    ] {
+        let mut host = begun_host();
+        let n = Rc::new(Cell::new(0));
+        let count = Rc::clone(&n);
+        host.set_busy_end_request(Box::new(move || count.set(count.get() + 1)));
+        host.update(HostAction::SetWide(wide));
+        host.update(HostAction::SelectPane(pane));
+        start(&mut host);
+        for index in 0..4 {
+            tick(&mut host, index);
+        }
+        assert_eq!(n.get(), 0, "処理中に届いた: {wide} {pane:?}");
+        tick(&mut host, 4);
+        assert_eq!(n.get(), want, "{wide} {pane:?}");
+        host.update(HostAction::ToggleFastForward);
+        assert_eq!(n.get(), want, "待機中に届いた: {wide} {pane:?}");
+    }
 }

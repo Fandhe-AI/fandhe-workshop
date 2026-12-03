@@ -276,7 +276,7 @@ const OFF = [
   ['ファイル選択が 0 個（開始時）', (r) => { r.start.fileInputs = { visible: 0, inImport: 0 }; }, ['fileInputs@start']],
   ['ファイル選択が 2 個', (r) => { r.end.fileInputs = { visible: 2, inImport: 2 }; }, ['fileInputs@end']],
   ['ファイル選択が読み込みの外', (r) => { r.end.fileInputs = { visible: 1, inImport: 0 }; }, ['fileInputs@end']],
-  ['停止のボタンが見えない', (r) => { r.end.parts['stop-btn'] = part(1, 0); }, ['controls.stop@end']],
+  ['停止のボタンが無い', (r) => { r.end.parts['stop-btn'] = part(0, 0); }, ['controls.stop@end']],
   ['書き出しが無い', (r) => { r.start.parts['shell-export'] = part(0, 0); }, ['controls.export@start']],
   ['読み込みの入れ物が無い', (r) => { r.end.parts['shell-import'] = part(0, 0); }, ['controls.import@end']],
   ['ヒントを開くが出る', (r) => { r.end.parts['hint-open'] = part(1, 1); }, ['controls.hintOpen@end']],

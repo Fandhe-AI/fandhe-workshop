@@ -323,7 +323,7 @@ test('C: 道具の対照。入力欄・style 属性・ボタンを足すと測�
         assert.equal(after.inputArea.visibleInputs.length, before.inputArea.visibleInputs.length + 2);
         assert.equal(after.inlineStyle.attrs, before.inlineStyle.attrs + 1);
         assert.equal(after.rightButtons.length, before.rightButtons.length + 1);
-        // 案内・ファイル選択・注意書きの文字・停止の非表示・承認のボタンも測った値に出て、judge が理由を返す。
+        // 案内・ファイル選択・注意書きの文字・停止の削除・承認のボタンも測った値に出て、judge が理由を返す。
         await page.evaluate(() => {
           const right = document.querySelector('[data-testid="shell-right"]');
           const add = (tag, id, attrs = {}) => {
@@ -339,7 +339,7 @@ test('C: 道具の対照。入力欄・style 属性・ボタンを足すと測�
           add('button', 'approval-btn');
           const n = document.querySelector('[data-testid="input-notice"]');
           if (n) n.textContent = 'probe';
-          document.querySelector('[data-testid="stop-btn"]')?.setAttribute('hidden', '');
+          document.querySelector('[data-testid="stop-btn"]')?.remove();
         });
         const probed = await measureScreen(page);
         assert.equal(probed.parts['key-hint'].count, 1);
@@ -347,7 +347,7 @@ test('C: 道具の対照。入力欄・style 属性・ボタンを足すと測�
         assert.equal(probed.fileInputs.visible, after.fileInputs.visible + 1);
         assert.equal(probed.fileInputs.inImport, after.fileInputs.inImport, 'added file input is outside the import container');
         assert.ok(probed.notice.textLength > 0);
-        assert.equal(probed.parts['stop-btn'].visible, 0);
+        assert.equal(probed.parts['stop-btn'].count, 0);
         const why = judge(cfgRrDerived, { ...baseResult(), start: probed, end: probed });
         for (const w of ['entryPorts@end', 'inputGuidesAbsent@end', 'inputNotice@end', 'fileInputs@end', 'controls.stop@end']) assert.ok(why.includes(w), `judge reports ${w}`);
       } finally {

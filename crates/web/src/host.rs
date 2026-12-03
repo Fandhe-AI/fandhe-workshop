@@ -527,9 +527,6 @@ pub enum FixtureName {
     Chain1001,
 }
 
-/// 右の列の「設定」の群（OS の選択と早送り）の入れ物の CSS クラス（#2295。`static/app.css` が区切りの線を引く）。
-pub const SETTINGS_CLASS: &str = "sh-settings";
-
 /// `raw` の action で試験用の教材への差し替えを指す固定の接頭辞（試験の設定だけ）。
 ///
 /// 後ろは [`FixtureName`] の名前（`answer`・`approval`・`approval-candidates`・`approval-reapprove`・`views`・`ui-action`・`cycle-enter-self`・`cycle-enter-2`・`cycle-exit-2`・`cycle-d07`・`chain-1000`・`chain-1001`）だけ。`Op` の JSON は `{` か `[` で始まるため衝突しない。
@@ -1007,6 +1004,8 @@ pub struct EngineHost {
     pane_focus_request: Option<DraftSyncRequest>,
     /// Step に入ったとき、右の主操作へフォーカスを移す要求の通知先。未設定なら通知しない（TASK-379 の決定。TASK-457）。
     step_focus_request: Option<DraftSyncRequest>,
+    /// 処理が終わる（停止と早送りが見えなくなる）ことの通知先。未設定なら通知しない（版 8）。
+    busy_end_request: Option<DraftSyncRequest>,
     /// 復習画面の開閉で、開閉のボタンへフォーカスを移す要求の通知先。未設定なら通知しない。
     review_focus_request: Option<ReviewFocusRequest>,
     /// この `update` の中で Step に入ったか（`step_engine` と `install_recorded` が立てる。spec の D-119）。
@@ -1178,6 +1177,7 @@ impl EngineHost {
             draft_select_pending: false,
             pane_focus_request: None,
             step_focus_request: None,
+            busy_end_request: None,
             review_focus_request: None,
             step_entered: false,
             save_request: None,
@@ -1365,6 +1365,7 @@ impl EngineHost {
             draft_select_pending: false,
             pane_focus_request: None,
             step_focus_request: None,
+            busy_end_request: None,
             review_focus_request: None,
             step_entered: false,
             save_request: None,
@@ -1833,6 +1834,12 @@ impl EngineHost {
     /// Step に入った `update` の末尾から呼ばれ、Runtime にも App にも触れてはならない。
     pub fn set_step_focus_request(&mut self, f: DraftSyncRequest) {
         self.step_focus_request = Some(f);
+    }
+
+    /// 処理が終わり、停止と早送りが見えなくなるときの通知先を結ぶ（spec の FEND-20・SHELL-24）。描画の前の `update` の末尾から
+    /// 呼ばれ（受け手はまだ見えているボタンにフォーカスがあるかを調べられる）、Runtime にも App にも触れてはならない。
+    pub fn set_busy_end_request(&mut self, f: DraftSyncRequest) {
+        self.busy_end_request = Some(f);
     }
 
     /// 復習画面の開閉で、開閉のボタンへフォーカスを移す通知先を結ぶ。開閉する `update` の中から呼ばれ、Runtime にも App にも触れてはならない。
@@ -3450,16 +3457,17 @@ impl EngineHost {
         }
     }
 
-    /// 右のエリア（操作）の列。Step の題・do・本文を先頭に、3 つの群を「入力と送信」「結果」「設定」の順に並べ、
+    /// 右のエリア（操作）の列。Step の題・do・本文を先頭に、2 つの群を「入力と送信」「結果」の順に並べ、
     /// 「次の章へ進む」を末尾に置く（#2295）。
-    /// - 入力と送信: 入力欄の `main`（入力欄・送信・停止と押せない理由・操作の説明）
+    /// - 入力と送信: 入力欄の `main`（入力欄・送信・処理中だけ見える停止と早送り（SHELL-24）・操作の説明）
     /// - 結果: 右に置く部品を登録順に並べ、ログの部品（状態表示とログ）の直後に送信済みの一覧（`log-list`）を置く
-    /// - 設定: 早送りの区画（SHELL-24）を [`SETTINGS_CLASS`] の入れ物に包む
     fn right_column(&self, parts: Vec<(PartKind, Node)>) -> Vec<Node> {
         let mut right = vec![
             self.step_text_node(),
-            self.input
-                .input_main(crate::run_status::run_status(self.model.session())),
+            self.input.input_main(
+                crate::run_status::run_status(self.model.session()),
+                fast_forward_section(&self.fast_forward_offer()),
+            ),
         ];
         let mut log_placed = false;
         for (kind, node) in parts {
@@ -3473,8 +3481,6 @@ impl EngineHost {
         if !log_placed {
             right.push(self.input.log_view());
         }
-        let settings = vec![fast_forward_section(&self.fast_forward_offer())];
-        right.push(el("div", vec![("class", SETTINGS_CLASS)], settings));
         right.push(next_chapter_list(self.chapter_end_offer().as_ref()));
         right
     }
@@ -3731,6 +3737,8 @@ impl Component for EngineHost {
         let hint_before = self.hint_offer();
         // 早送りの入・切と「早送り中」も前後で比べる（SHELL-24）。
         let ff_before = self.fast_forward_offer();
+        // 処理が終わったか（停止と早送りが見えなくなるか）も前後で比べる。
+        let busy_before = self.is_busy();
         // Step の題・do・本文も前後で比べる（TASK-525）。
         let step_before = self.step_text_key();
         // 本文の「例」のボタンが使えるかも前後で比べる（TERM-37）。
@@ -4121,6 +4129,12 @@ impl Component for EngineHost {
         // タブも切り替えない（spec の FEND-20・D-119）。
         if self.step_entered && (self.wide || self.pane == PaneTab::Ops) {
             if let Some(f) = self.step_focus_request.as_ref() {
+                f();
+            }
+        }
+        // 処理が終わったら、見えなくなるボタンにフォーカスがあるかを調べさせる。タブで隠れている間は通知しない。
+        if busy_before && !self.is_busy() && (self.wide || self.pane == PaneTab::Ops) {
+            if let Some(f) = self.busy_end_request.as_ref() {
                 f();
             }
         }
