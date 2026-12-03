@@ -137,6 +137,7 @@ TASK-24 が置く `cargo metadata` の検査は、上表の禁止を機械的に
 | 履歴から確認ごとの最初の回答の正誤と開いたヒントの段を観測の列として取り出す写像（`lo_observe`。GUIDE-11。適用し直しは `history_replay::replay_with`。数え方・`CheckTarget` の作成・前後の比較の観測は含まない） | core | TASK-304 |
 | 選び直しの手順を持つ確認と持たない確認の自力の数え方（`lo_self_reliant`。GUIDE-11・GUIDE-12。答えを含むヒントの段は呼び出し側が渡す。参加者単位の束ねは件数だけで割合の閾値は持たない。選び直しの手順を持たない確認は最初の回答の正答だけを自力に数える） | core | TASK-304 |
 | 受講の履歴から復習の Step ごとの中身（入力・左の変化・確認の結果）を導出する関数（`review_content`。REVIEW-13。画面・文言は含まない） | core | #1096 |
+| 復習の中身を学習目標ごと・周ごとの確認の結果にまとめる関数（`review_rounds`。REVIEW-11。画面・文言は含まない） | core | #1102 |
 | 処理中の停止と入口の写しへの復帰（`stop`。公開しない。実体ごとの戻り方・入口の写しの更新は含まない。処理中でない停止は `session` が取り消しの入力として `accept` へ渡す） | core | TASK-211・TASK-212 |
 | 入口の写し（処理を始めた受付の時点の `run`）を状態に書かず、要る場面（処理中の停止・上限で止めた後の戻り）でだけログから導くこと（`entry_derive`。公開しない。末尾から処理中の区間を逆にたどり、`Changed` の変更前の値で世界状態を戻す。`Restored` では保存の時点へ起点を移す。一意に決められなければ導かない。フラグ・選んだ選択肢は戻さない） | core | TASK-160 |
 | Step の移動（`go_to`。公開しない。移動先の `on_enter`・入口の写しの作り直しは含まない。閉じた周回への移動は `closed_round` の判定で拒否する。MOD-15） | core | TASK-213・TASK-249 |
@@ -158,7 +159,7 @@ TASK-24 が置く `cargo metadata` の検査は、上表の禁止を機械的に
 | 状態表示の導出（`run_status`。待機中・処理中・停止。Esc と停止ボタンは `host` が処理中のときだけ `Control::Stop` に結ぶ。TASK-436 2/2。描画は `engine_parts` の `LogPart` の仮の位置） | web | TASK-436 |
 | 動きの抑制の判定（`motion::shows_line`。`prefers-reduced-motion: reduce` のとき右のログの段階の行だけを省く。値は `app.js` が読み込み時に 1 回読んで `mount_app` へ渡し、`HostModel` に表示だけの値として持つ。`ops`・履歴・鍵には入れない。A11Y-11・EVT-19） | web | TASK-372 |
 | Step の状態表示の導出（`step_status`。受付済み（確認待ち）・達成。現在の Step の状態とログの末尾から導き、確認を省く Step の受付と同時の達成も見せる。描画は `engine_parts` の `LogPart` の仮の位置。TASK-435 1/2） | web | TASK-435 |
-| 復習画面（`review_screen`。core の `review_content` の結果を Step ごとの 3 つの枠に描く。左の変化は左のビューの部品で前・後に並べる。開閉は表示だけの状態で `host` が持ち、`ops`・履歴に書かない。REVIEW-13） | web | #1096・#1099 |
+| 復習画面（`review_screen`。core の `review_content` の結果を Step ごとの 3 つの枠に描く。左の変化は左のビューの部品で前・後に並べる。周の始まりを書いた教材では、周ごとのマークの表を上に置く。開閉は表示だけの状態で `host` が持ち、`ops`・履歴に書かない。REVIEW-13） | web | #1096・#1099 |
 | 選択肢のボタン（`offers`。確認が `answer` の Step が確認待ちのとき、表示名のボタンを `Offers` の部品として描く。クリックは `data-action="choose"` で `decode_action` が `Op::Input(Input::Choice)` に結び、照合と判定は core。配置は TASK-517。承認のボタンも同じ部品で出す: 入力方式 `approval` の入力待ちと、確認が `approve`（または無し）の確認待ちで、はい・いいえ・直す、入力待ちでは候補ごとの「直す（対象: 表示名）」を加える。候補は core の `revise_candidates` だけから得る（宣言があれば誤った候補を含む宣言順、なければ規則の対象。ID は属性、表示名は文字。候補が 0 件の承認の Step、すなわち再承認の Step でも 3 件が出る。TASK-448）。クリックは `data-action="decide"`・`"revise-target"` で `Op::Input(Input::Approval)` に結ぶ。入力方式 `choice` の入力待ちでも宣言の選択肢を同じ口で出す: 選択肢は core の `choice_options` だけから得て、入力欄・送信は Step の方式では出し入れしない。教材全体の `pack.profile.input_field: hidden` のときは、`host` が教材を読んだとき（mount の前）に設定を渡し、`hello::HelloView` が入力欄・補完の候補の一覧・送信を DOM に出さず、下書き・送信・補完の action は状態を変えない。停止と選択肢・画面操作・承認・確認は出る。PACK-20。TASK-450 2/3） | web | TASK-445・TASK-447・TASK-448・TASK-450 |
 | ツリーの位置の計算（`aria-level`・`aria-posinset`・`aria-setsize`）と、木の属性の組・親の `role=tree`（ART-9・ART-13。全項目を開いた表示で、開閉とキー操作は持たない） | web（`tree_attrs`・`artifact_view`） | TASK-472 |
 | ファイルツリーのビュー（変種 (a)・(b)。(b) は木の属性・変化の印・headless-ui の `item_text`、(a) は wireframe-ui の `rich_text`。製品の結線は後続） | web（`file_tree_view`） | TASK-473 |

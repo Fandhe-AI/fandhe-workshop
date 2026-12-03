@@ -51,6 +51,7 @@
 //! 履歴から確認ごとの最初の回答の正誤と開いたヒントの段を観測の列として取り出す写像（[`lo_observe`]、TASK-304 1/3、GUIDE-11）も持つ。
 //! 学習目標の確認の記録に当てる自力の数え方（選び直しの手順を持つ確認と持たない確認、[`lo_self_reliant`]、TASK-304 2/3・3/3、GUIDE-11・GUIDE-12）も持つ。
 //! 受講の履歴から復習の Step ごとの中身を導出する関数（[`review_content`]）も持つ。
+//! 復習の中身を学習目標ごと・周ごとの確認の結果にまとめる関数（[`review_rounds`]）も持つ。
 //! 将来の受け口の有効化の規則（[`receptor_gate`]、TASK-191 1/2、EXT-10・D-53。実行環境の設定と受講者の同意の両方を要し、既定は無効）も持つ。
 //! 進行の連続適用（[`fast_forward`]、TASK-227 1/2、EVT-17。契約の版の対象外）も持つ。
 //! ほかは後続のタスクで追加する。
@@ -107,6 +108,7 @@ mod reject_guard;
 pub mod rejection_text;
 mod reload;
 pub mod review_content;
+pub mod review_rounds;
 pub mod secret_scan;
 pub mod select_judge;
 pub mod session;

@@ -13,10 +13,16 @@
 //   7. 送った文字列が「入力」の枠に書いたとおりの文字で出て、実行・危険な要素が 0 件、幅 1280px・360px で axe の違反と横スクロールが無い
 //   8. 「左の変化」の枠に、受講中の左のビューの行が「前」「後」の順に並び、前に無かった行は「後」だけに出る（#1099）。「前」の行に印の分の空きが無い
 //   9. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
+// CH-1 の Step 4 から始めて入力を 1 つ送った受講では、手前の 3 Step が題と「省略」の 1 行で先に並び、幅 1280px・360px で axe の違反と
+//   横スクロールが無い。再読み込みの後と、書き出した履歴を読み込んだ後も同じ（#1108）
 // 復元の前後（CH-1 を Step 6 まで進め、途中の Step 4 で保存した受講）では
 //   10. 再読み込みの前後（3 項目）と、書き出した履歴を別のオリジンで読み込んだ前後（5 項目）で、復習の中身が全部一致する（#1120・#1121）
 //   11. チェックポイントへの復帰の後、「左の変化」が保存の時点と一致する。再読み込みを挟んだ復帰と挟まない復帰で、復習の中身が全部一致する
-// 限界: Chromium だけ。復帰の後に残る入力・枠・確認のマークが保存の時点と違うことは、合否に使わない（#1120）。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
+// 周の始まりを書いた教材（CH-0〜CH-3 を 1 周ずつに読み替える）では、幅 1280px・360px で
+//   12. 表のマークをキーボードだけで押すと、その周の Step の中身が行の下に開き、別のマークを押すと入れ替わる（#1102）
+//   13. 表の意味と読み上げの名前がアクセシビリティツリーに残り、axe の違反が無い。5 周に増やしても横にはみ出さず、マークが 24×24 CSS ピクセル以上
+//   14. 強制の配色（forced-colors）でも、表・説明・Step の枠のマークの絵が消えない
+// 限界: Chromium だけ。5 周の列は、画面の中で表の列を写して増やす。復帰の後に残る入力・枠・確認のマークが保存の時点と違うことは、合否に使わない（#1120）。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -248,6 +254,60 @@ async function readReview(page) {
   return read;
 }
 
+test('途中から始めて飛ばした Step が「省略」の 1 行で並ぶ（#1108）', { timeout: 120000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));
+  try {
+    await withDeliveryCopy(async (dir) => {
+      const ir = variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')));
+      ir.starts.push({ id: 's-1-4', node: 'main/st-1-4', effects: [] });
+      fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir));
+      const title = (uid) => ir.nodes.find((n) => n.uid === uid).step.title;
+      const want = [...['main/st-1-1', 'main/st-1-2', 'main/st-1-3'].map((uid) => `${title(uid)}省略`), `${title('main/st-1-4')}ch-1　Step 4 / 6`];
+      const open = (query, fn) => withServer({ dir, base: '/fandhe-review/' }, async (srv) => {
+        const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+        try {
+          await page.goto(`${srv.url}${query}`);
+          await waitMounted(page);
+          await fn(page);
+        } finally {
+          await context.close();
+        }
+      });
+      const assertRows = async (page, at) => {
+        await page.click(TOGGLE);
+        await page.locator(STEP).waitFor();
+        assert.deepEqual(await page.locator('[data-testid="review-screen"] section > h3').allTextContents(), want, at);
+        await injectAxe(page);
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 800 });
+          assert.deepEqual((await runAxe(page)).violations, [], `${at} ${width}px`);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${at}: ${width}px で横スクロールが無い`);
+        }
+        await page.click(TOGGLE);
+        await page.locator(PANES).waitFor();
+      };
+      let file;
+      await open('?start=s-1-4', async (page) => {
+        await page.fill(DRAFT, '/help');
+        await page.press(DRAFT, 'Enter');
+        await waitCount(page, `${LOG} > li[data-kind="received"]`, 1);
+        await assertRows(page, '受講した画面');
+        file = await exportByUi(page, tmp);
+        await page.reload();
+        await waitMounted(page);
+        await assertRows(page, '再読み込みの後');
+      });
+      await open('?start=s-1-4', async (page) => {
+        await page.locator('[data-testid="shell-import"] input[type="file"]').setInputFiles(file);
+        await waitCount(page, `${LOG} > li[data-kind="received"]`, 1);
+        await assertRows(page, '読み込んだ画面');
+      });
+    });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 300000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));
   try {
@@ -315,4 +375,83 @@ test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 30
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+// 章を 1 周ずつに読み替え、学習目標を 2 つに分けた教材。
+function roundsIr() {
+  const ir = variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')));
+  ir.pack.round_starts = ['ch-1', 'ch-2', 'ch-3'];
+  ir.pack.lo_titles = { 'LO-1': '変化を見つける', 'LO-2': '結果を確かめる' };
+  for (const n of ir.nodes) if (n.step.confirm?.kind === 'answer') n.step.lo = ['LO-2'];
+  return ir;
+}
+
+test('周ごとの表のマークをキーボードで押すと、その周の中身が開く（#1102）', { timeout: 300000 }, async () => {
+  await withDeliveryCopy(async (dir) => {
+    fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(roundsIr()));
+    await withServer({ dir, base: '/fandhe-rounds/' }, async (srv) => {
+      const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+      try {
+        await page.goto(srv.url);
+        await waitMounted(page);
+        await injectAxe(page);
+        await install(page);
+        const L = ledger();
+        await journey(page, mouseDriver(page), 'review-rounds', L, null, { chaptered: true, observe: domObserver03() });
+        assert.deepEqual(L.failed(), []);
+        await page.click(TOGGLE);
+        const table = page.getByRole('table');
+        await table.waitFor();
+        assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['1 周目', '2 周目', '3 周目', '4 周目']);
+        assert.deepEqual(await table.getByRole('rowheader').allTextContents(), ['変化を見つける', '結果を確かめる']);
+        const cdp = await context.newCDPSession(page);
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+        const names = nodes.filter((n) => !n.ignored && n.role.value.startsWith('DisclosureTriangle')).map((n) => n.name.value);
+        assert.deepEqual(names.filter((n) => n.includes('周目')), [
+          '変化を見つける、1 周目、1 回で正解', '変化を見つける、2 周目、1 回で正解', '変化を見つける、3 周目、1 回で正解', '変化を見つける、4 周目、1 回で正解',
+          '結果を確かめる、1 周目、選び直して正解', '結果を確かめる、2 周目、1 回で正解', '結果を確かめる、3 周目、選び直して正解',
+        ]);
+        const fits = () => page.evaluate(() => {
+          const body = document.querySelector('[data-testid="review-screen"] > *');
+          const marks = [...document.querySelectorAll('[data-testid="review-rounds"] summary')].map((el) => el.getBoundingClientRect());
+          return body.scrollWidth <= body.clientWidth && marks.every((b) => b.width >= 24 && b.height >= 24);
+        });
+        await page.emulateMedia({ forcedColors: 'active' });
+        for (const area of ['table', '.sh-review-legend', STEP]) {
+          const marks = page.locator(`.sh-review ${area} [class^="sh-mark-"]`);
+          const art = await marks.evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundImage));
+          assert.ok(art.length > 0 && !art.includes('none'), `強制の配色で ${area} のマークの絵が残る: ${art}`);
+        }
+        await page.emulateMedia({ forcedColors: 'none' });
+        const opened = table.locator('details[open]');
+        for (const width of [1280, 360]) {
+          await page.setViewportSize({ width, height: 800 });
+          await table.locator('summary').first().focus();
+          await page.keyboard.press('Enter');
+          assert.deepEqual(await opened.locator('h3').evaluateAll((els) => els.map((el) => el.firstChild.textContent)), ['画面の右側を選ぶ']);
+          const place = await opened.evaluate((el) => {
+            const box = (x) => x.getBoundingClientRect();
+            return { under: box(el.querySelector('h3')).top >= box(el.querySelector('summary')).bottom, wide: box(el.querySelector('dl')).width / box(el.closest('tr')).width };
+          });
+          assert.ok(place.under && place.wide > 0.95, `${width}px で行の下に全幅で開く: ${JSON.stringify(place)}`);
+          assert.deepEqual((await runAxe(page)).violations, [], `${width}px`);
+          assert.ok(await fits(), `${width}px で横にはみ出さない`);
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Space');
+          assert.deepEqual(await opened.locator('h3').evaluateAll((els) => els.map((el) => el.firstChild.textContent)), ['/help を送る', '処理中に待つ'], '開くのは 1 つだけ');
+          await page.keyboard.press('Space');
+          assert.equal(await opened.count(), 0);
+        }
+        await table.evaluate((el) => {
+          for (const tr of el.querySelectorAll('tr')) tr.append(tr.lastElementChild.cloneNode(true));
+          el.dataset.rounds = '5';
+        });
+        assert.ok(await fits(), '360px・5 周で横にはみ出さない');
+        assert.equal(new Set(await table.locator('tr').nth(1).locator('summary').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top))).size, 1, '5 周のマークが 1 行に並ぶ');
+        assert.deepEqual(nonZero(await collectSafety(page, rec)), []);
+      } finally {
+        await context.close();
+      }
+    });
+  });
 });
