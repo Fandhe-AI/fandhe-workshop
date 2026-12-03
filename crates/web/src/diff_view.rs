@@ -262,7 +262,7 @@ pub fn diff_list(
 
 /// 製品の左エリアからの差し替え口。(b) の部品で行を描く。
 ///
-/// `engine_parts::ArtifactPart::view` の振り分けだけが呼ぶ。行の種類は `read_cell` で読んだ `state` が `hunk` のものだけ `Hunk`、
+/// `engine_parts::view_items` の振り分けだけが呼ぶ。行の種類は `read_cell` で読んだ `state` が `hunk` のものだけ `Hunk`、
 /// それ以外（世界状態から消えた行を含む）は `Line` である。行の検査に通らない経路（空・重複）や、出ない行があるときは
 /// 行を黙って落とさず、共通の経路の行に退く（fail-closed）。行の順は経路の辞書順のままで、木ではないので並べ替えない。
 pub(crate) fn product_items(ctx: &ProductCtx<'_>) -> ProductItems {

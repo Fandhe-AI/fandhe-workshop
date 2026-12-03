@@ -335,7 +335,7 @@ pub fn card_items(
 
 /// 製品の左エリアからの差し替え口。(b) の部品で行を描く。
 ///
-/// `engine_parts::ArtifactPart::view` の振り分けだけが呼ぶ。行の検査に通らない経路（空・重複）や、出ない行が
+/// `engine_parts::view_items` の振り分けだけが呼ぶ。行の検査に通らない経路（空・重複）や、出ない行が
 /// あるときは行を黙って落とさず、共通の経路の行に退く（fail-closed）。行の順は経路の辞書順のままで、木ではないので
 /// 並べ替えや木の属性は要らない。
 pub(crate) fn product_items(ctx: &ProductCtx<'_>) -> ProductItems {

@@ -1,7 +1,7 @@
 //! 復習画面と開閉のボタンの試験（REVIEW-13、#1096）。
 //!
-//! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、文字のエスケープ、開閉で状態とログが変わらないこと、
-//!   章の終わりのボタンで開いて戻ること
+//! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、左の変化が `ReviewChange` の前・後の値と同じ行で並ぶこと
+//!   （#1099）、文字のエスケープ、開閉で状態とログが変わらないこと、章の終わりのボタンで開いて戻ること
 //! - 限界: 履歴を開いて閉じることは `version_notice.rs`、中身の導出は `crates/core/tests/review_content.rs` が確かめる
 //! - 範囲外: 見た目・幅・隠す範囲（`tools/browser/review-screen.test.mjs`）
 //!
@@ -80,9 +80,105 @@ fn step(method: CheckMethod, first: FirstAnswer, re: Reselection, max_hint: u32)
 
 /// 凡例を除いた、Step の枠の HTML。
 fn html(step: ReviewStep) -> String {
-    let node = review_screen(Some(&session()), Some(&Ok(vec![step])), false);
-    let all = render(&node);
+    html_in(&session(), step)
+}
+
+fn html_in(s: &Session, step: ReviewStep) -> String {
+    let all = render(&review_screen(Some(s), Some(&Ok(vec![step])), false));
     all.split_once("<section").unwrap().1.to_owned()
+}
+
+/// 左のビューの種類と `world_list` を差し替えた教材のセッション。
+fn session_with(kind: &str, world_list: &str) -> Session {
+    let mut ir = session().ir().clone();
+    ir.views
+        .insert("v-files".into(), serde_json::json!({ "kind": kind }));
+    ir.pack.left_pane = Some(serde_json::json!({ "world_list": world_list }));
+    Session::from_state(ir, session().state().clone())
+}
+
+fn element(title: &str, state: &str) -> Option<Element> {
+    let attrs = [("title", title), ("state", state)];
+    Some(Element {
+        fixture: None,
+        attrs: attrs.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
+    })
+}
+
+fn changed(changes: Vec<(&str, Option<Element>, Option<Element>)>) -> ReviewStep {
+    let mut s = step(
+        CheckMethod::Answer,
+        FirstAnswer::Correct,
+        Reselection::None,
+        0,
+    );
+    s.changes = changes
+        .into_iter()
+        .map(|(path, before, after)| ReviewChange {
+            path: path.into(),
+            before,
+            after,
+        })
+        .collect();
+    s
+}
+
+/// 左の変化の枠の一覧ごとの、見出し（前・後）と行の HTML。
+fn lists(h: &str) -> Vec<(&str, Vec<&str>)> {
+    h.split("<small>")
+        .filter_map(|part| part.split_once("</small><ul "))
+        .map(|(name, rest)| {
+            let ul = rest.split_once("</ul></div>").unwrap().0;
+            (name, ul.split("<li ").skip(1).collect())
+        })
+        .collect()
+}
+
+#[test]
+fn left_changes_are_drawn_with_the_left_view_before_and_after() {
+    let s = session_with("card_list", "shown");
+    let h = html_in(
+        &s,
+        changed(vec![
+            ("b", element("乙", "未着手"), element("乙", "完了")),
+            ("a", None, element("甲", "新規")),
+            ("c", element("丙", "古い"), None),
+        ]),
+    );
+    let got = lists(&h);
+    let names: Vec<_> = got.iter().map(|(n, rows)| (*n, rows.len())).collect();
+    assert_eq!(names, [("前", 2), ("後", 3)], "{h}");
+    for (list, row, mark, words) in [
+        (0, 0, "", ["乙", "未着手"]),
+        (0, 1, "", ["丙", "古い"]),
+        (1, 0, "add", ["甲", "新規"]),
+        (1, 1, "change", ["乙", "完了"]),
+        (1, 2, "remove", ["丙", "古い"]),
+    ] {
+        let li = got[list].1[row];
+        assert!(li.contains(&format!("data-mark=\"{mark}\"")), "{li}");
+        assert!(words.iter().all(|w| li.contains(w)), "{words:?}: {li}");
+    }
+    assert!(!h.contains("data-action") && !h.contains("<button"), "{h}");
+
+    let h = html_in(&s, changed(vec![("a", None, element("甲", "新規"))]));
+    let names: Vec<_> = lists(&h).iter().map(|(n, _)| *n).collect();
+    assert_eq!(names, ["後"], "前が無ければ後だけ: {h}");
+}
+
+/// 左のビューで前と後の違いが見えない変化と、行を出さない教材・アプリのデモは、文字で出す。
+#[test]
+fn changes_the_left_view_cannot_show_stay_as_text() {
+    for (kind, world_list) in [
+        ("file_tree", "shown"),
+        ("card_list", "hidden"),
+        ("app_demo", "shown"),
+    ] {
+        let one = ("a", element("甲", "未着手"), element("甲", "完了"));
+        let h = html_in(&session_with(kind, world_list), changed(vec![one]));
+        assert!(h.contains("<dd>甲: 未着手 → 完了</dd>"), "{kind}: {h}");
+        assert!(lists(&h).is_empty(), "{kind}: {h}");
+    }
 }
 
 #[test]
@@ -126,12 +222,6 @@ fn empty_frames_say_so_and_untrusted_text_is_escaped() {
     }
 
     let xss = "<img src=x onerror=1>";
-    let state = |v: &str| Element {
-        fixture: None,
-        attrs: [("title", xss), ("state", v)]
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .into(),
-    };
     s.inputs = vec![
         ReviewInput {
             event: 0,
@@ -151,14 +241,18 @@ fn empty_frames_say_so_and_untrusted_text_is_escaped() {
     ];
     s.changes = vec![ReviewChange {
         path: "a".into(),
-        before: Some(state("未着手")),
-        after: Some(state("完了")),
+        before: element(xss, "未着手"),
+        after: element(xss, "完了"),
     }];
-    let h = html(s);
+    let h = html(s.clone());
     assert!(!h.contains("<img"), "{h}");
     assert!(h.contains("未着手 → 完了"), "{h}");
     assert!(h.contains("選んだ答え: "), "{h}");
     assert_eq!(h.matches("&lt;img").count(), 2, "{h}");
+
+    let h = html_in(&session_with("card_list", "shown"), s);
+    assert!(!h.contains("<img"), "{h}");
+    assert_eq!(h.matches("&lt;img").count(), 3, "入力と前・後の題: {h}");
 }
 
 #[test]

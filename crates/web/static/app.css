@@ -409,6 +409,9 @@ button {
 .sh-review section { margin-top: 0.75rem; padding: 0.25rem 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--surface); }
 .sh-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0; }
 .sh-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */
+.sh-review dd ul { margin: 0 0 0.25rem; padding: 0; list-style: none; font-size: 0.875rem; }
+.sh-review dd ul > li[data-path] { margin: 0 0 0.25rem; padding: 0.25rem 0.5rem; }
 /* 章の終わりから開いたときに見せ始める Step。読めないブラウザでは先頭から始まる。 */
 .sh-review-start { scroll-initial-target: nearest; }
 .sh-chapter-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }

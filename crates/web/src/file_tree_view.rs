@@ -230,7 +230,7 @@ pub fn file_tree_list_a(
 
 /// 製品の左エリアからの差し替え口。(b) の部品で行を描く。
 ///
-/// `engine_parts::ArtifactPart::view` の振り分けだけが呼ぶ。行の検査に通らない経路（空・重複）や、出ない行が
+/// `engine_parts::view_items` の振り分けだけが呼ぶ。行の検査に通らない経路（空・重複）や、出ない行が
 /// あるときは行を黙って落とさず、共通の経路の行に退く。畳みが働く行数の扱いは冒頭の説明を参照。
 pub(crate) fn product_items(ctx: &ProductCtx<'_>) -> ProductItems {
     let order = path_dfs_order(

@@ -357,7 +357,7 @@ pub fn check_items(
 
 /// 製品の左エリアからの差し替え口。(b) の部品で行を描く。
 ///
-/// `engine_parts::ArtifactPart::view` の振り分けだけが呼ぶ。行の検査に通らない経路（空・重複）や、出ない行があるときは
+/// `engine_parts::view_items` の振り分けだけが呼ぶ。行の検査に通らない経路（空・重複）や、出ない行があるときは
 /// 行を黙って落とさず、共通の経路の行に退く（fail-closed）。行の順は経路の辞書順のままで、木ではないので並べ替えない。
 pub(crate) fn product_items(ctx: &ProductCtx<'_>) -> ProductItems {
     let Ok(rows) = item_rows(ctx.world, ctx.world_rows, |_| RowKind::Check) else {

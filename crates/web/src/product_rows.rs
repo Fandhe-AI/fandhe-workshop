@@ -1,6 +1,6 @@
 //! 製品の左エリアの行の組み立てと、ビューの種類ごとの差し替え口が共有する部品（TASK-799・D-100）。
 //!
-//! 呼び出し元は `engine_parts::ArtifactPart::view`（種類で振り分ける `match` を 1 か所だけ持つ）と、
+//! 呼び出し元は `engine_parts::view_items`（種類で振り分ける `match` を 1 か所だけ持つ）と、
 //! 各 `*_view.rs` の `product_items`（種類ごとの差し替え口）である。7 種すべて結線済みで、行の検査に通らないときの退避先として `path_rows`
 //! を呼ぶ。木を描く種類（タスクツリー・ファイルツリー）は `path_dfs_order`・`path_tree_attrs` で行の並びと木の属性を求める。
 //! 種類ごとの結線は、自分の種類の `product_items` だけを書き換えて行う。
@@ -54,7 +54,7 @@ pub(crate) struct ProductCtx<'a> {
     pub pinned_paths: &'a BTreeSet<String>,
 }
 
-/// 差し替え口が返すもの。`ArtifactPart::view` が畳み（`fold_rows`）にかけて親の一覧へ入れる。
+/// 差し替え口が返すもの。`ArtifactPart::view` は畳み（`fold_rows`）にかけて親の一覧へ入れ、復習画面は行だけを並べる。
 pub(crate) struct ProductItems {
     /// `(経路, キー, 要素, 固定)` の列。
     pub rows: Vec<ArtifactRow>,
@@ -181,8 +181,8 @@ pub fn item_rows(
         let after = read_cell(path, world.get(path));
         let (before, after) = match mark {
             Some(ChangeMark::Add) => (None, Some(after)),
-            // 無くなった行の前の中身は経路だけ（世界状態から消えているため読めない）。
-            Some(ChangeMark::Remove) => (Some(read_cell(path, None)), None),
+            // 無くなった行の中身。受講中の画面では世界状態から消えているため経路だけになる（復習は前の要素を渡す）。
+            Some(ChangeMark::Remove) => (Some(after), None),
             Some(ChangeMark::Change) => {
                 // 前の値は世界状態から取り出せないため、後と必ず違う値にして `Change` を導く。
                 // 読み方は `tags` を常に空にするので、固定の空文字列 1 件を足せば属性の無い要素でも `!=` になる。

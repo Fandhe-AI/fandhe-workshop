@@ -11,7 +11,8 @@
 // 受講者が入力欄から注入の文字列（testdata の E4 の 14 件）を送った後、上部の「復習」と「この章を振り返る」のどちらから開いても
 // （CSP あり・なし。受講した画面と、書き出した履歴を別の context で読み込んだ画面）
 //   7. 送った文字列が「入力」の枠に書いたとおりの文字で出て、実行・危険な要素が 0 件、幅 1280px・360px で axe の違反と横スクロールが無い
-//   8. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
+//   8. 「左の変化」の枠に、受講中の左のビューの行が「前」「後」の順に並び、前に無かった行は「後」だけに出る（#1099）
+//   9. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
 // 限界: Chromium だけ。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
@@ -125,6 +126,12 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
 const controls = (page) => page.evaluate(() => [...document.querySelectorAll('a, button, input, select, textarea, summary, form, [data-action]')]
   .filter((el) => el.checkVisibility()).map((el) => `${el.localName} ${el.getAttribute('aria-label') ?? el.textContent}`));
 
+// `n` 番目の Step の「左の変化」の一覧。見出しと、行ごとの「経路 状態」。
+const leftChanges = (page, n) => page.locator(STEP).nth(n).locator('dd:has(> div > ul)').evaluateAll((els) => els.map((el) => [
+  el.querySelector('small').textContent,
+  ...[...el.querySelectorAll('li[data-path]')].map((li) => `${li.dataset.path} ${li.querySelector('[data-scope="marker"]').textContent.replace(/^\W+/, '')}`),
+]));
+
 // 上部と章の終わりの両方の入口から復習を開き、`sent` が書いたとおりの文字で出ることと、増える操作・実行・通信が無いことを確かめる。
 async function assertReview(page, rec, eg, sent, label) {
   for (const entry of [TOGGLE, CHAPTER]) {
@@ -134,6 +141,7 @@ async function assertReview(page, rec, eg, sent, label) {
     await page.locator(STEP).first().waitFor();
     const lines = await page.$$eval(`${STEP} dd`, (els) => els.map((el) => (el.childElementCount === 0 ? el.textContent : null)));
     assert.deepEqual(sent.map((c) => c.id).filter((_, i) => !lines.includes(sent[i].text)), [], `${at}: 文字のまま出ない件`);
+    assert.deepEqual(await leftChanges(page, 1), [['前', 'cards/help-1 shown'], ['後', 'cards/help-1 done', 'cards/help-2 shown']], `${at}: 前と後`);
     assert.deepEqual((await controls(page)).filter((c) => !before.includes(c)), ['button 教材に戻る'], `${at}: 増えた操作`);
     for (const width of [360, 1280]) {
       await page.setViewportSize({ width, height: 800 });
@@ -153,7 +161,11 @@ for (const csp of [true, false]) {
     const base = '/fandhe-review/';
     try {
       await withDeliveryCopy((copy) => withCspMode({ dir: copy, csp }, async (dir) => {
-        fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')))));
+        // 前の値がある変化を作る: CH-1 の Step 2 で、Step 1 で足したカードの状態も変える。
+        const ir = variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')));
+        ir.nodes.find((n) => n.uid === 'main/st-1-2').step.rules[0].outcome.effects
+          .push({ set_attr: { path: 'cards/help-1', attr: 'state', value: 'done' } });
+        fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir));
         await withServer({ dir, base }, async (srv) => {
           const open = async (fn) => {
             const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
