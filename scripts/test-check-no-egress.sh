@@ -106,7 +106,8 @@ require("fs").writeFileSync(out, wasm);
 ' "${out}" "$@"
 }
 mkdist() { # mkdist <dir>: 合格の配信物
-  mkdir -p "$1/wasm"
+  mkdir -p "$1/wasm" "$1/fonts"
+  touch "$1/fonts/OFL.txt" "$1/fonts/ZenKakuGothicNew-Black.ttf"
   echo '<!doctype html><title>x</title>' >"$1/index.html"
   echo 'body{}' >"$1/app.css"
   echo '<svg/>' >"$1/icon.svg"

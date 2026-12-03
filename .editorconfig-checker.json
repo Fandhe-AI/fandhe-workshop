@@ -4,6 +4,7 @@
     "^\\.claude/skills/",
     "^(template-workshop/)?LICENSE-(APACHE|MIT)$",
     "^tools/pack-release/licenses/vetted/",
+    "^crates/web/static/fonts/",
     "^testdata/"
   ]
 }

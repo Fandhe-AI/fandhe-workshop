@@ -25,6 +25,9 @@ export const DELIVERY_COMPONENTS = Object.freeze([
   { path: 'app.js', contentType: 'text/javascript; charset=utf-8', gzip: true, required: true },
   { path: 'wasm/fandhe_workshop_web.js', contentType: 'text/javascript; charset=utf-8', gzip: true, required: true },
   { path: 'wasm/fandhe_workshop_web_bg.wasm', contentType: 'application/wasm', gzip: true, required: true },
+  // 書体は見出しが出てから取得されるため、要求を必須にしない（有無は app.css の参照の検査と check-no-egress.sh が見る）。
+  { path: 'fonts/ZenKakuGothicNew-Black.ttf', contentType: 'font/ttf', gzip: false, required: false },
+  { path: 'fonts/OFL.txt', contentType: 'text/plain; charset=utf-8', gzip: false, required: false },
   { path: 'ir/main.json', contentType: 'application/json', gzip: true, required: false },
 ].map((c) => Object.freeze(c)));
 
@@ -43,6 +46,7 @@ const ANCHORS = [
   ['index.html', './app.css'],
   ['index.html', './icon.svg'],
   ['index.html', './app.js'],
+  ['app.css', './fonts/ZenKakuGothicNew-Black.ttf'],
   ['app.js', './wasm/fandhe_workshop_web.js'],
   ['wasm/fandhe_workshop_web.js', 'fandhe_workshop_web_bg.wasm'],
 ];

@@ -40,12 +40,9 @@ const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100
 // P1 の代役の部品は body の直下に置くため、地は --paper になる。
 const VIEW_PAIRS = {
   'ink on paper': '文字と地。左の印なしの行・ボタン・通知',
-  'ink on add': '追加の印の行の文字',
-  'ink on remove': '削除の印の行の文字',
-  'ink on change': '変更の印の行の文字',
-  'mark on add': '追加の印の記号と文字',
-  'mark on remove': '削除の印の記号と文字',
-  'mark on change': '変更の印の記号と文字',
+  'ink on marked': '変化の印の行の文字',
+  'head on marked': '変化の印の記号と文字',
+  'on-accent on accent': '届いた結果のカードと送信',
   'sub on card': 'カードの題と補足',
   'ink on card': 'カードの状態',
   'sub on term': '入力欄の placeholder とラベル',
@@ -57,10 +54,10 @@ const PAIRS = {
   'sub on surface': '右の領域の補いの文字。停止の理由・キーの説明',
   'sub on paper': '上部の補いの文字。位置・開いたヒントの数・選んでいない札',
   'head on paper': '教材名と復習の見出し',
-  'head on surface': 'Step の題と本文の見出し',
+  'head on surface': 'Step の題・いまやること・本文の見出し',
   'sel on surface': '本文のリンク',
   'sel on paper': '上部のヒントのボタン',
-  'on-accent on accent': '「いまやること」と送信',
+  'on-alert on alert': '処理中の停止',
   'ink on code-bg': '本文のコードとキー',
   'on-sel on sel': '選んでいる札',
 };

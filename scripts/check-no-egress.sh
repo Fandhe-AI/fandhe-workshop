@@ -58,7 +58,7 @@ readonly DENY_WEBSYS_FEATURES='Request RequestInit Response Headers FormData Xml
 # web-sys の解決結果が空振りしていないことの錨（保存先の型）。
 readonly ANCHOR_WEBSYS_FEATURES='Storage IdbFactory'
 # 配信物の構成要素（ir/main.json は任意）。
-readonly DIST_FILES='app.css app.js icon.svg index.html wasm/fandhe_workshop_web.js wasm/fandhe_workshop_web_bg.wasm'
+readonly DIST_FILES='app.css app.js fonts/OFL.txt fonts/ZenKakuGothicNew-Black.ttf icon.svg index.html wasm/fandhe_workshop_web.js wasm/fandhe_workshop_web_bg.wasm'
 readonly DIST_OPTIONAL='ir/main.json'
 # 通信の手段のトークン（glue JS と app.js で 0 件であること）。fetch は別に件数を固定する。
 readonly DENY_JS_TOKENS='XMLHttpRequest WebSocket EventSource sendBeacon RTCPeerConnection serviceWorker importScripts SharedWorker WebTransport'

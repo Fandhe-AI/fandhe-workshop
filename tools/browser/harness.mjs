@@ -17,6 +17,8 @@ import { chromium } from 'playwright';
 import { startServer } from '../serve.mjs';
 
 const CHANNELS = new Set(['chromium', 'chrome']);
+// 配信物に同梱した見出しの書体。
+const FONT_PATH = 'fonts/ZenKakuGothicNew-Black.ttf';
 
 // 起動オプションを決める純関数。許可リスト外の channel は例外にする。
 export function resolveLaunchOptions({ channel, headless = true } = {}) {
@@ -348,7 +350,12 @@ export async function openPage(browser, { origin, extraOrigins = [], viewport = 
     rec.finished.push(req.url());
     rec.finishedIds.push(idOf(req));
   });
-  page.on('requestfailed', (req) => rec.failed.push({ id: idOf(req), url: req.url(), error: req.failure()?.errorText ?? '' }));
+  page.on('requestfailed', (req) => {
+    const error = req.failure()?.errorText ?? '';
+    // 書体の取得は画面が動き出した後も続くため、再読み込み・遷移での中断は失敗に数えない。
+    if (error === 'net::ERR_ABORTED' && req.url().endsWith(`/${FONT_PATH}`)) return;
+    rec.failed.push({ id: idOf(req), url: req.url(), error });
+  });
   page.on('pageerror', (err) => rec.pageErrors.push(String(err && err.message ? err.message : err)));
   page.on('console', (msg) => {
     rec.consoleAll.push(msg.text());
@@ -538,8 +545,8 @@ export async function readWasmProbe(page) {
 // 配信元への要求の種類の集合を返す純関数（SAFE-13。TASK-151 2/2）。CSP の有無で同じであることを比べるための正規形で、
 // base からの相対パス（クエリ・ハッシュを除く）・resourceType・status の組を、重複を除いて整列して並べる。
 // CSP が黙って何かを止めると、CSP ありの回だけ要求が減る（またはブロックで失敗が増える）ことで差に現れる。
-// favicon の取得はヘッドレスで揺れるため、除外は引数 exclude に明示する（既定は icon.svg。静的検査と直接の取得で別に確かめる）。
-export function requestKinds(rec, { origin, base, exclude = ['icon.svg'] }) {
+// favicon の取得はヘッドレスで揺れ、書体は見出しが出てから取得されるため、除外は引数 exclude に明示する（既定はこの 2 つ。静的検査と直接の取得で別に確かめる）。
+export function requestKinds(rec, { origin, base, exclude = ['icon.svg', FONT_PATH] }) {
   const prefix = `${origin}${base}`;
   const kinds = new Set();
   for (const r of rec.requests) {
@@ -606,7 +613,8 @@ export function inspectInlineFree({ html, css, testHooks = false }) {
   if (links !== 1 || iconOk !== 1) problems.push(`favicon link is not exactly one <link rel=icon href=./icon.svg> (found ${links}, ok ${iconOk})`);
   // CSS のエスケープ（\75rl( や @\69mport）は解釈してから判定する。
   const c = decodeCssEscapes(String(css));
-  if (/url\(/i.test(c)) problems.push('app.css uses url(');
+  // 同梱した見出しの書体の 1 件だけを許す。
+  if (/url\(/i.test(c.replace(`url("./${FONT_PATH}")`, ''))) problems.push('app.css uses url(');
   if (/@import/i.test(c)) problems.push('app.css uses @import');
   if (/expression\(/i.test(c)) problems.push('app.css uses expression(');
   return { ok: problems.length === 0, problems };

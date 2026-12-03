@@ -102,7 +102,7 @@ fi
 
 # 2. 同梱の形の検査
 rm -rf "${EMBED}/ir"
-for f in index.html app.js app.css icon.svg wasm/fandhe_workshop_web.js wasm/fandhe_workshop_web_bg.wasm; do
+for f in index.html app.js app.css fonts/OFL.txt fonts/ZenKakuGothicNew-Black.ttf icon.svg wasm/fandhe_workshop_web.js wasm/fandhe_workshop_web_bg.wasm; do
   [ -f "${EMBED}/${f}" ] || {
     echo "error: missing ${f} in dist/web-embed" >&2
     exit 1

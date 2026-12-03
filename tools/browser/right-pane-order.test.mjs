@@ -179,7 +179,7 @@ for (const csp of [true, false]) {
         const st = getComputedStyle(a);
         return { id: a.dataset.testid, style: st.outlineStyle, color: st.outlineColor, visible: a.matches(':focus-visible') };
       });
-      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: rgb('ink'), visible: true });
+      assert.deepEqual(ring, { id: 'submit-input', style: 'solid', color: rgb('head'), visible: true });
     });
   });
 
