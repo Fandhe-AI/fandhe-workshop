@@ -382,11 +382,13 @@ export function summarize(rec) {
   };
 }
 
-// html[data-mounted] を待つ。"true" 以外（"error" を含む）は値を添えて例外にする。
+// html[data-mounted] と、出ている文字の書体の読み込みの終わりを待つ。"true" 以外（"error" を含む）は値を添えて例外にする。
+// 書体は画面が動き出した後に取得されるため、待たないと取得した資源の一覧と画面の見え方が回ごとに揺れる。
 export async function waitMounted(page, { timeout = 30000 } = {}) {
   await page.waitForSelector('html[data-mounted]', { state: 'attached', timeout });
   const v = await page.evaluate(() => document.documentElement.getAttribute('data-mounted'));
   if (v !== 'true') throw new Error(`mount failed: data-mounted=${JSON.stringify(v)}`);
+  await page.evaluate(async () => { await document.fonts.ready; });
 }
 
 // 画面（body 配下）を走査して危険な要素・属性・URL を数える。head は対象外（meta・link は画面の一部ではない）。
