@@ -14,6 +14,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
 use fandhe_workshop_core::addr::StepUid;
+use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_replay::ReplayError;
 use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
@@ -393,6 +394,20 @@ fn rounds_table(s: &Session, steps: &[ReviewStep], rows: &[ReviewRow]) -> Node {
     )
 }
 
+/// 教材の最初の章より後の章から始めた記録か。記録の始まりは、ログの先頭の開始で決まる。
+fn lacks_earlier_chapters(s: &Session) -> bool {
+    let ir = s.ir();
+    let Some(Event::Begun { start, .. }) = s.log().first() else {
+        return false;
+    };
+    let chapter = |uid: &str| top_position(ir, uid).map(|(c, _)| c);
+    let began = ir.starts.iter().find(|x| &x.id == start);
+    let first = ir.nodes.iter().find_map(|n| chapter(&n.uid));
+    began
+        .and_then(|x| chapter(&x.node))
+        .is_some_and(|c| Some(c) != first)
+}
+
 /// 今の章の最初の項目の位置。
 fn chapter_start(s: &Session, items: &[Item<'_>]) -> Option<usize> {
     let chapter = |uid: &str| top_position(s.ir(), uid).map(|(c, _)| c);
@@ -414,6 +429,9 @@ pub fn review_screen(
         let mut body = vec![el("h2", vec![], vec![text("復習")])];
         match content {
             Ok(steps) if !steps.is_empty() => {
+                if lacks_earlier_chapters(s) {
+                    body.push(el("p", vec![], vec![text("これより前の記録はありません")]));
+                }
                 let legend = el(
                     "p",
                     vec![("class", "sh-review-legend")],
