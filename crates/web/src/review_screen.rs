@@ -226,7 +226,7 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
         .collect();
     let mut check = vec![check_node(step.check.as_ref())];
     if let Some(c) = step.check.as_ref().filter(|c| c.max_hint > 0) {
-        let hint = format!("ヒント {} 段", c.max_hint);
+        let hint = format!("（ヒント {} 段）", c.max_hint);
         check.push(el("small", vec![], vec![text(hint)]));
     }
     let uid = step.step.0.as_str();
@@ -254,7 +254,7 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
                 vec![
                     frame("入力", inputs, "入力なし"),
                     frame("左の変化", change_nodes(s, step), "変化なし"),
-                    frame("確認結果", check, ""),
+                    frame("確認結果", vec![el("span", vec![], check)], ""),
                 ],
             ),
         ],
