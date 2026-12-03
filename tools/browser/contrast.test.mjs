@@ -7,8 +7,9 @@
 //      枠の通知は、Chrome 以外の UA で開いたときの案内（browser-notice）を 1 件出して測る
 //   どちらも、見えている文字のすべてが AA（通常 4.5:1、大きな文字 3:1）を満たし、組（文字色と合成後の背景色）が PAIRS（色の組の一覧）に載っていること、
 //   画面に `<style>` 要素と `style` 属性が 0 件であることを確かめる
-//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）の 4 辺の枠が実線 1px 以上で、線の色と外側・内側の背景の比が
-//      3:1 以上（1.4.11）であり、押せる印（`::after`）があること（#2290）。文字ではないので PAIRS には載せない
+//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）に押せる印「›」（`::after`）があり、印の色と行の背景の比が
+//      3:1 以上（1.4.11）であること（#2290）。面を持つカードは枠が見えず、ほかの行は 4 辺の枠も実線 1px 以上・外側と内側の背景との比
+//      3:1 以上であること。文字ではないので PAIRS には載せない
 //   C1 計算器の自己確認。既知の色の組（4.5:1・3:1 の境目、半透明の背景の合成、大きな文字の線引き）を計算し、期待の比と合否になる
 // 計算: 背景は要素から html までの `background-color` を、白の上へ順に重ねる（body が不透明の地を持つため、下の色は結果に出ない）。文字色の alpha も合成する。
 //   C1 の自己確認は、地（body）の上に白い箱を置いて、その中で測る（期待の比は白の上の値）。
@@ -262,9 +263,8 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
   assert.ok(r.pairs.has(hexPair('on-sel on sel')), '選んでいるビューの丸いタブの組が現れる（空振りの防止）');
 });
 
-// 指せる行の境界の計算器（#2290）。見えている `[data-action="ui"]` ごとに、4 辺の線が実線で 1px 以上あり、
-// 線の色が外側（親までの合成の背景）と内側（行の背景を重ねた色）の両方に対して 3:1 以上か（WCAG 2.2 の 1.4.11）と、
-// 押せる印（`::after` の content）があるかを返す。計算の式は measure と同じ。
+// 指せる行の計算器（#2290）。見えている `[data-action="ui"]` ごとに、押せる印（`::after`）の content と行の背景との比、
+// 4 辺の線の種類・太さ・見えるか（alpha）・外側（親までの合成の背景）と内側（行の背景を重ねた色）との比を返す。式は measure と同じ。
 function measureRows() {
   const parse = (s) => {
     const m = /^rgba?\(([^)]*)\)$/.exec(s);
@@ -294,15 +294,22 @@ function measureRows() {
       const width = parseFloat(cs.getPropertyValue(`border-${side}-width`));
       const style = cs.getPropertyValue(`border-${side}-style`);
       const line = c ? over(c, outer) : null;
-      return { side, width, style, outer: line ? ratio(line, outer) : 0, inner: line ? ratio(line, inner) : 0 };
+      return { side, width, style, shown: c?.a !== 0, outer: line ? ratio(line, outer) : 0, inner: line ? ratio(line, inner) : 0 };
     });
-    const mark = getComputedStyle(el, '::after').content;
-    out.push({ row: el.getAttribute('data-row'), sides, mark });
+    const after = getComputedStyle(el, '::after');
+    const ink = parse(after.color);
+    out.push({
+      row: el.getAttribute('data-row'),
+      card: el.getAttribute('data-kind') === 'card',
+      sides,
+      mark: after.content,
+      markRatio: ink ? ratio(over(ink, inner), inner) : 0,
+    });
   }
   return out;
 }
 
-test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、4 辺の枠（背景との比 3:1 以上）と押せる印を持つ（#2290）', { timeout: 300000 }, async () => {
+test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、背景との比 3:1 以上の押せる印を持つ（#2290）', { timeout: 300000 }, async () => {
   const rows = [];
   await withPage({ query: '?fixture=ch0-3-chapters' }, async (page) => {
     const L = ledger();
@@ -313,16 +320,18 @@ test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行�
     assert.deepEqual(L.failed(), []);
   });
   assert.ok(rows.length > 0, '指せる行が 1 つ以上現れる（空振りの防止）');
+  assert.ok(rows.some((r) => r.card) && rows.some((r) => !r.card), 'カードとほかの行の両方が現れる（空振りの防止）');
   const fails = [];
-  for (const { at, row, sides, mark } of rows) {
+  for (const { at, row, card, sides, mark, markRatio } of rows) {
     for (const s of sides) {
-      if (s.style !== 'solid' || s.width < 1 || s.outer < 3 || s.inner < 3) fails.push(`${at} ${row} ${s.side}: ${s.style} ${s.width}px outer=${s.outer} inner=${s.inner}`);
+      if (card) { if (s.shown) fails.push(`${at} ${row} ${s.side}: card border is visible`); }
+      else if (s.style !== 'solid' || s.width < 1 || s.outer < 3 || s.inner < 3) fails.push(`${at} ${row} ${s.side}: ${s.style} ${s.width}px outer=${s.outer} inner=${s.inner}`);
     }
-    if (mark === 'none' || mark === 'normal' || mark === '') fails.push(`${at} ${row}: no mark`);
+    if (!mark.includes('›') || markRatio < 3) fails.push(`${at} ${row}: mark ${mark} ratio=${markRatio}`);
   }
-  const min = Math.min(...rows.flatMap((r) => r.sides.flatMap((s) => [s.outer, s.inner])));
-  console.log(`# diagnostic: 指せる行 ${rows.length} 件（時点ごとの延べ）・境界の比の最小 ${min}`);
-  assert.deepEqual(fails, [], '枠・比・押せる印の欠け');
+  const min = Math.min(...rows.map((r) => r.markRatio), ...rows.filter((r) => !r.card).flatMap((r) => r.sides.flatMap((s) => [s.outer, s.inner])));
+  console.log(`# diagnostic: 指せる行 ${rows.length} 件（時点ごとの延べ）・印と枠の比の最小 ${min}`);
+  assert.deepEqual(fails, [], '押せる印・比・枠の違反');
 });
 
 test('C1 計算器の自己確認。既知の組が期待の比と合否になり、半透明の背景を祖先から合成し、計算できない祖先を違反にする', { timeout: 120000 }, async () => {

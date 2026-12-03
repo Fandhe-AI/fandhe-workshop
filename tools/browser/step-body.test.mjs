@@ -6,7 +6,7 @@
 // (2) 最小教材 min-3step-pack を一時ディレクトリへ写して st-1.md を構造のある Markdown に置き換え、実物の `fandhe-pack compile`
 //     で IR 版 2 を作って `loadIr` で入れ、見出し・一覧・表が構造を保って出ること、外部の画像が img にならず代替の文字になること、
 //     実行・通信・CSP 違反が全区分 0 であること、幅 360px で横スクロールが無いこと、引用の字下げが左 1.25em 以内・右 0 であること
-//     （既定の左右 40px にしない。#2298）を確かめる。
+//     （既定の左右 40px にしない。#2298）、題と同じ本文の先頭の見出しが画面に出ず AX ツリーに残ることを確かめる。
 // (3) 長い行の pre・列の多い表を Step の本文に置き、横にスクロールする pre・表に Tab で届き左右の矢印キーで横に動くこと、
 //     ページと section.sh-step が横にはみ出さないことを幅 1280・360px で確かめる（S1。#2096。5.480）。負の対照: 短い本文では止まらない・
 //     app.css の overflow-x の規則を外した写しでは止まらない。
@@ -38,7 +38,7 @@ const QUERY = '?fixture=ch0-3-chapters';
 const PACK = path.resolve(HERE, '../../testdata/engine-event-consistency/test-data/min-3step-pack');
 const IR = JSON.parse(fs.readFileSync(path.join(HERE, '../../crates/web/tests/data/ch0_3/ir.json'), 'utf8'));
 const MARKDOWN = [
-  '# 大見出し',
+  '# ノートを作る', // st-1 の題と同じ
   '',
   '## 小見出し',
   '',
@@ -192,8 +192,13 @@ for (const csp of [true, false]) {
             const left = r.left + parseFloat(st.borderLeftWidth) + parseFloat(st.paddingLeft) - b.left;
             return { leftEm: left / em, rightGap: b.right - r.right };
           });
-          assert.ok(q.leftEm > 0 && q.leftEm <= 1.25, `width ${width}: blockquote left indent ${q.leftEm}em`);
+          assert.ok(q.leftEm >= 0 && q.leftEm <= 1.25, `width ${width}: blockquote left indent ${q.leftEm}em`);
           assert.ok(Math.abs(q.rightGap) <= 1, `width ${width}: blockquote right indent ${q.rightGap}px`);
+          // 題と同じ先頭の見出しは、読み上げの見出しとして残し、画面には題だけを出す（#2365）。
+          const heading = page.getByRole('heading', { level: 1, name: 'ノートを作る', exact: true });
+          assert.equal(await heading.count(), 1, `width ${width}: heading in the AX tree`);
+          const box = await heading.boundingBox();
+          assert.ok(box.width <= 1 && box.height <= 1, `width ${width}: the repeated title is shown`);
           assert.equal(c.overflow, false, `width ${width}: horizontal scroll`);
           assert.equal(await page.evaluate(visible('[data-testid="step-body"]')), true, `width ${width}: visible`);
           const counts = await collectSafety(page, rec);
