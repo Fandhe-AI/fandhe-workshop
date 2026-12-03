@@ -21,6 +21,7 @@ use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::session::{RunState, Session, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_pack::compile::compile_dir;
+use fandhe_workshop_web::artifact_view::Phase;
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
 use fandhe_workshop_web::live_region::{left_text, LIVE_LEFT_FIELD};
@@ -713,6 +714,25 @@ fn shown(h: &EngineHost, path: &str) -> Option<String> {
         .left_world()
         .get(path)
         .map(|e| e.attrs["state"].clone())
+}
+
+#[test]
+fn 動きを抑える間は前後の切り替えも処理の前のままで_終わると出る() {
+    let mut h = host(true);
+    h.update(make_card());
+    while busy(&h) {
+        assert_eq!(h.model().left_phase(), None, "処理の前は比べるものが無い");
+        tick(&mut h);
+    }
+    assert_eq!(h.model().left_phase(), Some(Phase::After));
+    assert!(!h.model().left_world_before().contains_key("cards/sample"));
+    h.update(HostAction::SelectPhase(Phase::Before));
+    let before = h.model().left_world_before();
+    let saved = h.history_to_save().expect("保存の値");
+    let mut r = host(true);
+    r.boot(Some(saved.as_bytes()));
+    assert_eq!(r.model().left_phase(), Some(Phase::After), "開き直すと後");
+    assert_eq!(r.model().left_world_before(), before);
 }
 
 /// 開き直したホストの左が、操作を続けてきたホストの左と同じか。

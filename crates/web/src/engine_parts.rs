@@ -39,7 +39,7 @@ use crate::a11y::{ChangeMark, TESTID_ATTR};
 use crate::app_demo_view;
 use crate::artifact_fold::fold_rows;
 use crate::artifact_view::{
-    declared_kinds, list_attrs, ViewKind, ACTION_ATTR, PAYLOAD_ATTR, VIEW_LIST_FIELDS,
+    declared_kinds, list_attrs, Phase, ViewKind, ACTION_ATTR, PAYLOAD_ATTR, VIEW_LIST_FIELDS,
 };
 use crate::card_view;
 use crate::check_view;
@@ -48,6 +48,7 @@ use crate::document_view;
 use crate::export_notice::{export_notice_text, EXPORT_NOTICE_FIELD};
 use crate::file_tree_view;
 use crate::host::HostModel;
+use crate::left_phase::{phase_list, LEFT_PHASE_FIELD};
 use crate::limit_notice::limit_notice;
 pub use crate::list_policy::LIST_ERROR_ATTR;
 use crate::list_policy::{
@@ -145,7 +146,7 @@ const F_LOG: &[PartField] = &[
         kind: FieldKind::Bound,
     },
 ];
-/// 左の成果物の束縛点。ビューごとの keyed list 7 本・選択のボタンの list・世界状態の読み終えた長さの 9 件。
+/// 左の成果物の束縛点。ビューごとの keyed list 7 本・選択のボタンの list・世界状態の読み終えた長さ・前後の切り替えの list の 10 件。
 const F_ARTIFACT: &[PartField] = &[
     VIEW_LIST_FIELDS[0],
     VIEW_LIST_FIELDS[1],
@@ -159,6 +160,8 @@ const F_ARTIFACT: &[PartField] = &[
         name: "artifact_consumed",
         kind: FieldKind::Bound,
     },
+    // 位置で引く field（`F_ARTIFACT_CONSUMED`）をずらさないよう末尾に足す。
+    LEFT_PHASE_FIELD,
 ];
 /// `F_ARTIFACT` の中の `artifact_consumed` の位置。
 const F_ARTIFACT_CONSUMED: usize = 8;
@@ -602,18 +605,24 @@ impl DisplayPart<HostModel> for ArtifactPart {
             .zip(model.session())
             .map(|(id, s)| current_target_paths(s, id))
             .unwrap_or_default();
+        // 「前」（#2390）は印が付く前の世界状態を印なしで描く。宣言 ID を渡さないので、どの行も指せない。
+        let phase = model.left_phase();
+        let before = (phase == Some(Phase::Before)).then(|| model.left_world_before());
+        let (world, marks) = before
+            .as_ref()
+            .map_or((model.left_world(), model.left_marks()), |w| (w, &[][..]));
         // `world_list: hidden` では世界状態の行を作らない（PACK-22・TASK-481 1/2）。7 本の list は項目 0 件になる。
         let world_rows = if model.left_pane().world_list.is_shown() {
-            artifact_rows(model.left_world(), model.left_marks())
+            artifact_rows(world, marks)
         } else {
             Vec::new()
         };
         // 動きを抑える設定で処理中の間は、処理の前の値を描く（`left_world`。EVT-19）。
         let ctx = ProductCtx {
-            world: model.left_world(),
+            world,
             world_rows: &world_rows,
             selected,
-            declared_id: declared_id.as_deref(),
+            declared_id: declared_id.as_deref().filter(|_| before.is_none()),
             body: model.session().map(Session::ir).zip(declared_id.as_deref()),
             pinned_paths: &pinned_paths,
         };
@@ -662,6 +671,7 @@ impl DisplayPart<HostModel> for ArtifactPart {
             );
             children.push(list);
         }
+        children.push(phase_list(phase));
         // 試験が textContent で読むための欄。受講者には見せず読み上げからも外すため hidden を付ける（#2081）。
         // 外すと delivery_ports の試験と SHELL35-7〜9 の変異が検出する。
         children.push(bind_text(

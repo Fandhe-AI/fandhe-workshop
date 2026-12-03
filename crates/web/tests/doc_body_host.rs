@@ -15,6 +15,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::input::Op;
 use fandhe_workshop_core::{load_ir, Session};
 use fandhe_workshop_pack::compile::compile_dir;
+use fandhe_workshop_web::artifact_view::Phase;
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::host::{EngineHost, HostAction};
 use fandhe_workshop_web::parts::Component;
@@ -142,6 +143,23 @@ fn 承認の前は本文が無く_承認のたびに行の本文が練習デー�
     assert_eq!(row.matches(BODY).count(), 1);
     assert!(row.contains(&b), "doc-b の見出しに替わる");
     assert!(!row.contains(&a), "doc-a の見出しは消える");
+}
+
+#[test]
+fn 操作の前を見ると_替わる前の本文が出る() {
+    let ir = ir_of(&pack_dir());
+    let (a, b) = (heading_of(&ir, "doc-a"), heading_of(&ir, "doc-b"));
+    let mut h = host(ir);
+    approve(&mut h);
+    // 最後の Step の変化は 1 つ前の承認の分とまとまる。入り直して基準点を作る（docs/testing.md 5.583）。
+    let here = h.model().session().unwrap().state().run.current.clone();
+    let op = serde_json::json!({"control": {"go_to": here.unwrap().0}});
+    h.update(HostAction::Engine(serde_json::from_value(op).unwrap()));
+    approve(&mut h);
+    assert!(draft_row(&h).unwrap().contains(&b));
+    h.update(HostAction::SelectPhase(Phase::Before));
+    let row = draft_row(&h).expect("経路の行がある");
+    assert!(row.contains(&a) && !row.contains(&b));
 }
 
 #[test]

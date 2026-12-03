@@ -46,7 +46,8 @@
 # 前提: version-histories は core の試験（crates/core/tests/version_histories.rs）が書き出した履歴を FANDHE_VERSION_HISTORIES_DIR で受ける。
 # axe-1280（配信する設定の CH-0〜CH-3 の形の 20 Step を幅 1280px で通し、46 回の axe-core 4.11.0 の検査で違反が全影響度で 0 件。道具の自己確認つき。A11Y-1。TASK-367 1/2。docs/testing.md 5.555。同じ結果から左のエリアの項目を取り出し、tablist の誤り・24px 未満の操作対象・重大と深刻が 0 件。ART-10。TASK-483。5.560）も含む。
 # axe-360（同じ 46 の時点を幅 360px で、各時点に「操作」「成果物」の両ペインを検査する。隠れたペインを見落とさない自己確認つき。A11Y-2。TASK-367 2/2。docs/testing.md 5.559）も含む。
-# wrong-answer-compare（誤答の拒否文が前後の切り替えを案内し、拒否の後に比較のビューが自動では開かず、選び直せることの固定。製品に前後の切り替えの口が無いことの観察を含む。ART-19。TASK-488。docs/testing.md 5.429）も含む。
+# wrong-answer-compare（誤答の拒否文が前後の切り替えを案内し、拒否の後に比較のビューも「前」の表示も自動では開かず、選び直せることの固定。ART-19。TASK-488。docs/testing.md 5.429）も含む。
+# left-phase（左の成果物の操作の前と後の切り替え。ART-2。#2390。docs/testing.md 5.583）も含む。
 # 前提バイナリ: fandhe-pack の debug ビルドはこのスクリプトが行い（scripts/build-pack-bin.sh。位置は cargo の出力から解決するため
 # CARGO_TARGET_DIR に追従する）、FANDHE_PACK_BIN で node:test へ渡す（pack-bin。BUILD-16。TASK-91）。
 # 前提: `npm ci` と `npx playwright install chromium` の済み。導入はここでは試みない。
@@ -110,6 +111,7 @@ FILES=(
   "${ROOT_DIR}/tools/browser/doc-body.test.mjs"
   "${ROOT_DIR}/tools/browser/doc-body-limits.test.mjs"
   "${ROOT_DIR}/tools/browser/left-pane.test.mjs"
+  "${ROOT_DIR}/tools/browser/left-phase.test.mjs"
   "${ROOT_DIR}/tools/browser/theme-marks.test.mjs"
   "${ROOT_DIR}/tools/browser/contrast.test.mjs"
   "${ROOT_DIR}/tools/browser/axe-1280.test.mjs"

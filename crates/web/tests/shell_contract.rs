@@ -179,6 +179,7 @@ fn action_の名前は既存の名前と衝突しない() {
         offers::ACTION_DECIDE,
         offers::ACTION_REVISE_TARGET,
         view_select::ACTION_SELECT_VIEW,
+        fandhe_workshop_web::left_phase::ACTION_SELECT_PHASE,
         fandhe_workshop_web::artifact_view::POINT_ACTION,
         save_notice::ACTION_SAVE_RESULT,
         secret_notice::ACTION_SECRET_HOLD,

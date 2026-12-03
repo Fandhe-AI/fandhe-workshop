@@ -12,8 +12,8 @@
 //! 項目の根は `artifact_mark::pointed_item`（`marked_item` に指せる行の 4 属性を足す）で作る。宛先は呼び出し側が `PointOf` で注入し、
 //! 宛先の無い行には 4 属性が付かない（TASK-480 1/2。不変条件は `artifact_mark` の doc）。
 //!
-//! 変種 (a) と前後の切り替え（ART-2）は製品から呼ばれない。`view_fixture`（試験の設定だけ）の検査器の枠が (a)・(b) の
-//! 本体を通る。製品には前後の切り替えの口が無い（TASK-470・TASK-347 の後続）。変種 (a) は `wireframe-ui` の `rich_text` で
+//! 変種 (a) は製品から呼ばれない。`view_fixture`（試験の設定だけ）の検査器の枠が (a)・(b) の
+//! 本体を通る。変種 (a) は `wireframe-ui` の `rich_text` で
 //! 描く（下の「変種 (a)」）。
 //!
 //! 行は `artifact_mark::marked_item` を根にし、`tree_attrs` の木の属性と、`headless-ui` の `tree_view::item_text`

@@ -23,6 +23,7 @@ export const CLASS_OF = {
   'open-hint': 'D',
   'restore-checkpoint': 'D',
   'select-pane': 'D',
+  'select-phase': 'D',
   'select-view': 'D',
   decide: 'D',
   'dismiss-notice': 'D',

@@ -99,7 +99,7 @@ use fandhe_workshop_core::{Projection, Session, SessionState};
 
 use crate::a11y::{self, KeyModifiers, PaneTab, TabKey};
 use crate::action::{RuntimeAction, ESC_KEYDOWN_ATTRS};
-use crate::artifact_view::{declared_kinds, dirty_list_fields, ViewKind, VIEW_LIST_FIELDS};
+use crate::artifact_view::{declared_kinds, dirty_list_fields, Phase, ViewKind, VIEW_LIST_FIELDS};
 use crate::artifact_view::{PointTarget, POINT_ACTION};
 use crate::candidates;
 use crate::checkpoint_ops::{checkpoint_section, CheckpointOffer, CHECKPOINT_OPS_FIELD};
@@ -112,6 +112,7 @@ use crate::hello::{HelloAction, HelloView, HELLO_FIELDS};
 use crate::hint_ops::{hint_section, HintOffer, HINT_OPS_FIELD};
 use crate::history_export::ExportGate;
 use crate::history_ops::{history_ops, ExportResult, EXPORT_RESULT_FIELD};
+use crate::left_phase;
 use crate::live_region::{LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use crate::next_chapter::{chapter_end, next_chapter_list, ChapterEnd, NEXT_CHAPTER_FIELD};
 use crate::parts::{FieldKind, PartKind, PartRegistry};
@@ -160,6 +161,9 @@ pub struct HostModel {
     /// 読み方は [`HostModel::selected_view`] が決め、宣言に無い種類のときは読まれない。今の Step が変わると
     /// `step_engine` が捨てる（ART-12。元の Step へ戻っても以前の選択は戻らない）。
     view_choice: Option<ViewChoice>,
+    /// 左の成果物で操作の前を見せるか（#2390。`select-phase`）。表示の状態で、履歴（`ops`）には記録しない。
+    /// 左の中身が変わる操作と Step の移動で `step_engine` が「後」へ戻す。読み方は [`HostModel::left_phase`] が決める。
+    show_before: bool,
     /// 直近の保存の失敗の種類（SAVE-10・SAVE-11）。`shell-notice` の `save-failed` 項目の元で、履歴（`ops`）には記録しない表示の状態。
     /// 保存に成功すると `None` に戻る。同期の保存の結果（`EngineHost::save_after_change`）と、非同期の保存の失敗の probe
     /// （`EngineHost::refresh_save_failure`）から決まる。
@@ -189,10 +193,24 @@ pub struct HostModel {
 struct LeftHold {
     /// 処理の前の世界状態。
     world: World,
+    /// `marks` が付く前の世界状態。
+    before: World,
     /// 処理の前の変化の印。
     marks: Vec<Mark>,
     /// 控えた操作の前のログの長さ（外すときに、左の変化の要約をこの位置からの全体で作る）。
     log_from: usize,
+}
+
+impl LeftHold {
+    /// `world` と `projection`（同じログから導いたもの）の控え。
+    fn new(world: &World, projection: &Projection, log_from: usize) -> Self {
+        Self {
+            world: world.clone(),
+            before: projection.world_before(world),
+            marks: projection.marks().to_vec(),
+            log_from,
+        }
+    }
 }
 
 impl HostModel {
@@ -206,6 +224,25 @@ impl HostModel {
         self.left_hold
             .as_ref()
             .map_or(self.projection.marks(), |h| &h.marks)
+    }
+
+    /// [`Self::left_marks`] の印が付く前の世界状態（[`Self::left_world`] と同じ時点から戻したもの）。
+    pub fn left_world_before(&self) -> World {
+        self.left_hold.as_ref().map_or_else(
+            || self.projection.world_before(&self.world),
+            |h| h.before.clone(),
+        )
+    }
+
+    /// 左で今見せている側。印が無い・世界状態の行を出さない教材では比べるものが無く、切り替えも出さない（`None`）。
+    pub fn left_phase(&self) -> Option<Phase> {
+        (self.left_pane.world_list.is_shown() && !self.left_marks().is_empty()).then_some(
+            if self.show_before {
+                Phase::Before
+            } else {
+                Phase::After
+            },
+        )
     }
 
     /// 左の成果物の折り畳みに使うログの長さ（[`Self::left_world`] と同じ時点）。
@@ -327,6 +364,8 @@ pub enum HostAction {
     Engine(Op),
     /// 左の成果物のビューの選択（TASK-470）。今の Step が宣言した種類だけを受け、それ以外は何も変えない。
     SelectView(ViewKind),
+    /// 左の成果物の、操作の前と後の切り替え（#2390）。切り替えが出ているときだけ受ける。
+    SelectPhase(Phase),
     /// 「次の章へ進む」の押下（`next-chapter`。TASK-526 2/2）。payload は開始点の ID で、今の提示との照合は `update` が行う。
     NextChapter(String),
     /// チェックポイントの保存（`save-checkpoint`。TASK-529 1/2）。今の提示に保存のボタンがあるときだけ `Control::Save` を送る。
@@ -680,11 +719,11 @@ fn left_hold_of(session: &Session) -> Option<LeftHold> {
     let log = session.log();
     let from = hold_from(log, current);
     let before = log.get(..from).unwrap_or_default();
-    Some(LeftHold {
-        world: world_of(before),
-        marks: Projection::from_events(before).marks().to_vec(),
-        log_from: from,
-    })
+    Some(LeftHold::new(
+        &world_of(before),
+        &Projection::from_events(before),
+        from,
+    ))
 }
 
 /// 控えの基準のログの位置（[`left_hold_of`] の規則）。操作の切れ目はログに残らないので、入った操作・区切りの操作の
@@ -1071,6 +1110,7 @@ impl EngineHost {
                 left_pane: LeftPane::default(),
                 judged_texts: BTreeMap::new(),
                 view_choice: None,
+                show_before: false,
                 save_failure: None,
                 export_hint: None,
                 secret_warning: Vec::new(),
@@ -1254,6 +1294,7 @@ impl EngineHost {
                 left_pane: d.left_pane,
                 judged_texts: d.judged_texts,
                 view_choice: None,
+                show_before: false,
                 save_failure: None,
                 export_hint: None,
                 secret_warning: Vec::new(),
@@ -2592,6 +2633,7 @@ impl EngineHost {
         // 拒否の文面の控えはイベントの位置がキーのため、差し替え前の控えを残さず新しいログから作り直す。
         self.model.judged_texts = d.judged_texts;
         self.model.view_choice = None;
+        self.model.show_before = false;
         // 同意は保存しない。読み込んだ履歴・新しい始まりは常に未同意から始める（無効が既定。D-53）。
         self.consent = LearnerConsent::default();
         // 差し替えた履歴では、前の案内も初回の印も持ち越さない。
@@ -2822,11 +2864,11 @@ impl EngineHost {
                 != Some(prev_step.as_ref());
         let hold = reduce_busy && !boundary && !entered_now;
         if hold && self.model.left_hold.is_none() {
-            self.model.left_hold = Some(LeftHold {
-                world: self.model.world().clone(),
-                marks: self.model.projection().marks().to_vec(),
-                log_from: len_before,
-            });
+            self.model.left_hold = Some(LeftHold::new(
+                self.model.world(),
+                self.model.projection(),
+                len_before,
+            ));
         }
         let released = if hold {
             None
@@ -2854,12 +2896,24 @@ impl EngineHost {
             reduce_busy && (boundary || entered_now),
             session.state().run.current.as_ref(),
         ) {
-            let base = LeftHold {
-                world: self.model.world().clone(),
-                marks: self.model.projection().marks().to_vec(),
-                log_from: hold_from(log, current),
-            };
+            let base = LeftHold::new(
+                self.model.world(),
+                self.model.projection(),
+                hold_from(log, current),
+            );
             self.model.left_hold = Some(base);
+        }
+        // 左の中身が変わった操作では「後」へ戻す（#2390）。拒否・進行など左が変わらない操作では、見ている側を保つ。
+        // 左を控えている間は描く中身が変わらないので、外した操作で戻す。
+        if !hold
+            && (released.is_some()
+                || log.get(len_before..).is_some_and(|ev| {
+                    ev.iter().any(|e| {
+                        matches!(e, Event::Changed { .. } | Event::Entered { .. }) || ends_hold(e)
+                    })
+                }))
+        {
+            self.model.show_before = false;
         }
         // 1 回の応答で伸びた行から `live-response` の文を求める。数える行（契約 `a11y`）が 1 つ以上なら、
         // 行の数にかかわらず通し番号を 1 進めて 1 回だけ更新する（A11Y-6）。`received`・`progress` だけなら触らない。
@@ -3021,6 +3075,18 @@ impl EngineHost {
         self.dirty
             .extend(dirty_list_fields(Some(prev), Some(kind), false));
         self.dirty.push(view_select::VIEW_SELECT_FIELD.name);
+    }
+
+    /// 左の操作の前と後を切り替える（#2390）。切り替えが出ていて、今と違う側のときだけ状態を変える。
+    fn select_phase(&mut self, phase: Phase) {
+        if self.model.left_phase().is_none_or(|now| now == phase) {
+            return;
+        }
+        self.model.show_before = phase == Phase::Before;
+        let kind = self.model.selected_view();
+        self.dirty
+            .extend(dirty_list_fields(Some(kind), Some(kind), true));
+        self.dirty.push(left_phase::LEFT_PHASE_FIELD.name);
     }
 
     /// 表示だけのモードに入る（VER-8・TASK-176 1/2）。実行環境は差し替えず、理由と読み込んだバイト列の控えだけを持つ。
@@ -3618,6 +3684,7 @@ impl Component for EngineHost {
         if self.model.view_only.is_some() {
             let allowed = match &action {
                 HostAction::SelectView(_)
+                | HostAction::SelectPhase(_)
                 | HostAction::SelectPane(_)
                 | HostAction::SetWide(_)
                 | HostAction::DismissNotice(_)
@@ -3727,6 +3794,7 @@ impl Component for EngineHost {
                 self.apply_engine(op);
             }
             HostAction::SelectView(kind) => self.select_view(kind),
+            HostAction::SelectPhase(phase) => self.select_phase(phase),
             // 今の提示と完全一致したときだけ、一致した開始点を `Control::Begin` で始める。提示なし・処理中・不一致は core を呼ばない（fail-closed）。
             // 表示だけの間は上の allowlist が捨てる（allowlist には足さない）。
             HostAction::NextChapter(id) => {
@@ -4261,6 +4329,9 @@ impl Component for EngineHost {
         }
         if name == view_select::ACTION_SELECT_VIEW {
             return ViewKind::parse(payload).map(HostAction::SelectView);
+        }
+        if name == left_phase::ACTION_SELECT_PHASE {
+            return left_phase::parse_phase(payload).map(HostAction::SelectPhase);
         }
         // 指せる行のクリック（TASK-480 2/2）。復号は `PointTarget::decode` の 1 か所だけで、正規形でないものは何もしない。
         // 宛先が今の Step に合うかの照合と判定は core（`select_judge`）に任せ、ここでは判定しない。
