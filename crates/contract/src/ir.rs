@@ -56,7 +56,7 @@
 //! `crates/pack/tests/data/golden/` とのバイト一致で固定する。golden の書き換えは契約の変更であり、
 //! spec を先に直す。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -125,6 +125,13 @@ pub struct PackInfo {
     /// 属性の並びを `Step.normal_speed` と変えてあるのは、変異の定義（`find`）が行で一意に当たるようにするためである。
     #[serde(skip_serializing_if = "is_false", default)]
     pub fast_forward: bool,
+    /// 次の周が始まる章の ID（語彙 v1.10。REVIEW-11）。最初の章は 1 周目で、ここに書かない。
+    /// 復習画面が周ごとに並べるために読む。空なら書き出さない（使わない教材の IR はバイト同一）。
+    #[serde(skip_serializing_if = "BTreeSet::is_empty", default)]
+    pub round_starts: BTreeSet<String>,
+    /// 学習目標の ID（`Step.lo`）ごとの短い名前（語彙 v1.10。REVIEW-11）。空なら書き出さない。
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
+    pub lo_titles: BTreeMap<String, String>,
 }
 
 /// 練習データの宣言。内容の木は [`Ir::fixture_docs`] に ID をキーとして載せる。
