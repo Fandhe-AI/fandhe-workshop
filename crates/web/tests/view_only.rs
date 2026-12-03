@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use fandhe_frontend_interactive::{Component, DirtyTracked};
 use fandhe_frontend_wasm_client::BoundValue;
+use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
@@ -24,6 +25,7 @@ use fandhe_workshop_core::{load_ir, Session, SessionState};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
+use fandhe_workshop_web::review_screen::VIEW_ONLY_NOTICE;
 
 fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -124,6 +126,65 @@ fn 読み込みで表示だけになると理由が出て_操作は何も変え�
     assert!(text.contains("content_major"));
     assert_eq!(h.model().session().unwrap().log().len(), installs_before);
     assert_frozen(&mut h);
+}
+
+/// 復習画面の HTML（閉じていれば中身が無い）。
+fn review_html(h: &EngineHost) -> String {
+    let html = render_component_html(h);
+    let from = html.find(r#"data-testid="review-screen""#).unwrap();
+    let to = html[from..].find("sh-panes").unwrap();
+    html[from..from + to].to_owned()
+}
+
+#[test]
+fn 前の版の記録を開くと_復習画面が知らせつきで開き_教材に戻って開き直せる() {
+    let mut h = host("1.0.0");
+    // 前の session の復習を開いたまま読み込んでも、読み込んだ記録の中身に替わる。
+    h.update(HostAction::ToggleReview);
+    assert!(!review_html(&h).contains(VIEW_ONLY_NOTICE));
+    let _ = h.open_history(&history("2.0.0"));
+    let opened = review_html(&h);
+    assert!(opened.contains(VIEW_ONLY_NOTICE));
+    assert!(opened.contains(r#"data-mode="view_only""#));
+    assert!(opened.contains(r#"data-testid="review-step""#));
+    assert!(h.dirty_fields().contains(&"review_screen"));
+    assert!(render_component_html(&h).contains("教材に戻る"));
+
+    let before = snapshot(&h);
+    for close in [HostAction::ToggleReview, act("esc", "Escape")] {
+        h.update(close);
+        assert!(!review_html(&h).contains(VIEW_ONLY_NOTICE));
+        h.update(HostAction::ToggleReview);
+        assert_eq!(review_html(&h), opened);
+    }
+    assert_eq!(snapshot(&h), before);
+
+    // 開ける履歴に替えると、知らせは残らない。
+    assert_eq!(h.open_history(&history("1.0.0")), ImportOutcome::Open);
+    h.update(HostAction::ToggleReview);
+    assert!(!review_html(&h).contains(VIEW_ONLY_NOTICE));
+}
+
+#[test]
+fn 起動時に前の版の記録があっても_復習画面が知らせつきで開く() {
+    let mut h = host("1.0.0");
+    h.boot(Some(&history("2.0.0")));
+    let html = review_html(&h);
+    assert!(html.contains(VIEW_ONLY_NOTICE));
+    assert!(html.contains(r#"data-testid="review-step""#));
+}
+
+#[test]
+fn 今の教材でたどり直した結果が記録と違うときは_知らせだけを出し中身を出さない() {
+    let mut v: serde_json::Value = serde_json::from_slice(&history("2.0.0")).unwrap();
+    v["snapshot"]["log"].as_array_mut().unwrap().pop();
+    let mut h = host("1.0.0");
+    let outcome = h.open_history(&serde_json::to_vec(&v).unwrap());
+    assert_eq!(outcome, ImportOutcome::ViewOnly(LoadReason::ContentMajor));
+    let html = review_html(&h);
+    assert!(html.contains(VIEW_ONLY_NOTICE));
+    assert!(html.contains("今の教材では、この記録の中身を表示できません。"));
+    assert!(!html.contains(r#"data-testid="review-step""#));
 }
 
 #[test]

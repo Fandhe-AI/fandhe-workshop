@@ -178,6 +178,9 @@ for (const csp of [true, false]) {
       await waitMounted(page);
       await settle(page);
       assert.equal((await state(page)).engine.viewOnly, 'content_major', '表示だけで開いた');
+      // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
+      await page.locator('[data-testid="review-toggle"]').click();
+      await settle(page);
       const base = { draft: await draftOf(page), count: await call(page, 'draftSetCount'), eng: JSON.stringify((await state(page)).engine) };
       await page.focus(INPUT);
       await page.keyboard.type('abc');

@@ -2,6 +2,7 @@
 //! 途中の開始で省略した Step は、題と「省略」の 1 行にする（REVIEW-12。#1108）。
 //!
 //! 周の始まりを書いた教材では、その上に学習目標ごと・周ごとのマークの表を置く（REVIEW-11。#1102）。
+//! 見るだけで開いた記録は、知らせをつけて同じ形で描く（[`view_only_review_screen`]。#1111）。
 //! 呼び出し元は `host::EngineHost` だけで、開いた時点の `review_content` の結果を受けて描く。点数・合否は出さない。
 //! 開く操作は、上部（[`ACTION_TOGGLE_REVIEW`]。`shell_frame::top_place_list`）と章の終わり（[`ACTION_REVIEW_CHAPTER`]。
 //! `next_chapter::next_chapter_list`）に置く。開く画面は同じで、教材の画面は `static/app.css` が隠す。
@@ -17,12 +18,13 @@ use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_replay::ReplayError;
 use fandhe_workshop_core::input::Input;
+use fandhe_workshop_core::instance::status_of;
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
 use fandhe_workshop_core::projection::ReviewChange;
 use fandhe_workshop_core::review_content::{ReviewInput, ReviewStep};
 use fandhe_workshop_core::review_rounds::{review_rounds, ReviewRound, ReviewRow};
 use fandhe_workshop_core::world::{Element, World};
-use fandhe_workshop_core::{step_status::StepStatus, Session};
+use fandhe_workshop_core::{step_status::StepStatus, Session, SessionState};
 
 use crate::a11y::ChangeMark;
 use crate::artifact_view::{declared_kinds, ViewKind};
@@ -63,6 +65,9 @@ pub const STEP_TESTID: &str = "review-step";
 /// 途中の開始で省略した Step 1 つの `data-testid`。
 pub const OMITTED_TESTID: &str = "review-omitted";
 
+/// 見るだけで開いた記録の復習画面に出し続ける知らせ（#1111）。
+pub const VIEW_ONLY_NOTICE: &str = "前の版の教材で作った記録です。見るだけで、続きはできません。";
+
 /// 復習画面の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const SCREEN_CLASS: &str = "sh-review";
 
@@ -74,6 +79,12 @@ pub const ROUNDS_TESTID: &str = "review-rounds";
 
 /// 周の数の属性。`static/app.css` が列の数として読む。
 pub const ROUNDS_ATTR: &str = "data-rounds";
+
+/// 描く元（教材と、記録を適用し直した状態）。見るだけの記録では `Session` を作らない。
+struct Source<'a> {
+    ir: &'a Ir,
+    state: &'a SessionState,
+}
 
 type Mark = (&'static str, &'static str);
 
@@ -189,8 +200,8 @@ fn is_drawable(kind: ViewKind, body: BodySource<'_>, c: &ReviewChange) -> bool {
         }
 }
 
-fn title_of<'a>(s: &'a Session, uid: &'a str) -> &'a str {
-    let node = s.ir().nodes.iter().find(|n| n.uid == uid);
+fn title_of<'a>(s: &'a Source<'_>, uid: &'a str) -> &'a str {
+    let node = s.ir.nodes.iter().find(|n| n.uid == uid);
     node.map_or(uid, |n| n.step.title.as_str())
 }
 
@@ -198,14 +209,14 @@ fn title_of<'a>(s: &'a Session, uid: &'a str) -> &'a str {
 type Item<'a> = (&'a str, Option<&'a ReviewStep>);
 
 /// 途中の開始で省略した Step か。
-fn is_omitted(s: &Session, uid: &StepUid) -> bool {
-    s.step_status(uid) == StepStatus::Skipped
+fn is_omitted(s: &Source<'_>, uid: &StepUid) -> bool {
+    status_of(s.ir, &s.state.run, uid) == StepStatus::Skipped
 }
 
 /// `steps` に、省略した Step を本来の順（教材の順で次に来る Step の前）で足した並び（REVIEW-12）。
-fn with_omitted<'a>(s: &'a Session, steps: &'a [ReviewStep]) -> Vec<Item<'a>> {
+fn with_omitted<'a>(s: &'a Source<'_>, steps: &'a [ReviewStep]) -> Vec<Item<'a>> {
     let touched: BTreeSet<_> = steps.iter().map(|x| &x.step).collect();
-    let nodes = &s.ir().nodes;
+    let nodes = &s.ir.nodes;
     let mut omitted = nodes
         .iter()
         .enumerate()
@@ -228,7 +239,7 @@ fn with_omitted<'a>(s: &'a Session, steps: &'a [ReviewStep]) -> Vec<Item<'a>> {
 }
 
 /// 省略した Step の 1 行。確認結果のマークは付けない。
-fn omitted_node(s: &Session, uid: &str, start: bool) -> Node {
+fn omitted_node(s: &Source<'_>, uid: &str, start: bool) -> Node {
     let word = el("small", vec![], vec![text("省略")]);
     el(
         "section",
@@ -241,13 +252,13 @@ fn omitted_node(s: &Session, uid: &str, start: bool) -> Node {
 }
 
 /// 左の変化の枠の中身。変わった行だけを「前」「後」の順に並べ、ビューで描けない変化は文字で続ける。
-fn change_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
-    let pane = read_left_pane(s.ir().pack.left_pane.as_ref()).unwrap_or_default();
-    let views = step_views(s.ir(), &step.step);
+fn change_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
+    let pane = read_left_pane(s.ir.pack.left_pane.as_ref()).unwrap_or_default();
+    let views = step_views(s.ir, &step.step);
     let declared = declared_kinds(&views);
-    let kind = default_view(pane.view_tabs, &declared, s.ir());
+    let kind = default_view(pane.view_tabs, &declared, s.ir);
     // `kind` は宣言の先頭の種類なので、本文も先頭の宣言から引く。宣言が無ければ、受講中と同じく本文は出ない。
-    let body = declared.first().map(|&(_, id)| (s.ir(), id));
+    let body = declared.first().map(|&(_, id)| (s.ir, id));
     let (mut drawn, worded): (Vec<_>, Vec<_>) = step
         .changes
         .iter()
@@ -294,9 +305,9 @@ fn frame(name: &str, mut lines: Vec<Node>, empty: &str) -> Node {
 }
 
 /// Step 1 つの題と 3 つの枠。
-fn step_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
+fn step_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
     let wanted: BTreeSet<u32> = step.inputs.iter().map(|i| i.event).collect();
-    let labels = ui_labels(s.log(), &wanted);
+    let labels = ui_labels(&s.state.log, &wanted);
     let inputs = step
         .inputs
         .iter()
@@ -310,7 +321,7 @@ fn step_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
     }
     let uid = step.step.0.as_str();
     let mut heading = vec![text(title_of(s, uid))];
-    if let Some((chapter, p)) = top_position(s.ir(), uid) {
+    if let Some((chapter, p)) = top_position(s.ir, uid) {
         heading.push(el("small", vec![], vec![text(position_label(&chapter, p))]));
     }
     vec![
@@ -327,7 +338,7 @@ fn step_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
     ]
 }
 
-fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
+fn step_node(s: &Source<'_>, step: &ReviewStep, start: bool) -> Node {
     el(
         "section",
         vec![
@@ -339,7 +350,7 @@ fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
 }
 
 /// 表のマーク 1 つ。数える確認が無い周は「記録なし」の文字にする。受講者が触れた Step があれば、押すとその中身が行の下に開く。
-fn round_node(s: &Session, steps: &[ReviewStep], name: &str, round: &ReviewRound) -> Node {
+fn round_node(s: &Source<'_>, steps: &[ReviewStep], name: &str, round: &ReviewRound) -> Node {
     let Some(outcome) = round.outcome else {
         let word = el("small", vec![], vec![text("記録なし")]);
         return el("span", vec![], vec![word]);
@@ -366,7 +377,7 @@ fn round_node(s: &Session, steps: &[ReviewStep], name: &str, round: &ReviewRound
 }
 
 /// 学習目標を行、周を列にした表（REVIEW-11）。
-fn rounds_table(s: &Session, steps: &[ReviewStep], rows: &[ReviewRow]) -> Node {
+fn rounds_table(s: &Source<'_>, steps: &[ReviewStep], rows: &[ReviewRow]) -> Node {
     let rounds = rows.first().map_or(0, |r| r.rounds.len());
     let mut head = vec![el("td", vec![], vec![])];
     head.extend((1..=rounds).map(|n| {
@@ -404,9 +415,9 @@ fn rounds_table(s: &Session, steps: &[ReviewStep], rows: &[ReviewRow]) -> Node {
 }
 
 /// 記録の始まりより前の章。記録の始まりは、ログの先頭の開始で決まる。
-fn earlier_chapters(s: &Session) -> BTreeSet<&str> {
-    let ir = s.ir();
-    let Some(Event::Begun { start, .. }) = s.log().first() else {
+fn earlier_chapters<'a>(s: &'a Source<'_>) -> BTreeSet<&'a str> {
+    let ir = s.ir;
+    let Some(Event::Begun { start, .. }) = s.state.log.first() else {
         return BTreeSet::new();
     };
     let began = ir.starts.iter().find(|x| &x.id == start);
@@ -421,9 +432,9 @@ fn earlier_chapters(s: &Session) -> BTreeSet<&str> {
 }
 
 /// 今の章の最初の項目の位置。
-fn chapter_start(s: &Session, items: &[Item<'_>]) -> Option<usize> {
-    let chapter = |uid: &str| top_position(s.ir(), uid).map(|(c, _)| c);
-    let now = chapter(&s.state().run.current.as_ref()?.0)?;
+fn chapter_start(s: &Source<'_>, items: &[Item<'_>]) -> Option<usize> {
+    let chapter = |uid: &str| top_position(s.ir, uid).map(|(c, _)| c);
+    let now = chapter(&s.state.run.current.as_ref()?.0)?;
     items
         .iter()
         .position(|(uid, _)| chapter(uid).as_ref() == Some(&now))
@@ -438,56 +449,88 @@ pub fn review_screen(
 ) -> Node {
     let mut items = Vec::new();
     if let (Some(s), Some(content)) = (session, content) {
-        let mut body = vec![el("h2", vec![], vec![text("復習")])];
-        match content {
-            Ok(steps) if !steps.is_empty() => {
-                let earlier = earlier_chapters(s);
-                if !earlier.is_empty() {
-                    body.push(el("p", vec![], vec![text("これより前の記録はありません")]));
-                }
-                let legend = el(
-                    "p",
-                    vec![("class", "sh-review-legend")],
-                    MARKS.into_iter().map(mark_node).collect(),
-                );
-                let rows = review_rounds(s.ir(), steps, |uid| {
-                    is_omitted(s, uid)
-                        || top_position(s.ir(), &uid.0)
-                            .is_some_and(|(c, _)| earlier.contains(c.as_str()))
-                });
-                body.push(if rows.is_empty() {
-                    legend
-                } else {
-                    let table = rounds_table(s, steps, &rows);
-                    el(
-                        "div",
-                        vec![("class", "sh-review-rounds")],
-                        vec![table, legend],
-                    )
-                });
-                let items = with_omitted(s, steps);
-                let start = from_chapter_end.then(|| chapter_start(s, &items)).flatten();
-                body.extend(items.iter().enumerate().map(|(i, &(uid, step))| {
-                    let start = start == Some(i);
-                    step.map_or_else(
-                        || omitted_node(s, uid, start),
-                        |step| step_node(s, step, start),
-                    )
-                }));
+        let s = &Source {
+            ir: s.ir(),
+            state: s.state(),
+        };
+        items.push(body_item(match content {
+            Ok(steps) if steps.is_empty() => {
+                message("まだ振り返る Step がありません。教材に戻って進めてください。")
             }
-            Ok(_) => body.push(el(
-                "p",
-                vec![],
-                vec![text(
-                    "まだ振り返る Step がありません。教材に戻って進めてください。",
-                )],
-            )),
-            Err(_) => body.push(el("p", vec![], vec![text("復習を表示できませんでした。")])),
-        }
-        // この項目がスクロールの入れ物になる。キーボードでも送れるように Tab で入れる。
-        let body = el("div", vec![("tabindex", "0")], body);
-        items.push(("body".to_owned(), body));
+            Ok(steps) => step_list(s, steps, from_chapter_end),
+            Err(_) => message("復習を表示できませんでした。"),
+        }));
     }
+    screen(items)
+}
+
+/// 見るだけで開いた記録の復習画面（#1111）。知らせはスクロールの外に置き、閉じる操作を持たない。
+/// `past` は、記録を今の教材でたどり直した状態と中身。記録の写しと一致しないときは `None` で、中身を出さない。
+pub fn view_only_review_screen(ir: &Ir, past: Option<(&SessionState, &Vec<ReviewStep>)>) -> Node {
+    let notice = el(
+        "p",
+        vec![("data-mode", "view_only")],
+        vec![text(VIEW_ONLY_NOTICE)],
+    );
+    let body = match past {
+        Some((_, steps)) if steps.is_empty() => message("振り返る Step がありません。"),
+        Some((state, steps)) => step_list(&Source { ir, state }, steps, false),
+        None => message("今の教材では、この記録の中身を表示できません。"),
+    };
+    screen(vec![("notice".to_owned(), notice), body_item(body)])
+}
+
+fn message(words: &str) -> Vec<Node> {
+    vec![el("p", vec![], vec![text(words)])]
+}
+
+/// 周ごとの表・凡例と、Step の枠の並び。
+fn step_list(s: &Source<'_>, steps: &[ReviewStep], from_chapter_end: bool) -> Vec<Node> {
+    let mut body = Vec::new();
+    let earlier = earlier_chapters(s);
+    if !earlier.is_empty() {
+        body.push(el("p", vec![], vec![text("これより前の記録はありません")]));
+    }
+    let legend = el(
+        "p",
+        vec![("class", "sh-review-legend")],
+        MARKS.into_iter().map(mark_node).collect(),
+    );
+    let rows = review_rounds(s.ir, steps, |uid| {
+        is_omitted(s, uid)
+            || top_position(s.ir, &uid.0).is_some_and(|(c, _)| earlier.contains(c.as_str()))
+    });
+    body.push(if rows.is_empty() {
+        legend
+    } else {
+        let table = rounds_table(s, steps, &rows);
+        el(
+            "div",
+            vec![("class", "sh-review-rounds")],
+            vec![table, legend],
+        )
+    });
+    let items = with_omitted(s, steps);
+    let start = from_chapter_end.then(|| chapter_start(s, &items)).flatten();
+    body.extend(items.iter().enumerate().map(|(i, &(uid, step))| {
+        let start = start == Some(i);
+        step.map_or_else(
+            || omitted_node(s, uid, start),
+            |step| step_node(s, step, start),
+        )
+    }));
+    body
+}
+
+/// 復習の中身の項目。この項目がスクロールの入れ物になる。キーボードでも送れるように Tab で入れる。
+fn body_item(content: Vec<Node>) -> (String, Node) {
+    let mut body = vec![el("h2", vec![], vec![text("復習")])];
+    body.extend(content);
+    let body = el("div", vec![("tabindex", "0")], body);
+    ("body".to_owned(), body)
+}
+
+fn screen(items: Vec<(String, Node)>) -> Node {
     keyed_view_or_notice(
         "div",
         vec![("data-testid", SCREEN_TESTID), ("class", SCREEN_CLASS)],

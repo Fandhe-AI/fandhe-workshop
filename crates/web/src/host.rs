@@ -78,9 +78,11 @@ use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_boot::{boot_session, BootOutcome};
 use fandhe_workshop_core::history_export::{bytes_include_unsent_draft, export_bytes};
 use fandhe_workshop_core::history_limit;
-use fandhe_workshop_core::history_load::load_session;
+use fandhe_workshop_core::history_load::{
+    load_session, parse_history_envelope, parse_history_json,
+};
 use fandhe_workshop_core::history_open::OpeningCaps;
-use fandhe_workshop_core::history_replay::ReplayError;
+use fandhe_workshop_core::history_replay::{verify_envelope_upgrading, ReplayError};
 use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::ir_load::IrLoadError;
 use fandhe_workshop_core::learner_os::LearnerOs;
@@ -117,7 +119,9 @@ use crate::live_region::{LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use crate::next_chapter::{chapter_end, next_chapter_list, ChapterEnd, NEXT_CHAPTER_FIELD};
 use crate::parts::{FieldKind, PartKind, PartRegistry};
 use crate::profile::{InputField, LeftPane};
-use crate::review_screen::{review_screen, REVIEW_SCREEN_FIELD};
+use crate::review_screen::{
+    review_screen, view_only_review_screen, REVIEW_SCREEN_FIELD, VIEW_ONLY_NOTICE,
+};
 use crate::secret_notice::{unacknowledged, SECRET_CHOICE_FIELD, SECRET_NOTICE_FIELD};
 use crate::shell_frame::TOP_PLACE_FIELD;
 use crate::shell_frame::{
@@ -663,6 +667,22 @@ fn read_input_field(session: &Session) -> InputField {
     }
 }
 
+/// 見るだけで開いた記録を、今の教材でたどり直した状態と復習の中身。記録の写しと一致しないときは、違う中身を見せないために `None`。
+/// `bytes` は読み込みの判定（大きさ・入れ子・件数）を通ったもの。
+fn past_review(
+    ir: &Ir,
+    initial: &SessionState,
+    bytes: &[u8],
+) -> Option<(SessionState, Vec<ReviewStep>)> {
+    let env = parse_history_json(bytes)
+        .and_then(parse_history_envelope)
+        .ok()?;
+    let (state, filled) = verify_envelope_upgrading(ir, initial.clone(), &env).ok()?;
+    let ops = filled.as_deref().unwrap_or(&env.ops);
+    let steps = review_content(ir, initial.clone(), ops).ok()?;
+    Some((state, steps))
+}
+
 /// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
 fn world_diff(a: &World, b: &World) -> usize {
     a.keys()
@@ -1045,6 +1065,8 @@ pub struct EngineHost {
     initial: Option<SessionState>,
     /// 復習画面の中身。開いた時点で 1 回だけ導き、閉じている間は `None`。
     review: Option<Result<Vec<ReviewStep>, ReplayError>>,
+    /// 見るだけで開いた記録を今の教材でたどり直した状態。復習の中身を描くためだけに持ち、`Session` にしない（#1111）。
+    past_state: Option<SessionState>,
     /// 復習画面を章の終わりのボタンで開いたか。
     review_from_chapter_end: bool,
     /// 直近に `ops` へ記録した下書き。入力欄の値がこれと違うときだけ、下書きを記録する（未操作の入力欄は記録しない）。
@@ -1179,6 +1201,7 @@ impl EngineHost {
             command_prefix: None,
             initial: None,
             review: None,
+            past_state: None,
             review_from_chapter_end: false,
             draft_recorded: String::new(),
             save_blocked: false,
@@ -1363,6 +1386,7 @@ impl EngineHost {
             command_prefix: d.command_prefix,
             initial,
             review: None,
+            past_state: None,
             review_from_chapter_end: false,
             draft_recorded: String::new(),
             save_blocked: false,
@@ -3103,13 +3127,18 @@ impl EngineHost {
         self.model.view_only = Some(code);
         // 「入力欄に入れる」ボタンも表示だけの間は出さない。
         self.mark_insert_change(insert_before);
-        // 復習は表示だけの間は出さない。`update` を経由しない切り替えでも、出ていた画面とボタンを消す。
-        self.close_review();
-        if !self.dirty.contains(&TOP_PLACE_FIELD.name) {
-            self.dirty.push(TOP_PLACE_FIELD.name);
+        // 理由の欄は教材の画面ごと隠れるので、知らせは読み上げ用の欄からも伝える。
+        self.live_response.1 = VIEW_ONLY_NOTICE.to_owned();
+        for name in [TOP_PLACE_FIELD.name, LIVE_RESPONSE_FIELD.name] {
+            if !self.dirty.contains(&name) {
+                self.dirty.push(name);
+            }
         }
         self.view_only_has_draft = bytes_include_unsent_draft(&bytes);
         self.view_only_bytes = Some(bytes);
+        // 開いた記録は復習画面で見せる。`update` を経由しない切り替えでも、前の記録の復習が残らないように開き直す（#1111）。
+        self.review_from_chapter_end = false;
+        self.open_review();
         self.clear_export_result();
         // 保持中の警告・破棄要求・予約済みの検出と保存は、表示だけの間に状態・ログを差し替えさせない（`install_recorded` と同じ世代の進め方）。
         self.set_secret_warning(Vec::new());
@@ -3155,11 +3184,7 @@ impl EngineHost {
             .current
             .as_ref()
             .and_then(|uid| crate::top_position::top_position(ir, &uid.0));
-        let review = self
-            .model
-            .view_only
-            .is_none()
-            .then_some(self.review.is_some());
+        let review = Some(self.review.is_some());
         Some((ir.pack.title.clone(), ir.pack.id.clone(), pos, review))
     }
 
@@ -3170,12 +3195,20 @@ impl EngineHost {
             return;
         };
         let ir = rec.session().ir();
-        self.review = Some(review_content(ir, initial.clone(), rec.ops()));
+        self.review = Some(match self.view_only_bytes.as_deref() {
+            None => review_content(ir, initial.clone(), rec.ops()),
+            Some(bytes) => {
+                let (state, steps) = past_review(ir, initial, bytes).unzip();
+                self.past_state = state;
+                Ok(steps.unwrap_or_default())
+            }
+        });
         self.dirty.push(REVIEW_SCREEN_FIELD.name);
     }
 
     /// 復習画面を閉じる。閉じているときは何もしない。
     fn close_review(&mut self) {
+        self.past_state = None;
         if self.review.take().is_some() {
             self.dirty.push(REVIEW_SCREEN_FIELD.name);
         }
@@ -3689,6 +3722,8 @@ impl Component for EngineHost {
                 | HostAction::SetWide(_)
                 | HostAction::DismissNotice(_)
                 | HostAction::PaneKey(_)
+                // 復習画面の開閉は表示だけを変える。Esc は復習を閉じるときだけ通す（#1111）。
+                | HostAction::ToggleReview
                 // 書き出しは読み込んだバイト列そのものを返す（状態を変えない）。読み込みは表示だけから出る経路（TASK-531 1/2）。
                 | HostAction::ExportHistory
                 | HostAction::ImportHistory(_)
@@ -3698,6 +3733,7 @@ impl Component for EngineHost {
                 // （処理は案内があるときだけ動く。`discard_and_start`）。
                 | HostAction::DiscardAndStart
                 | HostAction::Input(HelloAction::SetOs(_)) => true,
+                HostAction::Input(HelloAction::Esc) => self.review.is_some(),
                 #[cfg(feature = "test-hooks")]
                 HostAction::Input(HelloAction::KeydownProbe)
                 | HostAction::OpenHistory(_)
@@ -4141,11 +4177,12 @@ impl Component for EngineHost {
             ),
             history_ops(shown.as_ref()),
             // 復習画面は tablist・panes より前に置く（開いている間、後ろの 2 つを CSS が隠す）。
-            review_screen(
-                self.model.session(),
-                self.review.as_ref(),
-                self.review_from_chapter_end,
-            ),
+            match (self.model.session(), self.review.as_ref()) {
+                (Some(s), Some(Ok(steps))) if self.model.view_only.is_some() => {
+                    view_only_review_screen(s.ir(), self.past_state.as_ref().zip(Some(steps)))
+                }
+                (s, review) => review_screen(s, review, self.review_from_chapter_end),
+            },
             tablist,
             panes,
         ];

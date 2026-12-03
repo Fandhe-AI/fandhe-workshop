@@ -79,6 +79,18 @@ async function sendRaw(page, op) {
 const fingerprint = (e) => JSON.stringify({ s: e.stateWithoutLog, l: e.log, g: e.generation, c: e.current });
 
 // 4 種の操作を送り、どれも状態・ログ・世代を変えず、入力欄の値が空のままであることを確かめる。
+// 表示だけで開くと、知らせつきの復習画面がすぐ開く（#1111）。「教材に戻る」で教材の画面に戻る。
+async function assertReviewThenBack(page, label) {
+  const notice = page.locator('[data-testid="review-screen"] [data-mode="view_only"]');
+  assert.equal(await notice.isVisible(), true, `${label}: the review screen opens with the notice`);
+  assert.equal(await notice.textContent(), '前の版の教材で作った記録です。見るだけで、続きはできません。', `${label}: notice text`);
+  assert.equal(await page.locator(INPUT).isVisible(), false, `${label}: the workshop screen is hidden`);
+  await page.locator('[data-testid="review-toggle"]').click();
+  await settle(page);
+  assert.equal(await notice.count(), 0, `${label}: back to the workshop screen`);
+  assert.equal(await page.locator(INPUT).isVisible(), true, `${label}: the workshop screen is shown`);
+}
+
 async function assertFrozen(page, label) {
   const before = fingerprint(await engine(page));
   const step = async (name, fn) => {
@@ -139,6 +151,7 @@ for (const csp of [true, false]) {
       assert.equal(e.viewOnly, e.lastImport.reason, 'viewOnly is the import reason');
       assert.equal(e.installCount, installBefore, 'no environment was built');
       await assertNoticeShown(page, 'load');
+      await assertReviewThenBack(page, 'load');
       await assertFrozen(page, 'load');
       assertQuiet(opened.rec, 'load');
       await opened.context.close();
@@ -169,6 +182,7 @@ for (const csp of [true, false]) {
       assert.equal(e.bootKind, 'not_opened', 'boot did not open the history');
       assert.equal(e.viewOnly, 'content_major');
       await assertNoticeShown(page, 'boot');
+      await assertReviewThenBack(page, 'boot');
       await assertFrozen(page, 'boot');
 
       await call(page, 'storageOpen');

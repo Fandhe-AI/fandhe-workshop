@@ -370,6 +370,23 @@ test('復元の前後で復習が一致する（#1120・#1121）', { timeout: 30
           await restore(other);
           assert.deepEqual(await readReview(other), back, '再読み込みを挟まない復帰との一致');
         });
+
+        // 教材の主版だけが違う記録は見るだけになり、知らせの下に同じ中身がすぐ出る（#1111）。
+        const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+        old.versions.content = `${Number(old.versions.content.split('.')[0]) + 1}.0.0`;
+        fs.writeFileSync(file, JSON.stringify(old));
+        await open('/old-record/', async (other) => {
+          await other.locator('[data-testid="shell-import"] input[type="file"]').setInputFiles(file);
+          await other.getByText('前の版の教材で作った記録です。見るだけで、続きはできません。').first().waitFor();
+          const html = await other.locator('[data-testid="review-screen"]').innerHTML();
+          assert.equal(html.slice(html.indexOf('</p>') + 4), ahead.html, '見るだけの記録の中身');
+          await injectAxe(other);
+          for (const width of [360, 1280]) {
+            await other.setViewportSize({ width, height: 800 });
+            assert.deepEqual((await runAxe(other)).violations, [], `見るだけの記録 ${width}px`);
+            assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px で横スクロールが無い`);
+          }
+        });
       });
     });
   } finally {

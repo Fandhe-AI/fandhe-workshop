@@ -173,17 +173,23 @@ fn a_same_version_open_marks_the_notice_list_dirty_so_the_dom_drops_it() {
 }
 
 #[test]
-fn opening_a_history_closes_the_review_screen() {
-    for (version, shows_toggle) in [("1.0.0", true), ("2.0.0", false)] {
+fn opening_a_history_replaces_the_review_screen() {
+    // 開ける履歴では閉じる。表示だけの履歴では、その記録の復習に開き直す（#1111）。
+    for (version, reopens) in [("1.0.0", false), ("2.0.0", true)] {
         let mut h = host("1.0.0");
         h.update(HostAction::ToggleReview);
         assert!(!children(all(&h.view(), "review-screen")[0]).is_empty());
         h.open_history(&history(version));
-        assert!(children(all(&h.view(), "review-screen")[0]).is_empty());
+        let view = h.view();
+        let review = all(&view, "review-screen")[0];
+        assert_eq!(!children(review).is_empty(), reopens, "{version}");
+        assert_eq!(
+            format!("{review:?}").contains("view_only"),
+            reopens,
+            "{version}"
+        );
         assert!(h.dirty_fields().contains(&"review_screen"));
-        // 表示だけの履歴では開くボタンも出さない。
-        let toggles = all(&h.view(), "review-toggle").len();
-        assert_eq!(toggles, usize::from(shows_toggle), "{version}");
+        assert_eq!(all(&view, "review-toggle").len(), 1, "{version}");
     }
 }
 
@@ -196,11 +202,13 @@ fn a_closed_open_does_not_touch_the_notice() {
         ImportOutcome::ViewOnly(_)
     ));
     assert_eq!(items(&h), 0);
-    // 表示だけの理由の欄（VER-8）と、出ていた復習・保存・ヒント・早送りのボタンの取り下げだけが動く。枠の通知・ログ・状態は変えない（SAVE-19）。
+    // 表示だけの理由の欄（VER-8）と、復習画面と読み上げ用の知らせ（#1111）、出ていた保存・ヒント・早送りのボタンの取り下げだけが動く。枠の通知・ログ・状態は変えない（SAVE-19）。
     assert_eq!(
         h.dirty_fields(),
         vec![
             "top_place",
+            "live_response",
+            "review_screen",
             "view_only_notice",
             "checkpoint_ops",
             "hint_ops",
