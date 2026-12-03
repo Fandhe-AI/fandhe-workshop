@@ -228,7 +228,7 @@ gate_case() {
   local desc="$1" want="$2" warn="$3" res="${TMP}/gate-res.json" rc=0 has=no
   measure_result_json "${COMMIT}" "${FEATURES}" "${EXTRA_DIRECT}" "$4" >"${res}"
   "${GATE}" --result "${res}" >/dev/null 2>"${TMP}/gate.err" || rc=$?
-  if grep -q '^::warning title=first paint over 3 s' "${TMP}/gate.err"; then has=yes; fi
+  if grep -q '^::warning title=first paint over 3 s (guide only)::' "${TMP}/gate.err"; then has=yes; fi
   if [ "${rc}" -eq "${want}" ] && [ "${has}" = "${warn}" ]; then pass "(i) ${desc}"; else fail "(i) ${desc} (rc ${rc}, warning ${has})"; fi
 }
 gate_case "within 3 s exits 0 without a warning" 0 no "${TMP}/d-ok.json"

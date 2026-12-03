@@ -18,6 +18,8 @@ source "${DIR}/lib.sh"
 source "${ROOT_DIR}/tools/measure/lib.sh"
 
 require_cmd jq
+require_cmd mktemp
+require_cmd rm
 
 usage() {
   echo "usage: $(basename "$0") [--result <json-file>]" >&2
@@ -51,7 +53,8 @@ cat "${RESULT_FILE}"
 SUMMARY="$(jq -r '"operable median \(.measurements[] | select(.name == "first_paint_direct_operable_median") | .value / 1000) ms / max \(.measurements[] | select(.name == "first_paint_direct_operable_max") | .value / 1000) ms (guide 3000 ms) / commit \(.baseline.commit.sha) / wasm-opt applied: \(.baseline.wasm_opt.applied)"' "${RESULT_FILE}")"
 if [ "${VERDICT}" -eq 3 ]; then
   # 目安の超過。失敗にしない（必須にするかは人が決める。docs/measurement.md §9）。
-  echo "::warning title=first paint over 3 s (guide, not required)::${SUMMARY}" >&2
+  # title にカンマを入れない（GitHub Actions が属性の区切りとして読み、題が途中で切れる）。
+  echo "::warning title=first paint over 3 s (guide only)::${SUMMARY}" >&2
 else
   log "first paint within 3 s: ${SUMMARY}"
 fi
