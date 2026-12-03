@@ -1,7 +1,8 @@
 //! 復習画面（REVIEW-13。#1096）。受講者が触れた Step ごとに、入力・左の変化・確認結果の 3 つの枠を並べる。
 //!
 //! 呼び出し元は `host::EngineHost` だけで、開いた時点の `review_content` の結果を受けて描く。点数・合否は出さない。
-//! 開く操作（[`ACTION_TOGGLE_REVIEW`]）は `shell_frame::top_place_list` が上部に置き、教材の画面は `static/app.css` が隠す。
+//! 開く操作は、上部（[`ACTION_TOGGLE_REVIEW`]。`shell_frame::top_place_list`）と章の終わり（[`ACTION_REVIEW_CHAPTER`]。
+//! `next_chapter::next_chapter_list`）に置く。開く画面は同じで、教材の画面は `static/app.css` が隠す。
 //! 教材・受講者の文字列は未信頼の値なので、文字ノードにだけ入れる（SAFE-11）。
 
 use std::collections::BTreeSet;
@@ -26,6 +27,15 @@ use crate::top_position::top_position;
 /// 復習画面の開閉の action の名前。payload は空だけを受ける。
 pub const ACTION_TOGGLE_REVIEW: &str = "toggle-review";
 
+/// 章の終わりから復習画面を開く action の名前。payload は空だけを受ける。
+pub const ACTION_REVIEW_CHAPTER: &str = "review-chapter";
+
+/// 章の終わりのボタンの `data-testid`（0 か 1 個）。
+pub const REVIEW_CHAPTER_TESTID: &str = "review-chapter";
+
+/// 章の終わりのボタンの文言。
+pub const REVIEW_CHAPTER_LABEL: &str = "この章を振り返る";
+
 /// 復習画面の keyed list の field。閉じている間は項目 0 件で描く。
 pub const REVIEW_SCREEN_FIELD: PartField = PartField {
     name: "review_screen",
@@ -40,6 +50,9 @@ pub const STEP_TESTID: &str = "review-step";
 
 /// 復習画面の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const SCREEN_CLASS: &str = "sh-review";
+
+/// 開いたときに見せ始める Step の CSS クラス（`scroll-initial-target`）。`static/app.css` の同名のクラスと一致させる。
+pub const START_CLASS: &str = "sh-review-start";
 
 /// 確認結果のマークと読み。一覧（凡例）もこの順に出す。
 const MARKS: [(&str, &str); 4] = [
@@ -76,7 +89,7 @@ fn input_text(i: &ReviewInput, ui_label: Option<&str>) -> Option<String> {
     let named = |id: &str| i.label.clone().unwrap_or_else(|| id.to_owned());
     Some(match &i.input {
         Input::Command(s) | Input::Text(s) => s.clone(),
-        Input::Choice(id) => named(id),
+        Input::Choice(id) => format!("選んだ答え: {}", named(id)),
         Input::Ui { path, .. } => format!("{UI_PREFIX}{}", ui_label.unwrap_or(path)),
         Input::Approval { decision, target } => match target {
             Some(t) => format!("{}（{}）", decision_word(*decision), named(t)),
@@ -124,7 +137,7 @@ fn frame(name: &str, mut lines: Vec<Node>, empty: &str) -> Node {
     el("div", vec![], children)
 }
 
-fn step_node(s: &Session, step: &ReviewStep) -> Node {
+fn step_node(s: &Session, step: &ReviewStep, start: bool) -> Node {
     let wanted: BTreeSet<u32> = step.inputs.iter().map(|i| i.event).collect();
     let labels = ui_labels(s.log(), &wanted);
     let inputs = step
@@ -152,7 +165,10 @@ fn step_node(s: &Session, step: &ReviewStep) -> Node {
     }
     el(
         "section",
-        vec![("data-testid", STEP_TESTID)],
+        vec![
+            ("data-testid", STEP_TESTID),
+            ("class", if start { START_CLASS } else { "" }),
+        ],
         vec![
             el("h3", vec![], heading),
             el(
@@ -168,10 +184,21 @@ fn step_node(s: &Session, step: &ReviewStep) -> Node {
     )
 }
 
+/// 今の章の最初の項目の位置。
+fn chapter_start(s: &Session, steps: &[ReviewStep]) -> Option<usize> {
+    let chapter = |uid: &str| top_position(s.ir(), uid).map(|(c, _)| c);
+    let now = chapter(&s.state().run.current.as_ref()?.0)?;
+    steps
+        .iter()
+        .position(|x| chapter(&x.step.0).as_ref() == Some(&now))
+}
+
 /// 復習画面。`content` が `None`（閉じている）なら項目 0 件の入れ物だけを描く。
+/// `from_chapter_end` なら、今の章の最初の Step が見える位置から始める。
 pub fn review_screen(
     session: Option<&Session>,
     content: Option<&Result<Vec<ReviewStep>, ReplayError>>,
+    from_chapter_end: bool,
 ) -> Node {
     let mut items = Vec::new();
     if let (Some(s), Some(content)) = (session, content) {
@@ -183,7 +210,13 @@ pub fn review_screen(
                     vec![("class", "sh-review-legend")],
                     MARKS.into_iter().map(mark_node).collect(),
                 ));
-                body.extend(steps.iter().map(|step| step_node(s, step)));
+                let start = from_chapter_end.then(|| chapter_start(s, steps)).flatten();
+                body.extend(
+                    steps
+                        .iter()
+                        .enumerate()
+                        .map(|(i, step)| step_node(s, step, start == Some(i))),
+                );
             }
             Ok(_) => body.push(el(
                 "p",
