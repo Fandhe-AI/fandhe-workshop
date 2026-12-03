@@ -218,7 +218,7 @@ test('LR5 カード: 黒丸が無く、印の無い行は空の印の行が出�
 const STRIPS = {
   docWrap: [/\[data-view="document"\] > li\[data-kind="item"\] \{ flex-wrap: wrap; \}\n/g, 'doc'],
   docDetail: [/\.dr-detail \{ flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; \}\n/g, 'doc'],
-  cardBullet: [/\[data-view="card_list"\] > li\[data-kind="card"\] \{ list-style: none; \}\n/g, 'card'],
+  cardBullet: [/\[data-testid="view-list"\] \{ padding: 0; list-style: none; \}\n/g, 'card'],
   cardMark: [/\[data-view="card_list"\] > li\[data-kind="card"\]\[data-mark=""\] > \.mk-glyph,\n\[data-view="card_list"\] > li\[data-kind="card"\]\[data-mark=""\] > \.mk-text \{ display: none; \}\n/g, 'card'],
 };
 
