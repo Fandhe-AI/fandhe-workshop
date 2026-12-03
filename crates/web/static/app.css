@@ -79,11 +79,11 @@
 
 /* 印の色。意味は記号と文字でも伝えるため、色だけに頼らない。 */
 [data-mark="add"] {
-  background: var(--add);
+  background: var(--marked);
 }
 
 [data-mark="remove"] {
-  background: var(--remove);
+  background: var(--marked);
   text-decoration: line-through;
 }
 
@@ -96,12 +96,12 @@
 }
 
 [data-mark="change"] {
-  background: var(--change);
+  background: var(--marked);
 }
 
 /* 印の行は地が明るいため、中の補いの文字と枠を本文の色に上げる（文字 4.5:1、枠 3:1）。 */
-:is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) { --sub: var(--ink); --edge: var(--ink); --dot: var(--mark); }
-:is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) > :is(.mk-glyph, .mk-text) { color: var(--mark); font-weight: bold; }
+:is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) { --sub: var(--ink); --edge: var(--ink); --dot: var(--head); }
+:is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) > :is(.mk-glyph, .mk-text) { color: var(--head); font-weight: bold; }
 
 /* アプリのデモ (a)（TASK-479 1/2）。タブの項目（li）を横に並べる。data-kind は
   crates/web/src/app_demo_view.rs が marked_item で li に付ける。領域ごとの配置（ART-23）は扱わず、色は足さない（TASK-490）。 */
@@ -211,7 +211,7 @@
   display: inline-block;
   padding: 0 0.5rem;
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: 4px;
   color: var(--sub);
   font-size: 0.75rem;
   line-height: 1.5rem;
@@ -331,64 +331,62 @@ input:not([type="hidden"]),
 /* 区画の境目・部品のまとまり・フォーカスの位置を見分けられるようにする。DOM の順番は変えない（見た目の順と Tab の順を
   揃えたままにする）。アニメーションと transition は足さない（A11Y-11）。
   色は下の :root の変数にだけ書き、ほかの規則は変数を使う（配色の変更は :root の値の差し替えだけで済む）。文字と背景の組は
-  contrast.test.mjs の PAIRS に変数の名前で載せる。水色（--accent）は「いまやること」と送信だけ、
-  さくら色（--mark）は変化の印と入力の目印だけに使う。暗い版だけで、明るい版は無い。
-  書体は OS に入っているものの並びだけで、外部の書体は読まない。 */
+  contrast.test.mjs の PAIRS に変数の名前で載せる。青（--accent）で大きく塗るのは届いた結果のカードだけで、ほかは送信に使う。
+  オレンジ（--alert）は処理中の停止と注意の点に使う。暗い版だけで、明るい版は無い。
+  見出しの書体だけを配信物に同梱し（fonts/。ライセンスは同じ場所の OFL.txt）、外部の書体は読まない。 */
+@font-face {
+  font-family: "Zen Kaku Gothic New";
+  font-weight: 900;
+  font-display: swap;
+  src: url("./fonts/ZenKakuGothicNew-Black.ttf");
+}
 :root {
   color-scheme: dark;
   /* 地と面 */
-  --paper: #0c0e12;
-  --surface: #171a20;
-  --card: #171a20;
-  --code-bg: #282c35;
+  --paper: #0a0b0d;
+  --surface: #17191d;
+  --card: #1b1e24;
+  --marked: #202328;
+  --code-bg: #24272d;
+  --term: #000000;
   /* 文字と線 */
-  --ink: #e0e3e8;
-  --head: #fbf8f0;
-  --sub: #a8adb8;
-  --line: #2b303a;
-  --edge: #697183;
-  /* いまやること・次の操作 */
-  --accent: #8fc2ff;
-  --on-accent: #0b1a2e;
+  --ink: #d4d7dd;
+  --head: #ffffff;
+  --sub: #a3a8b1;
+  --line: #34383f;
+  --edge: #6d737e;
+  /* 届いた結果・送信 */
+  --accent: #0069e8;
+  --on-accent: #ffffff;
+  /* 処理中の停止・注意 */
+  --alert: #ff7a1a;
+  --on-alert: #000000;
   /* 選んでいる札 */
-  --sel: #f5efe4;
-  --on-sel: #1a2230;
-  /* 変化の印 */
-  --mark: #ffb9d0;
-  --add: #1d4272;
-  --remove: #5c2740;
-  --change: #454a58;
-  /* 状態の点 */
-  --warn: #ffb27a;
-  --danger: #ff9d9d;
-  /* 入力欄 */
-  --term: #0c0e12;
-  --term-line: #3a404d;
+  --sel: #ffffff;
+  --on-sel: #000000;
 
-  --sans: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", system-ui, sans-serif;
-  --head-font: Rockwell, "Tsukushi A Round Gothic", var(--sans);
+  --sans: "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic", sans-serif;
+  --head-font: "Zen Kaku Gothic New", var(--sans);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 body { margin: 0; font-family: var(--sans); line-height: 1.6; background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; }
 [data-testid="workshop-root"] { box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 0.5rem 0.5rem 2rem; }
-.sh-title, .sh-step .sh-step-title, [data-testid="step-body"] :is(h1, h2), [data-testid="part-review-heading"], .sh-review :is(h2, h3) {
-  color: var(--head);
-  font-family: var(--head-font);
-}
+.sh-title, .sh-step .sh-step-title, [data-testid="step-body"] :is(h1, h2), [data-testid="part-review-heading"], .sh-review :is(h2, h3) { color: var(--head); }
+.sh-step .sh-step-title, .sh-review > * > h2 { font-family: var(--head-font); font-weight: 900; }
 
-/* 焦点の輪は本文の文字の色で 1 つにそろえる（塗りの送信や暗い入力欄でも、輪の外側の地の上で見える）。 */
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* 焦点の輪は白で 1 つにそろえる（塗りの送信や暗い入力欄でも、輪の外側の地の上で見える）。 */
+:focus-visible { outline: 3px solid var(--head); outline-offset: 2px; }
 a { color: var(--sel); }
 
 /* 入力の部品の色は OS の既定に任せず、文字と背景の組を OS で変えない。 */
-select, [data-view="app_demo"] input { border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--term); color: var(--ink); font: inherit; }
+select, [data-view="app_demo"] input { border: 1px solid var(--edge); border-radius: 6px; background: var(--term); color: var(--ink); font: inherit; }
 select { padding: 0.1rem 0.25rem; background: var(--surface); }
 ::placeholder { color: var(--sub); }
 
 button {
   padding: 0.2rem 0.75rem;
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -404,7 +402,7 @@ button {
 .sh-history { padding: 0.25rem 0 0.5rem; color: var(--sub); }
 .sh-top { font-size: 0.875rem; }
 .sh-history { font-size: 0.8125rem; }
-.sh-title { color: var(--ink); font-weight: bold; }
+.sh-title { font-weight: bold; }
 .sh-mock { letter-spacing: 0.08em; }
 /* 上部の位置（章・Step）は補いの色にし、教材名より一段下げる。ヒントは選んでいる札と同じ色の枠の文字にする（塗りは送信だけ）。 */
 .sh-position, [data-testid="hint-status"] { color: var(--sub); }
@@ -438,13 +436,47 @@ button {
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }
 [data-testid="review-toggle"] { margin-left: 0.75rem; padding: 0 0.5rem; color: var(--sub); }
-.sh-review > * > h2, .sh-review section > h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
-.sh-review section > h3 { font-size: 1rem; }
+.sh-review > * > h2, .sh-review h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
+.sh-review h3 { font-size: 1rem; }
 .sh-review small, .sh-review dt, .sh-review-legend { color: var(--sub); font-size: 0.875rem; font-weight: normal; }
 .sh-review h3 small { margin-left: 0.75rem; }
 .sh-review-legend { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }
-.sh-review-mark span { margin-right: 0.375rem; }
-.sh-review section { margin-top: 0.75rem; padding: 0.5rem 1rem 1rem; border-radius: 1.25rem; background: var(--surface); }
+.sh-review-mark { display: inline-flex; align-items: center; gap: 0.375rem; }
+/* 確認結果のマーク。絵はここだけに置く。花だけ塗り、丸と三角は線、未回答は点線の丸。 */
+[class^="sh-mark-"] { flex: none; width: 1.625rem; aspect-ratio: 1; background: linear-gradient(var(--c) 0 0); }
+.sh-mark-flower {
+  --c: var(--accent);
+  clip-path: shape(evenodd from 35.9% 25.6%, arc to 64.1% 25.6% of 14.25% cw, arc to 78.2% 50% of 14.25% cw, arc to 64.1% 74.4% of 14.25% cw, arc to 35.9% 74.4% of 14.25% cw, arc to 21.8% 50% of 14.25% cw, arc to 35.9% 25.6% of 14.25% cw, close, move to 40.75% 50%, arc to 59.25% 50% of 9.25%, arc to 40.75% 50% of 9.25%);
+}
+.sh-mark-circle { --c: var(--accent); mask: radial-gradient(closest-side, #0000 51%, #000 54% 68%, #0000 71%); }
+.sh-mark-triangle {
+  --c: var(--head);
+  clip-path: shape(evenodd from 53.8% 21.5%, line to 82.5% 70.3%, arc to 78.8% 76.9% of 4.4% cw, line to 21.2% 76.9%, arc to 17.5% 70.3% of 4.4% cw, line to 46.2% 21.5%, arc to 53.8% 21.5% of 4.4% cw, close, move to 50% 32.4%, line to 71.1% 68.1%, line to 28.9% 68.1%);
+}
+.sh-mark-dots { --c: var(--sub); mask: radial-gradient(closest-side, #0000 56%, #000 58% 67%, #0000 69%) intersect, repeating-conic-gradient(#000 0 9deg, #0000 10deg 24deg); }
+@media (forced-colors: active) {
+  [class^="sh-mark-"] { --c: CanvasText; forced-color-adjust: none; }
+}
+/* 周ごとの表（#1102）。周の数は review_screen.rs の ROUNDS_ATTR を読む。押して開いた中身は、その行の下に全幅で出す。 */
+.sh-review-rounds { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem 3.5rem; }
+.sh-review-rounds > * { margin-top: 0.5rem; }
+.sh-review-rounds > .sh-review-legend { display: grid; }
+.sh-review table { --k: attr(data-rounds type(<integer>), 1); display: block; flex: 1 1 18rem; min-width: 0; max-width: calc(14rem + 4.375rem * var(--k)); }
+.sh-review :is(thead, tbody) { display: block; }
+.sh-review tr { display: grid; grid-template-columns: minmax(7.25rem, 1fr) repeat(var(--k), minmax(1.5rem, 4.375rem)); align-items: center; }
+.sh-review th { font-size: 0.9375rem; font-weight: normal; text-align: left; }
+.sh-review thead th { position: relative; padding: 0.375rem 0; color: var(--sub); font-size: 0.8125rem; text-align: center; white-space: nowrap; }
+.sh-review tbody td, .sh-review details { display: contents; }
+.sh-review details::details-content { grid-column: 1 / -1; order: 1; min-width: 0; }
+.sh-review :is(td > span, summary) { position: relative; display: grid; place-items: center; height: 3rem; }
+.sh-review :is(td > span, summary) > [class^="sh-mark-"] { width: min(2.125rem, 100%); }
+.sh-review summary { cursor: pointer; }
+.sh-review :is(summary:hover, details[open] > summary) { background: var(--marked); }
+/* 最新の周だけ色の面にする。 */
+.sh-review :is(thead th:last-child, td:last-child > span, td:last-child summary) { background: var(--marked); }
+.sh-review thead th:last-child { color: var(--ink); font-weight: bold; border-radius: 8px 8px 0 0; }
+.sh-review tr:last-child td:last-child :is(td > span, summary) { border-radius: 0 0 8px 8px; }
+.sh-review :is(section, .sh-review-rounds) { margin-top: 0.75rem; padding: 0.5rem 1rem 1rem; border-radius: 8px; background: var(--surface); }
 .sh-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0; }
 .sh-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */
@@ -465,17 +497,17 @@ button {
   入れ物が Tab の止まり先になる。tab-trap の C3）。 */
 [data-testid="shell-left"],
 [data-testid="shell-right"] { display: flow-root; margin-top: 0.75rem; }
-[data-testid="shell-right"] { padding: 1rem; border-radius: 1.25rem; background: var(--surface); }
+[data-testid="shell-right"] { padding: 1rem; border-radius: 8px; background: var(--surface); }
 
-/* 左のビューの選択のボタンを小さな丸いタブにして横に並べる（#2277）。選んでいないものは枠を透明にした補いの文字で、
-  選んでいるものだけを生成りで塗り、濃い文字の太字にする（色だけでなく塗りの有無と太さで分かる。組は contrast.test.mjs の PAIRS）。
+/* 左のビューの選択のボタンを小さなタブにして横に並べる（#2277）。選んでいないものは枠を透明にした補いの文字で、
+  選んでいるものだけを白で塗り、黒い太字にする（色だけでなく塗りの有無と太さで分かる。組は contrast.test.mjs の PAIRS）。
   透明の枠は、強制の配色（forced-colors）で枠が見えるように残す。強制の配色では塗りと文字の色が系統色に置き換わり、
   選んでいるものと選んでいないものが同じ色になるため、選んでいるものだけ枠を太くする（太字とあわせて形で分かる）。 */
 [data-testid="view-select"] { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 1rem; padding: 0; list-style: none; }
 [data-testid="view-select"] button {
   padding: 0.1rem 0.6rem;
   border-color: transparent;
-  border-radius: 999px;
+  border-radius: 6px;
   color: var(--sub);
   font-size: 0.85em;
   font-weight: normal;
@@ -500,7 +532,7 @@ button {
   margin-block: 0.25rem;
   padding: 0.1rem 0.875rem 0.1rem 0.25rem;
   cursor: pointer;
-  border-radius: 0.5rem;
+  border-radius: 6px;
 }
 [data-testid="view-list"] [data-action="ui"]::after {
   content: "›" / "";
@@ -519,19 +551,19 @@ button {
 /* 本文は 1 行 34 字ほどを上限にし、行間を広げる（段が広い幅でだけ効く。1280 の 2 列では段のほうが狭い）。 */
 [data-testid="step-text"] { max-width: 34em; }
 [data-testid="step-body"] :is(p, li) { line-height: 1.85; margin-block: 0.5rem; }
-/* 「いまやること」だけを差し色で塗る。 */
-[data-testid="step-do"] { padding: 0.875rem 1.25rem; border-radius: 1.25rem; background: var(--accent); color: var(--on-accent); font-weight: bold; }
-.sh-step .sh-do-label { display: block; font-size: 0.75rem; }
+/* 「いまやること」は塗らず、白い太字で本文と分ける。 */
+[data-testid="step-do"] { color: var(--head); font-size: 1.0625rem; font-weight: bold; }
+.sh-step .sh-do-label { display: block; color: var(--sub); font-size: 0.75rem; }
 /* 本文のコードとキーは等幅の粒にする。 */
 .sh-step :is(code, kbd) {
   padding: 0 0.3em;
   border: 1px solid var(--line);
-  border-radius: 0.3rem;
+  border-radius: 4px;
   background: var(--code-bg);
   font-family: var(--mono);
   font-size: 0.9em;
 }
-.sh-step pre { padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--code-bg); }
+.sh-step pre { padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--code-bg); }
 .sh-step pre code { padding: 0; border: 0; background: none; }
 /* 本文の引用（教材の「注意」の囲み）は線も字下げも付けず、小さい補いの文字で本文と分ける（狭い段の字数を減らさない）。 */
 [data-testid="step-body"] blockquote { margin: 1.25rem 0; color: var(--sub); font-size: 0.8125rem; }
@@ -554,15 +586,15 @@ button {
 [data-testid="hello-root"] > ol,
 [data-testid="hello-root"] > p:not([data-testid="os-field"]) { flex-basis: 100%; }
 /* 入力欄は暗い端末風にする。ラベルを端末の上の帯にし、欄の 1 行目の左に「›」を置く（読み上げには出さない）。
-  カーソルは欄の既定のもの（色だけさくら色）で、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
+  カーソルは欄の既定のもので、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
   ラベルと欄の間の行の空き（hello-root の gap）は負の余白で打ち消し、1 つの箱に見せる。 */
 [data-testid="draft-label"] {
   position: relative;
   margin-bottom: -0.25rem;
   padding: 0.25rem 0.75rem;
-  border: 1px solid var(--term-line);
+  border: 1px solid var(--line);
   border-bottom: 0;
-  border-radius: 0.625rem 0.625rem 0 0;
+  border-radius: 8px 8px 0 0;
   background: var(--term);
   color: var(--sub);
   font-family: var(--mono);
@@ -574,7 +606,7 @@ button {
   top: calc(100% + 0.5rem);
   left: 0.75rem;
   z-index: 1;
-  color: var(--mark);
+  color: var(--sub);
   font-size: 0.95rem;
   line-height: 1.6;
   pointer-events: none;
@@ -584,16 +616,17 @@ button {
   width: 100%;
   min-height: 5em;
   padding: 0.5rem 0.75rem 0.75rem 2rem;
-  border: 1px solid var(--term-line);
+  border: 1px solid var(--line);
   border-top: 0;
-  border-radius: 0 0 0.625rem 0.625rem;
+  border-radius: 0 0 8px 8px;
   background: var(--term);
   color: var(--ink);
-  caret-color: var(--mark);
   font: 0.95rem/1.6 var(--mono);
 }
+/* 上の帯に隠れないよう、焦点の輪は欄の内側に描く。 */
+[data-testid="draft-input"]:focus-visible { outline-offset: -3px; }
 [data-testid="draft-input"]::placeholder { color: var(--sub); }
-/* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は差し色で塗り、文字を濃い太字にする。
+/* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は差し色で塗り、文字を白い太字にする。
   組は contrast.test.mjs の PAIRS に載せる。焦点の輪は全体の規則のまま。 */
 [data-testid="submit-input"] { padding-inline: 1.25rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: bold; }
 /* キーの説明は 1 キー 1 項目の一覧にする（#2295）。OS を選ぶ前のコピーの項目は空なので行を作らない。
@@ -617,7 +650,7 @@ button {
   justify-self: start;
   padding: 0 0.4em;
   border: 1px solid var(--line);
-  border-radius: 0.3rem;
+  border-radius: 4px;
   background: var(--code-bg);
   color: var(--ink);
   font-family: inherit;
@@ -626,6 +659,7 @@ button {
 /* 停止は処理中だけ押せる（#2297）。焦点の順を保つため disabled にせず、破線の枠と矢印でない指針で押せない見た目にし、
   理由の文を下に出す。処理中は理由の文が空になり行を作らない。 */
 [data-testid="stop-btn"]:not([data-state="busy"]) { border-style: dashed; cursor: not-allowed; }
+[data-testid="stop-btn"][data-state="busy"] { border-color: var(--alert); background: var(--alert); color: var(--on-alert); }
 [data-testid="stop-reason"] { margin-top: 0.75rem; font-size: 0.75rem; color: var(--sub); }
 [data-testid="stop-reason"]:empty { display: none; }
 [data-testid="log-list"] { margin: 0.25rem 0; padding-left: 1.75em; font-size: 0.85em; color: var(--sub); }
@@ -663,8 +697,8 @@ button {
   aria-checked・aria-pressed が無い。fast_forward_ops.rs）で、名前「早送りを切り替える」は枠の外へ送って見た目からだけ隠す。
   入・切は左の「早送り: 入／切」の文字が示し、スイッチは取っ手の位置（切は左・入は右）と溝の塗りでも示す。溝と取っ手は
   疑似要素で描き、ボタン自身の背景は透明のまま（塗りの主の操作は送信だけ。right-pane-order.test.mjs）。溝の枠と取っ手は
-  背景との比 3:1 以上の色（--sub・--accent・--on-accent）だけを使う。強制の配色では疑似要素の塗りが系統色に置き換わって取っ手が
-  消えるため、系統色で描き直し、入の溝の枠を太くする（#2330 の丸いタブと同じく、色でなく形で分かる）。動きは足さない。
+  背景との比 3:1 以上の色（--sub・--sel・--on-sel）だけを使う。強制の配色では疑似要素の塗りが系統色に置き換わって取っ手が
+  消えるため、系統色で描き直し、入の溝の枠を太くする（#2330 のタブと同じく、色でなく形で分かる）。動きは足さない。
   固定の Step・動きを抑える設定・早送り中の文言は次の行に補いの文字で出す。 */
 .sh-fast-forward > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; }
 .sh-fast-forward > div > span:not([data-testid="fast-forward-status"]) { flex-basis: 100%; font-size: 0.85em; color: var(--sub); }
@@ -675,7 +709,7 @@ button {
   height: 1.5rem;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   overflow: hidden;
   white-space: nowrap;
   text-indent: 3rem;
@@ -696,7 +730,7 @@ button {
   left: 0.25rem;
   width: 1rem;
   height: 1rem;
-  border-radius: 50%;
+  border-radius: 4px;
   background: var(--sub);
 }
 [data-fast-forward="on"] ~ [data-testid="fast-forward-toggle"]::before { border-color: var(--sel); background: var(--sel); }
@@ -725,7 +759,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   .sh-checkpoint { margin-left: auto; }
   .sh-panes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.5rem; }
   [data-testid="shell-left"] { padding-top: 1.75rem; }
-  [data-testid="shell-right"] { padding: 1.75rem; border-radius: 1.75rem; }
+  [data-testid="shell-right"] { padding: 1.75rem; }
   [data-testid="shell-right"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -806,7 +840,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* バッジは div（ブロック）なので、直後の p の既定の上の余白 1em が 1 行分の空きになる。上を詰め下は 0 にする（#2078） */
 [data-view="card_list"] [data-testid="card-detail"] { margin: 0.25rem 0 0; }
 
-/* カードを地より明るい面の、角の丸い箱にする（#2277）。ラベルと補足は小さな補いの文字、状態は文字の前に点を置く。
+/* カードを地より明るい面の、箱にする（#2277）。ラベルと補足は小さな補いの文字、状態は文字の前に点を置く。
   面の色は :where で詳細度を 0 にし、変化の印（data-mark）の背景を上書きしない。枠は出さず、押せることは右端の「›」で
   示す（#2365）。透明の枠は、強制の配色（forced-colors）で枠が見えるように残す。
   余白は指せる行の規則（view-list の data-action="ui"）より詳細度を上げて上書きし、右端の「›」の分を空ける。
@@ -818,9 +852,11 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   position: relative;
   margin-block: 0 0.75rem;
   padding: calc(1rem - 1px) 2rem calc(1rem - 1px) calc(1.25rem - 1px); /* 透明の枠 1px の分を引く */
-  border-radius: 1.25rem;
+  border-radius: 8px;
 }
 [data-view="card_list"] > li[data-kind="card"][data-action="ui"]::after { right: 1.25rem; }
+/* 届いた結果のカードだけを青で塗る。押せない復習のカードには当てない。 */
+[data-view="card_list"] > li[data-kind="card"][data-action="ui"][data-mark="add"] { --ink: var(--on-accent); --alert: var(--on-accent); background: var(--accent); color: var(--ink); }
 [data-view="card_list"] [data-testid="card-label"] { display: block; }
 [data-view="card_list"] :is([data-testid="card-label"], [data-testid="card-detail"]) { font-size: 0.85em; }
 [data-view="card_list"] [data-scope="marker"][data-part="root"] { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9375rem; font-weight: 500; }
@@ -833,8 +869,8 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   background: var(--dot, var(--sub));
 }
 [data-view="card_list"] [data-scope="marker"][data-tone="info"]::before { background: var(--head); }
-[data-view="card_list"] [data-scope="marker"][data-tone="warning"]::before { background: var(--warn); }
-[data-view="card_list"] [data-scope="marker"][data-tone="danger"]::before { background: var(--danger); }
+[data-view="card_list"] [data-scope="marker"][data-tone="warning"]::before { background: var(--alert); }
+[data-view="card_list"] [data-scope="marker"][data-tone="danger"]::before { background: var(--alert); }
 [data-view="card_list"] :is([data-testid="card-label"], [data-testid="card-detail"]) { color: var(--sub); }
 [data-view="card_list"] [data-testid="card-tags"] > li:empty { display: none; }
 @media (forced-colors: active) {
@@ -861,7 +897,9 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* 見える「上の『応答』」の配置は未決（docs/known-gaps.md SECOND-12）。 */
 .a11y-live,
 .sh-key-sep,
-.sh-step .sh-same-title {
+.sh-step .sh-same-title,
+.sh-review-name,
+.sh-review thead th:not(:last-child) > span {
   position: absolute;
   width: 1px;
   height: 1px;

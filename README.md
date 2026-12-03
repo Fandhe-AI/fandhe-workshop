@@ -84,7 +84,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `docs/dependency-inventory.md` | 依存の棚卸しの手順と日付つきの結果の記録（BUILD-25・D-58）。実行は `make inventory-deps` |
 | `docs/measurement.md` | 測定の結果の様式（版 1）。基点の 4 項目と、基点の違う値を比べない規則。実行は `make measure`（大きさのみは `make measure-wasm-size`） |
 | `docs/toolchain.md` | ツールチェーンの固定（版 7。Rust は stable に追従）。固定した版と前提の一か所の正。固定ファイルとの一致は `make check-toolchain` が検査する |
-| `docs/vocabulary/vocabulary.md` | 語彙の文書（版 9）。語彙 v1〜v1.9 の語ごとの版・名前つき拡張点 EP-1〜EP-13・版と拡張点の対応表・固有の語の一覧を固定する契約。文書と pack crate の表（`crates/pack/src/vocab.rs`）の一致は `crates/pack/tests/vocabulary_terms.rs`、汎用名の検査は `crates/pack/tests/vocabulary_extension_points.rs` |
+| `docs/vocabulary/vocabulary.md` | 語彙の文書（版 10）。語彙 v1〜v1.10 の語ごとの版・名前つき拡張点 EP-1〜EP-13・版と拡張点の対応表・固有の語の一覧を固定する契約。文書と pack crate の表（`crates/pack/src/vocab.rs`）の一致は `crates/pack/tests/vocabulary_terms.rs`、汎用名の検査は `crates/pack/tests/vocabulary_extension_points.rs` |
 | `docs/l2-update-procedure.md` | L2 の配布物の更新手順（版 2）。`site/` の差し替え 1 操作・引き継ぐもの・検査・限界 |
 | `docs/upstream-bump-procedure.md` | 参照元の版を上げる手順書（版 1）。洗い出し・教材テスト・公開前の人の確認と記録・AI の生成物を無検証で公開しないことを固定する（TASK-182 2/2） |
 | `docs/extension-point-procedure.md` | 拡張点の追加の手続きの文書（版 1）。汎用であることの説明・語彙の文書の固定・診断コードの追加・公開の一覧への追記・既存の教材パックが同じ IR になることの確認を固定する。実行時の登録の仕組みは作らない（D-53）。形の検査は `crates/pack/tests/extension_point_procedure_doc.rs` |
@@ -374,12 +374,16 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 
 認証情報・ホームの設定・環境変数を持たない公開イメージの中で、公開の依存だけで試験が通ることを確かめます。
 
-- 前提: `docker`（`CONTAINER_RUNTIME=podman` で podman）と通信。VM のメモリは 2 GiB より大きくしてください
+- 前提: `docker`（`CONTAINER_RUNTIME=podman` で podman）と通信。メモリは 3 GiB 以上を用意してください
+  （VM の中で動かすときは、VM に割り当てる量です）。
+  2〜8 GiB での測定の結果と 3 GiB にした理由は `docs/testing.md` の 5.355 にあります
 - 実行: `make clean-room`（既定の `HEAD` を引数なしで流します。`make` はオプションを転送しないため、対象やログの置き場を変えるときは `tools/clean-room.sh run --ref <rev> --out-dir <dir>` を直接実行します）
 - メモリの測定: `tools/clean-room.sh run --memory 2g` のように上限を付けると、swap なしで流し、区間ごとの最大のメモリも表示します
 - 定期実行: `clean-room.yml` が週 1 回と手動（`workflow_dispatch`）で流します。PR の必須チェックではありません
 - 対象は `git archive` したコミット済みの内容だけです。未コミットの変更と `docs/spec`（private）の中身は入りません
-- 所要は `cargo test` の 2 回の実行で 10 分前後です（2026-10-28 の実測は 592 秒）。結果の記録は `docs/testing.md` の 5.355 にあります
+- 所要は `cargo test` の 2 回の実行で 10 分前後です（2026-10-28 の実測は 592 秒）。
+  GitHub の runner（`ubuntu-latest`）では、第 2 教材の確認も含めて 21〜29 分です（2026-12-03 の実測）。
+  結果の記録は `docs/testing.md` の 5.355 にあります
 - 既定の実行は、第 2 教材（`template-workshop/examples/review-request/`）の確認も 3 つ目の区間として行います。`fandhe-pack` のビルド、`validate`（診断 0 件）、`compile` の出力と基準の IR（`tests/ir.json`）のバイト一致、`test`（全件合格）の 4 段です。第 2 教材はエンジンの repo の中にあるため、第三者はこの repo を取得するだけで同じ場所でビルドとテストを再現できます（SECOND-18）
 - 第 2 教材だけを流すときは `tools/clean-room.sh run --only pack [--ref <rev>] [--out-dir <dir>]` を直接実行します。所要は数十秒で、記録は `docs/testing.md` の 5.452 にあります
 - 必要なものは `cargo test` の区間と同じです。ホストに `git`・`docker`（または `podman`）・`awk`・`grep`・`sha256sum` か `shasum` と通信が要ります。コンテナの中に `jq`・`node` は不要で、secret や private な依存も要りません。第 2 教材の全項目の検査（`make check-second-pack`）は `jq` を使うため、コンテナではなくホストで流します

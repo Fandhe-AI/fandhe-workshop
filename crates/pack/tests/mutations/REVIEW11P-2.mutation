@@ -1,0 +1,8 @@
+id: REVIEW11P-2
+package: fandhe-workshop-pack
+test: round_fields
+target: crates/pack/src/validate.rs
+find:     out.extend(crate::round_check::check_rounds(pack));
+replace:     let _ = crate::round_check::check_rounds;
+expect-fail: wrong_round_fields_are_structure_errors
+note: `validate` が周の印と短い名前を検査しない
