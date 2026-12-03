@@ -400,8 +400,8 @@ button {
 .sh-review { display: contents; }
 .sh-review > * { flex: 1; min-height: 15rem; overflow-y: auto; }
 [data-testid="review-toggle"] { margin-left: 0.75rem; padding: 0 0.5rem; border-color: var(--line); color: var(--sub); }
-.sh-review h2, .sh-review h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
-.sh-review h3 { font-size: 1rem; }
+.sh-review > * > h2, .sh-review section > h3 { margin: 0.75rem 0 0.25rem; font-size: 1.125rem; }
+.sh-review section > h3 { font-size: 1rem; }
 .sh-review small, .sh-review dt, .sh-review-legend { color: var(--sub); font-size: 0.875rem; font-weight: normal; }
 .sh-review h3 small { margin-left: 0.75rem; }
 .sh-review-legend { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }
@@ -410,8 +410,11 @@ button {
 .sh-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0; }
 .sh-review dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 左の変化の前・後の一覧（#1099）。左のビューの行を、字下げを無くして小さく並べる。 */
-.sh-review dd ul { margin: 0 0 0.25rem; padding: 0; list-style: none; font-size: 0.875rem; }
-.sh-review dd ul > li[data-path] { margin: 0 0 0.25rem; padding: 0.25rem 0.5rem; }
+.sh-review dd > div > ul { margin: 0 0 0.25rem; padding: 0; list-style: none; font-size: 0.875rem; }
+.sh-review dd > div > ul > li[data-path] { margin: 0 0 0.25rem; padding: 0.25rem 0.5rem; }
+/* 文書の本文（#2377）は、受講中の左のビューと同じく改行を詰める。見出しは Step の題より大きくしない。 */
+.sh-review .artifact-doc-body { white-space: normal; }
+.sh-review .artifact-doc-body :is(h1, h2, h3) { margin: 0.5rem 0 0.25rem; font-size: 1rem; }
 /* 「前」の行は印が無いので、印の分の空きを取らない。 */
 .sh-review li[data-mark=""] > :is(.mk-glyph, .mk-text) { display: none; }
 /* 章の終わりから開いたときに見せ始める Step。読めないブラウザでは先頭から始まる。 */

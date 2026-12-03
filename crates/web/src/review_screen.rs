@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use fandhe_frontend_core::{el, text, Node};
+use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
 use fandhe_workshop_core::history_replay::ReplayError;
@@ -136,8 +137,11 @@ fn change_text(c: &ReviewChange) -> String {
 /// 左の変化の一覧に出す行（経路・要素・印）。
 type ShownRow<'a> = (&'a str, &'a Element, Option<ChangeMark>);
 
-/// 受講中の左のビューと同じ部品で行を描く。宣言 ID を渡さないので、指せる行にはならない。
-fn view_rows(kind: ViewKind, shown: &[ShownRow<'_>]) -> ProductItems {
+/// 文書の本文を引く教材と、ビューの宣言 ID。
+type BodySource<'a> = Option<(&'a Ir, &'a str)>;
+
+/// 受講中の左のビューと同じ部品で行を描く。宛先の宣言 ID を渡さないので、指せる行にはならない。
+fn view_rows(kind: ViewKind, body: BodySource<'_>, shown: &[ShownRow<'_>]) -> ProductItems {
     let world: World = shown
         .iter()
         .map(|&(path, e, _)| (path.to_owned(), e.clone()))
@@ -148,14 +152,14 @@ fn view_rows(kind: ViewKind, shown: &[ShownRow<'_>]) -> ProductItems {
         world_rows: &world_rows,
         selected: kind,
         declared_id: None,
-        session: None,
+        body,
         pinned_paths: &BTreeSet::new(),
     })
 }
 
 /// ビュー `kind` で前と後の違いが見える変化か。アプリのデモは操作の部品を描くため対象にしない。
-fn is_drawable(kind: ViewKind, c: &ReviewChange) -> bool {
-    let row = |e| view_rows(kind, &[(&c.path, e, None)]).rows;
+fn is_drawable(kind: ViewKind, body: BodySource<'_>, c: &ReviewChange) -> bool {
+    let row = |e| view_rows(kind, body, &[(&c.path, e, None)]).rows;
     kind != ViewKind::AppDemo
         && !c.path.is_empty()
         && match (&c.before, &c.after) {
@@ -169,11 +173,14 @@ fn is_drawable(kind: ViewKind, c: &ReviewChange) -> bool {
 fn change_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
     let pane = read_left_pane(s.ir().pack.left_pane.as_ref()).unwrap_or_default();
     let views = step_views(s.ir(), &step.step);
-    let kind = default_view(pane.view_tabs, &declared_kinds(&views), s.ir());
+    let declared = declared_kinds(&views);
+    let kind = default_view(pane.view_tabs, &declared, s.ir());
+    // `kind` は宣言の先頭の種類なので、本文も先頭の宣言から引く。宣言が無ければ、受講中と同じく本文は出ない。
+    let body = declared.first().map(|&(_, id)| (s.ir(), id));
     let (mut drawn, worded): (Vec<_>, Vec<_>) = step
         .changes
         .iter()
-        .partition(|c| pane.world_list.is_shown() && is_drawable(kind, c));
+        .partition(|c| pane.world_list.is_shown() && is_drawable(kind, body, c));
     // 左のビューと同じ並び（経路の辞書順）にする。
     drawn.sort_by(|a, b| a.path.cmp(&b.path));
     let before: Vec<ShownRow<'_>> = drawn
@@ -196,7 +203,7 @@ fn change_nodes(s: &Session, step: &ReviewStep) -> Vec<Node> {
         .into_iter()
         .filter(|(_, shown)| !shown.is_empty())
         .map(|(name, shown)| {
-            let items = view_rows(kind, &shown);
+            let items = view_rows(kind, body, &shown);
             let rows = items.rows.into_iter().map(|(_, _, node, _)| node).collect();
             let name = el("small", vec![], vec![text(name)]);
             el("div", vec![], vec![name, el("ul", items.list_attrs, rows)])

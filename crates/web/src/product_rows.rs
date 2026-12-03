@@ -25,6 +25,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use fandhe_frontend_core::{el, text, Node};
+use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_core::world::{Element, World};
 use fandhe_workshop_core::Session;
 
@@ -48,8 +49,8 @@ pub(crate) struct ProductCtx<'a> {
     pub selected: ViewKind,
     /// 選ばれた種類の宣言 ID。宣言が無ければ `None`（全行が表示だけになる）。
     pub declared_id: Option<&'a str>,
-    /// 本文の引きに要るセッション。
-    pub session: Option<&'a Session>,
+    /// 文書の本文を引く教材と、選ばれた種類の宣言 ID。`None` なら本文を出さない。
+    pub body: Option<(&'a Ir, &'a str)>,
     /// 今の Step が指す経路（畳まない）。
     pub pinned_paths: &'a BTreeSet<String>,
 }

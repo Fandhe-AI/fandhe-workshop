@@ -15960,8 +15960,10 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
 - 実装は `crates/web/src/review_screen.rs`。開いた時点の `review_content`（5.578）を描くだけで、開閉は履歴・保存先に書かない
 - 「左の変化」は、`Changed` の変更前・変更後の値だけの世界を作り、受講中の左のビューと同じ部品（`engine_parts::view_items`）で
   「前」「後」に並べる。ビューはその Step の既定（宣言の先頭）。指せる行にはしない（#1099）
-- 次は文字のまま出す: アプリのデモ、`world_list: hidden` の教材、ビューの見た目が前と後で同じになる変化（ファイルの状態・文書の本文など）、
+- 次は文字のまま出す: アプリのデモ、`world_list: hidden` の教材、ビューの見た目が前と後で同じになる変化（ファイルの状態・表示しない属性など）、
   経路が空の変化、前も後も無い変化
+- 文書のビューの行には、受講中の左と同じ条件（`body: shown`）で本文も出す。本文は、変更前・変更後の要素が持つ練習データの ID で
+  教材パックの `fixture_docs` から引き、履歴に値を足さない（#2377）
 - 「確認結果」は、1 回目で正解・選び直して正解・まだ正解していない・未回答のマークと、開いたヒントの段を 1 行に並べる。「自力」は画面で数えず、
   導出した記録を見せる。履歴ごとの表示と、同じ記録に当てた GUIDE-11・GUIDE-12・GUIDE-18 の数え方を `review_screen_host.rs` が固定する（#1104）。
   前後の比較を見たかは記録に入らないため出ない（`docs/known-gaps.md` の GUIDE-18）
@@ -15969,6 +15971,8 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
   - `crates/web/tests/review_screen_host.rs`: 左の変化の行・印・文字が前と後の値に一致し、前が無ければ「後」だけで、上の文字のまま出す
     変化は一覧にならない（#1099）。枠の中の文字・マークと言葉・承認だけの Step は「確認なし」・注入の文字が文字として出る・
     開閉で状態とログが変わらない・章の終わりの「この章を振り返る」は章の終わりだけに出る
+  - `crates/web/tests/review_screen_host.rs`・`tools/browser/doc-body.test.mjs`: 文書の行に前と後の本文が出て、行は指せず、`body: hidden` では
+    本文が出ない。画面では、本文の文字・空白の扱い・一覧の記号が受講中の左と同じになる（#2377）
   - `crates/web/tests/review_screen_host.rs`: 開いても閉じても、書き出す履歴がバイト単位で変わらない（#1100）
   - `crates/web/tests/version_notice.rs`: 別の履歴を開くと復習画面が閉じる
   - `tools/browser/review-screen.test.mjs`: 20 Step を通した後、1280px・360px で 3 つの枠が Step ごとに並び、axe の違反と横スクロールが無く、

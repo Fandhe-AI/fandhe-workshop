@@ -614,7 +614,7 @@ impl DisplayPart<HostModel> for ArtifactPart {
             world_rows: &world_rows,
             selected,
             declared_id: declared_id.as_deref(),
-            session: model.session(),
+            body: model.session().map(Session::ir).zip(declared_id.as_deref()),
             pinned_paths: &pinned_paths,
         };
         let ProductItems {

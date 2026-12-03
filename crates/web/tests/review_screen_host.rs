@@ -1,7 +1,7 @@
 //! 復習画面と開閉のボタンの試験（REVIEW-13、#1096）。
 //!
 //! - 判定の範囲: 3 つの枠の文言（マーク・変化なし・確認なし・ヒント）、左の変化が `ReviewChange` の前・後の値と同じ行で並ぶこと
-//!   （#1099）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
+//!   （#1099）、文書の行の本文（#2377）、文字のエスケープ、開閉で状態・ログ・書き出す履歴が変わらないこと（#1100）、章の終わりのボタンで開いて戻ること
 //! - 限界: 履歴を開いて閉じることは `version_notice.rs`、中身の導出は `crates/core/tests/review_content.rs` が確かめる
 //! - 範囲外: 見た目・幅・隠す範囲（`tools/browser/review-screen.test.mjs`）
 //!
@@ -181,6 +181,46 @@ fn changes_the_left_view_cannot_show_stay_as_text() {
         let h = html_in(&session_with(kind, world_list), changed(vec![one]));
         assert!(h.contains("<dd>甲: 未着手 → 完了</dd>"), "{kind}: {h}");
         assert!(lists(&h).is_empty(), "{kind}: {h}");
+    }
+}
+
+/// 文書の行には、受講中の左と同じ条件（`body: shown`）で前と後の本文が文字のまま出る（#2377）。
+#[test]
+fn document_rows_show_the_body_before_and_after() {
+    let base = session_with("document", "shown");
+    let note = |fixture: &str| {
+        let mut e = element("メモ", "下書き").unwrap();
+        e.fixture = Some(fixture.into());
+        Some(e)
+    };
+    for body in ["shown", "hidden"] {
+        let mut ir = base.ir().clone();
+        ir.views.insert(
+            "v-files".into(),
+            serde_json::json!({ "kind": "document", "body": body }),
+        );
+        for (id, words) in [("doc-a", "<b>前の本文"), ("doc-b", "<b>後の本文")] {
+            let doc = serde_json::json!({ "version": 1, "blocks": [
+                { "t": "paragraph", "children": [{ "t": "text", "text": words }] }
+            ] });
+            ir.fixture_docs
+                .insert(id.into(), serde_json::from_value(doc).unwrap());
+        }
+        let s = Session::from_state(ir, base.state().clone());
+        let h = html_in(&s, changed(vec![("notes", note("doc-a"), note("doc-b"))]));
+        if body == "hidden" {
+            assert!(h.contains("<dd>メモ: 内容を変更</dd>"), "{h}");
+            assert!(!h.contains("の本文"), "{h}");
+            continue;
+        }
+        let got = lists(&h);
+        assert_eq!(got.len(), 2, "{h}");
+        for ((name, rows), words) in got.iter().zip(["前の本文", "後の本文"]) {
+            assert_eq!(rows.len(), 1, "{name}: {h}");
+            assert!(rows[0].contains(&format!("&lt;b&gt;{words}")), "{h}");
+            assert_eq!(rows[0].matches("の本文").count(), 1, "{h}");
+        }
+        assert!(!h.contains("data-action"), "指せる行にしない: {h}");
     }
 }
 
