@@ -103,7 +103,7 @@
 }
 
 /* 印の行は地が明るいため、中の補いの文字と枠を本文の色に上げる（文字 4.5:1、枠 3:1）。 */
-:is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) { --sub: var(--ink); --edge: var(--ink); }
+:is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) { --sub: var(--ink); --edge: var(--ink); --dot: var(--mark); }
 :is([data-mark="add"], [data-mark="remove"], [data-mark="change"]) > :is(.mk-glyph, .mk-text) { color: var(--mark); font-weight: bold; }
 
 /* アプリのデモ (a)（TASK-479 1/2）。タブの項目（li）を横に並べる。data-kind は
@@ -334,38 +334,39 @@ input:not([type="hidden"]),
 /* 区画の境目・部品のまとまり・フォーカスの位置を見分けられるようにする。DOM の順番は変えない（見た目の順と Tab の順を
   揃えたままにする）。アニメーションと transition は足さない（A11Y-11）。
   色は下の :root の変数にだけ書き、ほかの規則は変数を使う（配色の変更は :root の値の差し替えだけで済む）。文字と背景の組は
-  contrast.test.mjs の PAIRS に変数の名前で載せる。黄（--accent）は「いまやること」と次の操作だけに使う。暗い版だけで、明るい版は無い。
+  contrast.test.mjs の PAIRS に変数の名前で載せる。水色（--accent）は「いまやること」と送信だけ、
+  さくら色（--mark）は変化の印と入力の目印だけに使う。暗い版だけで、明るい版は無い。
   書体は OS に入っているものの並びだけで、外部の書体は読まない。 */
 :root {
   color-scheme: dark;
   /* 地と面 */
-  --paper: #17357c;
-  --surface: #0f2254;
-  --card: #234a9f;
-  --code-bg: #213b7b;
+  --paper: #0c0e12;
+  --surface: #171a20;
+  --card: #171a20;
+  --code-bg: #282c35;
   /* 文字と線 */
-  --ink: #e6ecf8;
-  --head: #fbf4e4;
-  --sub: #b4c5e8;
-  --line: #2b4583;
-  --edge: #8aa5dc;
+  --ink: #e0e3e8;
+  --head: #fbf8f0;
+  --sub: #a8adb8;
+  --line: #2b303a;
+  --edge: #697183;
   /* いまやること・次の操作 */
-  --accent: #ffd84d;
-  --on-accent: #12275c;
+  --accent: #8fc2ff;
+  --on-accent: #0b1a2e;
   /* 選んでいる札 */
-  --sel: #fbf4e4;
-  --on-sel: #12275c;
+  --sel: #f5efe4;
+  --on-sel: #1a2230;
   /* 変化の印 */
-  --mark: #ffefb5;
-  --add: #2563d6;
-  --remove: #6b2b5e;
-  --change: #0f6370;
+  --mark: #ffb9d0;
+  --add: #1d4272;
+  --remove: #5c2740;
+  --change: #454a58;
   /* 状態の点 */
   --warn: #ffb27a;
   --danger: #ff9d9d;
   /* 入力欄 */
-  --term: #0a1840;
-  --term-line: #34529c;
+  --term: #0c0e12;
+  --term-line: #3a404d;
 
   --sans: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", system-ui, sans-serif;
   --head-font: Rockwell, "Tsukushi A Round Gothic", var(--sans);
@@ -380,7 +381,7 @@ body { margin: 0; font-family: var(--sans); line-height: 1.6; background: var(--
 
 /* 焦点の輪は本文の文字の色で 1 つにそろえる（塗りの送信や暗い入力欄でも、輪の外側の地の上で見える）。 */
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-a { color: var(--mark); }
+a { color: var(--sel); }
 
 /* 入力の部品の色は OS の既定に任せず、文字と背景の組を OS で変えない。 */
 select, [data-view="app_demo"] input { border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--term); color: var(--ink); font: inherit; }
@@ -404,9 +405,9 @@ button {
 .sh-top > .sh-hint:has([data-testid="hint-stage"]) { flex-basis: 100%; }
 .sh-history { padding: 0.25rem 0 0.5rem; color: var(--sub); }
 .sh-top, .sh-history { font-size: 0.875rem; }
-/* 上部の位置（章・Step）は補いの色にし、教材名より一段下げる。ヒントは差し色の枠の文字にする（塗りは送信だけ）。 */
+/* 上部の位置（章・Step）は補いの色にし、教材名より一段下げる。ヒントは選んでいる札と同じ色の枠の文字にする（塗りは送信だけ）。 */
 .sh-position, [data-testid="hint-status"] { color: var(--sub); }
-/* 位置の文字の前に、Step の進み具合を細い線で出す（#2277）。線は K 個の区切りで、M 個目までを差し色にする。
+/* 位置の文字の前に、Step の進み具合を細い線で出す（#2277）。線は K 個の区切りで、M 個目までを選んでいる札と同じ色にする。
   数は位置の要素の data-position-m・data-position-k（shell.rs の POSITION_M_ATTR・POSITION_K_ATTR）を attr() で読む。
   型つきの attr()（Chrome 133 以降）を読めないブラウザでは幅が決まらず、線は出ない（位置の文字は残る）。
   線は飾りで、読み上げには出さない（content の代替を空にする）。意味は「Step M / K」の文字が持つ。動きは足さない。
@@ -421,10 +422,10 @@ button {
   width: min(calc(var(--k) * 1.375rem), 11rem);
   height: 4px;
   margin-right: 0.5rem;
-  background: linear-gradient(to right, var(--accent) calc(100% * var(--m) / var(--k)), var(--line) 0);
+  background: linear-gradient(to right, var(--sel) calc(100% * var(--m) / var(--k)), var(--line) 0);
   mask-image: repeating-linear-gradient(to right, #000 0 calc(100% / var(--k) - 4px), transparent 0 calc(100% / var(--k)));
 }
-[data-testid="hint-open"] { color: var(--accent); border-color: var(--accent); }
+[data-testid="hint-open"] { color: var(--sel); border-color: var(--sel); }
 
 /* 復習画面（#1096）。クラス名は crates/web/src/review_screen.rs の SCREEN_CLASS と一致させる。
   開いている（項目がある）間だけ、教材の画面と上部のチェックポイント・ヒントを隠す。ページではなく復習の中だけを
@@ -552,7 +553,7 @@ button {
 [data-testid="hello-root"] > ol,
 [data-testid="hello-root"] > p:not([data-testid="os-field"]) { flex-basis: 100%; }
 /* 入力欄は暗い端末風にする。ラベルを端末の上の帯にし、欄の 1 行目の左に「›」を置く（読み上げには出さない）。
-  カーソルは欄の既定のもの（色だけ差し色）で、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
+  カーソルは欄の既定のもの（色だけさくら色）で、点滅の動きは足さない（A11Y-11。動きを抑える設定でも同じ見え方）。
   ラベルと欄の間の行の空き（hello-root の gap）は負の余白で打ち消し、1 つの箱に見せる。 */
 [data-testid="draft-label"] {
   position: relative;
@@ -572,7 +573,7 @@ button {
   top: calc(100% + 0.5rem);
   left: 0.75rem;
   z-index: 1;
-  color: var(--accent);
+  color: var(--mark);
   font-size: 0.95rem;
   line-height: 1.6;
   pointer-events: none;
@@ -587,7 +588,7 @@ button {
   border-radius: 0 0 0.625rem 0.625rem;
   background: var(--term);
   color: var(--ink);
-  caret-color: var(--accent);
+  caret-color: var(--mark);
   font: 0.95rem/1.6 var(--mono);
 }
 [data-testid="draft-input"]::placeholder { color: var(--sub); }
@@ -827,7 +828,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
-  background: var(--sub);
+  background: var(--dot, var(--sub));
 }
 [data-view="card_list"] [data-scope="marker"][data-tone="info"]::before { background: var(--head); }
 [data-view="card_list"] [data-scope="marker"][data-tone="warning"]::before { background: var(--warn); }
