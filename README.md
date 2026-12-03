@@ -374,12 +374,16 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 
 認証情報・ホームの設定・環境変数を持たない公開イメージの中で、公開の依存だけで試験が通ることを確かめます。
 
-- 前提: `docker`（`CONTAINER_RUNTIME=podman` で podman）と通信。VM のメモリは 2 GiB より大きくしてください
+- 前提: `docker`（`CONTAINER_RUNTIME=podman` で podman）と通信。メモリは 3 GiB 以上を用意してください
+  （VM の中で動かすときは、VM に割り当てる量です）。
+  2〜8 GiB での測定の結果と 3 GiB にした理由は `docs/testing.md` の 5.355 にあります
 - 実行: `make clean-room`（既定の `HEAD` を引数なしで流します。`make` はオプションを転送しないため、対象やログの置き場を変えるときは `tools/clean-room.sh run --ref <rev> --out-dir <dir>` を直接実行します）
 - メモリの測定: `tools/clean-room.sh run --memory 2g` のように上限を付けると、swap なしで流し、区間ごとの最大のメモリも表示します
 - 定期実行: `clean-room.yml` が週 1 回と手動（`workflow_dispatch`）で流します。PR の必須チェックではありません
 - 対象は `git archive` したコミット済みの内容だけです。未コミットの変更と `docs/spec`（private）の中身は入りません
-- 所要は `cargo test` の 2 回の実行で 10 分前後です（2026-10-28 の実測は 592 秒）。結果の記録は `docs/testing.md` の 5.355 にあります
+- 所要は `cargo test` の 2 回の実行で 10 分前後です（2026-10-28 の実測は 592 秒）。
+  GitHub の runner（`ubuntu-latest`）では、第 2 教材の確認も含めて 21〜29 分です（2026-12-03 の実測）。
+  結果の記録は `docs/testing.md` の 5.355 にあります
 - 既定の実行は、第 2 教材（`template-workshop/examples/review-request/`）の確認も 3 つ目の区間として行います。`fandhe-pack` のビルド、`validate`（診断 0 件）、`compile` の出力と基準の IR（`tests/ir.json`）のバイト一致、`test`（全件合格）の 4 段です。第 2 教材はエンジンの repo の中にあるため、第三者はこの repo を取得するだけで同じ場所でビルドとテストを再現できます（SECOND-18）
 - 第 2 教材だけを流すときは `tools/clean-room.sh run --only pack [--ref <rev>] [--out-dir <dir>]` を直接実行します。所要は数十秒で、記録は `docs/testing.md` の 5.452 にあります
 - 必要なものは `cargo test` の区間と同じです。ホストに `git`・`docker`（または `podman`）・`awk`・`grep`・`sha256sum` か `shasum` と通信が要ります。コンテナの中に `jq`・`node` は不要で、secret や private な依存も要りません。第 2 教材の全項目の検査（`make check-second-pack`）は `jq` を使うため、コンテナではなくホストで流します
