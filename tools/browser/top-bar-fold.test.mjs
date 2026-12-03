@@ -108,12 +108,12 @@ for (const width of [1280, 360]) {
       await page.locator(OPS[0]).waitFor({ state: 'visible' });
       for (const sel of OPS) assert.equal(await shown(page, sel), true, `${sel} は開くと見える`);
       assert.equal(
-        await page.locator('.sh-history-body').evaluate((el) => el.lastElementChild?.getAttribute('data-testid')),
+        await page.locator('.sh-history-body').evaluate((el) => el.lastElementChild?.querySelector('button')?.getAttribute('data-testid')),
         'shell-delete',
         '削除は最後の子',
       );
       const border = (sel) => page.locator(sel).evaluate((el) => getComputedStyle(el).borderTopStyle);
-      assert.notEqual(await border(OPS[2]), await border(OPS[0]), '削除と書き出しの枠の線の形が違う');
+      assert.notEqual(await border('.sh-history-delete'), await border(OPS[0]), '削除と書き出しの枠の線の形が違う');
 
       await page.locator(HISTORY_TOGGLE).click();
       await page.locator(OPS[0]).waitFor({ state: 'hidden' });
