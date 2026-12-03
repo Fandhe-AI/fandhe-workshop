@@ -553,6 +553,8 @@ pack:
   left_pane: { world_list: hidden, view_tabs: declared }
 ```
 
+すべての Step がビューを宣言し、その種類（`kind`）が教材の全体で 1 つだけなら、`view_tabs` の値によらず、切り替えは出ません。
+
 名前にない値（`view_tabs: x` など）、文字列でない値、2 項目以外の欄は `E-PARSE` になります。このとき `E-LEFT-*` は検査しません。
 
 設定を既定（`shown`・`all`）から変えたときだけ、設定と矛盾する Step を次の診断で知らせます。報告先は、その Step を定義した章・モジュールのファイルと項目 `step:<Step ID>` です。

@@ -65,7 +65,7 @@ fn 上部の三区画は確定しモックだけが必須() {
         };
         assert_eq!(s.cardinality(), want);
     }
-    assert_eq!(MOCK_LABEL, "模擬");
+    assert_eq!(MOCK_LABEL, "練習用");
 }
 
 #[test]

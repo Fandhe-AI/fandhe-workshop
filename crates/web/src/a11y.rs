@@ -206,8 +206,8 @@ impl PaneTab {
     /// 表示名。
     pub const fn label(self) -> &'static str {
         match self {
-            PaneTab::Ops => "操作",
-            PaneTab::Artifacts => "成果物",
+            PaneTab::Ops => "入力",
+            PaneTab::Artifacts => "結果",
         }
     }
 

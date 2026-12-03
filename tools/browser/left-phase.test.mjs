@@ -76,13 +76,13 @@ async function withMarks({ csp = true, width = 1280 }, fn) {
         el.click();
       }, [RAW, JSON.stringify({ control: { go_to: current } })]);
       await phase.waitFor({ state: 'hidden' });
-      if (width < 960) await page.getByRole('tab', { name: /成果物/ }).click();
+      if (width < 960) await page.getByRole('tab', { name: /結果/ }).click();
       await page.locator(`${LIST} [data-path]`).first().waitFor();
       const base = await rows(page);
       assert.deepEqual([base.paths.length, base.marks], [4, []]);
-      if (width < 960) await page.getByRole('tab', { name: /操作/ }).click();
+      if (width < 960) await page.getByRole('tab', { name: /入力/ }).click();
       await page.click(APPROVE);
-      if (width < 960) await page.getByRole('tab', { name: /成果物/ }).click();
+      if (width < 960) await page.getByRole('tab', { name: /結果/ }).click();
       await button(page, COMPARE).waitFor();
       await fn(page, base);
       const counts = await collectSafety(page, rec);

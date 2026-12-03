@@ -241,10 +241,10 @@ pub fn frame(
 /// 上部の区画の CSS クラス。`static/app.css` の同名のクラスと一致させる（識別子は `data-testid` が持つ）。
 pub const TOP_CLASS: &str = "sh-top";
 
-/// 「模擬」の表示の CSS クラス。`static/app.css` の同名のクラスと一致させる。
+/// 「練習用」の表示の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const MOCK_CLASS: &str = "sh-mock";
 
-/// 画面の枠の上部（`shell-top`）。「模擬」（`shell-mock`）を常に先頭に置く（TASK-523。SHELL-6・D-72）。
+/// 画面の枠の上部（`shell-top`）。「練習用」（`shell-mock`）を常に先頭に置く（TASK-523。SHELL-6・D-72）。
 ///
 /// 教材が本物の環境と取り違えられないよう、どの Step・どの幅・通知の有無でも消えない表示にする。
 /// 呼び出し元は `host::EngineHost::view` で、root の先頭の子として置く。tabpanel の外なので 960px 未満でも隠れない。
@@ -252,7 +252,7 @@ pub const MOCK_CLASS: &str = "sh-mock";
 /// `role`・`aria-label` は付けない（a11y 契約の閉じた一覧を増やさない）。見えている文字ノードとして
 /// アクセシビリティツリーに載る。文字は定数 [`MOCK_LABEL`] だけで、教材由来の値・利用者の入力は使わない。
 ///
-/// 教材名（`shell-title`）・位置（`shell-position`）は [`top_place_list`] を `rest` に渡して「模擬」の後ろに足す（TASK-524）。
+/// 教材名（`shell-title`）・位置（`shell-position`）は [`top_place_list`] を `rest` に渡して「練習用」の後ろに足す（TASK-524）。
 /// チェックポイントの操作の区画（`checkpoint_ops::checkpoint_section`）も `rest` で受ける（TASK-529）。
 pub fn top_bar(rest: Vec<Node>) -> Node {
     let mut children = vec![el(

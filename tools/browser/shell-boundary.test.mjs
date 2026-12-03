@@ -1,7 +1,7 @@
 // 幅 959px と 960px の境目とタブのキーボード切り替えの試験（A11Y-5・SHELL-1。TASK-369）。
 //
 // PoC-12 の再試験の手順 2 の R-23 (a)〜(d) を自動ブラウザで確かめる。shell-columns・shell-tabs が確かめる範囲に、次を足す。
-//   - tablist（aria-label「表示する領域」）と tab（「操作」「成果物」）のアクセシブルな名前・aria-controls／aria-labelledby の対応と、
+//   - tablist（aria-label「表示する領域」）と tab（「入力」「結果」）のアクセシブルな名前・aria-controls／aria-labelledby の対応と、
 //     アクセシビリティツリーの形（959px は tablist 1・tabpanel 1、960px は tablist 0・tabpanel 0）
 //   - 2 つの tabpanel の role・aria-labelledby の組（959px は tabpanel と対応する tab の id、960px は両方とも空で AX の役割は
 //     generic）。幅をまたいだ後の更新でも組が残ること（a11y 版 3。spec の D-118。#1039）
@@ -162,7 +162,7 @@ test('B1 959px の冷えた起動: tablist と tab の名前・対応・AX ツ�
     const { page, context, rec } = await open(srv, 959);
     assert.equal(await page.getByRole('tablist', { name: '表示する領域' }).isVisible(), true);
     const tabs = await tabInfo(page);
-    assert.deepEqual(tabs.map((t) => t.name), ['操作', '成果物']);
+    assert.deepEqual(tabs.map((t) => t.name), ['入力', '結果']);
     assert.deepEqual(tabs.map((t) => t.selected), ['true', 'false']);
     assert.ok(tabs.every((t) => t.panelRole === 'tabpanel' && t.back), JSON.stringify(tabs));
     assert.deepEqual(await panesShown(page), ['right']);
@@ -191,7 +191,7 @@ test('B3 境目の逆方向: 960px で開き 959px へ縮め、キーで選び�
     const { page, context, rec } = await open(srv, 960);
     await page.setViewportSize({ width: 959, height: 800 });
     assert.deepEqual(await boundaryViolations(page, 959), []);
-    assert.deepEqual(await selectedName(page), ['操作']);
+    assert.deepEqual(await selectedName(page), ['入力']);
     assert.equal(await firstTabByTab(page), 'pane-tab-ops');
     await page.keyboard.press('End');
     await waitActive(page, 'pane-tab-artifacts');
@@ -201,7 +201,7 @@ test('B3 境目の逆方向: 960px で開き 959px へ縮め、キーで選び�
     await page.setViewportSize({ width: 959, height: 800 });
     assert.deepEqual(await boundaryViolations(page, 959), []);
     assert.deepEqual(await panesShown(page), ['left']);
-    assert.deepEqual(await selectedName(page), ['成果物']);
+    assert.deepEqual(await selectedName(page), ['結果']);
     noErrors(rec);
     await context.close();
   });
@@ -240,7 +240,7 @@ test('B5 960px: Tab は tab に着かず、矢印・Home・End は何も変え�
     for (const key of ['ArrowRight', 'Home', 'End']) {
       await page.keyboard.press(key);
       assert.deepEqual(await panesShown(page), ['left', 'right'], key);
-      assert.deepEqual(await selectedName(page), ['操作'], key);
+      assert.deepEqual(await selectedName(page), ['入力'], key);
     }
     assert.deepEqual(await boundaryViolations(page, 960), []);
     noErrors(rec);

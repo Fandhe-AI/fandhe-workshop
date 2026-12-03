@@ -6,8 +6,8 @@
 //   (A) 幅 1280px: 案内（key-hint）と選ぶ欄（os-select）が shell-right の中にあり shell-left・shell-top の中に無い。
 //       UA ごとの文言が合い、選ぶ欄で切り替えると文言が変わる。shell-right・案内・選ぶ欄は同じノードのまま、
 //       Step の本文（step-text）の文字は切り替えの前後で変わらない（OS の表示が教材の文面を書き換えない）
-//   (B) 幅 360px のタブ: 既定の「操作」で案内が見え、「成果物」では隠れ（件数は 1 のまま）、戻すと同じノード・同じ文言で見える。
-//       「操作」で選び直した値と文言は、タブを往復しても保たれる（推定に戻らない）
+//   (B) 幅 360px のタブ: 既定の「入力」で案内が見え、「結果」では隠れ（件数は 1 のまま）、戻すと同じノード・同じ文言で見える。
+//       「入力」で選び直した値と文言は、タブを往復しても保たれる（推定に戻らない）
 //   (C) 幅 1280px: Enter 送信・Shift+Enter 改行・Tab 補完・Esc 停止の 4 操作の観察が、macOS・Windows・Linux の UA と
 //       「macOS の UA から選ぶ欄で windows に切り替えた後」の 4 条件で互いに一致し、条件ごとの期待値にも合う
 //
@@ -150,7 +150,7 @@ for (const csp of [true, false]) {
     test(`(B) ${os} の UA・幅 360px: タブの切り替えで案内は隠れて戻り、選び直した値はタブの往復で保たれる（CSP ${label}）`, async () => {
       await run(async (srv) => {
         const { page, context, rec } = await open(srv, os, 360);
-        assert.equal(await page.locator(HINT).isVisible(), true, '既定の「操作」で案内が見える');
+        assert.equal(await page.locator(HINT).isVisible(), true, '既定の「入力」で案内が見える');
         assert.equal(await hintText(page), TEXT[os]);
         await page.evaluate(([h, s]) => {
           window.__keep = { hint: document.querySelector(h), select: document.querySelector(s) };

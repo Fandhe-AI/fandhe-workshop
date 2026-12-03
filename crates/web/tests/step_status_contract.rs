@@ -301,7 +301,7 @@ fn 束縛点は語が変わった操作でだけ_dirty_になる() {
 // ---- 確認待ちの次の一手と「実行:」の前置き（#2289） ----
 
 const HINT_FIELD: &str = "step_next_hint";
-const POINT_AT_HINT: &str = "次の一手: 成果物で変化の印が付いた行を押して確かめてください";
+const POINT_AT_HINT: &str = "次の一手: 結果のうち変化の印が付いた行を押して確かめてください";
 
 /// `part-log` の直接の子の要素のうち、`class="step-next"` の文字。
 fn hint_in_view(host: &EngineHost) -> String {

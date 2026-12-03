@@ -189,7 +189,7 @@ fn run_journey(h: &mut EngineHost) -> SessionState {
             want,
             "手 {i} {mv:?}: 達成の知らせ"
         );
-        // 「模擬」を含む版 2 の枠が、どの手の後にも残る（TASK-523。SHELL-6）。
+        // 「練習用」を含む版 2 の枠が、どの手の後にも残る（TASK-523。SHELL-6）。
         let v = h.view();
         assert_eq!(
             fandhe_workshop_web::shell::check_complete_v2(&v),

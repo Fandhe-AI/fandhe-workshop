@@ -53,7 +53,7 @@ after(async () => { await browser?.close(); });
 async function reviewChapter(page) {
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    if (width === 360) await page.getByRole('tab', { name: '操作' }).click();
+    if (width === 360) await page.getByRole('tab', { name: '入力' }).click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px で横スクロールが無い`);
     const box = await page.locator(CHAPTER).boundingBox();
     assert.ok(box.width >= 24 && box.height >= 24, JSON.stringify(box));
