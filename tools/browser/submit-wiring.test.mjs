@@ -7,7 +7,9 @@
 //   (c) Shift+Enter は送信せず改行を入れる。最後の Enter で改行を保った 1 件になり、ログの本文も改行を保つ（SAFE-11）。
 //   (d) 配信設定（教材なし）でも Enter・click の後に欄が空になる。
 // CDP による IME の模擬（試験文 30 文）は TASK-276・TASK-439 の担当で、ここでは扱わない。
-// 書き戻しは非同期（set_timeout 0）のため、欄の値は空になるのを待って確かめる。
+//   (e) Enter の直後（書き戻しのタイマーより前）に打った文字・変換で確定した文字は、送信済み・拒否された本文に続かず、消えもしない（#2264）。
+//       限界: 同じタスクの中の合成のキー・変換で、実 IME ではない。範囲外: 送信ボタンの直後の打鍵（フォーカスがボタンにある）。
+// 送信ボタンの書き戻しは非同期（set_timeout 0）のため、欄の値は空になるのを待って確かめる。
 //
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）と FANDHE_WEB_DIR（配信設定）。未設定・不在は skip にせず失敗にする。
 import { test, before, after } from 'node:test';
@@ -155,6 +157,42 @@ for (const csp of [true, false]) {
       await context.close();
     }));
   });
+
+  // Enter と次の入力を同じタスクで続け、書き戻し・全選択のタイマー（set_timeout 0）より先に届く打鍵を作る。
+  for (const [name, sent, typed, want] of [
+    ['受け付けられた後の打鍵', ACCEPTED, ['a', 'b'], 'ab'],
+    ['拒否された後の打鍵', REJECTED, ['a', 'b'], 'ab'],
+    // 拒否された本文と同じ 1 文字から打ち直しても、後から走るタイマーが選び直さない。
+    ['拒否された本文と同じ文字の打鍵', 'y', ['y'], 'yes'],
+    ['受け付けられた後の変換', ACCEPTED, null, 'あ'],
+  ]) {
+    test(`Enter の直後に届いた入力は、前の本文に続かず消えもしない: ${name}（CSP ${label}）`, async () => {
+      await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
+        const { page, context, rec } = await open(srv);
+        await page.focus(INPUT);
+        await page.keyboard.insertText(sent);
+        await page.evaluate(([input, keys]) => {
+          const el = document.querySelector(input);
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          if (keys) {
+            for (const k of keys) document.execCommand('insertText', false, k);
+            return;
+          }
+          // 変換の間、上流は input を延期する。確定の文字は欄の値として置く。
+          el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+          el.value += 'あ';
+          el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'あ' }));
+        }, [INPUT, typed]);
+        await settle(page);
+        if (sent === 'y') await page.keyboard.type('es');
+        assert.equal(await page.inputValue(INPUT), want, '欄の値');
+        assert.equal(await stateDraft(page), want, '状態の下書き');
+        assert.deepEqual((await engine(page)).received.map((r) => r.input.command ?? r.input.text), [sent], '送ったのは 1 件だけ');
+        clean(rec);
+        await context.close();
+      }));
+    });
+  }
 
   // 書き戻しの保留の印は、書き戻し 1 回分より長く残さない（Issue #1510 のレビュー）。書き戻しのタイマーが欄を見つけられず
   // 印が残ると、後の通常の変換の compositionend の捕捉の段で、変換前の状態の下書きが欄へ書かれ、確定した文字が消える。
