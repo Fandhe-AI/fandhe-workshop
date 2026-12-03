@@ -319,10 +319,9 @@ pub(crate) fn product_items(ctx: &ProductCtx<'_>) -> ProductItems {
                 .and_then(|id| point_all(id)(&RowId::new(path.as_str()).ok()?));
             let element = ctx.world.get(path);
             let body = ctx
-                .declared_id
-                .zip(ctx.session)
+                .body
                 .zip(element)
-                .and_then(|((id, s), e)| body_doc(s.ir(), id, e.fixture.as_deref()));
+                .and_then(|((ir, id), e)| body_doc(ir, id, e.fixture.as_deref()));
             let node = doc_element_item(path, element, *mark, target.as_ref(), body);
             let key = if path.len() <= ARTIFACT_KEY_PATH_MAX {
                 format!("p{path}")
