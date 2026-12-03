@@ -157,10 +157,12 @@ for (const csp of [true, false]) {
       await page.waitForFunction((b) => document.querySelectorAll(b).length === 3, BTN, { timeout: T });
       await yes().click();
       await at('main/st-2');
+      await page.click('[data-testid="next-step"]');
       const mid = await noticeText(page);
       assert.equal(mid, '', 'no hint mid-chapter (the fixture replaces the boot state, so no first-save hint)');
       await page.click('[data-testid="choice-btn"][data-choice="opt-memo"]', { timeout: T });
       await at('main/st-3');
+      await page.click('[data-testid="next-step"]');
       await page.waitForSelector(BTN, { timeout: T });
       await yes().click();
       await page.waitForFunction(() => JSON.parse(window.__fandheTest.stateJson()).engine.stateWithoutLog

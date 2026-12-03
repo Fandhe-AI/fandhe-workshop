@@ -101,6 +101,7 @@ for (const csp of [true, false]) {
         assert.equal(await page.locator(BODY).count(), 1);
         assert.equal(await page.evaluate(visible(`${ROW} ${BODY} h1`)), true, '見出しが見える');
 
+        await page.click('[data-testid="next-step"]', { timeout: 10000 });
         await approve(page);
         await page.waitForFunction(([s, f]) => {
           const h = document.querySelector(`${s} [data-testid="artifact-doc-body"] h1`);

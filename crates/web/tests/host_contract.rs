@@ -308,6 +308,7 @@ fn ホストの結果は_core_の純関数の畳み込みと一致する() {
         let (next, events) = apply(&ir, state, op.clone());
         state = next;
         emitted += events.len();
+        host.update(HostAction::NextStep);
         host.update(HostAction::Engine(op));
     }
     assert!(emitted > 0, "イベントが 1 件も出ていない");
@@ -439,7 +440,7 @@ fn raw_は_op_の_json_を復号し_壊れた_payload_は_none() {
     let ok = EngineHost::decode_action("raw", "{\"control\":{\"begin\":\"s-1\"}}");
     assert!(matches!(
         ok,
-        Some(HostAction::Engine(Op::Control(Control::Begin(ref s)))) if s == "s-1"
+        Some(HostAction::Raw(Op::Control(Control::Begin(ref s)))) if s == "s-1"
     ));
     for bad in ["", "{", "{\"control\":\"nope\"}", "[]"] {
         assert!(EngineHost::decode_action("raw", bad).is_none(), "{bad}");

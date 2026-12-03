@@ -202,6 +202,7 @@ for (const csp of [true, false]) {
         await page.waitForFunction((l) => [...document.querySelectorAll(l)].filter((x) => !x.hasAttribute('hidden')).map((x) => x.dataset.view).join() === 'file_tree', LISTS);
         await page.click(APPROVE);
         await page.waitForSelector('#app li[data-path="notes/md"]', { timeout: 10000 });
+        await page.click('[data-testid="next-step"]', { timeout: 10000 });
         assert.deepEqual(await visible(page), ['document'], `${tabs}: 次の Step の先頭に戻る`);
         await safe(page, rec, csp);
       });

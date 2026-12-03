@@ -272,6 +272,7 @@ for (const csp of [true, false]) {
           assert.deepEqual(await labels(page), THREE);
           await click(page, 'はい');
           await waitStep(page, 'main/st-2-6b');
+          await click(page, '次へ');
           await page.waitForSelector(BTN, { timeout: 30000 });
           assert.deepEqual(await labels(page), THREE);
           const r0 = await rejected(page);
@@ -282,6 +283,7 @@ for (const csp of [true, false]) {
           assert.equal((await engine(page)).current, 'main/st-2-6b', '拒否で Step は変わらない');
           await click(page, 'はい');
           await waitStep(page, 'main/st-2-7');
+          await click(page, '次へ');
           assert.deepEqual(nonZero(await collectSafety(page, rec)), [], JSON.stringify({ media, csp }));
           results[media] = { rejected: await rejected(page), current: (await engine(page)).current, buttons: await labels(page) };
         } finally {

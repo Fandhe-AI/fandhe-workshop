@@ -39,6 +39,7 @@ export function snapshotInPage() {
     chapter: posText === null ? '' : posText[1],
     title: document.querySelector('[data-testid="step-title"]')?.textContent ?? '',
     word: document.querySelector('[data-testid="step-status"]')?.textContent ?? '',
+    done: document.querySelector('[data-testid="next-step"]') !== null,
     run: document.querySelector('[data-testid="run-status"]')?.getAttribute('data-state') ?? '',
     next: next.map((b) => b.getAttribute('data-payload') ?? ''),
     pos: posEl?.getAttribute('data-position-m') ?? '',
@@ -231,6 +232,8 @@ export async function runPlaythrough({ page, driver, ir, playthrough, observeTim
       const got = classify(before, after);
       if (!matches(exp, got)) return stop(seq, opNo, step.expect, got);
       res.matched += 1;
+      // 章の途中の達成では完了の表示が出る。「次へ」で次の Step の画面にしてから続ける。
+      if (after.done) await driver.nextStep();
     }
   }
   // 終わりの条件。

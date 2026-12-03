@@ -71,7 +71,9 @@ fn make_note() -> HostAction {
 /// 処理中でなくなるまで進行を届ける。
 fn run_ticks(h: &mut EngineHost) {
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");
@@ -104,7 +106,9 @@ fn 処理中はボタンが無く_処理が終わると選択肢の数だけ出�
     assert_eq!(buttons(&h), 0, "受付済みでも処理中は出さない");
     let mut last_dirty = Vec::new();
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         last_dirty = h.dirty_fields().to_vec();
         guard += 1;
@@ -181,6 +185,8 @@ fn 達成して次の_step_へ移るとボタンは消える() {
     h.update(HostAction::Engine(Op::Input(Input::Choice(
         "opt-right".to_owned(),
     ))));
+    assert_eq!(buttons(&h), 0, "完了の表示の間は出ない");
+    h.update(HostAction::NextStep);
     // answer の選択肢は消え、次の Step（入力方式 `choice`。TASK-450）の選択肢に替わる。
     let out = html(&h);
     assert_eq!(buttons(&h), 2, "{out}");

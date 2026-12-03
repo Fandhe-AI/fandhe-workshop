@@ -31,7 +31,9 @@ fn host_with(edit: impl Fn(&mut serde_json::Value)) -> EngineHost {
 
 fn approve(h: &mut EngineHost) {
     h.update(EngineHost::decode_action("decide", "approve").unwrap());
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
     }
 }

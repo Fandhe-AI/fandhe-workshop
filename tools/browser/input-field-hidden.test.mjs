@@ -43,6 +43,7 @@ const ABSENT = [
   'select',
 ];
 const T = 30000;
+const NEXT_STEP = '[data-testid="next-step"]';
 
 let browser;
 
@@ -102,6 +103,7 @@ async function runNoInput(page) {
   await accepted(page, 'main/st-1');
   await assertNoInputArea(page, 'st-1 確認待ち');
   await page.click(ROW, { timeout: T });
+  await page.click(NEXT_STEP, { timeout: T });
 
   // st-2（画面操作）: 選択肢・承認とも 0 件。対象の行を押すと受付になり、確認の answer の選択肢が出る。
   await entered(page, 'main/st-2');
@@ -115,6 +117,7 @@ async function runNoInput(page) {
   await assertNoInputArea(page, 'st-2 確認待ち');
   assert.equal(await count(page, CHOICE), 2);
   await page.click(`${CHOICE}[data-choice="opt-right"]`);
+  await page.click(NEXT_STEP, { timeout: T });
 
   // st-3（承認）: 承認のボタン 3 件。承認して、確認の「はい」で完了する。
   await entered(page, 'main/st-3');

@@ -26,7 +26,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
 } from './harness.mjs';
 import {
-  CHOICE, APPROVAL, REJECTED, engine, at, ledger, waitCount, mouseDriver, keyboardDriver, ports, install,
+  CHOICE, APPROVAL, REJECTED, engine, arrive, at, ledger, waitCount, mouseDriver, keyboardDriver, ports, install,
 } from './ch0-3-journey.mjs';
 import { IR } from './shell-journey.mjs';
 
@@ -94,6 +94,7 @@ async function run({ csp, driver, name, miss }) {
     await d.choose(ST_01.step.input.options.find((o) => o.label === '右').id);
     await at(page, 'main/st-0-1', 'accepted');
     await d.point(ST_01.step.confirm.targets[0].path);
+    await arrive(page, d, () => at(page, TARGETS[0].uid, 'entered'));
     const perStep = [];
     for (const t of TARGETS) {
       await at(page, t.uid, 'entered');

@@ -237,6 +237,7 @@ fn 確認を省く_step_は受付と同時に達成になる() {
     assert_eq!(current(&host), "main/st-3");
     assert_shows(&host, ACHIEVED);
     // 次の操作で「達成」は消える（st-3 への拒否される入力）。
+    host.update(HostAction::NextStep);
     host.update(choose());
     assert_shows(&host, "");
 }
@@ -278,6 +279,7 @@ fn 移動と停止の直後は達成を出さない() {
     host.update(go_to("main/st-2"));
     host.update(choose());
     assert_shows(&host, ACHIEVED);
+    host.update(HostAction::NextStep);
     host.update(go_to("main/st-1"));
     assert_shows(&host, "");
     host.update(make_note());

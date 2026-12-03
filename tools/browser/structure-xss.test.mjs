@@ -129,6 +129,7 @@ async function drive01(page, snap) {
   await snap('rej1', { line: 'rejected' });
   await d.choose('opt-right');
   await d.point('cards/notice');
+  await d.nextStep();
   await page.waitForSelector(choiceSel('opt-read-a'), { timeout: T });
   await waitChoices(page, 1);
   await snap('st-0-2a', { title: true, do: true, choices: 1 }, positionOf(baseIr, STEP_0_2A));

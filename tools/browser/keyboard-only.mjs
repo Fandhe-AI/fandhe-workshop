@@ -20,7 +20,7 @@
 // 出力は件数とキーの名前だけにする。入力した値・下書き・DOM の文字は載せない。`Function`・`eval` は使わない。
 import assert from 'node:assert/strict';
 import {
-  DRAFT, NEXT, T, keyTo, rowSel, choiceSel, decideSel, reviseSel,
+  DRAFT, NEXT, NEXT_STEP, T, keyTo, rowSel, choiceSel, decideSel, reviseSel,
 } from './ch0-3-journey.mjs';
 
 // BUILD-17 の文言どおりに閉じた集合。Shift+Tab・矢印・Home・End・Backspace・Ctrl/Meta/Alt つきは含めない。
@@ -212,6 +212,9 @@ export function keyOnlyDriver(page) {
       await assertNoTablist(page);
       await keyTo(page, DRAFT);
       await kb.press('Escape');
+    },
+    async nextStep() {
+      await activate(NEXT_STEP);
     },
     async nextChapter() {
       await activate(NEXT);

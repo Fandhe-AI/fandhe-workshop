@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import {
   openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, openHistory, closeMenu, HISTORY_OPS,
 } from './harness.mjs';
-import { NEXT, choiceSel, rowSel, decideSel, install, T } from './ch0-3-journey.mjs';
+import { NEXT, NEXT_STEP, choiceSel, rowSel, decideSel, arrive, install, T } from './ch0-3-journey.mjs';
 import { inspectDom49 } from './ch4-9-journey.mjs';
 
 /** 入力の口として「無い」ことを数える 6 種（input-field-hidden.test.mjs の ABSENT と同じ対象）。`textarea`・`select` は tag 名、残りは data-testid で数える。 */
@@ -402,6 +402,12 @@ export async function runJourney({
       if (probe) m.probe = await probe(page);
       return m;
     };
+    const next = {
+      async nextStep() {
+        await ensurePane(page, 'ops', clickTimeout);
+        await page.click(NEXT_STEP, { timeout: clickTimeout });
+      },
+    };
     const run = async () => {
       if (tabbed) {
         if (!(await toTab('artifacts', -1, 'start'))) return;
@@ -440,7 +446,8 @@ export async function runJourney({
           continue;
         }
         try {
-          await obs.at(page, expect[i].uid, expect[i].status);
+          const wait = () => obs.at(page, expect[i].uid, expect[i].status);
+          await (expect[i].status === 'entered' ? arrive(page, next, wait) : wait());
         } catch {
           result.stoppedAt = { index: i, kind: op.kind, cause: 'no-state', after: result.reached[result.reached.length - 1] };
           return;

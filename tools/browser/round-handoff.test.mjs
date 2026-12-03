@@ -36,7 +36,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, summarize, openHistory,
 } from './harness.mjs';
 import {
-  NEXT, RAW, T, rowSel, ledger, mouseDriver, install, engine, waitCount,
+  NEXT, NEXT_STEP, RAW, T, rowSel, ledger, mouseDriver, install, engine, waitCount,
 } from './ch0-3-journey.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
 
@@ -134,7 +134,12 @@ async function pointRow(page, d, view, rowPath, rawOp) {
 // `rawOps` を渡すと、画面から指せない手（制御の op と、文書の節 `path#section` の指定）をそれで送る（試験の設定だけ）。送った数を返す。
 async function drive(page, d, steps, rawOps = null) {
   let raw = 0;
+  // 画面の操作で達成すると完了の表示が出る。「次へ」で次の Step の画面にしてから続ける。
+  const passDone = async () => {
+    if (await page.locator(NEXT_STEP).count() > 0) await d.nextStep();
+  };
   for (const s of steps) {
+    await passDone();
     if (rawOps && s.op && (s.op.control || isSection(s))) {
       await rawOps(JSON.stringify(s.op));
       raw += 1;
@@ -160,6 +165,7 @@ async function drive(page, d, steps, rawOps = null) {
       } else assert.fail('unknown input kind');
     }
   }
+  await passDone();
   return raw;
 }
 

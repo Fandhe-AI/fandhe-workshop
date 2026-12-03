@@ -634,6 +634,10 @@ button {
 [data-testid="step-more"][open] > summary { margin-bottom: 0.75rem; }
 /* 「いまやること」は塗らず、白い太字で本文と分ける。 */
 [data-testid="step-do"] { color: var(--head); font-size: 1.0625rem; font-weight: bold; }
+/* 達成の後は、同じ場所に「完了」と「次へ」を横に並べる。 */
+[data-testid="step-done"] { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.5rem; }
+[data-testid="step-done"] > p { margin: 0; color: var(--head); font-size: 1.1875rem; font-weight: bold; }
+[data-testid="next-step"] { min-height: 2.75rem; }
 .sh-step .sh-do-label { display: block; color: var(--sub); font-size: 0.75rem; }
 /* 本文のコードとキーは等幅の粒にする。 */
 .sh-step :is(code, kbd) {
@@ -706,9 +710,12 @@ button {
 }
 [data-testid="draft-input"]:focus-visible { outline-offset: -3px; }
 [data-testid="draft-input"]::placeholder { color: var(--sub); }
-/* 送信だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、送信は差し色で塗り、文字を白い太字にする。
+/* 送信と、達成の後の「次へ」だけを主の操作の見た目にする（#2296）。ほかのボタンは枠だけで、差し色で塗り、文字を白い太字にする。
   組は contrast.test.mjs の PAIRS に載せる。焦点の輪は全体の規則のまま。 */
-[data-testid="submit-input"] { padding-inline: 1.25rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: bold; }
+[data-testid="submit-input"],
+[data-testid="next-step"] { padding-inline: 1.25rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: bold; }
+/* 「次へ」が出ている間は送信を受け付けないので、送信の塗りを引っ込める。 */
+.sh-panes:has([data-testid="next-step"]) [data-testid="submit-input"] { background: var(--line); border-color: var(--line); }
 /* キーの案内は 1 キー 1 項目の一覧で、枠の下に横に並べる（#2295）。OS を選ぶ前のコピーの項目は空なので場所を取らない。
   区切りの「:」は見た目からだけ隠す（.sh-key-sep）。 */
 [data-testid="op-guide"] {

@@ -429,7 +429,8 @@ const BUSY_FOCUS_SELECTOR: &str =
     "[data-testid=\"stop-btn\"]:focus, [data-testid=\"fast-forward-toggle\"]:focus";
 const SUBMIT_SELECTOR: &str = "[data-testid=\"submit-input\"]";
 /// Step に入ったときにフォーカスを置く右の主操作。先に見つかったものを使う（[`on_step_focus_request`]）。
-const MAIN_OP_SELECTORS: [&str; 3] = [
+const MAIN_OP_SELECTORS: [&str; 4] = [
+    "[data-testid=\"next-step\"]",
     DRAFT_SELECTOR,
     "[data-testid=\"choice-btn\"]",
     "[data-testid=\"approval-btn\"]",

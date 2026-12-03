@@ -30,6 +30,7 @@ const RAW = '[data-testid="raw-trigger"]';
 const CHOICE = '[data-testid="choice-btn"]';
 const APPROVAL = '[data-testid="approval-btn"]';
 const T = 30000;
+const NEXT_STEP = '[data-testid="next-step"]';
 
 let browser;
 
@@ -98,6 +99,7 @@ async function runPorts(page) {
   await page.click(SUBMIT);
   await accepted(page, 'main/st-2');
   await page.click(`${CHOICE}[data-choice="opt-a"]`);
+  await page.click(NEXT_STEP, { timeout: T });
 
   // st-3（approval）: 承認のボタン 3 件、選択肢 0 件。
   await check(page, 'main/st-3', [0, 3, 1, 1]);
@@ -110,6 +112,7 @@ async function runPorts(page) {
   const labels = await page.$$eval(CHOICE, (bs) => bs.map((b) => ({ text: b.textContent, id: b.dataset.choice })));
   assert.deepEqual(labels, [{ text: '案 A', id: 'opt-a' }, { text: '案 B', id: 'opt-b' }]);
   await page.click(`${CHOICE}[data-choice="opt-a"]`);
+  await page.click(NEXT_STEP, { timeout: T });
   await check(page, 'main/st-5', [2, 0, 1, 1]);
   await page.click(`${CHOICE}[data-choice="opt-a"]`);
   await accepted(page, 'main/st-5');
@@ -121,12 +124,14 @@ async function runPorts(page) {
   await page.getByRole('button', { name: '直す（対象: expect）', exact: true }).click();
   await accepted(page, 'main/st-6');
   await yes();
+  await page.click(NEXT_STEP, { timeout: T });
 
   // st-7（ui_action）: 選択肢・承認とも 0 件。対象の行は入った時点では左に無く、raw で指す。
   await check(page, 'main/st-7', [0, 0, 1, 1]);
   await sendRaw(page, uiOp(7));
   await accepted(page, 'main/st-7');
   await page.click(`${CHOICE}[data-choice="opt-a"]`);
+  await page.click(NEXT_STEP, { timeout: T });
 
   // st-8（approval）: 3 件。
   await check(page, 'main/st-8', [0, 3, 1, 1]);
@@ -143,10 +148,12 @@ async function runUiAction(page) {
   await page.click(SUBMIT);
   await accepted(page, 'main/st-1');
   await page.click('[data-row="notes/draft"]', { timeout: T });
+  await page.click(NEXT_STEP, { timeout: T });
   await entered(page, 'main/st-2');
   assert.deepEqual(await ports(page), [0, 0, 1, 1], 'ui_action の Step に選択肢・承認は出ない');
   // 画面操作: 宣言の対象の行を実クリックすると受付・達成になり、次の Step へ進む。
   await page.click('[data-row="notes/draft"]', { timeout: T });
+  await page.click(NEXT_STEP, { timeout: T });
   await entered(page, 'main/st-3');
   const eng = await engine(page);
   assert.equal(eng.stateWithoutLog.run.slices.main.status['main/st-2'], 'achieved');

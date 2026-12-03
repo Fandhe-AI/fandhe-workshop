@@ -36,7 +36,9 @@ const ROUTED_ACTIONS: [&str; 6] = [
 const RAW_TRIGGER: (&str, &str) = ("raw-trigger", "host.rs");
 
 /// `data-payload` の出現の許可（相対パス, `"data-payload"` の件数, `PAYLOAD_ATTR` の件数）。表に無いファイルは 0 件。
-const PAYLOAD_ALLOWED: [(&str, usize, usize); 12] = [
+const PAYLOAD_ALLOWED: [(&str, usize, usize); 13] = [
+    // 受講者が押す見える「次へ」のボタン。use の行 1 と使用 1。payload は空で、進行の宛先ではない。
+    ("step_done.rs", 0, 2),
     // 受講者が押す見える前後の切り替えのボタン（#2390）。use の行 1 と使用 1。進行の宛先は置かない。
     ("left_phase.rs", 0, 2),
     // 枠の適合の検査器（TASK-511 2/2）が `data-payload` を読んで照合する。use の行 1 と読み取り 3。要素には書かない。

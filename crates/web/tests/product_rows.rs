@@ -39,7 +39,9 @@ fn ir_of(dir: &Path) -> Ir {
 fn approve(h: &mut EngineHost) {
     h.update(EngineHost::decode_action("decide", "approve").unwrap());
     let mut guard = 0;
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
         guard += 1;
         assert!(guard < 50, "進行が終わらない");

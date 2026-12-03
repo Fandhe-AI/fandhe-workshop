@@ -80,6 +80,7 @@ const M_EXPECTED = {
 };
 const STATE_VIEWS = ['task_tree', 'card_list', 'check_list'];
 const NEXT_CHAPTER = '[data-testid="shell-next-chapter"]';
+const NEXT_STEP = '[data-testid="next-step"]';
 let mIr;
 
 // 対照の規則（固定の表）。expect は pageViolations の固定の名前と対応する。
@@ -387,7 +388,7 @@ async function withMarkJourney(csp, fn) {
       assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), mIr), true, 'load-ir sent');
       await page.waitForFunction((n) => JSON.parse(window.__fandheTest.stateJson()).engine.installCount > n, n0, { timeout: 15000 });
       for (const [at, path0] of [['a', 'work/plain'], ['b', 'work/new'], ['c', 'work/new2']]) {
-        if (at === 'c') await page.click(NEXT_CHAPTER);
+        if (at !== 'a') await page.click(at === 'b' ? NEXT_STEP : NEXT_CHAPTER);
         await page.waitForSelector(APPROVE, { timeout: 10000 });
         await page.click(APPROVE);
         await page.waitForSelector(`#app li[data-path="${path0}"][data-mark="add"]`, { timeout: 10000 });

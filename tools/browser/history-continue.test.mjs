@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, channelFromEnv, withServer, openPage, waitMounted, summarize, openHistory } from './harness.mjs';
-import { journey, mouseDriver, ledger, engine, at, RAW, LOG } from './ch0-3-journey.mjs';
+import { journey, mouseDriver, ledger, engine, at, arrive, RAW, LOG } from './ch0-3-journey.mjs';
 
 const BASE_A = '/fandhe-continue-a/';
 const BASE_B = '/another-repo-name/';
@@ -183,11 +183,11 @@ async function continueBoth(pages) {
   await each((d) => d.send('/new-idea ideas'));
   await each((_, p) => at(p, 'main/st-2-1', 'accepted'));
   await each((d) => d.point('docs/readme'));
-  await each((_, p) => at(p, 'main/st-2-2', 'entered'));
+  await each((d, p) => arrive(p, d, () => at(p, 'main/st-2-2', 'entered')));
   await each((d) => d.choose('opt-view'));
   await each((_, p) => at(p, 'main/st-2-2', 'accepted'));
   await each((d) => d.choose('ans-readme'));
-  await each((_, p) => at(p, 'main/st-2-3', 'entered'));
+  await each((d, p) => arrive(p, d, () => at(p, 'main/st-2-3', 'entered')));
 }
 
 test('受講の途中の履歴が別のオリジン（名前の違うサブパス）で同じ状態になり、続きを操作できる。書き出しはバイト単位で一致する', async () => {

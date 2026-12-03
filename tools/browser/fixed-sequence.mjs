@@ -22,7 +22,7 @@ export const SEQUENCE_FORMAT = 1;
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 /** 記録できる操作（mouseDriver の口）。 */
-const RECORDED_OPS = ['choose', 'point', 'decide', 'revise', 'send', 'sendMultiline', 'completeAndSend', 'esc', 'nextChapter'];
+const RECORDED_OPS = ['choose', 'point', 'decide', 'revise', 'send', 'sendMultiline', 'completeAndSend', 'esc', 'nextStep', 'nextChapter'];
 
 /** driver の操作を `entries` に記録しながら、そのまま実行する包み。 */
 export function recordingDriver(driver, entries) {

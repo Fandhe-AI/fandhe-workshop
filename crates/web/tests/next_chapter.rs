@@ -200,7 +200,11 @@ fn ホストは_ch0_の最後の達成でちょうど_1_個出し_途中では�
                 path: parts[2].into(),
             })));
         }
-        while let Some(addr) = h.next_tick() {
+        loop {
+            if h.model().done().is_some() {
+                h.update(HostAction::NextStep);
+            }
+            let Some(addr) = h.next_tick() else { break };
             h.update(HostAction::Engine(Op::Tick(addr)));
         }
         let v = h.view();
@@ -360,7 +364,9 @@ fn play(h: &mut EngineHost, m: M) {
             h.update(act("submit", ""));
         }
     }
-    while let Some(addr) = h.next_tick() {
+    loop {
+        h.update(HostAction::NextStep);
+        let Some(addr) = h.next_tick() else { break };
         h.update(HostAction::Engine(Op::Tick(addr)));
     }
 }

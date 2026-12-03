@@ -19,7 +19,7 @@ import path from 'node:path';
 import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, summarize,
 } from './harness.mjs';
-import { choiceSel, T } from './ch0-3-journey.mjs';
+import { choiceSel, NEXT_STEP, T } from './ch0-3-journey.mjs';
 import { domObserver03, TITLES } from './author-preview.mjs';
 
 const PREFIX = 'fandhe-workshop/history/';
@@ -63,6 +63,7 @@ async function advance(page, goal) {
   await page.click(choiceSel('opt-right'), { timeout: T });
   await observe.at(page, FIRST, 'accepted');
   await page.click('[data-testid="part-artifact-view"] [data-row="cards/notice"]', { timeout: T });
+  await page.click(NEXT_STEP, { timeout: T });
   await observe.at(page, SECOND, 'entered');
   if (goal === SECOND) return;
   await page.click(choiceSel('opt-read-a'), { timeout: T });

@@ -129,6 +129,12 @@ async function playOne(page) {
     const st = e.stateWithoutLog.run.slices.main?.status ?? {};
     return `${e.current}:${st[e.current] ?? ''}` !== s && window.__fandheTest.nextTick() === 'null';
   }, [sig], { timeout: T });
+  // 画面の操作で達成すると完了の表示が出る。「次へ」で次の Step の画面にする。
+  const next = page.locator('[data-testid="next-step"]');
+  if (await next.count() > 0) {
+    await next.click();
+    await page.waitForFunction(() => window.__fandheTest.nextTick() === 'null', null, { timeout: T });
+  }
   return { route: move.route, accepted: pos.accepted };
 }
 

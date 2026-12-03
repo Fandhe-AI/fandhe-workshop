@@ -44,7 +44,7 @@ import {
   cspConsoleMessages, requestKinds,
 } from './harness.mjs';
 import {
-  DRAFT, RAW, T, at, engine, rowSel, choiceSel, decideSel, ledger, keyboardDriver, journey, install,
+  DRAFT, RAW, T, at, engine, rowSel, choiceSel, decideSel, ledger, keyboardDriver, journey, install, NEXT_STEP,
 } from './ch0-3-journey.mjs';
 import { CASES } from './artifact-view-check.mjs';
 import {
@@ -144,9 +144,11 @@ test('T1: 最小教材の 3 Step を実クリックと実入力で達成まで�
       await at(page, 'main/st-1', 'accepted');
       await assertClean(page, rec, 'st-1 確認待ち', midScan);
       await page.click(rowSel('notes/draft'), { timeout: T });
+      await page.click(NEXT_STEP, { timeout: T });
       await at(page, 'main/st-2', 'entered');
       await assertClean(page, rec, 'st-2 入力待ち', midScan);
       await page.click(choiceSel('opt-memo'), { timeout: T });
+      await page.click(NEXT_STEP, { timeout: T });
       await at(page, 'main/st-3', 'entered');
       await assertClean(page, rec, 'st-3 入力待ち', midScan);
       await page.click(decideSel('approve'), { timeout: T });

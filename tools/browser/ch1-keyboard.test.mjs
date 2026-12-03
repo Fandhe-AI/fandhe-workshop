@@ -30,7 +30,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, MENU_TOGGLE,
 } from './harness.mjs';
 import {
-  engine, ledger, install, at, ports, waitCount, keyTo, rowSel, REJECTED, CLARIFIED, NEXT, T, DRAFT, SUBMIT, LOG, draftValue, CHOICE, APPROVAL,
+  engine, ledger, install, at, arrive, ports, waitCount, keyTo, rowSel, REJECTED, CLARIFIED, NEXT, T, DRAFT, SUBMIT, LOG, draftValue, CHOICE, APPROVAL,
 } from './ch0-3-journey.mjs';
 import {
   ALLOWED_KEYS, installInputCounter, guardPage, keyOnlyDriver,
@@ -227,7 +227,7 @@ for (const csp of [true, false]) {
         const n0 = await achievedCount(page);
         await act();
         if (next) {
-          await at(page, next, 'entered');
+          await arrive(page, d, () => at(page, next, 'entered'));
           ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
         } else await at(page, uid, 'achieved');
         ctx.L.check(S, `${uid} 確認のキーで達成`, (await statusOf(page, uid)) === 'achieved');
@@ -235,7 +235,7 @@ for (const csp of [true, false]) {
       };
       // 確認のない Step。受付と同時に達成になり、次の Step に入る。
       const noConfirm = async (uid, next) => {
-        await at(page, next, 'entered');
+        await arrive(page, d, () => at(page, next, 'entered'));
         ctx.L.check(S, `${uid} 確認なしで達成`, (await statusOf(page, uid)) === 'achieved');
         ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
       };
@@ -337,13 +337,13 @@ for (const csp of [true, false]) {
         ctx.L.check(S, `${uid} 確認待ちの口`, JSON.stringify(await ports(page)) === JSON.stringify(expectedPorts));
         await act();
         if (next) {
-          await at(page, next, 'entered');
+          await arrive(page, d, () => at(page, next, 'entered'));
           ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
         } else await at(page, uid, 'achieved');
         ctx.L.check(S, `${uid} 確認のキーで達成`, (await statusOf(page, uid)) === 'achieved');
       };
       const noConfirm = async (uid, next) => {
-        await at(page, next, 'entered');
+        await arrive(page, d, () => at(page, next, 'entered'));
         ctx.L.check(S, `${uid} 確認なしで達成`, (await statusOf(page, uid)) === 'achieved');
         ctx.L.check(S, `${next} に入った時点のフォーカスが右の主操作`, await focusOnMainOp(page));
       };

@@ -15,8 +15,8 @@
 //!   `# 題` で始まることが多く、同じ題が 2 回続かないよう、題と同じ先頭の見出しは描かない（#2292）。
 //! - 本文は `details`（「解説」）に畳む。開閉はブラウザの既定だけで、ホストは状態を持たない。`do` が無い Step では、
 //!   本文だけが手がかりなので最初から開く。
-//! - 前の Step を達成して入った直後は、題の前に「Step M を達成しました」を出す（#2291）。出す・消す規則は右の「達成」と
-//!   同じ `step_status::last_achieved` で、動きは付けない。
+//! - 達成の後に止まる Step では、「いまやること」の場所に完了の表示と「次へ」を出す（`step_done`）。止まらない Step
+//!   （読むだけの Step）を達成して次に入った直後だけは、題の前に「Step M を達成しました」を出す（#2291）。
 //! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
 //!   D-127）。payload は例の番号だけで、入れる文字は押下の時点の本文から引く（[`example_text`]）。下書きがある間は
 //!   `disabled` にせず（押した直後にフォーカスを失わないため）、親の [`INSERT_STATE_ATTR`] と CSS で押せない見た目と理由を出す。
@@ -24,6 +24,7 @@
 use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::doc::Doc;
 use fandhe_workshop_contract::guidance::GuidanceLevel;
+use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::body_level::select_body;
 use fandhe_workshop_core::text_fill::step_do_at;
 use fandhe_workshop_core::Session;
@@ -31,6 +32,7 @@ use fandhe_workshop_core::Session;
 use crate::artifact_view::{ACTION_ATTR, PAYLOAD_ATTR};
 use crate::list_policy::keyed_view_or_notice;
 use crate::parts::{FieldKind, PartField};
+use crate::step_done::{done_node, shows_done};
 use crate::top_position::top_position;
 
 /// 題・`do`・本文の keyed list の field。Step か水準が変わると `host::EngineHost` がこの名前を dirty に積む。
@@ -88,6 +90,8 @@ pub const DO_LABEL_CLASS: &str = "sh-do-label";
 pub struct StepText<'a> {
     /// 節点の uid（項目のキーに使う）。
     pub uid: &'a str,
+    /// 完了の表示の間か。`do` の代わりに「完了」と「次へ」を出す。
+    pub done: bool,
     /// 要求した案内レベル。
     pub level: GuidanceLevel,
     /// 前の Step を達成して入った直後の知らせ（[`achieved_notice`]）。
@@ -100,16 +104,18 @@ pub struct StepText<'a> {
     pub body: Option<(GuidanceLevel, &'a Doc)>,
 }
 
-/// 現在の Step の題・`do`・本文を導く。節点が無い・現在の Step が無いときは `None`。
-pub fn step_text(s: &Session) -> Option<StepText<'_>> {
+/// 画面の Step（完了の表示の間は達成した Step `done`、それ以外は現在の Step）の題・`do`・本文を導く。
+/// 節点が無い・現在の Step が無いときは `None`。
+pub fn step_text<'a>(s: &'a Session, done: Option<&'a StepUid>) -> Option<StepText<'a>> {
     let (ir, state) = (s.ir(), s.state());
-    let uid = &state.run.current.as_ref()?.0;
+    let uid = &done.or(state.run.current.as_ref())?.0;
     let node = ir.nodes.iter().find(|n| &n.uid == uid)?;
     let level = state.run.guidance_level;
     Some(StepText {
         uid: node.uid.as_str(),
+        done: done.is_some(),
         level,
-        achieved: achieved_notice(s),
+        achieved: achieved_notice(s).filter(|_| done.is_none()),
         title: node.step.title.as_str(),
         do_text: step_do_at(&node.step, level),
         body: select_body(node, level).map(|b| (b.level, b.doc)),
@@ -117,13 +123,13 @@ pub fn step_text(s: &Session) -> Option<StepText<'_>> {
 }
 
 /// 前の Step を達成して今の Step に入った直後の知らせ。達成した Step が今の Step と同じ（最後の Step など。右の
-/// 「達成」が示す）・導けないときは `None`。同じ章で位置が違えば「Step M を達成しました」、モジュールの中など位置で
-/// 見分けられないときは題で「「題」を達成しました」とする。
+/// 「達成」が示す）・完了の表示が伝えた（[`shows_done`]）・導けないときは `None`。同じ章で位置が違えば
+/// 「Step M を達成しました」、モジュールの中など位置で見分けられないときは題で「「題」を達成しました」とする。
 pub fn achieved_notice(s: &Session) -> Option<String> {
     let ir = s.ir();
     let done = crate::step_status::last_achieved(s)?;
     let current = s.state().run.current.as_ref()?;
-    if done == current {
+    if done == current || shows_done(ir, done) {
         return None;
     }
     let here = top_position(ir, &current.0);
@@ -143,6 +149,7 @@ pub fn achieved_notice(s: &Session) -> Option<String> {
 }
 
 /// 表示を決める値（現在の節点の uid・案内レベル・達成の知らせ）。前後で比べて dirty を積むのに使う。
+/// 完了の表示の出し入れは呼び出し側が見る。
 /// 表示はこれらと IR だけで決まり、IR の差し替えは `install_recorded` が全体を dirty にする。
 pub fn step_text_key(s: &Session) -> Option<(String, GuidanceLevel, Option<String>)> {
     let state = s.state();
@@ -213,7 +220,7 @@ fn place_insert_buttons(nodes: &mut [Node], found: &mut Vec<String>) {
 
 /// 今の Step の本文の `index` 番目の「例」の文字。無ければ `None`（fail-closed）。
 pub fn example_text(s: &Session, index: usize) -> Option<String> {
-    let mut body = crate::doc_view::render_doc(step_text(s)?.body?.1);
+    let mut body = crate::doc_view::render_doc(step_text(s, None)?.body?.1);
     let mut found = Vec::new();
     place_insert_buttons(&mut body, &mut found);
     found.into_iter().nth(index)
@@ -279,7 +286,9 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                 vec![text(t.title)],
             ),
         ));
-        if let Some(d) = t.do_text {
+        if t.done {
+            items.push((format!("done:{}", t.uid), done_node()));
+        } else if let Some(d) = t.do_text {
             items.push((
                 format!("do:{}:{lv}", t.uid),
                 el(
@@ -349,6 +358,7 @@ mod tests {
             title: "<b>題</b>",
             do_text: None,
             body: None,
+            done: false,
         };
         let n = step_text_list(Some(&t), Some(true));
         assert_eq!(kids(&n).len(), 1);

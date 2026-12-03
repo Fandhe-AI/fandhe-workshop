@@ -29,7 +29,9 @@ import path from 'node:path';
 import {
   launchBrowser, channelFromEnv, withServer, openPage, waitMounted, stripCspMeta,
 } from './harness.mjs';
-import { choiceSel, T } from './ch0-3-journey.mjs';
+import {
+  arrive, choiceSel, mouseDriver, T,
+} from './ch0-3-journey.mjs';
 import { domObserver03, TITLES } from './author-preview.mjs';
 
 const HISTORY_PREFIX = 'fandhe-workshop/history/';
@@ -142,7 +144,7 @@ for (const csp of [true, false]) {
         await page.click(choiceSel('opt-right'), { timeout: T });
         await observe.at(page, FIRST, 'accepted');
         await page.click('[data-testid="part-artifact-view"] [data-row="cards/notice"]', { timeout: T });
-        await observe.at(page, AT_A, 'entered');
+        await arrive(page, mouseDriver(page), () => observe.at(page, AT_A, 'entered'));
         await page.waitForFunction((p) => Object.keys(localStorage).some((k) => k.startsWith(p)), HISTORY_PREFIX, { timeout: T });
         const keys = await historyKeys(page);
         assert.equal(keys.length, 1, 'one history key after the old URL');

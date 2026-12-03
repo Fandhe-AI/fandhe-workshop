@@ -36,7 +36,7 @@ import {
   launchBrowser, channelFromEnv, withServer, openPage, summarize, waitMounted, observeNarrow,
 } from './harness.mjs';
 import {
-  ledger, journey, paneAware, engine, choiceSel, rowSel, decideSel, reviseSel, DRAFT, SUBMIT, NEXT, T,
+  ledger, journey, paneAware, engine, choiceSel, rowSel, decideSel, reviseSel, DRAFT, SUBMIT, NEXT, NEXT_STEP, T,
 } from './ch0-3-journey.mjs';
 
 const BASE = '/fandhe-shell-narrow-ch1/';
@@ -140,6 +140,7 @@ async function walk(srv, page, rec, sabotage, width) {
       await draft();
       await page.press(DRAFT, 'Escape');
     },
+    nextStep: () => press(NEXT_STEP),
     nextChapter: () => press(NEXT),
   }, { clicks: 0 });
 

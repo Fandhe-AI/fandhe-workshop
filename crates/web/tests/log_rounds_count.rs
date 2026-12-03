@@ -90,6 +90,7 @@ impl CountingDrive {
 impl Drive for CountingDrive {
     fn apply(&mut self, op: Op) -> Vec<Event> {
         let before = self.events();
+        self.host.update(HostAction::NextStep);
         self.host.update(HostAction::Engine(op));
         let new = self.host.model().session().unwrap().log()[before..].to_vec();
         self.observe();

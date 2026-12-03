@@ -130,6 +130,7 @@ async function runFlow(page) {
   // 選び直し: 正答。キーボード（フォーカスして Enter）で押す。
   await page.getByRole('button', { name: RIGHT.label }).focus();
   await page.keyboard.press('Enter');
+  await page.click('[data-testid="next-step"]');
   await page.waitForFunction(([btn]) => [...document.querySelectorAll(btn)].every((b) => b.dataset.choice !== 'opt-right')
     && document.querySelectorAll(btn).length === 2, [BTN]);
   s = await snapshot(page);

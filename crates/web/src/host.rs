@@ -169,6 +169,9 @@ pub struct HostModel {
     /// 読み方は [`HostModel::selected_view`] が決め、宣言に無い種類のときは読まれない。今の Step が変わると
     /// `step_engine` が捨てる（ART-12。元の Step へ戻っても以前の選択は戻らない）。
     view_choice: Option<ViewChoice>,
+    /// 完了の表示の間、画面が残る達成した Step（`step_done`）。「次へ」で `None` に戻る。表示の状態で、履歴（`ops`）にも
+    /// 保存先にも書かない。
+    done: Option<StepUid>,
     /// 左の成果物で操作の前を見せるか（#2390。`select-phase`）。表示の状態で、履歴（`ops`）には記録しない。
     /// 左の中身が変わる操作と Step の移動で `step_engine` が「後」へ戻す。読み方は [`HostModel::left_phase`] が決める。
     show_before: bool,
@@ -290,6 +293,7 @@ impl HostModel {
     pub fn selected_view(&self) -> ViewKind {
         view_select::effective_view(
             self.session(),
+            self.screen_step(),
             self.view_choice.as_ref(),
             self.left_pane.view_tabs,
         )
@@ -313,6 +317,22 @@ impl HostModel {
     /// 実行環境。未読込なら `None`。
     pub fn session(&self) -> Option<&Session> {
         self.recorded.as_ref().map(RecordedSession::session)
+    }
+
+    /// 完了の表示の間、達成した Step。
+    pub fn done(&self) -> Option<&StepUid> {
+        self.done.as_ref()
+    }
+
+    /// 画面に出している Step。完了の表示の間は達成した Step、それ以外は記録の今の Step。
+    pub fn screen_step(&self) -> Option<&StepUid> {
+        self.done()
+            .or_else(|| self.session()?.state().run.current.as_ref())
+    }
+
+    /// 今の Step の操作（選択肢・承認・次の一手・処理中）を出す元。完了の表示の間は次の Step のものを出さないので `None`。
+    pub fn live_session(&self) -> Option<&Session> {
+        self.session().filter(|_| self.done.is_none())
     }
 
     /// ログから導いた表示用の値。
@@ -370,6 +390,9 @@ pub enum HostAction {
     Input(HelloAction),
     /// core への操作。
     Engine(Op),
+    /// 試験の口（`raw`）からの core への操作。完了の表示を挟まない。
+    #[cfg(feature = "test-hooks")]
+    Raw(Op),
     /// 左の成果物のビューの選択（TASK-470）。今の Step が宣言した種類だけを受け、それ以外は何も変えない。
     SelectView(ViewKind),
     /// 左の成果物の、操作の前と後の切り替え（#2390）。切り替えが出ているときだけ受ける。
@@ -384,6 +407,8 @@ pub enum HostAction {
     OpenHint,
     /// 本文の「例」を入力欄に入れる（`insert-example`。TERM-37）。payload は例の番号で、今の本文との照合は `update` が行う。送信はしない。
     InsertExample(usize),
+    /// 「次へ」（`next-step`）。完了の表示を閉じて今の Step を見せる。表示の状態だけを変え、`ops`・履歴・保存先には書かない。
+    NextStep,
     /// 早送りの入・切の切り替え（`toggle-fast-forward`。SHELL-24。TASK-540 1/2）。処理中でなくても切り替えられ、`ops`・履歴・保存先には書かない（D-54）。
     ToggleFastForward,
     /// 復習画面の開閉（`toggle-review`。REVIEW-13）。表示の状態だけを変え、`ops`・履歴・保存先には書かない。
@@ -1141,6 +1166,7 @@ impl EngineHost {
                 left_pane: LeftPane::default(),
                 judged_texts: BTreeMap::new(),
                 view_choice: None,
+                done: None,
                 show_before: false,
                 save_failure: None,
                 export_hint: None,
@@ -1330,6 +1356,7 @@ impl EngineHost {
                 left_pane: d.left_pane,
                 judged_texts: d.judged_texts,
                 view_choice: None,
+                done: None,
                 show_before: false,
                 save_failure: None,
                 export_hint: None,
@@ -1718,7 +1745,7 @@ impl EngineHost {
         if self.model.view_only.is_some() {
             return None;
         }
-        self.model.session().and_then(next_tick)
+        self.model.live_session().and_then(next_tick)
     }
 
     /// 書き出しの URL を作る口を結ぶ（mount の前。TASK-531 1/2）。
@@ -2677,6 +2704,7 @@ impl EngineHost {
         // 拒否の文面の控えはイベントの位置がキーのため、差し替え前の控えを残さず新しいログから作り直す。
         self.model.judged_texts = d.judged_texts;
         self.model.view_choice = None;
+        self.model.done = None;
         self.model.show_before = false;
         // 同意は保存しない。読み込んだ履歴・新しい始まりは常に未同意から始める（無効が既定。D-53）。
         self.consent = LearnerConsent::default();
@@ -2865,6 +2893,7 @@ impl EngineHost {
         }
         let before = self.bound_snapshot();
         let prev_view = self.model.selected_view();
+        let prev_screen = self.model.screen_step().cloned();
         let prev_step = self
             .model
             .session()
@@ -3030,14 +3059,24 @@ impl EngineHost {
                 }
             }
         }
-        // 今の Step が選んだときの Step と違えば、ビューの選択を捨てる（ART-12。移動すると宣言の先頭に戻る）。
+        // 達成して離れたら完了の表示で止まる。復帰など区切りの操作では閉じ、チェックポイントの保存では残す。
+        let ev = &log[from_event..];
+        if let Some(step) = crate::step_done::done_step(session, prev_step.as_ref(), ev) {
+            self.model.done = Some(step);
+        } else if ev
+            .iter()
+            .any(|e| ends_hold(e) || matches!(e, Event::Reloaded { .. }))
+        {
+            self.model.done = None;
+        }
+        // 画面の Step が選んだときの Step と違えば、ビューの選択を捨てる（ART-12。移動すると宣言の先頭に戻る）。
         // 読まないだけで残すと、元の Step へ戻ったときに以前の選択が戻ってしまう。Step を変える口はすべてここを通り、
         // 差し替え（`install_recorded`）と構築は選択を持たずに始める。dirty は下の `changed` が list をすべて積む。
         if self
             .model
             .view_choice
             .as_ref()
-            .is_some_and(|c| Some(&c.step) != session.state().run.current.as_ref())
+            .is_some_and(|c| Some(&c.step) != self.model.screen_step())
         {
             self.model.view_choice = None;
         }
@@ -3051,12 +3090,12 @@ impl EngineHost {
             }
         }
         // 次の進行の宛先を通知する（`None` も渡す。予約済みの印を glue が消すため）。
-        if let (Some(notify), Some(session)) = (self.tick_request.as_ref(), self.model.session()) {
-            notify(next_tick(session), self.fast_now());
+        if let Some(notify) = self.tick_request.as_ref() {
+            notify(self.next_tick(), self.fast_now());
         }
         if changed {
             self.save_due = true;
-            self.push_changed_lists(prev_view, prev_step, hold);
+            self.push_changed_lists(prev_view, prev_screen, hold);
         }
         rejected
     }
@@ -3072,10 +3111,7 @@ impl EngineHost {
     /// 変わらない限りビューの list を積まない（EVT-19。控えを外した操作・区切りでは積む）。
     fn push_changed_lists(&mut self, prev_view: ViewKind, prev_step: Option<StepUid>, hold: bool) {
         let next_view = self.model.selected_view();
-        let next_step = self
-            .model
-            .session()
-            .and_then(|s| s.state().run.current.clone());
+        let next_step = self.model.screen_step().cloned();
         let view_lists: Vec<&'static str> = VIEW_LIST_FIELDS.iter().map(|f| f.name).collect();
         let narrowed = dirty_list_fields(Some(prev_view), Some(next_view), !hold);
         let select_changed = prev_step != next_step || prev_view != next_view;
@@ -3097,16 +3133,51 @@ impl EngineHost {
         self.dirty.extend(lists);
     }
 
+    /// 早送りが入で、今の宛先の進行が届いたときだけ連続適用に回す。古い宛先・他の操作は 1 件だけ適用する（SHELL-27）。
+    fn engine_action(&mut self, op: Op) {
+        match op {
+            Op::Tick(addr) if self.fast_now() && self.next_tick().as_ref() == Some(&addr) => {
+                self.fast_forward_engine();
+            }
+            op => {
+                self.apply_engine(op);
+            }
+        }
+    }
+
+    /// 「次へ」。完了の表示を閉じ、今の Step に入ったときと同じ後処理（フォーカス・進行の開始）をする。
+    /// 閉じた後の 2 度押しでは何もしない。
+    fn next_step(&mut self) {
+        if self.model.done.is_none() {
+            return;
+        }
+        let before = self.bound_snapshot();
+        let prev_view = self.model.selected_view();
+        let prev_screen = self.model.done.take();
+        self.model.view_choice = None;
+        self.model.show_before = false;
+        self.step_entered = true;
+        for (name, old) in before {
+            if self.registry.bound_value(name, &self.model) != old {
+                self.dirty.push(name);
+            }
+        }
+        if let Some(notify) = self.tick_request.as_ref() {
+            notify(self.next_tick(), self.fast_now());
+        }
+        self.push_changed_lists(prev_view, prev_screen, false);
+    }
+
     /// ビューを選ぶ。session があり、今の Step の宣言に含まれ、今の選択と違うときだけ状態を変える。
     /// dirty は旧と新のビューの list と選択のボタンの list である（上流が親の属性を同期する束縛点）。
     fn select_view(&mut self, kind: ViewKind) {
         let Some(session) = self.model.session() else {
             return;
         };
-        let Some(step) = session.state().run.current.clone() else {
+        let Some(step) = self.model.screen_step().cloned() else {
             return;
         };
-        let views = view_select::declared_views(session);
+        let views = view_select::declared_views(session, Some(&step));
         let declared = declared_kinds(&views);
         if !view_select::selectable(self.model.left_pane.view_tabs, &declared).contains(&kind) {
             return;
@@ -3138,6 +3209,7 @@ impl EngineHost {
     /// 以後の操作の関門は `update`、保存の停止は `history_to_save`、書き出しは `export_live` が見る。
     /// 予約済みの進行のタイマーは無効にし、宛先も取り下げる。通知欄の field を dirty に積む。
     fn enter_view_only(&mut self, code: LoadReason, bytes: Vec<u8>) {
+        self.next_step();
         // 「次の章へ進む」が出ていたかは、表示だけに入る前に調べる。
         let offered = self.chapter_end_offer().is_some();
         let ops_shown = self.checkpoint_offer() != CheckpointOffer::default();
@@ -3200,11 +3272,9 @@ impl EngineHost {
     fn top_place(&self) -> Option<TopPlace> {
         let s = self.model.session()?;
         let ir = s.ir();
-        let pos = s
-            .state()
-            .run
-            .current
-            .as_ref()
+        let pos = self
+            .model
+            .screen_step()
             .and_then(|uid| crate::top_position::top_position(ir, &uid.0));
         Some((
             ir.pack.title.clone(),
@@ -3267,14 +3337,19 @@ impl EngineHost {
 
     /// 題・`do`・本文を描く keyed list。session が無いときは項目 0 件。表示だけのモードでも復元した Step を出す。
     fn step_text_node(&self) -> Node {
-        let t = self.model.session().and_then(crate::step_body::step_text);
+        let t = self
+            .model
+            .session()
+            .and_then(|s| crate::step_body::step_text(s, self.model.done()));
         crate::step_body::step_text_list(t.as_ref(), self.insert_offer())
     }
 
     /// 「入力欄に入れる」ボタンが使えるか（下書きが空か）。表示だけの間と入力欄なしの教材ではボタンを出さない（`None`）。
     fn insert_offer(&self) -> Option<bool> {
-        (self.model.view_only.is_none() && self.input.shows_input_area())
-            .then(|| self.input.draft().is_empty())
+        (self.model.view_only.is_none()
+            && self.model.done.is_none()
+            && self.input.shows_input_area())
+        .then(|| self.input.draft().is_empty())
     }
 
     /// ボタンの提示が変わり、今の本文に「例」があれば、本文を dirty に積む。
@@ -3339,7 +3414,7 @@ impl EngineHost {
     /// 今提示するヒントの操作。session が無いときは空。表示だけの間はボタンを出さず（押下は allowlist が捨てる）、
     /// 復元した状態で開いた段の閲覧だけを残す（TASK-530）。
     fn hint_offer(&self) -> HintOffer {
-        match self.model.session() {
+        match self.model.live_session() {
             Some(s) => {
                 let mut o = crate::hint_ops::offer(s.ir(), s.state());
                 if self.model.view_only.is_some() {
@@ -3366,10 +3441,10 @@ impl EngineHost {
         }
     }
 
-    /// 今の Step が `normal_speed`（通常の速さに固定）か。範囲は Step 全体で、入力待ちの間も含む（SHELL-26）。
+    /// 画面の Step が `normal_speed`（通常の速さに固定）か。範囲は Step 全体で、入力待ちの間も含む（SHELL-26）。
     fn step_normal_speed(&self) -> bool {
         self.model.session().is_some_and(|s| {
-            s.state().run.current.as_ref().is_some_and(|uid| {
+            self.model.screen_step().is_some_and(|uid| {
                 s.ir()
                     .nodes
                     .iter()
@@ -3470,7 +3545,7 @@ impl EngineHost {
         let mut right = vec![
             self.step_text_node(),
             self.input.input_main(
-                crate::run_status::run_status(self.model.session()),
+                crate::run_status::run_status(self.model.live_session()),
                 fast_forward_section(&self.fast_forward_offer()),
             ),
         ];
@@ -3587,7 +3662,7 @@ impl EngineHost {
     /// 処理中の Step があるか（Esc・停止ボタンが停止を送るかの判断に使う）。
     fn is_busy(&self) -> bool {
         self.model
-            .session()
+            .live_session()
             .is_some_and(|s| s.state().run.busy.is_some())
     }
 
@@ -3745,7 +3820,7 @@ impl Component for EngineHost {
         // 処理が終わったか（停止と早送りが見えなくなるか）も前後で比べる。
         let busy_before = self.is_busy();
         // Step の題・do・本文も前後で比べる（TASK-525）。
-        let step_before = self.step_text_key();
+        let step_before = (self.step_text_key(), self.model.done.clone());
         // 本文の「例」のボタンが使えるかも前後で比べる（TERM-37）。
         let insert_before = self.insert_offer();
         // Step に入ったか（`step_engine` が立てる）は、この `update` の分だけを見る（D-119）。
@@ -3794,6 +3869,14 @@ impl Component for EngineHost {
             }
         }
         match action {
+            // 完了の表示の間は、今の Step への操作を受けない（「次へ」で閉じてから受ける。`docs/testing.md` 5.587）。
+            HostAction::Input(HelloAction::Submit | HelloAction::Stop)
+            | HostAction::Engine(_)
+            | HostAction::OpenHint
+            | HostAction::InsertExample(_)
+            | HostAction::ToggleFastForward
+                if self.model.done.is_some() => {}
+            HostAction::NextStep => self.next_step(),
             // 入力欄なしの教材（PACK-20）は、口が無いので下書き・送信・補完・OS の選択を受けても状態を変えない（fail-closed）。
             HostAction::Input(
                 HelloAction::SetDraft(_) | HelloAction::Submit | HelloAction::SetOs(_),
@@ -3835,7 +3918,8 @@ impl Component for EngineHost {
                 // 処理中の停止と、処理中でなく候補が閉じているときの取り消しの入力（TASK-441 2/2。TERM-8）を
                 // Session へ適用する。候補を閉じるだけの Esc は op を持たず、ログを増やさない。取り消しの規則が
                 // 無い Step の拒否は core が記録する。許可する op を明示し、将来の行き先が黙って流れないようにする。
-                if let Some(op @ (Op::Control(Control::Stop) | Op::Input(Input::Cancel))) = route.op
+                if let Some(op @ (Op::Control(Control::Stop) | Op::Input(Input::Cancel))) =
+                    route.op.filter(|_| self.model.done.is_none())
                 {
                     self.apply_engine(op);
                 }
@@ -3859,14 +3943,12 @@ impl Component for EngineHost {
                 }
                 self.dirty.extend_from_slice(self.input.dirty_fields());
             }
-            // 早送りが入で、今の宛先の進行が届いたときだけ連続適用に回す。古い宛先・他の操作はこれまでどおり（SHELL-27）。
-            HostAction::Engine(Op::Tick(addr))
-                if self.fast_now() && self.next_tick().as_ref() == Some(&addr) =>
-            {
-                self.fast_forward_engine();
-            }
-            HostAction::Engine(op) => {
-                self.apply_engine(op);
+            HostAction::Engine(op) => self.engine_action(op),
+            #[cfg(feature = "test-hooks")]
+            HostAction::Raw(op) => {
+                self.next_step();
+                self.engine_action(op);
+                self.next_step();
             }
             HostAction::SelectView(kind) => self.select_view(kind),
             HostAction::SelectPhase(phase) => self.select_phase(phase),
@@ -4126,7 +4208,9 @@ impl Component for EngineHost {
         if self.top_place() != place_before && !self.dirty.contains(&TOP_PLACE_FIELD.name) {
             self.dirty.push(TOP_PLACE_FIELD.name);
         }
-        if self.step_text_key() != step_before && !self.dirty.contains(&STEP_BODY_FIELD.name) {
+        if (self.step_text_key(), self.model.done.clone()) != step_before
+            && !self.dirty.contains(&STEP_BODY_FIELD.name)
+        {
             self.dirty.push(STEP_BODY_FIELD.name);
         }
         self.mark_insert_change(insert_before);
@@ -4321,7 +4405,7 @@ impl Component for EngineHost {
                 payload.as_bytes(),
             )
             .ok()
-            .map(HostAction::Engine);
+            .map(HostAction::Raw);
         }
         // ビューの選択（TASK-470）。payload は種類の綴りの完全一致だけ。宣言に含まれるかは `update` が照合する。
         // タブのクリック（TASK-517 2/2）。payload は `PaneTab::id` の完全一致だけで、引けなければ何もしない。
@@ -4342,6 +4426,9 @@ impl Component for EngineHost {
         if name == crate::step_body::ACTION_INSERT_EXAMPLE {
             return crate::checkpoint_ops::parse_page_payload(payload)
                 .map(HostAction::InsertExample);
+        }
+        if name == crate::step_done::ACTION_NEXT_STEP {
+            return payload.is_empty().then_some(HostAction::NextStep);
         }
         if name == crate::fast_forward_ops::ACTION_TOGGLE_FAST_FORWARD {
             return payload.is_empty().then_some(HostAction::ToggleFastForward);

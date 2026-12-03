@@ -289,9 +289,9 @@ impl DisplayPart<HostModel> for OffersPart {
         F_OFFERS
     }
     fn view(&self, model: &HostModel) -> Node {
-        let offers = model.session().map(answer_offers).unwrap_or_default();
+        let offers = model.live_session().map(answer_offers).unwrap_or_default();
         let step = model
-            .session()
+            .live_session()
             .and_then(|s| s.state().run.current.as_ref())
             .map_or("", |u| u.0.as_str());
         let mut items: Vec<(String, Node)> = offers
@@ -305,14 +305,20 @@ impl DisplayPart<HostModel> for OffersPart {
             })
             .collect();
         // 入力待ちの選択肢。キーの接頭辞 `e` は、確認の段（接頭辞なし）・承認の `i`・`c` と衝突させない。
-        let input_choices = model.session().map(input_choice_offers).unwrap_or_default();
+        let input_choices = model
+            .live_session()
+            .map(input_choice_offers)
+            .unwrap_or_default();
         items.extend(input_choices.iter().enumerate().map(|(i, o)| {
             (
                 format!("s{step}#e{i}"),
                 el("li", vec![], vec![choice_button(&o.id, &o.label)]),
             )
         }));
-        let approvals = model.session().map(approval_offers).unwrap_or_default();
+        let approvals = model
+            .live_session()
+            .map(approval_offers)
+            .unwrap_or_default();
         items.extend(approvals.iter().enumerate().map(|(i, o)| {
             let stage = if o.input_stage { "i" } else { "c" };
             (

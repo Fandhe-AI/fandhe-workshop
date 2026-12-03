@@ -134,6 +134,14 @@ fn expected_achieved(done: &str, current: &str) -> String {
     }
 }
 
+/// 読むだけの Step（1 択の選択肢と確認の回答）。完了の表示を出さない。
+const READ_ONLY: [&str; 4] = [
+    "main/st-0-2a",
+    "main/st-0-2b",
+    "main/st-0-2c",
+    "main/st-2-2",
+];
+
 /// 通しを流し、最後の状態を返す。各手の判定・現在の Step・状態を確かめる。
 fn run_journey(h: &mut EngineHost) -> SessionState {
     let moves = journey();
@@ -177,12 +185,12 @@ fn run_journey(h: &mut EngineHost) -> SessionState {
             "手 {i} {mv:?}: 現在の Step"
         );
         assert_eq!(status_of(&s, current), status, "手 {i} {mv:?}: 状態");
-        // 前の Step を達成して次の Step に入った手の後だけ、本文の頭に達成の知らせが出る（#2291）。
-        // それ以外（受付・拒否・章の移動・最後の Step の達成）の後は出ない。
+        // 本文の頭の達成の知らせは、完了の表示を出さない読むだけの Step を達成して次の Step に入った手の後だけ出る。
         let achieved_prev = s.log[before..]
             .iter()
             .any(|e| matches!(e, Event::Achieved { at, .. } if at.step.0 == current_before));
-        let want = (achieved_prev && current != current_before)
+        let read_only = READ_ONLY.contains(&current_before.as_str());
+        let want = (achieved_prev && read_only && current != current_before)
             .then(|| expected_achieved(&current_before, current));
         assert_eq!(
             testid_text(h, "step-achieved"),
