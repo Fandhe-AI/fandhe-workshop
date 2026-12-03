@@ -426,7 +426,7 @@ button {
 }
 .sh-mark-dots { --c: var(--sub); mask: radial-gradient(closest-side, #0000 56%, #000 58% 67%, #0000 69%) intersect, repeating-conic-gradient(#000 0 9deg, #0000 10deg 24deg); }
 @media (forced-colors: active) {
-  [class^="sh-mark-"] { --c: CanvasText; }
+  [class^="sh-mark-"] { --c: CanvasText; forced-color-adjust: none; }
 }
 /* 周ごとの表（#1102）。周の数は review_screen.rs の ROUNDS_ATTR を読む。押して開いた中身は、その行の下に全幅で出す。 */
 .sh-review-rounds { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem 3.5rem; }

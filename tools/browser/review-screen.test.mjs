@@ -19,6 +19,7 @@
 // 周の始まりを書いた教材（CH-0〜CH-3 を 1 周ずつに読み替える）では、幅 1280px・360px で
 //   12. 表のマークをキーボードだけで押すと、その周の Step の中身が行の下に開き、別のマークを押すと入れ替わる（#1102）
 //   13. 表の意味と読み上げの名前がアクセシビリティツリーに残り、axe の違反が無い。5 周に増やしても横にはみ出さず、マークが 24×24 CSS ピクセル以上
+//   14. 強制の配色（forced-colors）でも、表・説明・Step の枠のマークの絵が消えない
 // 限界: Chromium だけ。5 周の列は、画面の中で表の列を写して増やす。復帰の後に残る入力・枠・確認のマークが保存の時点と違うことは、合否に使わない（#1120）。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
@@ -358,6 +359,13 @@ test('周ごとの表のマークをキーボードで押すと、その周の�
           const marks = [...document.querySelectorAll('[data-testid="review-rounds"] summary')].map((el) => el.getBoundingClientRect());
           return body.scrollWidth <= body.clientWidth && marks.every((b) => b.width >= 24 && b.height >= 24);
         });
+        await page.emulateMedia({ forcedColors: 'active' });
+        for (const area of ['table', '.sh-review-legend', STEP]) {
+          const marks = page.locator(`.sh-review ${area} [class^="sh-mark-"]`);
+          const art = await marks.evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundImage));
+          assert.ok(art.length > 0 && !art.includes('none'), `強制の配色で ${area} のマークの絵が残る: ${art}`);
+        }
+        await page.emulateMedia({ forcedColors: 'none' });
         const opened = table.locator('details[open]');
         for (const width of [1280, 360]) {
           await page.setViewportSize({ width, height: 800 });
