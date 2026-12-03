@@ -24,6 +24,7 @@ use fandhe_workshop_core::input::{Control, Op};
 use fandhe_workshop_core::{load_ir, Session, SessionState};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
+use fandhe_workshop_web::history_ops::DELETE_DISABLED_REASON;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
 use fandhe_workshop_web::review_screen::VIEW_ONLY_NOTICE;
 
@@ -163,6 +164,30 @@ fn 前の版の記録を開くと_復習画面が知らせつきで開き_教材
     assert_eq!(h.open_history(&history("1.0.0")), ImportOutcome::Open);
     h.update(HostAction::ToggleReview);
     assert!(!review_html(&h).contains(VIEW_ONLY_NOTICE));
+}
+
+/// 削除のボタンの開始タグ。
+fn delete_button(h: &EngineHost) -> String {
+    let html = render_component_html(h);
+    let at = html.find(r#"data-testid="shell-delete""#).unwrap();
+    let from = html[..at].rfind('<').unwrap();
+    html[from..from + html[from..].find('>').unwrap()].to_owned()
+}
+
+#[test]
+fn 見るだけの間は_押しても何も起きない削除のボタンが無効になり理由が出る() {
+    let mut h = host("1.0.0");
+    let reason = |h: &EngineHost| render_component_html(h).contains(DELETE_DISABLED_REASON);
+    assert!(!delete_button(&h).contains("disabled") && !reason(&h));
+
+    let _ = h.open_history(&history("2.0.0"));
+    assert!(delete_button(&h).contains("disabled") && reason(&h));
+    assert!(h.dirty_fields().contains(&"history_delete"));
+
+    // 開ける履歴に替えると、また押せる。
+    assert_eq!(h.open_history(&history("1.0.0")), ImportOutcome::Open);
+    assert!(!delete_button(&h).contains("disabled") && !reason(&h));
+    assert!(h.dirty_fields().contains(&"history_delete"));
 }
 
 #[test]
