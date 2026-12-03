@@ -235,6 +235,32 @@ code=0
 CONTAINER_RUNTIME=foo "${TOOL}" run >/dev/null 2>&1 || code=$?
 expect "invalid CONTAINER_RUNTIME" 2 "${code}"
 
+# --memory は、コンテナのメモリの上限と「swap を使わせない」指定になる。付けなければどちらも渡さない（定期実行の動き）。
+for bad in "" 0g 2 2G 2gb "2g --privileged"; do
+  code=0
+  "${TOOL}" run --memory "${bad}" >/dev/null 2>&1 || code=$?
+  expect "--memory '${bad}' is rejected" 2 "${code}"
+done
+FAKE="${TMP}/fake"
+mkdir -p "${FAKE}"
+cat >"${FAKE}/docker" <<'EOF'
+#!/usr/bin/env bash
+# 偽の docker。イメージ名の前までの引数と、最後の引数だけを記録する
+last="${!#}"
+if [ "$1" = "run" ]; then
+  while [ "${1#docker.io/}" = "$1" ]; do printf '%s ' "$1"; shift; done >"${FAKE_ARGS}"
+  printf 'last=%s\n' "${last}" >>"${FAKE_ARGS}"
+fi
+EOF
+chmod +x "${FAKE}/docker"
+FAKE_ARGS="${TMP}/args-2g" PATH="${FAKE}:${PATH}" CONTAINER_RUNTIME=docker \
+  "${TOOL}" run --memory 2g --out-dir "${TMP}/run-2g" >/dev/null 2>&1 || true
+expect "--memory 2g limits memory and swap" \
+  "run --rm -i --pull=missing --memory 2g --memory-swap 2g last=measure" "$(cat "${TMP}/args-2g")"
+FAKE_ARGS="${TMP}/args-none" PATH="${FAKE}:${PATH}" CONTAINER_RUNTIME=docker \
+  "${TOOL}" run --out-dir "${TMP}/run-none" >/dev/null 2>&1 || true
+expect "no --memory passes no limit" "run --rm -i --pull=missing last=" "$(cat "${TMP}/args-none")"
+
 # docker が PATH に無い環境では、未検査のまま成功にしない。
 BIN="${TMP}/bin"
 mkdir -p "${BIN}"
