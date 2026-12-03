@@ -1,4 +1,4 @@
-// 復習画面を配信する設定の画面で開いて戻る試験（#1096。docs/testing.md 5.579）。呼び出し元は make test-browser。
+// 復習画面を配信する設定の画面で開いて戻る試験と、受講者の文字列の表示・通信の試験（#1096・#1097。docs/testing.md 5.579）。呼び出し元は make test-browser。
 //
 // 判定の範囲: CH-0〜CH-3 の 20 Step を画面の操作だけで通した後、幅 1280px・360px で上部の「復習」を押すと
 //   1. Step ごとに 3 つの枠（入力・左の変化・確認結果）が並び、教材の画面は見えず、「教材に戻る」が見える
@@ -8,14 +8,27 @@
 // CH-1 の終わりでは、1280px・360px で「この章を振り返る」を押すと
 //   5. 同じ復習画面が、CH-1 の最初の枠の頭が見える位置から始まる
 //   6. 「教材に戻る」と Esc のどちらでも、押したボタンが画面内にあってフォーカスを持つ
+// 受講者が入力欄から注入の文字列（testdata の E4 の 14 件）を送った後、上部の「復習」と「この章を振り返る」のどちらから開いても
+// （CSP あり・なし。受講した画面と、書き出した履歴を別の context で読み込んだ画面）
+//   7. 送った文字列が「入力」の枠に書いたとおりの文字で出て、実行・危険な要素が 0 件、幅 1280px・360px で axe の違反と横スクロールが無い
+//   8. 開いて増える操作は「教材に戻る」だけで、履歴を提出する操作が無い。通しの間、配信元以外への通信の試みが全区分 0 件
 // 限界: Chromium だけ。枠の中の文字は crates/web/tests/review_screen_host.rs が確かめる。
 // 範囲外: 復習を開いたままの削除（delete-outcome.test.mjs の「復習中」）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, channelFromEnv } from './harness.mjs';
-import { runAxe, withDeliveryPage } from './axe.mjs';
-import { NEXT, journey, ledger, install, mouseDriver } from './ch0-3-journey.mjs';
-import { ORDER, domObserver03 } from './author-preview.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+} from './harness.mjs';
+import { IR_03, injectAxe, runAxe, withDeliveryPage } from './axe.mjs';
+import { DRAFT, LOG, NEXT, journey, ledger, install, mouseDriver, waitCount } from './ch0-3-journey.mjs';
+import { withDeliveryCopy } from './ch4-9-journey.mjs';
+import { ORDER, domObserver03, variantOf } from './author-preview.mjs';
+import { attachEgress, egressCounts, egressFailures } from './egress.mjs';
+import { exportByUi } from './shell-journey-trips.mjs';
+import { e4Payloads } from './xss-cases.mjs';
 
 const TOGGLE = '[data-testid="review-toggle"]';
 const STEP = '[data-testid="review-step"]';
@@ -107,3 +120,91 @@ test('復習を開くと Step ごとに 3 つの枠が並び、教材に戻れ�
     }
   });
 });
+
+// 見えている操作の一覧（名前つき）。
+const controls = (page) => page.evaluate(() => [...document.querySelectorAll('a, button, input, select, textarea, summary, form, [data-action]')]
+  .filter((el) => el.checkVisibility()).map((el) => `${el.localName} ${el.getAttribute('aria-label') ?? el.textContent}`));
+
+// 上部と章の終わりの両方の入口から復習を開き、`sent` が書いたとおりの文字で出ることと、増える操作・実行・通信が無いことを確かめる。
+async function assertReview(page, rec, eg, sent, label) {
+  for (const entry of [TOGGLE, CHAPTER]) {
+    const at = `${label} ${entry}`;
+    const before = await controls(page);
+    await page.click(entry);
+    await page.locator(STEP).first().waitFor();
+    const lines = await page.$$eval(`${STEP} dd`, (els) => els.map((el) => (el.childElementCount === 0 ? el.textContent : null)));
+    assert.deepEqual(sent.map((c) => c.id).filter((_, i) => !lines.includes(sent[i].text)), [], `${at}: 文字のまま出ない件`);
+    assert.deepEqual((await controls(page)).filter((c) => !before.includes(c)), ['button 教材に戻る'], `${at}: 増えた操作`);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.deepEqual((await runAxe(page)).violations, [], `${at} ${width}px`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${at}: ${width}px で横スクロールが無い`);
+    }
+    assert.deepEqual(nonZero(await collectSafety(page, rec)), [], `${at}: 安全性の計数`);
+    assert.deepEqual(egressFailures(egressCounts(eg, rec)), [], `${at}: 通信の試み`);
+    await page.click(TOGGLE);
+    await page.locator(PANES).waitFor();
+  }
+}
+
+for (const csp of [true, false]) {
+  test(`受講者の文字列が復習に文字のまま出て、通信と提出する操作が 0 件（#1097。CSP ${csp ? 'あり' : 'なし'}）`, { timeout: 300000 }, async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-review-'));
+    const base = '/fandhe-review/';
+    try {
+      await withDeliveryCopy((copy) => withCspMode({ dir: copy, csp }, async (dir) => {
+        fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(variantOf(JSON.parse(fs.readFileSync(IR_03, 'utf8')))));
+        await withServer({ dir, base }, async (srv) => {
+          const open = async (fn) => {
+            const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+            try {
+              const eg = await attachEgress(context, { origin: srv.origin, base });
+              await page.goto(`${srv.url}?start=s-1-1`);
+              await waitMounted(page);
+              await injectAxe(page);
+              await fn(page, rec, eg);
+            } finally {
+              await context.close();
+            }
+          };
+          const sent = [];
+          let file;
+          await open(async (page, rec, eg) => {
+            await install(page);
+            const L = ledger();
+            await journey(page, mouseDriver(page), 'review-text', L, 'main/st-2-1', {
+              chaptered: true,
+              from: 'main/st-1-1',
+              observe: domObserver03(),
+              onStep: async (uid, status) => {
+                if (uid !== 'main/st-1-6' || status !== 'entered') return;
+                const received = `${LOG} > li[data-kind="received"]`;
+                const n = await page.locator(received).count();
+                for (const { id, payload } of e4Payloads()) {
+                  await page.fill(DRAFT, payload);
+                  sent.push({ id, text: await page.inputValue(DRAFT) });
+                  await page.press(DRAFT, 'Enter');
+                  await waitCount(page, received, n + sent.length);
+                }
+              },
+              beforeNext: async () => {
+                await page.locator(NEXT).waitFor();
+                await assertReview(page, rec, eg, sent, '受講した画面');
+                file = await exportByUi(page, tmp);
+              },
+            });
+            assert.deepEqual(L.failed(), []);
+          });
+          assert.equal(sent.length, 14);
+          await open(async (page, rec, eg) => {
+            await page.locator('[data-testid="shell-import"] input[type="file"]').setInputFiles(file);
+            await page.locator(CHAPTER).waitFor();
+            await assertReview(page, rec, eg, sent, '読み込んだ画面');
+          });
+        });
+      }));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+}
