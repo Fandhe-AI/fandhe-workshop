@@ -16,7 +16,7 @@ test('relPath は base の外を null にする', () => {
 });
 
 test('配信物の構成要素への GET は ok', () => {
-  for (const p of ['', 'index.html', 'app.js', 'app.css', 'icon.svg', 'wasm/fandhe_workshop_web.js', 'wasm/fandhe_workshop_web_bg.wasm', 'ir/main.json', 'test-hooks.js']) {
+  for (const p of ['', 'index.html', 'app.js', 'app.css', 'icon.svg', 'fonts/ZenKakuGothicNew-Black.ttf', 'wasm/fandhe_workshop_web.js', 'wasm/fandhe_workshop_web_bg.wasm', 'ir/main.json', 'test-hooks.js']) {
     assert.equal(req(`${O}${B}${p}`), 'ok', p);
   }
   assert.equal(req(`${O}${B}`, 'HEAD', 'document'), 'ok');

@@ -17,6 +17,8 @@ import { chromium } from 'playwright';
 import { startServer } from '../serve.mjs';
 
 const CHANNELS = new Set(['chromium', 'chrome']);
+// 配信物に同梱した見出しの書体。
+const FONT_PATH = 'fonts/ZenKakuGothicNew-Black.ttf';
 
 // 起動オプションを決める純関数。許可リスト外の channel は例外にする。
 export function resolveLaunchOptions({ channel, headless = true } = {}) {
@@ -25,6 +27,14 @@ export function resolveLaunchOptions({ channel, headless = true } = {}) {
     throw new Error(`unsupported browser channel: ${JSON.stringify(c)} (allowed: chromium, chrome)`);
   }
   return c === 'chrome' ? { channel: 'chrome', headless } : { headless };
+}
+
+// app.css の :root の色（`--名前: #rrggbb`）を {名前: '#rrggbb'} で返す。色の値を試験に写さず、値の差し替えで試験を直さずに済ませる。
+export function appColors(dir) {
+  const root = /:root\s*\{([^}]*)\}/.exec(fs.readFileSync(path.join(dir, 'app.css'), 'utf8'))?.[1] ?? '';
+  const colors = Object.fromEntries([...root.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]));
+  if (Object.keys(colors).length === 0) throw new Error('no colors found in :root of app.css');
+  return colors;
 }
 
 // 前提バイナリ fandhe-pack の位置を FANDHE_PACK_BIN から受け取る（BUILD-16。TASK-91。PoC-11 の F-10）。
@@ -340,7 +350,12 @@ export async function openPage(browser, { origin, extraOrigins = [], viewport = 
     rec.finished.push(req.url());
     rec.finishedIds.push(idOf(req));
   });
-  page.on('requestfailed', (req) => rec.failed.push({ id: idOf(req), url: req.url(), error: req.failure()?.errorText ?? '' }));
+  page.on('requestfailed', (req) => {
+    const error = req.failure()?.errorText ?? '';
+    // 書体の取得は画面が動き出した後も続くため、再読み込み・遷移での中断は失敗に数えない。
+    if (error === 'net::ERR_ABORTED' && req.url().endsWith(`/${FONT_PATH}`)) return;
+    rec.failed.push({ id: idOf(req), url: req.url(), error });
+  });
   page.on('pageerror', (err) => rec.pageErrors.push(String(err && err.message ? err.message : err)));
   page.on('console', (msg) => {
     rec.consoleAll.push(msg.text());
@@ -367,11 +382,13 @@ export function summarize(rec) {
   };
 }
 
-// html[data-mounted] を待つ。"true" 以外（"error" を含む）は値を添えて例外にする。
+// html[data-mounted] と、出ている文字の書体の読み込みの終わりを待つ。"true" 以外（"error" を含む）は値を添えて例外にする。
+// 書体は画面が動き出した後に取得されるため、待たないと取得した資源の一覧と画面の見え方が回ごとに揺れる。
 export async function waitMounted(page, { timeout = 30000 } = {}) {
   await page.waitForSelector('html[data-mounted]', { state: 'attached', timeout });
   const v = await page.evaluate(() => document.documentElement.getAttribute('data-mounted'));
   if (v !== 'true') throw new Error(`mount failed: data-mounted=${JSON.stringify(v)}`);
+  await page.evaluate(async () => { await document.fonts.ready; });
 }
 
 // 画面（body 配下）を走査して危険な要素・属性・URL を数える。head は対象外（meta・link は画面の一部ではない）。
@@ -530,8 +547,8 @@ export async function readWasmProbe(page) {
 // 配信元への要求の種類の集合を返す純関数（SAFE-13。TASK-151 2/2）。CSP の有無で同じであることを比べるための正規形で、
 // base からの相対パス（クエリ・ハッシュを除く）・resourceType・status の組を、重複を除いて整列して並べる。
 // CSP が黙って何かを止めると、CSP ありの回だけ要求が減る（またはブロックで失敗が増える）ことで差に現れる。
-// favicon の取得はヘッドレスで揺れるため、除外は引数 exclude に明示する（既定は icon.svg。静的検査と直接の取得で別に確かめる）。
-export function requestKinds(rec, { origin, base, exclude = ['icon.svg'] }) {
+// favicon の取得はヘッドレスで揺れ、書体は見出しが出てから取得されるため、除外は引数 exclude に明示する（既定はこの 2 つ。静的検査と直接の取得で別に確かめる）。
+export function requestKinds(rec, { origin, base, exclude = ['icon.svg', FONT_PATH] }) {
   const prefix = `${origin}${base}`;
   const kinds = new Set();
   for (const r of rec.requests) {
@@ -598,7 +615,8 @@ export function inspectInlineFree({ html, css, testHooks = false }) {
   if (links !== 1 || iconOk !== 1) problems.push(`favicon link is not exactly one <link rel=icon href=./icon.svg> (found ${links}, ok ${iconOk})`);
   // CSS のエスケープ（\75rl( や @\69mport）は解釈してから判定する。
   const c = decodeCssEscapes(String(css));
-  if (/url\(/i.test(c)) problems.push('app.css uses url(');
+  // 同梱した見出しの書体の 1 件だけを許す。
+  if (/url\(/i.test(c.replace(`url("./${FONT_PATH}")`, ''))) problems.push('app.css uses url(');
   if (/@import/i.test(c)) problems.push('app.css uses @import');
   if (/expression\(/i.test(c)) problems.push('app.css uses expression(');
   return { ok: problems.length === 0, problems };

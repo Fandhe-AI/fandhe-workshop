@@ -114,6 +114,27 @@ test('waitMounted: data-mounted="error" は例外', async () => {
   });
 });
 
+test('waitMounted: 画面が動き出した後に届く書体を、最初の表示でも再読み込みでも待つ', async () => {
+  const font = fs.readFileSync(new URL('../../crates/web/static/fonts/ZenKakuGothicNew-Black.ttf', import.meta.url));
+  page('font.html', null, '<style>@font-face{font-family:F;src:url("./f.ttf")}h1{font-family:F}</style><h1>題</h1><script>document.documentElement.dataset.mounted = "true";</script>');
+  await withServer({ dir: tmp, base: '/h/' }, async (srv) => {
+    const { page: p, context, rec } = await openPage(browser, { origin: srv.origin });
+    // 書体の応答を、画面が動き出すまで止める（固定の待ちを使わずに遅い書体を作る）。
+    await p.route('**/f.ttf', async (route) => {
+      await p.waitForSelector('html[data-mounted]', { state: 'attached' });
+      await route.fulfill({ body: font, contentType: 'font/ttf' });
+    });
+    const got = () => rec.requests.filter((r) => r.url.endsWith('/f.ttf')).length;
+    await p.goto(`${srv.url}font.html`, { waitUntil: 'commit' });
+    await waitMounted(p);
+    assert.equal(got(), 1, '最初の表示');
+    await p.reload({ waitUntil: 'commit' });
+    await waitMounted(p);
+    assert.equal(got(), 2, '再読み込みの後');
+    await context.close();
+  });
+});
+
 test('packBinFromEnv: 未設定・存在しない・通常ファイルでないは FANDHE_PACK_BIN を名指して失敗し、ENOENT を漏らさない', () => {
   for (const env of [{}, { FANDHE_PACK_BIN: '' }, { FANDHE_PACK_BIN: path.join(tmp, 'no-such-bin') }, { FANDHE_PACK_BIN: tmp }]) {
     assert.throws(() => packBinFromEnv(env), (e) => /FANDHE_PACK_BIN/.test(e.message) && !/ENOENT/.test(e.message));

@@ -51,6 +51,8 @@ git -c submodule.docs/spec.update=checkout submodule update --init docs/spec
 ## ライセンス
 
 MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE-MIT) / [LICENSE-APACHE](./LICENSE-APACHE)）。
+見出しの書体 Zen Kaku Gothic New だけは SIL Open Font License 1.1 です（本文は [OFL.txt](./crates/web/static/fonts/OFL.txt)）。
+
 全 crate の `license` が `MIT OR Apache-2.0` であることと、直下に 2 つの本文があることは `make check-license` が機械で確かめます。雛形（`template-workshop/`）も同じライセンスで、本文の写しと README の表記がそろい、雛形から作った repo に引き継がれることも同じ検査で確かめます。
 
 ## 構成

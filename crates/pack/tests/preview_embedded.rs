@@ -1,7 +1,7 @@
 //! 同梱つき（feature `embed-web`）の `fandhe-pack preview` を実行ファイルで確かめる（AUTHOR-22、TASK-429 2/3）。
 //!
 //! `scripts/test-browser.sh` が `cargo test --features embed-web --test preview_embedded` で流す
-//! （同梱の元 `dist/web-embed/` が要る）。URL が標準出力のパイプ越しに読めること（`flush`）、配った 6 ファイルが同梱の
+//! （同梱の元 `dist/web-embed/` が要る）。URL が標準出力のパイプ越しに読めること（`flush`）、配ったファイルが同梱の
 //! 元とバイト単位で一致すること、IR が `compile` の出力と一致すること、待ち受けが 127.0.0.1 だけであることを確かめる。
 #![cfg(feature = "embed-web")]
 
@@ -59,6 +59,8 @@ fn author22_embedded_preview_prints_url_and_serves_bundle() {
         "index.html",
         "app.js",
         "app.css",
+        "fonts/OFL.txt",
+        "fonts/ZenKakuGothicNew-Black.ttf",
         "icon.svg",
         "wasm/fandhe_workshop_web.js",
         "wasm/fandhe_workshop_web_bg.wasm",

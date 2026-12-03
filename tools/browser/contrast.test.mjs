@@ -7,14 +7,15 @@
 //      枠の通知は、Chrome 以外の UA で開いたときの案内（browser-notice）を 1 件出して測る
 //   どちらも、見えている文字のすべてが AA（通常 4.5:1、大きな文字 3:1）を満たし、組（文字色と合成後の背景色）が PAIRS（色の組の一覧）に載っていること、
 //   画面に `<style>` 要素と `style` 属性が 0 件であることを確かめる
-//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）の 4 辺の枠が実線 1px 以上で、線の色と外側・内側の背景の比が
-//      3:1 以上（1.4.11）であり、押せる印（`::after`）があること（#2290）。文字ではないので PAIRS には載せない
+//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）に押せる印「›」（`::after`）があり、印の色と行の背景の比が
+//      3:1 以上（1.4.11）であること（#2290）。面を持つカードは枠が見えず、ほかの行は 4 辺の枠も実線 1px 以上・外側と内側の背景との比
+//      3:1 以上であること。文字ではないので PAIRS には載せない
 //   C1 計算器の自己確認。既知の色の組（4.5:1・3:1 の境目、半透明の背景の合成、大きな文字の線引き）を計算し、期待の比と合否になる
-// 計算: 背景は要素から html までの `background-color` を、白い canvas（color-scheme を宣言しない）の上へ順に重ねる。文字色の alpha も合成する。
-//   C1 の自己確認は、紙の地（body）の上に白い箱を置いて、その中で測る（期待の比は白の上の値）。
+// 計算: 背景は要素から html までの `background-color` を、白の上へ順に重ねる（body が不透明の地を持つため、下の色は結果に出ない）。文字色の alpha も合成する。
+//   C1 の自己確認は、地（body）の上に白い箱を置いて、その中で測る（期待の比は白の上の値）。
 //   相対輝度は WCAG 2.2 の式（sRGB、閾値 0.04045）。比は小数 2 桁へ切り捨てる（丸めで合格にしない）。
 //   大きな文字は 24px 以上、または太字（font-weight 700 以上）で 18.66px 以上（WCAG の 18pt・14pt。1pt = 4/3px）
-// 範囲外: 指せる行（P3）以外の境界線・フォーカスの輪と区切りの線（墨の色と `--line`。文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
+// 範囲外: 指せる行（P3）以外の境界線・フォーカスの輪と区切りの線（文字ではない。1.4.11 は別の基準）、無効な部品（`:disabled`。1.4.3 の例外）、
 //   視覚的にだけ隠した欄（`.a11y-live`。1px に切り抜く）、祖先でない要素との重なり（この画面に重ねる配置は無い）、画像の中の文字、
 //   人の目の評価（AI による代理の計算であり、人の評価には数えない）。背景画像・opacity・filter を持つ祖先は計算できないため違反にする（fail-closed）
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は失敗にする。CSP ありだけで流す（色は CSP で変わらない）。
@@ -22,7 +23,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, appColors,
 } from './harness.mjs';
 import { CASES } from './artifact-view-check.mjs';
 import { journey, ledger, mouseDriver } from './ch0-3-journey.mjs';
@@ -34,37 +35,37 @@ const ALLOWED_B = CASES.filter((c) => c.allowed && c.variant === 'b');
 const ALLOWED_A = CASES.filter((c) => c.allowed && c.variant === 'a');
 const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0';
 
-// 色の組の一覧（#1007 の成果物。docs/testing.md 5.551 の表の写し）。キーは「文字色 on 合成後の背景色」、値は出所。
-// ここに無い組が画面に出たら失敗する（一覧の更新漏れの検出）。VIEW_PAIRS は左のビューの組で、P1 で全件が現れることも確かめる。
-// P1 の代役の部品は body の直下に置くため、地は紙の色（--paper）になる。
+// 色の組の一覧（#1007 の成果物。docs/testing.md 5.551 の表の写し）。キーは「文字色 on 合成後の背景色」を app.css の :root の変数の名前で書き、
+// 値は出所。ここに無い組が画面に出たら失敗する（一覧の更新漏れの検出）。VIEW_PAIRS は左のビューの組で、P1 で全件が現れることも確かめる。
+// P1 の代役の部品は body の直下に置くため、地は --paper になる。
 const VIEW_PAIRS = {
-  '#1d2125 on #faf8f4': '墨の文字（--ink）と紙の地（--paper）。左の印なしの行・ボタン（背景 transparent）',
-  '#1d2125 on #dbebd9': '墨の文字と、紙の地に重ねた追加の印の背景 rgba(46, 160, 67, 0.15)',
-  '#1d2125 on #f5dedc': '墨の文字と、紙の地に重ねた削除の印の背景 rgba(207, 34, 46, 0.12)',
-  '#1d2125 on #f1e7cf': '墨の文字と、紙の地に重ねた変更の印の背景 rgba(191, 135, 0, 0.15)',
-  '#757575 on #ffffff': '入力欄の placeholder（ブラウザの既定の色）と白。アプリのデモの入力欄',
-  '#000000 on #ffffff': '入力欄の値（ブラウザの既定の FieldText）と白（Field）。アプリのデモの入力欄',
+  'ink on paper': '文字と地。左の印なしの行・ボタン・通知',
+  'ink on marked': '変化の印の行の文字',
+  'head on marked': '変化の印の記号と文字',
+  'on-accent on accent': '届いた結果のカードと送信',
+  'sub on card': 'カードの題と補足',
+  'ink on card': 'カードの状態',
+  'sub on term': '入力欄の placeholder とラベル',
+  'ink on term': '入力欄の文字と OS を選ぶ欄',
 };
-// 製品の画面の組。左右の領域は白い面（--surface）で、上部・通知は紙の地の上に出る。
-// OS を選ぶ欄（select）は app.css が背景を白にし、OS の既定（Linux の Chromium の ButtonFace）に任せない。
 const PAIRS = {
   ...VIEW_PAIRS,
-  '#1d2125 on #ffffff': '墨の文字と左右の領域の白い面。Step の文・右の部品・左の印なしの行・ボタン',
-  '#1d2125 on #e0f1e3': '墨の文字と、白い面に重ねた追加の印の背景',
-  '#1d2125 on #f9e4e6': '墨の文字と、白い面に重ねた削除の印の背景',
-  '#1d2125 on #f5edd9': '墨の文字と、白い面に重ねた変更の印の背景',
-  '#636a72 on #ffffff': '補いの文字（--sub）と白い面。停止の理由・キーの説明',
-  '#636a72 on #faf8f4': '補いの文字と紙の地。上部の位置・開いたヒントの数',
-  '#0f766e on #faf8f4': '差し色（--accent）と紙の地。上部のヒントのボタン',
-  '#0f766e on #ffffff': '差し色と白い面。本文のリンク',
-  '#0f766e on #e3f2ef': '差し色と淡い帯（--accent-soft）。「いまやること」の見出し',
-  '#1d2125 on #e3f2ef': '墨の文字と淡い帯。「いまやること」の文',
-  '#1d2125 on #f1eee7': '墨の文字とコードの粒（--code-bg）。本文のコード・キー',
-  '#b45309 on #fff7ec': '「模擬」の印（--warn）と淡い橙（--warn-soft）',
-  '#8a93a0 on #15181d': '入力欄の上の帯のラベル（--term-sub）と端末の地（--term）',
-  '#e6e9ee on #15181d': '入力欄の文字（--term-ink）と端末の地',
-  '#ffffff on #0f766e': '送信（submit-input）の白抜きの文字と差し色の塗り（主の操作の見た目。#2296）',
-  '#ffffff on #1d2125': '左のビューの選択の選んでいる丸いタブ（白抜きの文字と墨の塗り。#2277）',
+  'ink on surface': '右の領域と復習の面の文字',
+  'sub on surface': '右の領域の補いの文字。停止の理由・キーの説明',
+  'sub on paper': '上部の補いの文字。位置・開いたヒントの数・選んでいない札',
+  'head on paper': '教材名と復習の見出し',
+  'head on surface': 'Step の題・いまやること・本文の見出し',
+  'sel on surface': '本文のリンク',
+  'sel on paper': '上部のヒントのボタン',
+  'on-alert on alert': '処理中の停止',
+  'ink on code-bg': '本文のコードとキー',
+  'on-sel on sel': '選んでいる札',
+};
+
+// 名前の組を、配る app.css の値の組（measure が返す形）にする。
+const hexPair = (name) => {
+  const colors = appColors(process.env.FANDHE_WEB_TEST_DIR);
+  return name.split(' on ').map((v) => colors[v] ?? assert.fail(`no --${v} in :root`)).join(' on ');
 };
 
 let browser;
@@ -156,7 +157,8 @@ function judge(results, log = false) {
       if (!pass(it)) fails.push(`${label}: ${it.where} ${it.pair} ${it.ratio}${it.large ? ' (large)' : ''}`);
     }
   }
-  const unknown = [...pairs.keys()].filter((k) => !(k in PAIRS));
+  const known = new Set(Object.keys(PAIRS).map(hexPair));
+  const unknown = [...pairs.keys()].filter((k) => !known.has(k));
   if (log) for (const [k, p] of pairs) console.log(`# pair: ${k} min=${p.min} count=${p.count} where=${[...p.where].slice(0, 6).join(',')}`);
   return { pairs, fails, unknown, violations: [...violations] };
 }
@@ -221,7 +223,7 @@ test('P1 左のビューの変種 (b) 7 種 × 前後 × 外観 4 値で、文�
       assert.deepEqual(r.violations, [], `${theme}: 計算できない祖先・インラインのスタイル`);
       assert.deepEqual(r.fails, [], `${theme}: AA を満たさない文字`);
       assert.deepEqual(r.unknown, [], `${theme}: 一覧に無い組`);
-      assert.ok(Object.keys(VIEW_PAIRS).every((k) => r.pairs.has(k)), `${theme}: 左のビューの 5 組がすべて現れる（空振りの防止）`);
+      assert.ok(Object.keys(VIEW_PAIRS).every((k) => r.pairs.has(hexPair(k))), `${theme}: 左のビューの組がすべて現れる（空振りの防止）`);
       all.push(JSON.stringify([...r.pairs.keys()].sort()));
       // 変種 (a) は製品に出ない（D-108）。判定せず diagnostic に残す。
       const a = judge(await sweep(page, theme, ALLOWED_A));
@@ -252,15 +254,14 @@ test('P2 製品の画面で CH-0〜CH-3 の 20 Step の各時点と枠の通知�
   assert.deepEqual(r.violations, [], '計算できない祖先・インラインのスタイル');
   assert.deepEqual(r.fails, [], 'AA を満たさない文字');
   assert.deepEqual(r.unknown, [], '一覧に無い組');
-  assert.ok(r.pairs.has('#1d2125 on #ffffff'), '既定の組が現れる');
-  assert.ok(r.pairs.has('#ffffff on #0f766e'), '送信の塗りの組が現れる（#2296。空振りの防止）');
-  assert.ok(r.pairs.has('#e6e9ee on #15181d'), '暗い入力欄の文字の組が現れる（空振りの防止）');
-  assert.ok(r.pairs.has('#ffffff on #1d2125'), '選んでいるビューの丸いタブの組が現れる（空振りの防止）');
+  assert.ok(r.pairs.has(hexPair('ink on surface')), '既定の組が現れる');
+  assert.ok(r.pairs.has(hexPair('on-accent on accent')), '送信の塗りの組が現れる（#2296。空振りの防止）');
+  assert.ok(r.pairs.has(hexPair('ink on term')), '入力欄の文字の組が現れる（空振りの防止）');
+  assert.ok(r.pairs.has(hexPair('on-sel on sel')), '選んでいるビューの丸いタブの組が現れる（空振りの防止）');
 });
 
-// 指せる行の境界の計算器（#2290）。見えている `[data-action="ui"]` ごとに、4 辺の線が実線で 1px 以上あり、
-// 線の色が外側（親までの合成の背景）と内側（行の背景を重ねた色）の両方に対して 3:1 以上か（WCAG 2.2 の 1.4.11）と、
-// 押せる印（`::after` の content）があるかを返す。計算の式は measure と同じ。
+// 指せる行の計算器（#2290）。見えている `[data-action="ui"]` ごとに、押せる印（`::after`）の content と行の背景との比、
+// 4 辺の線の種類・太さ・見えるか（alpha）・外側（親までの合成の背景）と内側（行の背景を重ねた色）との比を返す。式は measure と同じ。
 function measureRows() {
   const parse = (s) => {
     const m = /^rgba?\(([^)]*)\)$/.exec(s);
@@ -290,15 +291,22 @@ function measureRows() {
       const width = parseFloat(cs.getPropertyValue(`border-${side}-width`));
       const style = cs.getPropertyValue(`border-${side}-style`);
       const line = c ? over(c, outer) : null;
-      return { side, width, style, outer: line ? ratio(line, outer) : 0, inner: line ? ratio(line, inner) : 0 };
+      return { side, width, style, shown: c?.a !== 0, outer: line ? ratio(line, outer) : 0, inner: line ? ratio(line, inner) : 0 };
     });
-    const mark = getComputedStyle(el, '::after').content;
-    out.push({ row: el.getAttribute('data-row'), sides, mark });
+    const after = getComputedStyle(el, '::after');
+    const ink = parse(after.color);
+    out.push({
+      row: el.getAttribute('data-row'),
+      card: el.getAttribute('data-kind') === 'card',
+      sides,
+      mark: after.content,
+      markRatio: ink ? ratio(over(ink, inner), inner) : 0,
+    });
   }
   return out;
 }
 
-test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、4 辺の枠（背景との比 3:1 以上）と押せる印を持つ（#2290）', { timeout: 300000 }, async () => {
+test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、背景との比 3:1 以上の押せる印を持つ（#2290）', { timeout: 300000 }, async () => {
   const rows = [];
   await withPage({ query: '?fixture=ch0-3-chapters' }, async (page) => {
     const L = ledger();
@@ -309,16 +317,18 @@ test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行�
     assert.deepEqual(L.failed(), []);
   });
   assert.ok(rows.length > 0, '指せる行が 1 つ以上現れる（空振りの防止）');
+  assert.ok(rows.some((r) => r.card) && rows.some((r) => !r.card), 'カードとほかの行の両方が現れる（空振りの防止）');
   const fails = [];
-  for (const { at, row, sides, mark } of rows) {
+  for (const { at, row, card, sides, mark, markRatio } of rows) {
     for (const s of sides) {
-      if (s.style !== 'solid' || s.width < 1 || s.outer < 3 || s.inner < 3) fails.push(`${at} ${row} ${s.side}: ${s.style} ${s.width}px outer=${s.outer} inner=${s.inner}`);
+      if (card) { if (s.shown) fails.push(`${at} ${row} ${s.side}: card border is visible`); }
+      else if (s.style !== 'solid' || s.width < 1 || s.outer < 3 || s.inner < 3) fails.push(`${at} ${row} ${s.side}: ${s.style} ${s.width}px outer=${s.outer} inner=${s.inner}`);
     }
-    if (mark === 'none' || mark === 'normal' || mark === '') fails.push(`${at} ${row}: no mark`);
+    if (!mark.includes('›') || markRatio < 3) fails.push(`${at} ${row}: mark ${mark} ratio=${markRatio}`);
   }
-  const min = Math.min(...rows.flatMap((r) => r.sides.flatMap((s) => [s.outer, s.inner])));
-  console.log(`# diagnostic: 指せる行 ${rows.length} 件（時点ごとの延べ）・境界の比の最小 ${min}`);
-  assert.deepEqual(fails, [], '枠・比・押せる印の欠け');
+  const min = Math.min(...rows.map((r) => r.markRatio), ...rows.filter((r) => !r.card).flatMap((r) => r.sides.flatMap((s) => [s.outer, s.inner])));
+  console.log(`# diagnostic: 指せる行 ${rows.length} 件（時点ごとの延べ）・印と枠の比の最小 ${min}`);
+  assert.deepEqual(fails, [], '押せる印・比・枠の違反');
 });
 
 test('C1 計算器の自己確認。既知の組が期待の比と合否になり、半透明の背景を祖先から合成し、計算できない祖先を違反にする', { timeout: 120000 }, async () => {

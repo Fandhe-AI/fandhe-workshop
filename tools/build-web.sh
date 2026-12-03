@@ -162,6 +162,7 @@ wasm-bindgen --target web --out-dir "${OUT_ABS}/wasm" --out-name fandhe_workshop
 
 STATIC_DIR="${ROOT_DIR}/crates/web/static"
 cp "${STATIC_DIR}/app.js" "${STATIC_DIR}/app.css" "${STATIC_DIR}/icon.svg" "${OUT_ABS}/"
+cp -R "${STATIC_DIR}/fonts" "${OUT_ABS}/"
 # index.html の印は、試験の設定では meta に置き換え、配信する設定では行ごと消す。
 # 同梱の IR の印は、配信する設定で IR_FILE があるときだけ meta にする（app.js はこの meta があるときだけ ./ir/main.json を取得する。
 # 試験の設定は試験データの教材を埋め込むため meta を置かない。TASK-112 2/2）。

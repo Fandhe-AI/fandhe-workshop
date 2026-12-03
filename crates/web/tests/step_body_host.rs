@@ -231,6 +231,25 @@ fn 題は見出しにせず_本文の_h1_が_step_の最初の見出しになる
         (1, 1),
         "見出しは本文の h1 だけ"
     );
+    // 題と同じ見出しは、見出しのまま見た目からだけ隠す（#2365）。違う文字・リンク入り・先頭でない見出しは隠さない。
+    let head = &kids(only(&view, "step-body").expect("本文"))[0];
+    assert_eq!(attr(head, "class"), Some("sh-same-title"));
+    let same = json!({"t":"heading","level":1,"children":[{"t":"text","text":title}]});
+    for blocks in [
+        json!([{"t":"heading","level":1,"children":[{"t":"text","text":"別の見出し"}]}]),
+        json!([{"t":"heading","level":1,"children":[
+            {"t":"link","href":"a.html","children":[{"t":"text","text":title}]}]}]),
+        json!([{"t":"paragraph","children":[{"t":"text","text":"前置き"}]}, same]),
+    ] {
+        let mut v = ir_json();
+        set_node(&mut v, UID, |n| {
+            n["body_doc"] = json!({"version":1,"blocks":blocks})
+        });
+        let view = host(load(&v), UID, GuidanceLevel::A).view();
+        let body = only(&view, "step-body").expect("本文");
+        assert_eq!(count_tag(body, "h1"), 1);
+        assert!(kids(body).iter().all(|n| attr(n, "class").is_none()));
+    }
     // 達成して入った直後でない Step には知らせが出ない。
     assert!(only(&view, "step-achieved").is_none());
 }
