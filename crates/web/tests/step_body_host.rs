@@ -363,3 +363,125 @@ fn 教材が無いホストは題を出さず枠の適合を保つ() {
     assert_frame_ok(&v);
     assert!(only(&v, "step-title").is_none());
 }
+
+// --- 本文の「例」の「入力欄に入れる」ボタン（TERM-37。#997）。範囲と限界は docs/testing.md 5.581 ---
+
+fn code(lang: Option<&str>, t: &str) -> Value {
+    match lang {
+        Some(l) => json!({"t":"code","lang":l,"text":t}),
+        None => json!({"t":"code","text":t}),
+    }
+}
+
+/// 例 2 つ（2 つ目はリストの中）と、言語名なし・別の言語名・空白だけの例を持つ教材。
+fn with_examples() -> Value {
+    let mut v = ir_json();
+    set_node(&mut v, UID, |n| {
+        n["body_doc"] = json!({"version":1,"blocks":[
+            code(None, "印なし\n"),
+            code(Some("text"), "別の言語名\n"),
+            code(Some("input-example"), " \n"),
+            code(Some("input-example"), "/one <b>\n2 行目\n"),
+            {"t":"list","ordered":false,"items":[[code(Some("input-example"), "/two\n")]]},
+        ]});
+    });
+    v
+}
+
+fn insert(payload: &str) -> HostAction {
+    EngineHost::decode_action("insert-example", payload).unwrap()
+}
+
+fn insert_state(h: &EngineHost) -> Option<String> {
+    let view = h.view();
+    attr(only(&view, "step-text").unwrap(), "data-insert-state").map(str::to_owned)
+}
+
+fn buttons(h: &EngineHost) -> Vec<String> {
+    let (view, mut out) = (h.view(), Vec::new());
+    find(&view, "insert-example", &mut out);
+    out.iter()
+        .map(|b| attr(b, "data-payload").unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn 例の横にだけボタンが出て_印の無い本文は変わらない() {
+    let h = host(load(&with_examples()), UID, GuidanceLevel::A);
+    assert_eq!(buttons(&h), ["0", "1"]);
+    let view = h.view();
+    let body = only(&view, "step-body").unwrap();
+    assert_eq!(count_tag(body, "pre"), 5);
+    assert_eq!(raw_html(body), 0);
+    assert_eq!(insert_state(&h).as_deref(), Some("ready"));
+    assert_frame_ok(&view);
+    // 印の無い本文には、ボタンも状態の属性も出ない。
+    let h = host(levelled(), UID, GuidanceLevel::A);
+    assert!(buttons(&h).is_empty());
+    assert_eq!(insert_state(&h), None);
+}
+
+#[test]
+fn 押すと例が下書きに入るだけで送信せず_下書きがある間は置き換えない() {
+    let mut h = host(load(&with_examples()), UID, GuidanceLevel::A);
+    let log = h.model().session().unwrap().log().len();
+    h.update(insert("9"));
+    assert_eq!(h.draft(), "", "無い番号では何も入らない");
+    h.update(insert("0"));
+    assert_eq!(h.draft(), "/one <b>\n2 行目");
+    assert!(h.dirty_fields().contains(&STEP_BODY_FIELD.name));
+    assert_eq!(insert_state(&h).as_deref(), Some("blocked"));
+    h.update(insert("1"));
+    assert_eq!(h.draft(), "/one <b>\n2 行目", "下書きは置き換わらない");
+    assert_eq!(h.model().session().unwrap().log().len(), log, "送信しない");
+    h.update(EngineHost::decode_action("draft", "").unwrap());
+    assert_eq!(insert_state(&h).as_deref(), Some("ready"));
+    h.update(insert("1"));
+    assert_eq!(h.draft(), "/two");
+    for bad in ["", "01", "-1", "x", "/two"] {
+        assert!(EngineHost::decode_action("insert-example", bad).is_none());
+    }
+}
+
+#[test]
+fn 例の無い本文では下書きが変わっても本文は_dirty_にならない() {
+    let mut h = host(levelled(), UID, GuidanceLevel::A);
+    let _ = h.dirty_fields();
+    h.update(EngineHost::decode_action("draft", "x").unwrap());
+    assert!(!h.dirty_fields().contains(&STEP_BODY_FIELD.name));
+}
+
+#[test]
+fn 入力欄なしの教材と表示だけの間はボタンを出さず_押下も効かない() {
+    use fandhe_workshop_core::history_envelope::build_envelope;
+    use fandhe_workshop_core::history_export::export_bytes;
+    use fandhe_workshop_web::host::ImportOutcome;
+
+    let mut v = with_examples();
+    v["pack"]["profile"] = json!({"input_field": "hidden"});
+    let mut h = host(load(&v), UID, GuidanceLevel::A);
+    assert!(buttons(&h).is_empty());
+    h.update(insert("0"));
+    assert_eq!(h.draft(), "");
+
+    let mut other = with_examples();
+    other["pack"]["version"] = json!("99.0.0");
+    let other = load(&other);
+    let env = build_envelope(
+        &other,
+        &other.starts[0].id,
+        vec![],
+        state_at(UID, GuidanceLevel::A),
+    )
+    .unwrap();
+    let mut h = host(load(&with_examples()), UID, GuidanceLevel::A);
+    let _ = h.dirty_fields();
+    assert!(matches!(
+        h.open_history(&export_bytes(&env).unwrap()),
+        ImportOutcome::ViewOnly(_)
+    ));
+    assert!(h.dirty_fields().contains(&STEP_BODY_FIELD.name));
+    assert!(buttons(&h).is_empty());
+    h.update(insert("0"));
+    assert_eq!(h.draft(), "");
+}

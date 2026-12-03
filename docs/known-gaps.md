@@ -723,7 +723,7 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 ### 根拠の試験
 
-- `tools/browser/step-body.test.mjs` の S1・S2、`tools/browser/doc-body-limits.test.mjs` の L8・L9。記録は `docs/testing.md` の 5.480・5.482（VoiceOver での人の確認）
+- `tools/browser/step-body.test.mjs` の S1・S2、`tools/browser/doc-body-limits.test.mjs` の L8〜L10。記録は `docs/testing.md` の 5.479・5.480・5.482（VoiceOver での人の確認）
 
 ## FEND-11: 書き戻しは更新の次のタスクで行う（TASK-356 1/2）
 

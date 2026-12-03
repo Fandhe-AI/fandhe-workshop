@@ -12,6 +12,8 @@
 //     app.css の overflow-x の規則を外した写しでは止まらない。
 // (4) 届いた pre・表のアクセシビリティツリー上の役割・名前を CDP で読んで「今こう見える」を固定する（S2。名前は付けていない。
 //     付けるには spec の決定と a11y 契約の版上げが要る。docs/known-gaps.md）。対照: 固定の aria-label を付けると名前が読める。
+// (5) 本文の「例」（言語名 input-example のコードブロック）の横の「入力欄に入れる」ボタンを、実クリックとキーで押す（I1・I2。
+//     TERM-37。#997。docs/testing.md 5.581）。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -27,6 +29,7 @@ import {
   launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize,
 } from './harness.mjs';
 import { ledger, mouseDriver, journey } from './ch0-3-journey.mjs';
+import { installTabProbe, walkCycle } from './tab-focus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = '/fandhe-step-body/';
@@ -66,10 +69,19 @@ const wideTable = () => [
 const LONG_MARKDOWN = ['# 長い行', '', '```', LONG_ASCII, LONG_JA, '```', '', wideTable(), ''].join('\n');
 const SHORT_MARKDOWN = ['# 短い行', '', '```', 'abc', '```', '', '| 列 A | 列 B |', '| --- | --- |', '| a1 | b1 |', ''].join('\n');
 
+// 例 2 つと、印の無いコードブロック 1 つ。横に長い例は pre 自体が Tab の止まり先になる（S1）ので、はみ出しを見る別の本文に分ける。
+const EXAMPLES = ['/example-one', '/example-two'];
+const exampleMarkdown = (examples) => [
+  '# 例', '', '```', 'plain', '```', '',
+  ...examples.flatMap((e) => ['```input-example', e, '```', '']),
+].join('\n');
+
 let browser;
 let irText;
 let irLong;
 let irShort;
+let irExample;
+let irExampleLong;
 
 function compileMarkdown(bin, markdown) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-step-body-'));
@@ -92,6 +104,8 @@ before(async () => {
   irText = compileMarkdown(bin, MARKDOWN);
   irLong = compileMarkdown(bin, LONG_MARKDOWN);
   irShort = compileMarkdown(bin, SHORT_MARKDOWN);
+  irExample = compileMarkdown(bin, exampleMarkdown(EXAMPLES));
+  irExampleLong = compileMarkdown(bin, exampleMarkdown([LONG_ASCII]));
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -358,3 +372,104 @@ test('S2 Step の本文のスクロールする pre と表の AX の役割・名
   assert.equal(m.control.role, 'generic');
   assert.equal(m.control.nameLen, '対照'.length, '対照: 固定の aria-label を付けると名前が読める');
 });
+
+// クリップボードへの書き込みの経路を数える。API の呼び出しと copy・cut のイベントを分け、元の動きは変えない。
+function installClipboardProbe() {
+  window.__clip = { api: 0, event: 0 };
+  for (const name of ['write', 'writeText']) {
+    const orig = Clipboard.prototype[name];
+    Clipboard.prototype[name] = function counted(...args) { window.__clip.api += 1; return orig.apply(this, args); };
+  }
+  const exec = Document.prototype.execCommand;
+  Document.prototype.execCommand = function counted(...args) { window.__clip.api += 1; return exec.apply(this, args); };
+  for (const type of ['copy', 'cut']) document.addEventListener(type, () => { window.__clip.event += 1; }, true);
+}
+
+const INSERT = '[data-testid="insert-example"]';
+const REASON = '[data-testid="insert-example-reason"]';
+const DRAFT = '[data-testid="draft-input"]';
+const LOG_ROWS = '[data-testid="part-log-list"] li';
+
+for (const csp of [true, false]) {
+  for (const width of [1280, 360]) {
+    test(`I1・I2 例の横のボタンで入力欄に文字が入り、送信もクリップボードへの書き込みも起きない（${width}px・CSP ${csp ? 'あり' : 'なし'}）`, { timeout: 120000 }, async () => {
+      await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
+        const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 800 } });
+        try {
+          await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: srv.origin });
+          await page.addInitScript(installClipboardProbe);
+          await page.goto(srv.url);
+          await waitMounted(page);
+          const load = async (ir) => {
+            const n0 = await page.evaluate(() => JSON.parse(window.__fandheTest.stateJson()).engine.installCount);
+            assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), ir), true, 'load-ir sent');
+            await page.waitForFunction((n) => JSON.parse(window.__fandheTest.stateJson()).engine.installCount > n, n0, { timeout: 15000 });
+            await page.waitForSelector(INSERT, { state: 'attached', timeout: 10000 });
+          };
+          await load(irExample);
+          if (width < 960) await page.locator('#pane-tab-ops').click();
+          const buttons = page.locator(INSERT);
+          const reason = page.locator(REASON);
+          const value = (want) => page.waitForFunction(([s, w]) => document.querySelector(s).value === w, [DRAFT, want], { timeout: 10000 });
+          const rows = await page.locator(LOG_ROWS).count();
+
+          // I1 実クリック。印の無いコードブロックにはボタンが付かない。
+          assert.equal(await buttons.count(), EXAMPLES.length);
+          assert.equal(await reason.first().isVisible(), false, 'no reason while the draft is empty');
+          await buttons.nth(1).click();
+          await value(EXAMPLES[1]);
+          // 下書きがある間は置き換えず、理由の文が見える。フォーカスは押したボタンに残る。
+          await reason.first().waitFor({ state: 'visible', timeout: 10000 });
+          await buttons.nth(0).click();
+          assert.equal(await page.inputValue(DRAFT), EXAMPLES[1], 'the draft is not replaced');
+          assert.equal(await buttons.nth(0).evaluate((e) => e === document.activeElement), true, 'focus stays on the button');
+          // 欄を空にすると、キーで押せる。
+          for (const key of ['Enter', 'Space']) {
+            await page.fill(DRAFT, '');
+            await reason.first().waitFor({ state: 'hidden', timeout: 10000 });
+            await buttons.nth(0).focus();
+            await page.keyboard.press(key);
+            await value(EXAMPLES[0]);
+          }
+          assert.equal(await page.locator(LOG_ROWS).count(), rows, 'nothing is sent');
+
+          // I2 ここまでクリップボードへの書き込みは 0 回。受講者がコピーのキーを押して初めて 1 回起きる。
+          assert.deepEqual(await page.evaluate(() => window.__clip), { api: 0, event: 0 });
+          await page.locator(DRAFT).focus();
+          await page.keyboard.press('ControlOrMeta+A');
+          await page.keyboard.press('ControlOrMeta+C');
+          await page.waitForFunction(() => window.__clip.event === 1, null, { timeout: 10000 });
+          assert.equal(await page.evaluate(() => navigator.clipboard.readText()), EXAMPLES[0]);
+          assert.equal(await page.evaluate(() => window.__clip.api), 0, 'the page never calls the clipboard API');
+
+          // Tab・Shift+Tab の一巡に罠が無い。
+          await page.fill(DRAFT, '');
+          await installTabProbe(page);
+          for (const key of ['Tab', 'Shift+Tab']) {
+            await buttons.nth(0).focus();
+            assert.deepEqual((await walkCycle(page, key, { require: ['insert-example'] })).problems, [], key);
+          }
+          // 横に長い例でも、ボタンは 24px 以上で、ページが横にはみ出さない（理由の文が出ている状態で測る）。
+          await load(irExampleLong);
+          await page.waitForFunction((s) => document.querySelectorAll(s).length === 1, INSERT, { timeout: 10000 });
+          await buttons.click();
+          await reason.waitFor({ state: 'visible', timeout: 10000 });
+          const box = await buttons.evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            return {
+              small: r.width < 24 || r.height < 24,
+              scroll: e.parentElement.querySelector('pre').scrollWidth > e.parentElement.querySelector('pre').clientWidth,
+              page: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            };
+          });
+          assert.deepEqual(box, { small: false, scroll: true, page: false });
+          const s = summarize(rec);
+          assert.equal(s.pageErrors, 0, JSON.stringify(s));
+          assert.equal(s.csp, 0, JSON.stringify(s));
+        } finally {
+          await context.close();
+        }
+      }));
+    });
+  }
+}
