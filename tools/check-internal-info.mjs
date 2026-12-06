@@ -45,9 +45,11 @@ export const WORD_SCOPE = ['docs/examples/', 'testdata/', 'crates/web/static/', 
 // 同型の資格情報の追加を通さないため。件数は使わない）。再確認したら新しいハッシュに書き直す。
 export const SECRET_EXCEPTIONS = new Map([
   // 外部取得のスキル（.agents/skills。skills-lock.json 管理で、この repo では編集しない）の例示・試験の値。
-  // 2026-10-26 に目で確かめた。いずれも `u:p@h`・`${TOKEN}`・RFC 7519 の例の JWT のようなダミーか変数の展開で、
-  // 実在の資格情報ではない。スキルの日次更新で内容が変わったら、新しい当たりを同じ手順で確かめ直す。
-  ['.agents/skills/create-commit/SKILL.md', '8fbc57f725711d87768e8c782b32dcd99f1de4bab2482a90ca289b1d31d3ba03'],
+  // 2026-10-26 に目で確かめた（create-commit と worktree.mjs は 2026-12-06 に確かめ直した）。いずれも `u:p@h`・`${TOKEN}`・
+  // RFC 7519 の例の JWT のようなダミーか変数の展開、または接続文字列の形の説明（値を持たない）で、実在の資格情報ではない。
+  // スキルの日次更新で内容が変わったら、新しい当たりを同じ手順で確かめ直す。
+  ['.agents/skills/create-commit/SKILL.md', '1cccd8dfc8f0f5750a4acee42578c1868882f655f375b18353322ee648700233'],
+  ['.agents/skills/implement-issue-tree/runner/lib/worktree.mjs', '9d387012278bb5adc3a0c96e307ed73709153aa47d39bd52cbadc89e74ec8b7d'],
   ['.agents/skills/implement-issue-tree/tests/base-merge-unit.test.mjs', '3c69a58c4445231a93051608a94de187c65800fd2a038bb75707da9c2989cfa4'],
   ['.agents/skills/implement-issue-tree/tests/lib/base-merge-suite.mjs', 'c839fa3bae8f9df121ed68d4ef6d5e727060b7f94dc31027d121adc0c4e9195e'],
   ['.agents/skills/implement-issue-tree/tests/lib/pr-push-suite.mjs', '1436147017db731bdfafe6ac11a3e4e7e537155238b1b6c7ef674f07f32b9406'],
