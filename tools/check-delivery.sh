@@ -27,7 +27,7 @@
 # 判定でき、CI（wasm-opt なし）でも流せる。除くのは正確な名前 `name` のカスタムセクションだけで、他は数える（fail-closed）。
 # 9・10 は 2026-10-16 に配信する設定の release 一式で実測し、いずれも 0 件だった（WASM の data-payload は 1 件）。
 #
-# TASK-82 で足した項目（2026-10-30 に試験の設定との差を実測。試験の設定には有る印だけを選んだ）:
+# TASK-82 の項目（2026-10-30 に試験の設定との差を実測。試験の設定には有る印だけを選んだ）:
 #  12. WASM（`name` を除く）に Action::Raw の接頭辞（load-fixture:・open-history:・load-ir:・opening-override:）・
 #      試験用 IR の印（min-3step・ch0-3-run・ch4-9-run）・試験用クエリの印（reload-points・receptor=）・keydown-probe が無い
 #  13. WASM のバイト列の全体に、試験用の関数の代表名 debug_state_json・debug_draft・debug_next_tick・debug_rerender が無い

@@ -54,7 +54,7 @@
 # Chrome の原本で流すときは FANDHE_BROWSER_CHANNEL=chrome を付ける（既定は同梱 Chromium）。Chrome の安定版は別に導入する
 # （`npx playwright install chrome`）。扱いは README の「Chrome の原本と Chromium の扱い」、記録は docs/testing.md 5.128。
 # 任意: FANDHE_TEST_TAP_OUT=<ファイル> を渡すと、画面の spec 出力に加えて TAP をそのファイルへも書く。件数の照合
-# （scripts/check-frontend-bump.sh counts browser。FEND-17 (2)・TASK-101）が読む。未指定なら node --test の引数は従来のまま。
+# （scripts/check-frontend-bump.sh counts browser。FEND-17 (2)・TASK-101）が読む。未指定なら node --test の引数は増やさない。
 # CI では browser-test-shard ジョブが FANDHE_TEST_SHARD で 4 本に分け、単独で流すファイル（SOLO_FILES）を FANDHE_TEST_SOLO で 1 本ずつ専用の runner で
 # 流し、browser-test-results ジョブが結果をまとめて件数を照合する
 # （TASK-79。Playwright とブラウザの導入はジョブ側の step が行う。分割の任意の環境変数は下の FILES の後の注記）。
@@ -340,7 +340,7 @@ FILES=(
 #   FANDHE_TEST_SOLO が必要）・
 #   FANDHE_TEST_LIST_ONLY=1（ビルドも試験もせず、流す列の相対パスを標準出力へ出して 0 で終わる）・
 #   FANDHE_TEST_SHARD_WEIGHTS=<ファイル>（重みの差し替え。回帰テスト用）。
-# 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser は従来どおり）。
+# 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser はこの形）。
 BROWSER_SHARDS=4
 # 見込みの実時間の作業者の数。node --test の既定の並列数（os.availableParallelism() - 1）を、CI の ubuntu-latest（4 vCPU）で
 # 数えた値。重みもこの並列数のときの実測で、runner の CPU の数が変わったら重みと一緒に測り直す。
@@ -352,7 +352,7 @@ SHARD_DEFAULT_WEIGHT=10
 #   実時間の下限になり、本数を増やしても縮まない。data-payload-tamper は CSP の側ごとに場面の 2 つの組（base・delivery）の
 #   ファイルに分けている（1 つの側の 1 ファイルが単独の本でも node --test に 428〜476 秒かかり（2026-11-30 の PR と main の run 4 本・8 ジョブ）、PR の待ち時間の最長だったため。docs/testing.md 5.574）
 # - 時間の判定が runner の負荷に弱いファイル（ops-limit）: 再読み込みからマウントまでを 1 秒の基準（SAFE-19）で測る。重いファイルを
-#   外した後の分割では、短いファイルが 3 並列で次々に起動して負荷が上がり、2026-11-30 の run で 972ms・1,077ms（前は 565〜813ms）に
+#   外した後の分割では、短いファイルが 3 並列で次々に起動して負荷が上がり、2026-11-30 の run で 972ms・1,077ms に
 #   なって落ちた。基準は変えず、ほかのファイルと並べないことで負荷を下げる
 # ここに足す・外すときは、ci.yml の browser-test-shard の matrix の solo の行と ruleset の必須チェックを同時に直す（本数が食い違うと
 # FANDHE_TEST_SOLO の検査で止まる）。足すときは末尾に足し、既存の k の番号を変えない（ruleset の必須チェックの名前 solo <k> と結び付く）。

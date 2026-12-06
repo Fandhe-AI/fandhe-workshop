@@ -16,7 +16,7 @@
 #   （2026-11-30 の cargo tree で、serde の alloc と memchr の default が無い。どちらも std を有効にしたときに含まれる機能で、
 #   試験の対象のコードは変わらない）。cargo の workspace 単位の feature の統一は unstable（-Z feature-unification）で使えない。
 #   FANDHE_TEST_LIST_PARTS=1 を渡すと、組の名前を 1 行に 1 つ書いて終わる（cargo を呼ばない。merge-rust-test-parts.sh が使う）。
-# CI では ci.yml の rust-test-part ジョブが組ごとに呼ぶ。分けずに流すとき（FANDHE_TEST_PART が空）は従来どおり
+# CI では ci.yml の rust-test-part ジョブが組ごとに呼ぶ。分けずに流すとき（FANDHE_TEST_PART が空）は
 # cargo test --locked --workspace を 1 回流す。回帰テストは scripts/test-rust-test-parts.sh（cargo の代わりの見本で確かめる）。
 #
 # 終了コード: 0 = 全試験が通過 / 1 = 失敗 / 2 = 誤用（引数あり・不明な組・不正な FANDHE_TEST_LIST_PARTS・workspace を読めない）。

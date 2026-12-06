@@ -3,7 +3,7 @@
 // 作業ツリーは変えない。一時ディレクトリへ小さな crates/ と docs/vocabulary/vocabulary.md を組み立てて検査を流す
 // （実 repo に対しては読むだけ）。語を足した写しで失敗すること（負の対照）と、判定できない入力で 2 になること
 // （fail-closed）を主張する。static（JS・HTML・SVG・CSS）は字句解析をせず、コメントを含む素の文字列と、エスケープを
-// 全体で復号した文字列で照合する。字句の読み違いで語を見逃した過去の指摘の例は、どれも 1 になることを確かめる。
+// 全体で復号した文字列で照合する。字句の読み違いで語を見逃し得る例は、どれも 1 になることを確かめる。
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -428,7 +428,7 @@ test('TOML の複数行文字列の終端の引用符が 4 個・5 個でも閉�
 });
 
 test('制御文の括弧の閉じの後の正規表現も、中の `//` の後の語を照合する', () => {
-  // Codex の指摘の例: 字句解析で if の括弧の後の正規表現を除算と誤認すると、`//` 以降の github を読み飛ばしていた
+  // if の括弧の後の正規表現を除算と誤認すると、`//` 以降の github を読み飛ばす誤認の対照
   const r = run(makeRoot({ 'crates/x/static/a.js': 'if (ok) /[//]github/.test(x);\n' }));
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /a\.js:1: github/);

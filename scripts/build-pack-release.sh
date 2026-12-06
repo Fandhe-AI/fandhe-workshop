@@ -270,7 +270,7 @@ PREVIEW_PID=$!
 URL=""
 tries=0
 while [ "${tries}" -lt 40 ]; do
-  # preview.out は裏の子プロセスが作るため、最初の読み取りではまだ無いことがある。読めない間も待ち続ける（#2404）
+  # preview.out は裏の子プロセスが作るため、最初の読み取りではまだ無いことがある。読めない間も待ち続ける
   URL="$(sed -n 's/^URL: //p' "${TMP_DIR}/preview.out" 2>/dev/null | head -n 1)" || true
   [ -z "${URL}" ] || break
   kill -0 "${PREVIEW_PID}" 2>/dev/null || smoke_fail "exited before printing a URL"

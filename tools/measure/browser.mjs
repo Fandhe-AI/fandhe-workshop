@@ -15,12 +15,12 @@
 // input-paint（TASK-223 2/2。EVT-24）は、ログが 120〜158 項目の状態での「送信ボタンの信頼された click（CDP）から、次の
 // requestAnimationFrame の中の setTimeout(0) まで」を測る。起点は click のキャプチャ段階の受け取りと event.timeStamp の 2 通りで、
 // 判定には値が大きくなる timeStamp 起点を使う（出典は同じ env.md の「計測の条件」）。PoC の停止ボタンは現行の実装では処理中でなければ
-// 状態を変えないため、拒否される入力の送信（1 回でログが 2 件増える）に置き換えた。閾値（100ms）を超えても失敗にせず値を出す。
+// 状態を変えないため、測る操作は拒否される入力の送信（1 回でログが 2 件増える）にしている。閾値（100ms）を超えても失敗にせず値を出す。
 // first-paint-direct（TASK-108。DLV-5）は、IR を同梱した配信する設定を同じ条件（10Mbps・40ms・キャッシュ無効・CPU 減速なし）で配り、
 // `?start=s-1-1` の直接リンクを開いてから「操作できる」状態になるまでを 10 回測る。操作できるの定義は installOperableObserver の述語
 // （docs/measurement.md）。3 秒を超えても失敗にせず judgement に入れて JSON を出す（非 0 で終わる判定はシェル側の lib.sh が行う）。
 // view-redraw（TASK-485 1/3。ART-4）は、左の成果物ビューの部品単位の再描画を、代役の部品の画面（固定データ）で測る。実体は
-// view-redraw.mjs で、ここは統計と起動の共通部を渡すだけ。本体の view() での測定（ART-26）や CPU 4 倍（ART-15）は別のイシュー。
+// view-redraw.mjs で、ここは統計と起動の共通部を渡すだけ。本体の view() での測定（ART-26）は product-redraw、CPU 4 倍の記録（ART-15）は *-cpu4x の kind。
 // product-redraw（TASK-485 2/3。ART-26）は、本体の画面（製品の ArtifactPart の view()）の同じ再描画を、選択のボタンの click の同期区間で測る。実体は product-redraw.mjs。
 // ir-memory（TASK-163 1/2。SAFE-25）は、巨大な文字列の IR を開いたときの renderer の RSS の最大値と crash の件数を測る。実体は ir-memory.mjs。
 // 試行ごとに自前でブラウザを起動する。crash が 1 件以上なら JSON を出したうえで終了コード 3 にする。
