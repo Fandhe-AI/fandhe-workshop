@@ -84,6 +84,10 @@ if grep -q 'a@0.2.0' "${TMP_DIR}/err"; then expect "mismatched version is report
 # version.workspace = true の member は [workspace.package] の版で照合する
 r="$(new_repo)"; printf '[workspace]\nmembers = [\n    "crates/a",\n]\n\n[workspace.package]\nversion = "0.1.0"\n' > "${r}/Cargo.toml"; printf '[package]\nname = "a"\nversion.workspace = true\n' > "${r}/crates/a/Cargo.toml"; run_repo "inherited workspace version matches" 0 "${r}"
 
+# member が複数ある Cargo.toml（改行を含む一覧。BSD の awk で止まっていた。#2450）
+r="$(new_repo)"; mkdir -p "${r}/crates/b"; printf '[workspace]\nmembers = [\n    "crates/a",\n    "crates/b",\n]\n' > "${r}/Cargo.toml"; printf '[package]\nname = "b"\nversion = "0.3.0"\n' > "${r}/crates/b/Cargo.toml"; printf '\n[[package]]\nname = "b"\nversion = "0.3.0"\n' >> "${r}/Cargo.lock"; run_repo "two workspace members pass" 0 "${r}"
+if grep -q 'workspace-members=2' "${TMP_DIR}/out"; then expect "both members are counted" 0 0; else expect "both members are counted" 0 1; fi
+
 r="$(new_repo)"; sed -i.bak 's/^version = 4$/version = 3/' "${r}/Cargo.lock"; rm -f "${r}/Cargo.lock.bak"; run_repo "lock version 3 is unparsable (2)" 2 "${r}"
 r="$(new_repo)"; printf 'unknown = "1"\n' >> "${r}/Cargo.lock"; run_repo "unknown line in lock (2)" 2 "${r}"
 r="$(new_repo)"; rm "${r}/Cargo.lock"; run_repo "missing Cargo.lock (2)" 2 "${r}"
@@ -130,6 +134,13 @@ r="$(new_repo)"; run_repo "bad allowlist line (2)" 2 "${r}" "${ALLOW}"
 # 範囲の中の二進・symlink は検査を完了できない
 r="$(new_repo)"; mkdir -p "${r}/scripts"; printf 'a\000b\n' > "${r}/scripts/bin.dat"; run_repo "binary file in scope (2)" 2 "${r}"
 r="$(new_repo)"; mkdir -p "${r}/scripts"; ln -s ../Cargo.toml "${r}/scripts/link"; run_repo "symlink in scope (2)" 2 "${r}"
+# 許可リストで名指ししたバイナリ（crates の下の書体など。#2450）は走査せず数だけ出す
+printf 'binary\tcrates/a/font.ttf\n' > "${ALLOW}"
+r="$(new_repo)"; printf 'a\000b\n' > "${r}/crates/a/font.ttf"; run_repo "listed binary under crates passes" 0 "${r}" "${ALLOW}"
+if grep -q 'skipped-binaries=1' "${TMP_DIR}/out"; then expect "skipped binary is counted" 0 0; else expect "skipped binary is counted" 0 1; fi
+r="$(new_repo)"; printf 'a\000b\n' > "${r}/crates/a/other.ttf"; printf 'a\000b\n' > "${r}/crates/a/font.ttf"; run_repo "unlisted binary under crates (2)" 2 "${r}" "${ALLOW}"
+r="$(new_repo)"; run_repo "stale listed binary fails" 1 "${r}" "${ALLOW}"
+r="$(new_repo)"; printf 'text\n' > "${r}/crates/a/font.ttf"; run_repo "listed path that is not binary fails" 1 "${r}" "${ALLOW}"
 
 # 出力に行の本文（値）が出ない
 r="$(new_repo)"; mkdir -p "${r}/scripts"; printf 'MY_TOKEN=dummyvalue123\n' > "${r}/scripts/x.sh"; run_repo "violation case for output check" 1 "${r}"

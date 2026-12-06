@@ -9,6 +9,10 @@
 //   B3 `all` で 7 種のボタンを押すと、押した list だけが見える
 //   B4 Step を移ると宣言の先頭のビューに戻る
 //   B5 CSP 違反・ページ内エラー・配信元以外への通信が 0 件
+//   B6 `views` を宣言しない Step の既定のビューが `view_tabs` の値ごとに規則どおり（ART-25・PACK-48。語彙の文書の 7 節）。
+//      教材の `views` に、書いた順では最後で ID の辞書順では最初の `v-a-diff`（diff）を足し、2 つの Step の宣言を外す。
+//      `all` はファイルツリー、`declared`・`hidden` は辞書順の最初の diff だけが見え、書いた順の先頭（document）ではない。
+//      最初の Step と、承認で移った次の Step の両方で確かめる
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_PACK_BIN（前提バイナリ）。未設定・不在は失敗にする。
 // 限界: `world_list: hidden` は種類ごとの描画部品が結線されるまで、指せる行と文書の本文も消す（docs/known-gaps.md の PACK-22）。
 import { test, before, after } from 'node:test';
@@ -35,7 +39,7 @@ const PACK_LINE = "vocab: '1.4'}";
 let browser;
 const irs = new Map();
 
-function compile(bin, leftPane, singleView) {
+function compile(bin, leftPane, singleView, undeclared = false) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-left-pane-'));
   try {
     fs.cpSync(PACK, work, { recursive: true });
@@ -50,6 +54,16 @@ function compile(bin, leftPane, singleView) {
       const ct = fs.readFileSync(c, 'utf8');
       const cn = ct.replaceAll('views: [v-doc, v-tree]', 'views: [v-doc]');
       assert.notEqual(cn, ct, 'single view applied');
+      fs.writeFileSync(c, cn, 'utf8');
+    }
+    if (undeclared) {
+      const vn = fs.readFileSync(y, 'utf8').replace('  v-tree: {kind: file_tree}\n', '  v-tree: {kind: file_tree}\n  v-a-diff: {kind: diff}\n');
+      fs.writeFileSync(y, vn, 'utf8');
+      const c = path.join(work, 'chapters/c1/chapter.yaml');
+      const ct = fs.readFileSync(c, 'utf8');
+      const cn = ct.replaceAll('    views: [v-doc, v-tree]\n', '');
+      assert.equal(ct.split('views: [v-doc, v-tree]').length - 1, 2, 'two declarations');
+      assert.ok(vn.includes('v-a-diff') && !cn.includes('views:'), 'undeclared applied');
       fs.writeFileSync(c, cn, 'utf8');
     }
     const r = spawnSync(bin, ['compile', work], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -68,6 +82,9 @@ before(async () => {
     for (const tabs of ['all', 'declared', 'hidden']) {
       irs.set(`${world}/${tabs}`, compile(bin, `{world_list: ${world}, view_tabs: ${tabs}}`, tabs === 'hidden'));
     }
+  }
+  for (const tabs of ['all', 'declared', 'hidden']) {
+    irs.set(`undeclared/${tabs}`, compile(bin, `{view_tabs: ${tabs}}`, false, true));
   }
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
@@ -204,6 +221,23 @@ for (const csp of [true, false]) {
         await page.waitForSelector('#app li[data-path="notes/md"]', { timeout: 10000 });
         await page.click('[data-testid="next-step"]', { timeout: 10000 });
         assert.deepEqual(await visible(page), ['document'], `${tabs}: 次の Step の先頭に戻る`);
+        await safe(page, rec, csp);
+      });
+    }
+  });
+
+  test(`B6 宣言の無い Step の既定のビューが view_tabs の値ごとに規則どおり（${mode}）`, { timeout: 120000 }, async () => {
+    const want = { all: ['file_tree'], declared: ['diff'], hidden: ['diff'] };
+    for (const tabs of ['all', 'declared', 'hidden']) {
+      await withPage(csp, async (page, srv, rec) => {
+        await openWith(page, srv, `undeclared/${tabs}`);
+        assert.deepEqual(await visible(page), want[tabs], `${tabs}: 最初の Step`);
+        const cur0 = await page.evaluate(() => JSON.parse(window.__fandheTest.stateJson()).engine.current);
+        await page.click(APPROVE);
+        await page.waitForFunction((c) => JSON.parse(window.__fandheTest.stateJson()).engine.current !== c, cur0, { timeout: 10000 });
+        await page.click('[data-testid="next-step"]', { timeout: 10000 });
+        await page.waitForSelector('[data-testid="next-step"]', { state: 'detached', timeout: 10000 });
+        assert.deepEqual(await visible(page), want[tabs], `${tabs}: 次の Step`);
         await safe(page, rec, csp);
       });
     }
