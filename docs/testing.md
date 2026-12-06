@@ -16331,3 +16331,16 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
   #2366 の 2 つの判定は、`app.css` の直しを外すとそれぞれ落ちる
 - 限界: Chromium だけ。重なりは CH-1 を開いた直後と、承認の確認待ちの語だけを見る。実機のスマートフォンとスクリーンリーダーでの確認はしていない
 - 範囲外: 復習の画面の中の配置
+
+### 5.594 形式 A を製品の実行ファイルで読み、形式 B と `compare` が一致すること（#1212。TASK-196 1/3。PACK-7）
+
+- 決定: 形式 A（Markdown＋TOML）の読み込みは製品に残す（D-94）。そのため、形式 B だけを読む場合の `E-PARSE` の試験は足さない
+- 判定の範囲: `crates/pack/tests/compare.rs` の `pack7_format_a_is_read_by_the_cli_and_matches_format_b`。
+  同じ内容の形式 A（`testdata/engine-event-consistency/test-data/min-3step-pack`）と形式 B（`crates/pack/tests/data/min-3step-pack-b`）の
+  1 組を `fandhe-pack` の実行ファイルに渡し、次を確かめる
+  - 形式 A の `validate` が終了コード 0
+  - 2 つの `compile` が終了コード 0 で、標準出力がバイト単位で同じ
+  - `compare` が終了コード 0 で、一致の行（`docs/cli.md` の `compare` の出力）を IR の長さつきで出す
+- 対照: 内容が違う組で `compare` が不一致になることは、同じファイルの `pack6_different_content_differs_at_the_first_differing_byte` が持つ
+- 限界: 形式 A の組は 1 つだけ。ライブラリの `compare_dirs` での一致は `pack6_format_a_and_format_b_match` が持つ
+- 範囲外: PACK-40・PACK-48（TASK-196 の 2/3・3/3。TASK-196 の検証方法と照合した）

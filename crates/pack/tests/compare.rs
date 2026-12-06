@@ -4,16 +4,19 @@
 //! 何回コンパイルしても、IR がバイト単位で一致することを、`compare_dirs` で確かめる。違う内容のパックは
 //! `Differ` になり、報告する位置が実際に最初に違うバイトを指すことも確かめる。
 //! 形式 B の組は `tests/data/min-3step-pack-b/`（`testdata/` の形式 A 版と同じ内容）を使う。
-//! 形式 A を製品が読むかどうか（PACK-7）が検討中のため、PACK-7 で形式 B だけを読むと決まったら
-//! `pack6_format_a_and_format_b_match` を直す。一時ディレクトリは `CARGO_TARGET_TMPDIR` の下に作る。
+//! 形式 A は製品で読む（PACK-7。D-94）。形式 A の教材パックを製品の実行ファイルに渡し、`validate` が通り、
+//! `compile` の出力が形式 B と同じバイト列になり、`compare` が一致を報告することも確かめる。
+//! 一時ディレクトリは `CARGO_TARGET_TMPDIR` の下に作る。
 
 mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
 use common::{minimal, reversed_copy, testdata, Tmp, CHAPTER, SECRET, WORKSHOP};
 use fandhe_workshop_pack::cli::{run, EXIT_DIAGNOSTICS};
+use fandhe_workshop_pack::cli_contract::compare_same_line;
 use fandhe_workshop_pack::compare::{compare_dirs, Outcome};
 use fandhe_workshop_pack::compile::compile_dir;
 
@@ -79,6 +82,41 @@ fn rewrite(t: &Tmp, rel: &str, from: &str, to: &str) {
 #[test]
 fn pack6_format_a_and_format_b_match() {
     assert_same(&min3_a(), &min3_b());
+}
+
+fn bin(args: &[&Path]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_fandhe-pack"))
+        .args(args)
+        .output()
+        .expect("run fandhe-pack")
+}
+
+/// PACK-7: 形式 A の教材パックを製品の実行ファイルに渡す。判定の範囲は、同じ内容の形式 A と形式 B の 1 組
+/// （`min3_a`・`min3_b`）での `validate`・`compile`・`compare` の終了コードと標準出力。他の内容の組は範囲外。
+#[test]
+fn pack7_format_a_is_read_by_the_cli_and_matches_format_b() {
+    let (a, b) = (min3_a(), min3_b());
+    assert!(a.join("workshop.toml").is_file() && !a.join("workshop.yaml").exists());
+    assert!(b.join("workshop.yaml").is_file() && !b.join("workshop.toml").exists());
+
+    let v = bin(&[Path::new("validate"), &a]);
+    assert_eq!(v.status.code(), Some(0), "{v:?}");
+
+    let (ca, cb) = (
+        bin(&[Path::new("compile"), &a]),
+        bin(&[Path::new("compile"), &b]),
+    );
+    assert_eq!((ca.status.code(), cb.status.code()), (Some(0), Some(0)));
+    assert!(!ca.stdout.is_empty());
+    assert_eq!(ca.stdout, cb.stdout);
+
+    let c = bin(&[Path::new("compare"), &a, &b]);
+    assert_eq!(c.status.code(), Some(0), "{c:?}");
+    let len = compile_dir(&a).expect("a").len();
+    assert_eq!(
+        String::from_utf8(c.stdout).expect("utf8").trim_end(),
+        compare_same_line(len)
+    );
 }
 
 #[test]
