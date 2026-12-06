@@ -40,16 +40,16 @@ const IDS = ['V-0', 'V-i-1', 'V-i-2', 'V-ii-1', 'V-ii-2', 'V-iii-1', 'V-iii-2', 
 const RESULT_COUNTS = { open: 1, converted: 6, view_only: 5, refused: 3 };
 // 慎重さの順（開く 2 種は同順）。大きいほど慎重。
 const CAUTION = { open: 0, converted: 0, view_only: 1, refused: 2 };
-// 復習画面に並ぶ Step の位置と、その入力。`V-ii-1`・`V-iii-1` は、今の教材でたどり直すと記録と違うため、中身を出さない。
+// 復習画面に並ぶ Step の位置と、その入力。`V-ii-1`・`V-iii-1` は、今の教材でたどり直すと記録と違うため、位置を出さず記録の入力だけを出す（#2406）。
 const EARLY = ['/make-note first-note'];
 const MID = [...EARLY, '/nothing', '選んだ行: notes/draft'];
 const REVIEW = {
   'V-0': [['Step 1 / 3', MID]],
   'V-i-1': [['Step 1 / 3', MID]],
   'V-i-2': [['Step 1 / 3', EARLY]],
-  'V-ii-1': [],
+  'V-ii-1': [[null, MID]],
   'V-ii-2': [['Step 1 / 4', EARLY]],
-  'V-iii-1': [],
+  'V-iii-1': [[null, MID]],
   'V-iii-2': [['Step 1 / 2', EARLY]],
   'V-iv-1': [['Step 1 / 3', MID]],
   'V-iv-2': [],
@@ -161,7 +161,7 @@ function compareRow(row, got) {
 
 // 復習画面に並ぶ Step の位置と入力を読む。
 const reviewSteps = (page) => page.locator('[data-testid="review-screen"] [data-testid="review-step"]').evaluateAll((steps) => steps.map((el) => [
-  el.querySelector('h3').textContent.match(/Step \d+ \/ \d+/)?.[0],
+  el.querySelector('h3').textContent.match(/Step \d+ \/ \d+/)?.[0] ?? null,
   [...el.querySelectorAll('dl > div:first-child > dd')].map((dd) => dd.textContent),
 ]));
 

@@ -26,7 +26,7 @@ use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::history_ops::DELETE_DISABLED_REASON;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
-use fandhe_workshop_web::review_screen::VIEW_ONLY_NOTICE;
+use fandhe_workshop_web::review_screen::{RECORDED_NOTE, VIEW_ONLY_NOTICE};
 
 fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
@@ -199,17 +199,50 @@ fn 起動時に前の版の記録があっても_復習画面が知らせつき�
     assert!(html.contains(r#"data-testid="review-step""#));
 }
 
+/// たどり直せない記録（#2406）の復習画面に出さないもの: 今の教材の Step の題・選択肢の ID・確認結果のマーク。
+const NOT_FROM_IR: [&str; 7] = [
+    "ノートを作る",
+    "ノートの種類を選ぶ",
+    "ノートを公開する",
+    "opt-memo",
+    "<dt>確認結果</dt>",
+    "sh-review-legend",
+    "Step 1 / ",
+];
+
 #[test]
-fn 今の教材でたどり直した結果が記録と違うときは_知らせだけを出し中身を出さない() {
+fn 今の教材でたどり直した結果が記録と違うときは_教材の文字を出さず記録の入力と左の変化だけを出す() {
     let mut v: serde_json::Value = serde_json::from_slice(&history("2.0.0")).unwrap();
     v["snapshot"]["log"].as_array_mut().unwrap().pop();
     let mut h = host("1.0.0");
     let outcome = h.open_history(&serde_json::to_vec(&v).unwrap());
     assert_eq!(outcome, ImportOutcome::ViewOnly(LoadReason::ContentMajor));
+    // 復習画面の後ろの、隠れた教材の画面（題など）は除く。
     let html = review_html(&h);
+    let html = &html[..html.find(r#"data-testid="step-text""#).unwrap()];
     assert!(html.contains(VIEW_ONLY_NOTICE));
-    assert!(html.contains("今の教材では、この記録の中身を表示できません。"));
-    assert!(!html.contains(r#"data-testid="review-step""#));
+    assert!(html.contains(RECORDED_NOTE));
+    assert!(!html.contains("この記録の中身を表示できません"));
+    assert!(html.contains("記録の 1 番目の Step"));
+    // 受講者が打った文字・選んだ答え（名前は出さない）・左の変化は記録のログにある。
+    assert!(html.contains("/make-note first-note"));
+    assert!(html.contains("選んだ答え: </span>名前は記録にありません"));
+    assert!(html.contains("<dt>左の変化</dt><dd>notes/draft: なし → saved</dd>"));
+    for word in NOT_FROM_IR {
+        assert!(!html.contains(word), "今の教材から引いた文字が出た: {word}");
+    }
+}
+
+#[test]
+fn 対照_たどり直せる記録では題と確認結果を出す() {
+    let mut h = host("1.0.0");
+    let _ = h.open_history(&history("2.0.0"));
+    let html = review_html(&h);
+    let html = &html[..html.find(r#"data-testid="step-text""#).unwrap()];
+    assert!(!html.contains(RECORDED_NOTE));
+    for word in ["ノートを作る", "<dt>確認結果</dt>"] {
+        assert!(html.contains(word), "対照に {word} が無い");
+    }
 }
 
 #[test]
