@@ -9,7 +9,7 @@
 //
 // CSP なしの側の組 delivery（IR を同梱した配信する設定の PS1・PS1w・PN/PA2・PS3・PS4 の 5 場面）を持つ。同じ側の組 base（試験の設定の
 // S1・S1w・N/A2・S3・S4、submit-input の data-action の AS・AP・AN、配信する設定（IR なし）の P の 9 場面）は
-// data-payload-tamper-nocsp.test.mjs が持つ。分けたのは、1 つの側の 1 ファイルでも node --test に 428〜476 秒
+// data-payload-tamper-nocsp.test.mjs が持つ。分けたのは、1 つの側の 1 ファイルでも node --test に 428〜476 秒（単独の本。2026-11-30 の PR と main の run 4 本・8 ジョブ）
 // かかり、単独の本（scripts/test-browser.sh の FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
 // 場面の定義は data-payload-tamper-suite.mjs で共有し、場面・値・判定は 4 つのファイルで同じ。どの場面もちょうど 1 つの組に入る。
 // 総数の照合はこのファイルが自分の側・組で行う: 配信する設定の場面 5 がすべて完了し、配信する設定の click と data-payload の click が

@@ -11,7 +11,7 @@
 // 矢印キー 10,000 回が遅いので setSelectionRange で置く（input-limit の pasteAt と同じ）。
 // 出力・失敗の文面に下書きの中身は出さない（長さと合否だけ）。
 //
-// 確かめないこと: 上限ちょうどの途中での打鍵（観察: 全体の末尾が切られ、キャレットが末尾へ移る。D-60 の対象外）、実キーボードの OS ごとの差（Windows。D-48）、実 IME、Safari・Firefox、他アプリからの貼り付け（TERM-20）、人の確認。
+// 確かめないこと: 上限ちょうどの途中での打鍵（観察 2026-10-23: 全体の末尾が切られ、キャレットが末尾へ移る。D-60 の対象外）、実キーボードの OS ごとの差（Windows。D-48）、実 IME、Safari・Firefox、他アプリからの貼り付け（TERM-20）、人の確認。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は skip にせず失敗にする。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -138,7 +138,7 @@ for (const csp of [true, false]) {
         L.check(scene, `候補あり ${mod}+Enter で補完も改行もしない`, (await page.inputValue(DRAFT)) === '/ne');
         L.check(scene, `候補あり ${mod}+Enter でログ・世代・Step・行が変わらない`, same(await snap(page), open0));
       }
-      // 観察（Chromium）: 修飾キー付き Enter は一覧を閉じない。D-60 は一覧の開閉を決めていない。
+      // 観察（2026-10-23。Chromium）: 修飾キー付き Enter は一覧を閉じない。D-60 は一覧の開閉を決めていない。
       L.check(scene, '候補あり 修飾キー付き Enter の後も一覧が開いたまま（観察値）', !(await listHidden(page)));
       // 一覧の状態を壊していない確認: Esc の 1 回目で閉じる。
       await page.keyboard.press('Escape');

@@ -8,9 +8,9 @@
 //   - data-payload-tamper-delivery-nocsp.test.mjs（CSP なし・delivery）
 // 組 base は試験の設定の場面（S1・S1w・N/A2・S3・S4）・submit-input の data-action の場面（AS・AP・AN）・配信する設定（IR なし）の
 // 口の場面（P）の 9 場面、組 delivery は IR を同梱した配信する設定の data-payload の場面（PS1・PS1w・PN/PA2・PS3・PS4）の 5 場面。
-// CSP の側で 2 ファイルにしているのは、1 ファイルでは 939 秒（main の run 46284672495）かかり、分割したブラウザ試験
+// CSP の側で 2 ファイルにしているのは、1 ファイルでは 939 秒（2026-11-29 の main の run 46284672495）かかり、分割したブラウザ試験
 // （scripts/test-browser.sh の FANDHE_TEST_SHARD）の 1 本の下限になるため。さらに組で 2 ファイルにしているのは、1 つの側でも node --test に 428〜476 秒
-// かかり、単独の本（FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
+// （単独の本。2026-11-30 の PR と main の run 4 本・8 ジョブ）かかり、単独の本（FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
 // 場面・値・判定は 4 ファイルで同じで、どの場面も下の scene() の組の指定でちょうど 1 つの組に入る。
 // 総数の照合（click が PoC の 377 回以上・場面がすべて完了）は、各ファイルが自分の CSP の側・組で行う（CSP の側・組の合計ではなく、
 // 各ファイルで 377 回以上を求める）。data-action の場面 3 は base、配信する設定の場面 5 と配信する設定の click の 377 回以上は

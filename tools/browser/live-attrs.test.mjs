@@ -18,7 +18,7 @@
 // あわせて観察点ごとに、log-list と part-log-list がライブリージョン（role=status・alert・log・aria-live が off 以外）の祖先を
 // DOM でも AX でも持たないことを確かめる。
 //
-// 限界（実測）: live-response・live-left（aria-live の専用の欄）は読み上げ用に視覚的にだけ隠して描かれる（TASK-370 1/2。
+// 限界（2026-11-12 の HEAD で実測）: live-response・live-left（aria-live の専用の欄）は読み上げ用に視覚的にだけ隠して描かれる（TASK-370 1/2。
 // 更新回数の観察は live-response.test.mjs）。本試験は 2 つが 1 個ずつあり aria-live=polite・aria-atomic=true であることを assert する。
 // view-notice・右の領域の aria-label はまだ無く（TASK-370 2/2 以降）、「無い」状態のまま差 0 として数え、無いことは assert しない。読み上げそのものの証拠ではない（支援技術での確認は TASK-381 の人の確認）。log-list は画面では見せないので、開いた直後に見せてから測る。
 //
@@ -51,7 +51,7 @@ const SECRET = '[data-testid="secret-notice"]';
 const CSP_META_RE = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi;
 const T = 30000;
 const POINTS = 101;
-// 1 回の送信で増えるエンジンのログの行数（実測。拒否の行が受付の行に続く）。最後の観察点で PoC-12 の 218 行に届かせる。
+// 1 回の送信で増えるエンジンのログの行数（2026-11-09 の実測。拒否の行が受付の行に続く）。最後の観察点で PoC-12 の 218 行に届かせる。
 const ROWS_PER_SEND = 2;
 const FINAL_ROWS = 218;
 // a11y.rs の ID の定数と同じ値（出所: crates/web の a11y の契約）。画面に無い ID も一覧に入れ、「無い」まま変わらないことを数える。

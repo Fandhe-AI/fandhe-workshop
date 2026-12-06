@@ -15,7 +15,7 @@
 // 失敗の起こし方: put の包み（試験の設定の初期化スクリプトの中だけ）で `abort` を呼ぶ。`tx.error` が無いので失敗の種類は
 // `Failed` になる。実際の容量超過（QuotaExceededError）は再現できなかった: CDP の `Storage.overrideQuotaForOrigin` で原点の quota を
 // 1,024 バイトにしても（`getUsageAndQuota` は `overrideActive: true`・usage 超過を返す）、IndexedDB への 8,000,000 文字の書き込みまで
-// 成功する（Chromium 1243。`docs/testing.md` 5.233）。種類ごとの文は native の試験（`save_failure_idb`）が確かめる。
+// 成功する（Chromium 1243・2026-10-22。`docs/testing.md` 5.233）。種類ごとの文は native の試験（`save_failure_idb`）が確かめる。
 // 限界: 非同期の失敗の表示は、失敗した操作の時点ではなく次の `update` で出る（本試験は打鍵で `update` を起こす）。
 //
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は skip にせず失敗にする。CSP あり・なしの両方で流す。
