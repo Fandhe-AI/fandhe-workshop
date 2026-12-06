@@ -1,0 +1,16 @@
+{
+  "catalog_format": 1,
+  "packs": [
+    {
+      "title": "サンプル教材",
+      "summary": "画面の操作を順に試し、結果の変わり方を学ぶ",
+      "rounds": [
+        { "chapters": ["ch-0", "ch-1", "ch-2"], "estimated_minutes": 60 },
+        { "chapters": ["ch-3"], "estimated_minutes": 20 }
+      ],
+      "environments": ["PC の Chrome（最新版）"],
+      "start_url": "./sample/?start=s-0-1",
+      "version": "1.0.0"
+    }
+  ]
+}
