@@ -181,7 +181,7 @@ esac
 log "file: ${desc}"
 # 動的にリンクするライブラリの検査（TASK-416・AUTHOR-14）。配る aarch64-apple-darwin は OS 標準の libSystem だけを許す。
 # 許可は完全一致の 1 件だけで、前方一致（/usr/lib/ 以下は可、等）にしない。@rpath・Homebrew・利用者の領域の混入を見逃さないため。
-# framework などを足すときは、確認と docs/publish-checks.md の記録を伴ってここへ足す（根拠: 記録 2 の観察）。
+# framework などを足すときは、確認と docs/publish-checks.md の記録を伴ってここへ足す（根拠: 記録 2 の 2026-11-01 の観察）。
 # 配布しない x86_64-unknown-linux-gnu は記録だけで、判定しない
 ALLOWED_DYLIBS=("/usr/lib/libSystem.B.dylib")
 # check_dylibs <otool -L の出力ファイル>: 1 行目（実行ファイル自身）を除く各行のパスを許可リストと照合する。

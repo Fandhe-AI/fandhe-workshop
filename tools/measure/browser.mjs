@@ -771,7 +771,7 @@ async function measureLogSlope(browser, dir) {
 }
 
 // log-rounds（TASK-232 3/3。EVT-26）の条件。min-3step の st-1→st-2→st-3 を go_to で巡回し、(世代, Step) の別のグループを作って 2 周分の通しの形にする。
-// 試作で、go_to は logLen を 2 増やすが li は増やさず、拒否される入力（text 'x'・/make-note Bad_Name のどちらも）は 3 Step のどこでも
+// 試作（2026-10-27）で、go_to は logLen を 2 増やすが li は増やさず、拒否される入力（text 'x'・/make-note Bad_Name のどちらも）は 3 Step のどこでも
 // logLen と li を 2 ずつ増やすことを確かめた。ロード直後の logLen・li は 0。
 const ROUNDS_OP = { input: { text: 'x' } };
 const ROUNDS_STEPS = ['main/st-1', 'main/st-2', 'main/st-3'];

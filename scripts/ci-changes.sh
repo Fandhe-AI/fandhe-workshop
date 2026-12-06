@@ -40,7 +40,7 @@ cd "${ROOT_DIR}"
 hook_paths='^(scripts/|lefthook\.yml$|Makefile$|\.github/workflows/ci\.yml$)'
 
 # 試験の本体の step（cargo test --workspace・node --test のブラウザ試験）が一切読まないパス。
-# git grep で、crates/・tools/・scripts/（hooks と skill の取得・棚卸しの検査を除く）・Cargo.toml・package.json・
+# 2026-11-28 に git grep で、crates/・tools/・scripts/（hooks と skill の取得・棚卸しの検査を除く）・Cargo.toml・package.json・
 # template-workshop/・testdata/ がこれらのパスを読まないことを確かめた（docs/・README.md は試験が読むので入れない）。
 # 広げるときは同じ確認をし、根拠を本コメントに書く（AGENTS.md 観点 1 の「検査・ゲートの無効化」）。
 SKIP_PATHS='^(\.agents/|\.claude/|skills-lock\.json$|CLAUDE\.md$|AGENTS\.md$)'

@@ -29,10 +29,10 @@ usage() {
   exit 2
 }
 
-# 拒否する crate（完全一致と前方一致）。HTTP クライアント・ソケット・学習分析・計測の送信の crate。
+# 拒否する crate（完全一致と前方一致）。HTTP クライアント・ソケット・学習分析・計測の送信の crate。2026-10-29。
 readonly DENY_CRATES_EXACT='reqwest gloo-net gloo-net-macros ureq hyper surf isahc attohttpc ehttp tungstenite tokio-tungstenite ws_stream_wasm web-socket segment mixpanel amplitude rudderstack curl curl-sys'
 readonly DENY_CRATES_PREFIX='sentry opentelemetry posthog'
-# 初回の配布物が持たない機能の crate（EXT-1〜EXT-3）。行の形は「区分|完全一致（空白区切り）|前方一致（空白区切り）」。名前の列挙で網羅ではない（known-gaps.md）。
+# 初回の配布物が持たない機能の crate（EXT-1〜EXT-3）。行の形は「区分|完全一致（空白区切り）|前方一致（空白区切り）」。名前の列挙で網羅ではない（known-gaps.md）。2026-10-29。
 readonly EXT_CRATES='EXT-1 cli-bridge|portable-pty pty-process duct subprocess ssh2 russh openssh interprocess native-messaging tokio-process|wasmer-wasi
 EXT-2 backend|axum actix-web actix-http warp rocket tide poem salvo tower-http sqlx diesel rusqlite redis mongodb postgres tokio-postgres oauth2 openidconnect jsonwebtoken|aws-sdk- google-cloud- firebase supabase
 EXT-2 analytics|plausible matomo countly|datadog
@@ -66,7 +66,7 @@ readonly DENY_JS_TOKENS='XMLHttpRequest WebSocket EventSource sendBeacon RTCPeer
 readonly DENY_WASM_IMPORTS='fetch sendBeacon send XMLHttpRequest WebSocket EventSource RTCPeerConnection serviceWorker Worker set_href assign replace'
 # 保存先の import が有ること（空振りの防止）。
 readonly ANCHOR_WASM_IMPORTS='setItem indexedDB'
-# glue JS の `fetch(` は wasm-bindgen の初期化の 1 件だけ。app.js の `fetch(` は ./ir/main.json の 1 件だけ（実測）。
+# glue JS の `fetch(` は wasm-bindgen の初期化の 1 件だけ。app.js の `fetch(` は ./ir/main.json の 1 件だけ（2026-10-29 の実測）。
 readonly GLUE_FETCH_COUNT=1
 readonly APP_FETCH_COUNT=1
 

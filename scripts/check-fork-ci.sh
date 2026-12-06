@@ -71,7 +71,7 @@
 #     文字列を組み立てた URL・action の内部の動き・artifact の受け渡しは見抜けない。`--engine-rev` には workflow が読む
 #     のと同じ（教材 repo の直下の）ENGINE_REV を渡す前提である。TMPL-9 で案 B を採る場合の作り直しは TASK-765 の範囲
 #   - 実際の fork での実行はしていない。D は試験の見本でだけ確かめており、実際の教材 repo（TASK-36）への適用もしていない
-#     （D-29 の行わない確認）
+#     （D-29 の行わない確認。2026-10-19 時点）
 #
 # 出力: 違反は `error: <file>:<行>:<項目> <理由>`（YAML 以外は行が無く `error: <file>:<項目> <理由>`）を標準エラーへ
 # 1 行ずつ出す。値は出さない（復号した値・resolved の URL・source の URL・.npmrc の行・cargo と git の標準エラー）。

@@ -4,16 +4,16 @@
 # `--workspace` を付けて、既定では除外している web の native 試験も含める（default-members は web を含まない）。
 # wasm32 でのブラウザ試験はここに含まない（TASK-28）。
 #
-# CI の分割（ci.yml の rust-test-part。PR の待ち時間を縮めるため、1 本の runner から 2 本へ分ける）:
+# CI の分割（ci.yml の rust-test-part。PR の待ち時間を縮めるため、1 本の runner から 2 本へ分ける。2026-11-30）:
 #   FANDHE_TEST_PART=<part> を渡すと、workspace の crate を分けた 1 組だけを流す。組は RUST_TEST_PARTS の 2 つ:
-#     core   = fandhe-workshop-core（性質テストが重く、試験の実行時間の約 7 割を占める）
+#     core   = fandhe-workshop-core（性質テストが重く、試験の実行時間の約 7 割を占める。2026-11-30 の run 8 本）
 #     others = workspace の crate のうち core 以外のすべて（cargo metadata の workspace_members から引く。crate を足しても
 #              こちらに入るため、どの組にも入らない crate は構成上できない）
 #   組ごとに cargo test --locked -p <crate>... を 1 回流す。流す前に、標準出力へ「# rust test part:」「# rust test members:」
 #   「# rust test packages:」の 3 行を書く。ci.yml の rust-test が scripts/merge-rust-test-parts.sh で、全組がそろい、
 #   組の crate が重ならず、和が workspace の crate と一致することを確かめる。
 #   限界: -p で選んだ crate だけで依存の feature を解決するため、core の組は workspace 全体と依存の feature が少し違う
-#   （cargo tree で、serde の alloc と memchr の default が無い。どちらも std を有効にしたときに含まれる機能で、
+#   （2026-11-30 の cargo tree で、serde の alloc と memchr の default が無い。どちらも std を有効にしたときに含まれる機能で、
 #   試験の対象のコードは変わらない）。cargo の workspace 単位の feature の統一は unstable（-Z feature-unification）で使えない。
 #   FANDHE_TEST_LIST_PARTS=1 を渡すと、組の名前を 1 行に 1 つ書いて終わる（cargo を呼ばない。merge-rust-test-parts.sh が使う）。
 # CI では ci.yml の rust-test-part ジョブが組ごとに呼ぶ。分けずに流すとき（FANDHE_TEST_PART が空）は

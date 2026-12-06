@@ -64,9 +64,9 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/../scripts/lib.sh"
 
 # イメージは版なしのタグ（Debian の世代は trixie と明示）と manifest list の digest で固定する
-# （docker buildx imagetools inspect で確認）。
+# （2026-11-29 に docker buildx imagetools inspect で確認）。
 # Rust の版は固定せず、コンテナの中で名前を指定した `rustup toolchain install stable` で最新の stable にする
-# （オーナー判断。Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。イメージの rustc の版は使わない。
+# （2026-11-28・オーナー判断。Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。イメージの rustc の版は使わない。
 # rust-toolchain.toml の channel が stable でなければ run は 2 で止まる。
 readonly IMAGE_TAG="1-trixie"
 readonly IMAGE_DIGEST="sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254"
