@@ -26,7 +26,7 @@
 //! - keyed list のキーの合計バイト数（上流の安全弁）に収める工夫（TASK-469 以降）
 //! - 製品の `ArtifactPart` で指せる行を決める規則（TASK-358 2/2 の仮置きは「選ばれたビューの宣言 ID が引ける行はすべて指せる」。
 //!   確定は TASK-470・TASK-347 の後続と TASK-739）
-//! - 宣言の無い Step の既定のビュー（試作の仮置きを `view_select::default_view` に置いた。TASK-470・TASK-76・TASK-496）
+//! - 宣言の無い Step の既定のビュー（`view_select::default_view` が持つ。PACK-48）
 //! - 世界状態から行データを導く処理と、`MarkKind` からの対応と前後比較との照合（`artifact_rows` が持つ。TASK-468）
 //! - 欄単位の差。D-49 で持たないと決めた。採る場合は版上げで足す
 //!
@@ -539,7 +539,7 @@ pub struct DeclaredView {
 
 /// 宣言の順を保ち、同じ種類は最初の 1 つだけ残す（各種類の最初のビュー）。
 ///
-/// 宣言の無い Step の既定のビューは固定しない（TASK-470 の仮置き）。
+/// 宣言の無い Step の既定のビューは決めない（`view_select::default_view` が持つ）。
 pub fn declared_kinds(views: &[DeclaredView]) -> Vec<(ViewKind, &str)> {
     let mut out: Vec<(ViewKind, &str)> = Vec::new();
     for v in views {

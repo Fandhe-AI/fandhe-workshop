@@ -539,3 +539,63 @@ fn 種類が1つだけの教材では切り替えのボタンを出さない() {
     assert_eq!(buttons(all_steps_ir([&["v-a"], &["v-a"], &["v-b"]])), 7);
     assert_eq!(buttons(all_steps_ir([&["v-a"], &[], &["v-a"]])), 7);
 }
+
+/// どの Step もビューを宣言せず、`views` と `view_tabs` を与えた IR（PACK-48 の既定のビューの試験）。
+fn undeclared_ir(tabs: &str, views: serde_json::Value) -> Ir {
+    let mut v = base_json();
+    v["pack"]["left_pane"] = serde_json::json!({"view_tabs": tabs});
+    v["views"] = views;
+    for node in v["nodes"].as_array_mut().unwrap() {
+        node["step"]["views"] = serde_json::json!([]);
+    }
+    load_ir(&serde_json::to_vec(&v).unwrap()).unwrap()
+}
+
+/// 描画で `hidden` を持たない（見えている）ビューの種類。
+fn shown_kinds(ir: Ir) -> Vec<ViewKind> {
+    let html = render_component_html(&host_of(ir));
+    list_tags(&html)
+        .into_iter()
+        .filter(|(_, hidden)| !hidden)
+        .map(|(k, _)| k)
+        .collect()
+}
+
+/// PACK-48（D-94）: 宣言の無い Step の既定のビューは、`all` ならファイルツリー、`declared`・`hidden` なら
+/// `views` を ID の辞書順に見た最初の種類。その種類を解決できなければファイルツリーに戻す（次の ID は見ない）。
+/// 規則の文は `docs/vocabulary/vocabulary.md` の 7 節。書いた順と辞書順が違う `views` で確かめる。
+#[test]
+fn 宣言の無い_step_の既定のビューは_view_tabs_の値ごとに規則どおり() {
+    let views = serde_json::json!({
+        "v-z": {"kind": "file_tree"},
+        "v-c": {"kind": "card_list"},
+        "v-b": {"kind": "diff"},
+    });
+    assert_eq!(
+        shown_kinds(undeclared_ir("all", views.clone())),
+        vec![ViewKind::FileTree]
+    );
+    for tabs in ["declared", "hidden"] {
+        assert_eq!(
+            shown_kinds(undeclared_ir(tabs, views.clone())),
+            vec![ViewKind::Diff],
+            "{tabs}"
+        );
+        // 辞書順の最初が一覧外の種類なら、次の ID ではなくファイルツリーに戻る。
+        let unresolved = serde_json::json!({
+            "v-a": {"kind": "not_a_view"},
+            "v-b": {"kind": "diff"},
+        });
+        assert_eq!(
+            shown_kinds(undeclared_ir(tabs, unresolved)),
+            vec![ViewKind::FileTree],
+            "{tabs}"
+        );
+        // `views` が空でもファイルツリー。
+        assert_eq!(
+            shown_kinds(undeclared_ir(tabs, serde_json::json!({}))),
+            vec![ViewKind::FileTree],
+            "{tabs}"
+        );
+    }
+}

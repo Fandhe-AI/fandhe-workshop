@@ -2,8 +2,8 @@
 
 画面の左エリアは、教材の世界状態（ファイル・文書・カードなど）が操作に応じて変わる様子を見せます。この文書は、教材の作成者が、ビューを宣言し、左エリアの見え方を絞り、画面上の要素を「指す」入力の宛先を書くために知っておくことをまとめます（AUTHOR-12）。
 
-- 文書の版: 8
-- 確認した日: 2026-11-30
+- 文書の版: 9
+- 確認した日: 2026-12-06
 - 仕様は private のため、本文を転記せず ID（ART-2・ART-3・ART-5・ART-11・ART-12・PACK-22・PACK-38・PACK-48・D-49・D-50・D-51・D-64・D-100・D-101・D-108）で参照します
 - 書き方の詳細は `docs/pack-authoring.md`（「左エリア」「文書のビューの本文」）が正です。この文書は、ビューの種類と、画面の実装の進み具合を加えて整理します
 
@@ -103,7 +103,9 @@ views:
 
 - `E-LEFT-*` は、設定を既定から変えたときだけ検査します（`E-LEFT-TARGET-ROW` は `world_list` だけの変更も含みます）
 - **近似です**。`E-LEFT-TARGET-ROW` は「その経路がどこかで世界状態に置かれる」という必要条件だけを調べます。画面でしか分からない矛盾（順序に依る不在、条件で通らない枝など）は報告しません。教材テストの模範解答で補ってください
-- `views` を宣言しない Step の既定のビューは、試作の仮置きです（決まった規則は後続のタスクで定めます）。宣言する Step に揃えると、この仮置きに依らず書けます
+- `views` を宣言しない Step の既定のビューは、`view_tabs` が `all` ならファイルツリー、
+  `declared`・`hidden` なら `views` を ID の辞書順に見た最初のビューの種類です（解決できなければファイルツリー）。
+  規則は `docs/vocabulary/vocabulary.md` の 7 節が正です（PACK-48）
 
 ## 6. 「指す」入力の宛先
 
@@ -133,6 +135,7 @@ input:
 |---|---|
 | `crates/pack/tests/left_pane.rs` | 左エリアの設定の読み込みと `E-PARSE`、`E-LEFT-*` の条件と報告先 |
 | `crates/web/tests/left_pane_view.rs`・`tools/browser/left-pane.test.mjs` | 6 通りの設定でのボタン・選択の親・行の件数、宣言外の選択の無視、Step の移動での先頭への復帰、読めない設定の既定への倒し |
+| `crates/web/tests/view_select.rs` | `views` を宣言しない Step の既定のビューが `view_tabs` の値ごとに規則どおりであること（PACK-48） |
 | `crates/pack/tests/view_body.rs` | `body: shown` の宣言・不正な値・語彙の版の不一致 |
 | `crates/web/tests/artifact_view_contract.rs` | 7 種の綴り・束縛点・指せる行の属性の契約 |
 | `crates/web/tests/artifact_view_sample.rs` | 7 本のリストを 1 部品に置く形 |

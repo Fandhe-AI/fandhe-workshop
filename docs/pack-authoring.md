@@ -565,7 +565,7 @@ pack:
 | `E-LEFT-TARGET-VIEW` | `view_tabs` が `all` 以外 | 操作の宛先（`input` の `ui_action`・`confirm` の `point_at` の `targets`、`rules[].on.ui`）のビューが、その Step の画面に出ない |
 | `E-LEFT-TARGET-ROW` | 設定が既定でない（`world_list` だけの変更を含む） | 宛先の `path` が、教材のどの `put`・`replace` の `path` にも現れない |
 
-- ビューの `kind` は 7 種の綴りのどれかで、違えば `E-VIEW-KIND-UNKNOWN`（欠け・文字列でない値は `E-PARSE`）で `validate`・`compile` が止めます（TASK-796、D-97）。画面に出るビューは、`views` で宣言した順に、種類（`kind`）ごとの最初の 1 つです。`hidden` では先頭の 1 つだけです。`views` を宣言しない Step では、ビューの ID の辞書順で最初の 1 つとして扱います（試作の仮置きで、決まった規則は後続のタスクで定めます）
+- ビューの `kind` は 7 種の綴りのどれかで、違えば `E-VIEW-KIND-UNKNOWN`（欠け・文字列でない値は `E-PARSE`）で `validate`・`compile` が止めます（TASK-796、D-97）。画面に出るビューは、`views` で宣言した順に、種類（`kind`）ごとの最初の 1 つです。`hidden` では先頭の 1 つだけです。`views` を宣言しない Step の既定のビューは、`view_tabs` が `all` ならファイルツリー、`declared`・`hidden` ならビューの ID の辞書順で最初の 1 つです（規則は `docs/vocabulary/vocabulary.md` の 7 節。PACK-48）
 - `E-LEFT-TARGET-ROW` は必要条件だけを調べる静的な近似です。経路がどこかで世界状態に置かれることしか確かめないため、画面でしか分からない矛盾は報告されません。宛先の経路は、`put`・`replace` で世界状態に置いてください。`put` の `path` に含めた `${...}` は、空文字列を含む任意の文字列として照合します
 - 宛先の `view` や `path` に `${` を含む場合（モジュールの引数）は、展開前に決まらないため判定しません。`workshop.views` に無いビューは `E-REF-VIEW` が報告します
 - 同じ宛先が複数あれば、同じ診断が重ねて出ます
