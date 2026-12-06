@@ -10058,6 +10058,33 @@ D-82（2026-10-26）は、エンジンが `reduce` のために処理中の停�
 - 決定（2026-12-03）: 案内するメモリは 3 GiB とし、README に書く。通った最小の上限（2 GiB）の 1 つ上の値である。
   測ったのはコンテナの上限で、パソコンや VM では OS の分が足されるため、2 GiB のままにはしない
 
+#### 最新の main での流し直し 1 回目（2026-12-06。TASK-97 1/2・#932）
+
+`clean-room.yml` の手動実行で、3 区間（`default`・`workspace`・`pack`）を 1 回流した。3 区間とも合格した。
+あわせて BUILD-2 の棚卸し検査 `make check-build-inventory` を手元で流し、通らなかった（下記）。
+
+- run: [47656343810](https://github.com/Fandhe-AI/fandhe-workshop/actions/runs/47656343810)。
+  対象: main `e2820578`（tar の SHA-256 `a86b0e79fce08ae8a40b820e87b4d587c86960ebdea57cb1e46499baa08b45fc`）
+- 環境: GitHub の runner（`ubuntu-latest`・x86_64）。イメージは `rust:1-trixie`（digest は `tools/clean-room.sh` の
+  `IMAGE_DIGEST`）。rustc は `1.100.1 (20ddd0171 2026-11-25)`
+- 所要: ジョブ 1,489 秒（`make clean-room` の段 1,480 秒。meta の `wall_seconds` は 1,479）。待機は別に 12 分あった
+
+| 区間 | 終了コード | `test result:` の行 | passed | failed | ignored | 秒 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `default`（`cargo test --locked`） | 0 | 293 | 2825 | 0 | 4 | 665 |
+| `workspace`（`--workspace`） | 0 | 458 | 4536 | 0 | 5 | 763 |
+| `pack`（build・validate・ir-match・test） | 0 | — | — | — | — | 1 |
+
+- 無視は `ALLOWED_IGNORED` の 5 件（`emit_*_for_browser`）だけ。`default` は `emit_round_handoff_for_browser` を除く 4 件
+- `pack` の教材テストは、模範解答 2/2 完走・誤入力 27/27・R-22 の確認なしの達成 0 件・R-21 の空 0 件・入った Step 8/8
+- まっさらさの前提（`precondition ok`）は合格
+- BUILD-2（`make check-build-inventory`）は 2 つの理由で通らない。直しは #2450 で行う
+  - macOS の awk（`20200816`）で、区間 A が `newline in string` で止まる。`-v` に改行を含む値を渡している
+  - Linux（同じイメージの中）でも、区間 B が `crates/web/static/fonts/` の書体（#2393 で追加）をバイナリとして fatal にする
+  - 検査は CI に入っておらず、#2393 の時点で検出されなかった
+- 流していないもの: BUILD-3〜BUILD-6 のまっさらなコンテナでの実行（`clean-room` の区間に入っていない。
+  PR の CI の `rust-lint`・`browser-test` などが流す）。F-1・F-3・F-4・F-6・F-10 の状態の確認。どちらも 2 回目（全部の実装の後）に回す
+
 ### 5.356 WASM の gzip の大きさの DLV-4 の記録（TASK-107 2/2。DLV-4）
 
 - 目的: DLV-4（配信する設定・`wasm-opt` 適用で `gzip -9` した WASM が 1,048,576 bytes 以下）を、基点（commit・ビルド設定）つきの記録で残す。CI の関門（`scripts/check-wasm-size.sh`。TASK-78 2/2）は変えず、CI にガードを足していない
