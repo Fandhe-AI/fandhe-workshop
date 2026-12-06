@@ -6,7 +6,7 @@
 // `/make-card sample` を送り、MutationObserver の変更レコードごとに左の行（data-path）と live-left の書き換えを記録する。
 //   reduce         処理中はカードの行を書き換えず、処理中でなくなった時点の 1 レコードで saved の行を描く。途中の値 building が 0 回。
 //                  live-left の書き換えは 1 回で、処理中に書き換えたレコード（消去を含む）が 0 件
-//   no-preference  対照。途中の値 building が見え、処理中に行・live-left を書き換える（2026-11-22 に観察した今までの挙動）
+//   no-preference  対照。途中の値 building が見え、処理中に行・live-left を書き換える（2026-11-22 に観察した reduce でないときの挙動）
 //   印だけの場面   `?fixture=ch0-3-left-marks&start=s-1-5`。既存の行 cards/keep の文字に出ない属性だけが変わる
 // 観察の数え方（各レコードの時点の状態の復元・対象を毎回 document から引き直すこと・レコードごとに数えること・観察の対照）は
 // docs/testing.md 5.564 の「観察」1〜5 だけに書き、ここは指すだけにする。作りは fast-forward-toggle.test.mjs の OBSERVE・PROBES と同じ。

@@ -448,7 +448,7 @@ export function defineTamperSuite({ csp, part, controls }) {
 
   // この側・組の照合: 組の場面がすべて完了し、data-payload の click が PoC の 377 回以上、data-action の click が加わる。
   // 組 base は data-action の場面 3 を、組 delivery は配信する設定の場面 5 とその click の 377 回以上を、1 つのプロセスの中で数える
-  // （分ける前の 1 つの側の照合の条件は、2 つの組の照合のどちらかにそのまま入る）。もう一方の組の場面は 0 件であることも確かめる。
+  // もう一方の組の場面は 0 件であることも確かめる。
   // 各場面は collectSafety・CSP・ページ内エラーの 0 件を個別に assert しているため、場面がすべて通ればこの側・組で実行 0・外部通信 0。
   test(`総数: click の全体が 377 回以上で、組 ${part} の場面がすべて完了した（${mode}）`, () => {
     console.log(`click 合計（${label}）: data-payload ${tally.clicks} 回 + data-action ${tally.actionClicks} 回 = ${tally.clicks + tally.actionClicks} 回`);
