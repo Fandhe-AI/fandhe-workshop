@@ -72,9 +72,17 @@ async function waitFlag(page, expected, label) {
   ).catch(() => assert.fail(`${label}: exportIncludesUnsentDraft did not become ${expected}`));
 }
 
+// 予約済みの進行が無くなる（送信の後の処理が終わる）まで待つ。
+async function waitIdle(page) {
+  await page.waitForFunction(() => window.__fandheTest.nextTick() === 'null', null, { timeout: T })
+    .catch(() => assert.fail('processing did not finish'));
+}
+
 // 画面の操作だけで書き出し、ファイルの JSON を返す。リンクが出た時点（ダウンロードの前）に、枠の通知欄の案内
 // （SHELL-22。TASK-537）が口の真偽どおりに 1 件か 0 件で、出るときは見えていて下書きの値を含まないことも確かめる。
+// 処理中の進行は履歴を変えて出ていたリンクを外すため、処理が終わってから書き出す（#2432）。
 async function exportByUi(page) {
+  await waitIdle(page);
   await openHistory(page);
   await page.locator(EXPORT_BTN).click();
   const link = page.locator(LINK);
