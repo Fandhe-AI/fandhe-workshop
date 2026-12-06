@@ -8831,7 +8831,7 @@ ART-24（検討中）は、掲示板教材の模擬ログインが名前を選�
 | 試験 | 確かめること |
 |---|---|
 | `crates/web/tests/left_pane_view.rs`（native） | R-1 の 6 通りでボタンの種類と選択の親の `hidden`。R-2 `world_list: hidden` で 7 本の一覧が項目 0 件（`shown` では行の件数が `artifact_rows` と一致）。R-3 `declared`・`hidden` で宣言外の選択が dirty 0 件で描画が変わらない。R-4 `all` で宣言外も選べるが指せる行にならない。R-5 `hidden` で宣言の 2 番目も選べない。R-6 Step の移動で先頭に戻る。R-7 読めない設定は既定 |
-| `tools/browser/left-pane.test.mjs`（CSP あり・なし） | B1 6 通りでボタン・親の `hidden`・項目数。B2 `declared`・`hidden` で宣言外の選択が無視され、`all` では選べる対照。B3 `all` で 7 種を押すと押した一覧だけが見える。B4 Step の移動で先頭に戻る。通信・CSP 違反・ページ内エラーが 0 件 |
+| `tools/browser/left-pane.test.mjs`（CSP あり・なし） | B1 6 通りでボタン・親の `hidden`・項目数。B2 `declared`・`hidden` で宣言外の選択が無視され、`all` では選べる対照。B3 `all` で 7 種を押すと押した一覧だけが見える。B4 Step の移動で先頭に戻る。B6 宣言の無い Step の既定のビュー（5.595）。通信・CSP 違反・ページ内エラーが 0 件 |
 
 - 既存の試験の調整: 宣言の絞り込みを確かめる `views_session`・`multi_view_ir`・`doc-body-limits` の教材に `view_tabs: declared` を足した。既定の DOM を確かめる `list_parent_attrs.rs` は 7 ボタンの表示に直した。`three-views.test.mjs` は経路を持つ行だけを数えるようにした
 - `view_tabs: hidden` の試験用教材は、Step の宣言を 1 つにする（`E-LEFT-MULTI-VIEW`）
@@ -16344,3 +16344,19 @@ Fandhe-AI/fandhe-workshop-spec#41（D-123。A11Y-9・A11Y-10・A11Y-15 は検討
 - 対照: 内容が違う組で `compare` が不一致になることは、同じファイルの `pack6_different_content_differs_at_the_first_differing_byte` が持つ
 - 限界: 形式 A の組は 1 つだけ。ライブラリの `compare_dirs` での一致は `pack6_format_a_and_format_b_match` が持つ
 - 範囲外: PACK-40・PACK-48（TASK-196 の 2/3・3/3。TASK-196 の検証方法と照合した）
+
+### 5.595 宣言の無い Step の既定のビューを画面で確かめる（#1255。TASK-496。ART-25・PACK-48）
+
+規則（語彙の文書の 7 節）どおりの既定のビューが製品の画面に出ることを、`tools/browser/left-pane.test.mjs` の B6（CSP あり・なし）で固定した。
+画面・エンジンのコードは変えていない。描画の単位の試験は `crates/web/tests/view_select.rs` が持つ。
+
+- 判定の範囲: `doc_body_limits_pack` の写しの `views` に `v-a-diff`（diff）を最後に書き足し、2 つの Step の `views` を外して、
+  実物の `fandhe-pack compile` で IR にする。`view_tabs` の 3 値で、最初の Step と、承認と「次へ」で移った次の Step の両方で、
+  見えている一覧がちょうど 1 つで規則どおり（`all` はファイルツリー、`declared`・`hidden` は ID の辞書順の最初の diff）。
+  書いた順の先頭（document）とは違う種類を期待にして、書いた順の読み違いと区別する。通信・CSP 違反・ページ内エラーが 0 件
+- 対照: `default_view` の `.next()` を `.last()` にした写しを試験の設定でビルドすると、B6 は CSP あり・なしとも
+  `declared` で `file_tree` が見えて失敗する（2026-12-06）。今の挙動を固める試験のため、base でも通る
+- 限界: 種類を解決できない ID と空の `views` のファイルツリーへの戻りは、画面では確かめない（`view_select.rs` が持つ）
+- 実行の記録: 2026-12-06。Chromium（同梱）。`SKIP_WASM_OPT` なし・wasm-opt 未導入。`left-pane.test.mjs` の全体が通った。
+  `make test-browser` の全体は未検証。`scripts/expected-test-counts.txt` は更新していない（版上げ PR ではない）。
+  AI による代理の確認であり、人の評価には数えない
