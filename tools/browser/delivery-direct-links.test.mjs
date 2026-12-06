@@ -6,7 +6,7 @@
 // IR つきの 10 件と CSP が実行時に効いていることの対照は direct-link-csp.test.mjs（DLV-11。TASK-111 2/2）。
 // 限界: 配信する設定は `start` を読んで渡すが、実行時に IR を取得せず照合する先が無いため、10 件とも既定の画面で開く
 // （`start` で開くことの試験は direct-link-start.test.mjs。TASK-109 1/2）。章の開始点の題と状態（DLV-7）は TASK-110。
-// リンクの形は 2026-10-21 に `?start=` に確定（D-68）。web は実行時に IR を取得しないので ir/main.json は写しに置くだけで、取得は確かめない。
+// リンクの形は `?start=` に確定している（D-68）。web は実行時に IR を取得しないので ir/main.json は写しに置くだけで、取得は確かめない。
 // 名前の違う 2 か所のサブパスとルート配信は 3/3。判定（pageRequestProblems）は base を引数で受けるのでそのまま使える。
 // 入力: FANDHE_WEB_DIR（配信する設定）・FANDHE_PACK_BIN。未設定・不在は skip にせず失敗にする。
 import { test, before, after } from 'node:test';

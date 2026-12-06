@@ -500,7 +500,7 @@ test('N5: 合成した束で、要約の上限（D-123）を外れる形は不�
   const short = [{ kind: 'rejected', parts: [`${'あ'.repeat(49)}。`, '次の操作'] }];
   assert.deepEqual(judgeBatches([synth(short, 1, `応答 1: ${'あ'.repeat(49)}。 次の操作`)]), [], '上限以内の全文は合格');
   assert.ok(judgeBatches([synth(short, 1, `応答 1: ${'あ'.repeat(49)}。`)]).length > 0, '上限以内の応答で部品を落とす');
-  // 長い応答で先頭の部品だけを残し、後ろを別の文字に差し替えた形（前方一致では見逃していた。codex の指摘 4769192519）。
+  // 長い応答で先頭の部品だけを残し、後ろを別の文字に差し替えた形（前方一致だけでは見逃すため全文で比べる）。
   const tail = [{ kind: 'rejected', parts: ['理由', '続'.repeat(150)] }];
   assert.deepEqual(judgeBatches([synth(tail, 1, `応答 1: 理由 ${'続'.repeat(96)}…`)]), [], '本体と同じ切り方は合格');
   assert.ok(judgeBatches([synth(tail, 1, `応答 1: 理由 ${'別'.repeat(96)}…`)]).length > 0, '長い応答で後ろを差し替える');

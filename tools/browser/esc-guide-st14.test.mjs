@@ -130,7 +130,7 @@ for (const csp of [true, false]) {
         L.check(scene, '2 回目で拒否の行が増えない', (await count(page, REJECTED)) === rej0);
         L.check(scene, '2 回目で左に cards/idea が出る', (await count(page, rowSel('cards/idea'))) === 1);
         L.check(scene, '2 回目の後も Step は同じ', after2.current === STEP);
-        // 手元の観察（2026-10-23。Chromium）で固定した値: 受付で logLen は 5 増え、最後の種類は accepted、欄の値は残る。
+        // 手元の観察（Chromium）で固定した値: 受付で logLen は 5 増え、最後の種類は accepted、欄の値は残る。
         L.check(scene, '2 回目の後のログの増分が観察値 5', after2.logLen - mid.logLen === 5);
         L.check(scene, '2 回目の最後の判定が受付', after2.log.at(-1)?.kind === 'accepted');
         L.check(scene, '2 回目の後も欄の値が残る', (await page.inputValue(DRAFT)) === '/ne');

@@ -8,9 +8,9 @@
 //   - data-payload-tamper-delivery-nocsp.test.mjs（CSP なし・delivery）
 // 組 base は試験の設定の場面（S1・S1w・N/A2・S3・S4）・submit-input の data-action の場面（AS・AP・AN）・配信する設定（IR なし）の
 // 口の場面（P）の 9 場面、組 delivery は IR を同梱した配信する設定の data-payload の場面（PS1・PS1w・PN/PA2・PS3・PS4）の 5 場面。
-// CSP の側で 2 ファイルにしているのは、1 ファイルでは 939 秒（2026-11-29 の main の run 46284672495）かかり、分割したブラウザ試験
+// CSP の側で 2 ファイルにしているのは、1 ファイルでは 939 秒（main の run 46284672495）かかり、分割したブラウザ試験
 // （scripts/test-browser.sh の FANDHE_TEST_SHARD）の 1 本の下限になるため。さらに組で 2 ファイルにしているのは、1 つの側でも node --test に 428〜476 秒
-// （単独の本。2026-11-30 の PR と main の run 4 本・8 ジョブ）かかり、単独の本（FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
+// かかり、単独の本（FANDHE_TEST_SOLO）の 1 本が PR の待ち時間の最長になったため（docs/testing.md 5.574）。
 // 場面・値・判定は 4 ファイルで同じで、どの場面も下の scene() の組の指定でちょうど 1 つの組に入る。
 // 総数の照合（click が PoC の 377 回以上・場面がすべて完了）は、各ファイルが自分の CSP の側・組で行う（CSP の側・組の合計ではなく、
 // 各ファイルで 377 回以上を求める）。data-action の場面 3 は base、配信する設定の場面 5 と配信する設定の click の 377 回以上は
@@ -448,7 +448,7 @@ export function defineTamperSuite({ csp, part, controls }) {
 
   // この側・組の照合: 組の場面がすべて完了し、data-payload の click が PoC の 377 回以上、data-action の click が加わる。
   // 組 base は data-action の場面 3 を、組 delivery は配信する設定の場面 5 とその click の 377 回以上を、1 つのプロセスの中で数える
-  // （分ける前の 1 つの側の照合の条件は、2 つの組の照合のどちらかにそのまま入る）。もう一方の組の場面は 0 件であることも確かめる。
+  // もう一方の組の場面は 0 件であることも確かめる。
   // 各場面は collectSafety・CSP・ページ内エラーの 0 件を個別に assert しているため、場面がすべて通ればこの側・組で実行 0・外部通信 0。
   test(`総数: click の全体が 377 回以上で、組 ${part} の場面がすべて完了した（${mode}）`, () => {
     console.log(`click 合計（${label}）: data-payload ${tally.clicks} 回 + data-action ${tally.actionClicks} 回 = ${tally.clicks + tally.actionClicks} 回`);

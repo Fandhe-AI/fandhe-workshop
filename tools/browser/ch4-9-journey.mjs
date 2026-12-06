@@ -66,7 +66,7 @@ export const positionText = (page) => page.evaluate(() => document.querySelector
  * 画面を読み、`uid` が `status`（entered・accepted・achieved）かを判定する。ページ内で評価する自己完結の関数。
  * 戻りは JSON にできる値だけ（`d` は読み取り、`ok` は判定。末尾の `waiting` が真なら `ok` だけ）。
  * 目印: Step の題（節点ごとに一意）、処理中でない（run-status が idle）、ログの最後の行の `data-step`・`data-kind`、step-status の語。
- * 実画面の観察（2026-10-23）: ログに「達成」の行は出ない（受付は received、拒否は rejected）。step-status は入力待ちで空（章の先頭）か
+ * 実画面の観察: ログに「達成」の行は出ない（受付は received、拒否は rejected）。step-status は入力待ちで空（章の先頭）か
  * 直前の達成の語が残る（章の途中）。そのため、確認待ちは語が「受付済み（確認待ち）」で最後の行が当の Step、
  * 達成（章の最後の Step）は語が「達成」で最後の行が当の Step の拒否でない行、入力待ちは「語が確認待ちでなく最後の行が当の Step でない」で見る。
  * 入力待ちの判定は、拒否の後の同じ Step には使わない（その確認は stillAt が受け持つ）。
