@@ -92,6 +92,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── docs/vocabulary/          # 語彙の文書（vocabulary.md が固定の契約、README.md が作成者向けの索引）
 ├── docs/l2-update-procedure.md # L2 の配布物の更新手順（site/ の差し替え 1 操作・引き継ぐもの・検査・限界。版 2。TASK-116・#1932）
 ├── docs/upstream-bump-procedure.md # 参照元の版を上げる手順書（洗い出し・教材テスト・公開前の人の確認と記録・生成物を無検証で公開しない。版 1。TASK-182 2/2）
+├── docs/history-build-procedure.md # 履歴の保存とビルドの手順書（エンジンの版を上げる運用・残す組・別の版のビルドと確かめ方・記録の様式。版 1。TASK-183 1/2）
 ├── docs/extension-point-procedure.md # 拡張点の追加の手続き（固定→実装→公開・診断コード・IR の同一の確認。版 1。TASK-189）
 ├── docs/engine-api.md        # 公開 API の契約の文書（core の型の一覧・世代の表・宛先の形・机上の照合の記録）
 ├── docs/l2-windows.md        # Windows 向けの L2 の配布物の作成と起動の手順（版 1。TASK-198）
