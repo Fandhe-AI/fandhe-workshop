@@ -13,7 +13,7 @@
 //! - 選択は Step ごとに持つ（[`ViewChoice`]）。今の Step が変わると `host::EngineHost` が選択を捨て、
 //!   宣言の先頭のビューに戻る（ART-12。元の Step へ戻っても以前の選択は戻らない）。[`effective_view`] は
 //!   選んだ Step と今の Step の照合も残す（捨て忘れに対する二重の守り）。
-//! - 宣言が無い Step の既定のビューは試作の仮置きである（TASK-470・PACK-48・ART-25。決まった規則は TASK-496）。
+//! - 宣言が無い Step の既定のビューは [`default_view`] の規則である（PACK-48・D-94。正は語彙の文書の 7 節）。
 //!
 //! 属性値・文字はすべて閉じた集合の `&'static str` で、教材が付けたビューの ID は属性にも文字にも出さない。
 
@@ -132,8 +132,8 @@ pub fn single_kind(ir: &Ir) -> bool {
 /// 選ばれていないときのビュー。
 ///
 /// 宣言があれば先頭の種類。宣言が無いとき、`tabs` が `All` ならファイルツリー、`Declared`・`Hidden` なら
-/// `ir.views` を ID の辞書順に見た最初の種類（解決できなければファイルツリー）。後者は試作の仮置きで、
-/// 決まった規則は TASK-496 が持つ。ホストは教材の `pack.left_pane.view_tabs` を渡す。
+/// `ir.views` を ID の辞書順に見た最初の種類（解決できなければファイルツリー。次の ID は見ない）。
+/// 規則は PACK-48（D-94）で固定した。ホストは教材の `pack.left_pane.view_tabs` を渡す。
 pub fn default_view(tabs: ViewTabs, declared: &[(ViewKind, &str)], ir: &Ir) -> ViewKind {
     if let Some((k, _)) = declared.first() {
         return *k;
