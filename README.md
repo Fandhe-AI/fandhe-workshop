@@ -89,6 +89,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `docs/vocabulary/vocabulary.md` | 語彙の文書（版 10）。語彙 v1〜v1.10 の語ごとの版・名前つき拡張点 EP-1〜EP-13・版と拡張点の対応表・固有の語の一覧を固定する契約。文書と pack crate の表（`crates/pack/src/vocab.rs`）の一致は `crates/pack/tests/vocabulary_terms.rs`、汎用名の検査は `crates/pack/tests/vocabulary_extension_points.rs` |
 | `docs/l2-update-procedure.md` | L2 の配布物の更新手順（版 2）。`site/` の差し替え 1 操作・引き継ぐもの・検査・限界 |
 | `docs/upstream-bump-procedure.md` | 参照元の版を上げる手順書（版 1）。洗い出し・教材テスト・公開前の人の確認と記録・AI の生成物を無検証で公開しないことを固定する（TASK-182 2/2） |
+| `docs/history-build-procedure.md` | 履歴の保存とビルドの手順書（版 1）。挙動を変えたらエンジンの版を上げる運用・版ごとに残す組・別の版のビルドと確かめ方・記録の様式（TASK-183 1/2） |
 | `docs/extension-point-procedure.md` | 拡張点の追加の手続きの文書（版 1）。汎用であることの説明・語彙の文書の固定・診断コードの追加・公開の一覧への追記・既存の教材パックが同じ IR になることの確認を固定する。実行時の登録の仕組みは作らない（D-53）。形の検査は `crates/pack/tests/extension_point_procedure_doc.rs` |
 | `docs/engine-api.md` | 公開 API の契約の文書（版 1）。core の型の一覧・世代の変わり方の表（EVT-6）・宛先の形（EVT-8）・机上の照合の記録。冒頭の契約の版と世代の表は `crates/core/tests/engine_api_doc.rs` が型と照合する |
 | `docs/cli-guide.md` | 作成者向けのコマンドの使い方と出力の読み方（版 2）。出力の転記は `crates/pack/tests/examples_pack.rs` が実行結果と照合する（TASK-412） |
