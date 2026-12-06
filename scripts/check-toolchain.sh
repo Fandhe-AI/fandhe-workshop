@@ -2,7 +2,7 @@
 # 固定ファイルの版が docs/toolchain.md の表と一致することを検査する（`make check-toolchain` から呼ばれる）。
 #
 # 正は docs/toolchain.md の固定値の表。次を照合する。
-#   - Rust: 版を固定せず stable に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の docs/runner-policy.md
+#   - Rust: 版を固定せず stable に追従する（オーナー判断。Fandhe-AI/actions の docs/runner-policy.md
 #     「6. Rust の版」）。表の rust・README の写し・rust-toolchain.toml の channel が、3 つとも文字どおり stable であること
 #     （3 つが同じ具体的な版にそろっていても失敗にする。版の固定へ戻すことを一致の検査で素通りさせないため）
 #   - rust-toolchain.toml: channel・targets・components

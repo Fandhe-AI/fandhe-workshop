@@ -3,7 +3,7 @@
 // バイト列で文字列の件数を数える（TASK-82。tools/check-delivery.sh と tools/browser/delivery-ports.mjs が使う）。
 //
 // 除く理由: wasm-opt を適用しないビルド（CI の SKIP_WASM_OPT=1）では、`name` セクションに core 由来の関数名
-// （debug_struct 等）が残り、バイト列全体の grep が配信する設定でも誤検出するため（2026-10-30 実測。他のセクションは 0 件）。
+// （debug_struct 等）が残り、バイト列全体の grep が配信する設定でも誤検出するため（実測。他のセクションは 0 件）。
 // 除くのは正確な名前 `name` だけで、`probe`・`namex` など他のカスタムセクションは数える（名前のずらしで抜けられない）。
 //
 // 使い方: node tools/wasm-scan.mjs <wasm> <pattern>...  →  `pattern<TAB>count` の行を出す。

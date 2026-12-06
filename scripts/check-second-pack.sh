@@ -14,9 +14,9 @@
 #   ep-used・label-field・ep-public・ep-record・board-ep-overlap・board-rejections・no-rounds・input-kinds（TASK-753。SECOND-2・SECOND-11）
 # ir-match の基準は tests/ir.json（compile の出力そのもの）。教材を変えたら fandhe-pack compile <pack> -o tests/ir.json で書き直す。
 # CI の rust-pack-checks が make check-second-pack と make test-check-second-pack を流す（TASK-102。#2025）。FANDHE_PACK_BIN を渡せばビルド済みを使う。
-# ar12-reading は AR-12 の読み（コマンドを持たない形で満たす。D-93・2026-11-02）の記録と設定値の一致を見る。
+# ar12-reading は AR-12 の読み（コマンドを持たない形で満たす。D-93）の記録と設定値の一致を見る。
 # 読みの是非は人の決定であり、確かめるのは docs/requirements.md の行・workshop.yaml・IR の設定値が一致することだけである。
-# ar8-reading は AR-8 の読み（属性の変化を含む読み。D-93・2026-11-02）の記録と、5 行の属性の形のまま（本文を出さない側。SECOND-14 は検討中）
+# ar8-reading は AR-8 の読み（属性の変化を含む読み。D-93）の記録と、5 行の属性の形のまま（本文を出さない側。SECOND-14 は検討中）
 # であることのデータ側の固定を見る。SECOND-14 を人が「本文を出す形」に決めたら、この項目の IR 側の条件と
 # tools/browser/choice-journey/ の docBodyRows を同時に逆にして、教材を書き直す（docs/requirements.md の 7h）。
 # E-PROFILE-NO-INPUT を出すのは compile だけで validate は出さない（crates/pack/src/validate.rs の check_module_expansion が

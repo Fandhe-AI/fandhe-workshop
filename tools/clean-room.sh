@@ -37,7 +37,7 @@
 #      （正規表現は scripts/check-second-pack.sh の test の項目と同じ）
 #
 # pack 区間が jq を使わない理由と分担: 公開イメージには jq・node が無く、追加導入（apt-get）は「tar だけを渡す」前提を崩すため行わない。
-#   scripts/check-second-pack.sh（jq 必須。設定値・行の変化・誤答の規則などの全項目）は従来どおりホストで流す（docs/testing.md 5.448）。
+#   scripts/check-second-pack.sh（jq 必須。設定値・行の変化・誤答の規則などの全項目）はホストで流す（docs/testing.md 5.448）。
 #   コンテナが確かめるのは、公開の依存だけでのビルドと、教材テスト・IR の一致の 4 段である。
 #
 # ALLOWED_IGNORED と spec の文言のずれ: spec（PoC-11・BUILD-1・TASK-77）の許容は `measure_*`・`generate_histories` だが、
@@ -64,9 +64,9 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/../scripts/lib.sh"
 
 # イメージは版なしのタグ（Debian の世代は trixie と明示）と manifest list の digest で固定する
-# （2026-11-29 に docker buildx imagetools inspect で確認。従来の rust:1.98.1 も trixie だった）。
+# （docker buildx imagetools inspect で確認）。
 # Rust の版は固定せず、コンテナの中で名前を指定した `rustup toolchain install stable` で最新の stable にする
-# （2026-11-28・オーナー判断。Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。イメージの rustc の版は使わない。
+# （オーナー判断。Fandhe-AI/actions の docs/runner-policy.md「6. Rust の版」）。イメージの rustc の版は使わない。
 # rust-toolchain.toml の channel が stable でなければ run は 2 で止まる。
 readonly IMAGE_TAG="1-trixie"
 readonly IMAGE_DIGEST="sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254"

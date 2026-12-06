@@ -6,7 +6,7 @@
 // update・view() の構築・keyed list の差分・DOM への反映を含む同期区間で、log-redraw と同じ形。view-redraw（委譲を含まない）の値とは
 // 測る量が違うため直接は比べない。操作は switch（別の種類から対象へ。行がすべて入れ替わる）だけ。製品には前後の切り替え（toggle）が無く、
 // 代わりの操作は作らない（該当なしとして記録する）。
-// 限界: 種類ごとの描画部品（diff_view など）は製品の view() に結線済み（2026-11-05。#2062〜#2068）だが、この測定（product-redraw）の行は属性の無い
+// 限界: 種類ごとの描画部品（diff_view など）は製品の view() に結線済み（#2062〜#2068）だが、この測定（product-redraw）の行は属性の無い
 // 世界状態の経路の行で、文書のブロックでも差分の hunk でもない。各部品の実際の形は通らない（docs/views.md の 1 節。測り直しは docs/testing.md 5.471）。
 // 実際の形の行（hunk・dir と file・入れ子・文書の本文など）の測り直しは measureProductRedrawShaped（--kind product-redraw-shaped。#2074。docs/testing.md 5.472）。CPU 4 倍の記録（ART-15。TASK-485 3/3）は measureProductRedrawCpu4x で、判定に使わない。
 // 形つきの固定データでの CPU 4 倍の記録は measureProductRedrawCpu4x の { shaped: true }（--kind product-redraw-shaped-cpu4x。#2127。記録だけ）。

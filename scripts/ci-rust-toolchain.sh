@@ -5,7 +5,7 @@
 #
 # 理由: runner の rustup の版によっては rust-toolchain.toml を読まない、または自動導入しない場合がある。
 # `make check-toolchain` はファイルどうしの照合だけで、実際に有効な toolchain は見ないため、ここで補う。
-# Rust の版は固定せず stable に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の docs/runner-policy.md
+# Rust の版は固定せず stable に追従する（オーナー判断。Fandhe-AI/actions の docs/runner-policy.md
 # 「6. Rust の版」）ため、具体的な版ではなく次の 2 点を照合する。
 #   - rustup が選ぶ toolchain の名前が `<channel>-` で始まる（rust-toolchain.toml が効いている）
 #   - PATH 上の rustc が、rustup の `<channel>` の rustc と同じ版（rustup 以外の rustc が先に見えていない）

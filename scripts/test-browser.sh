@@ -54,7 +54,7 @@
 # Chrome の原本で流すときは FANDHE_BROWSER_CHANNEL=chrome を付ける（既定は同梱 Chromium）。Chrome の安定版は別に導入する
 # （`npx playwright install chrome`）。扱いは README の「Chrome の原本と Chromium の扱い」、記録は docs/testing.md 5.128。
 # 任意: FANDHE_TEST_TAP_OUT=<ファイル> を渡すと、画面の spec 出力に加えて TAP をそのファイルへも書く。件数の照合
-# （scripts/check-frontend-bump.sh counts browser。FEND-17 (2)・TASK-101）が読む。未指定なら node --test の引数は従来のまま。
+# （scripts/check-frontend-bump.sh counts browser。FEND-17 (2)・TASK-101）が読む。未指定なら node --test の引数は増やさない。
 # CI では browser-test-shard ジョブが FANDHE_TEST_SHARD で 4 本に分け、単独で流すファイル（SOLO_FILES）を FANDHE_TEST_SOLO で 1 本ずつ専用の runner で
 # 流し、browser-test-results ジョブが結果をまとめて件数を照合する
 # （TASK-79。Playwright とブラウザの導入はジョブ側の step が行う。分割の任意の環境変数は下の FILES の後の注記）。
@@ -327,9 +327,9 @@ FILES=(
 # 割り当ては上の列と tools/browser/shard-weights.txt（実測の秒数。釣り合わせにだけ使う）から決まる純粋な関数で、重いものから
 # 順に、入れた後の見込みの実時間が最も短い分割へ入れる（同点は重みの合計の小さい方、それも同じなら番号の小さい方）。
 # 重みの無いファイルは既定の秒数で数える。見込みの実時間は、node --test が渡した順によらず試験ファイルをパスの名前の順に
-# 起動し（Node 24.13.0 で確かめた。2026-11-30）、空いた作業者から次のファイルを始めることを、SHARD_MODEL_WORKERS 本の
+# 起動し（Node 24.13.0 で確かめた）、空いた作業者から次のファイルを始めることを、SHARD_MODEL_WORKERS 本の
 # 作業者で模したもの。重みの合計だけで釣り合わせると、名前の順で後ろにある重いファイル（structure-xss など）が遅れて始まり、
-# その分割だけが長くなる（4 本に分けた後の run 7 本で、shard 3/4 の node --test の実時間が他の本の最長より 80〜196 秒長かった。docs/testing.md 5.567）。
+# その分割だけが長くなる（shard 3/4 の node --test の実時間が他の本の最長より 80〜196 秒長かった。docs/testing.md 5.567）。
 # この見積もりは割り当ての釣り合いにだけ効き、外れても偏るのは所要時間だけで、どのファイルも必ずちょうど 1 つの分割で流れる。
 # どの分割にも入らないファイル・2 つの分割に入るファイルは構成上できない。CI の browser-test-results が scripts/merge-browser-shards.sh で
 # 各分割が流した列と、この関数の出力・全体の列を突き合わせて確かめる。回帰テストは scripts/test-browser-shards.sh。
@@ -340,7 +340,7 @@ FILES=(
 #   FANDHE_TEST_SOLO が必要）・
 #   FANDHE_TEST_LIST_ONLY=1（ビルドも試験もせず、流す列の相対パスを標準出力へ出して 0 で終わる）・
 #   FANDHE_TEST_SHARD_WEIGHTS=<ファイル>（重みの差し替え。回帰テスト用）。
-# 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser は従来どおり）。
+# 分割の指定が無いときは、上の列をそのままの順で全部流す（手元の make test-browser はこの形）。
 BROWSER_SHARDS=4
 # 見込みの実時間の作業者の数。node --test の既定の並列数（os.availableParallelism() - 1）を、CI の ubuntu-latest（4 vCPU）で
 # 数えた値。重みもこの並列数のときの実測で、runner の CPU の数が変わったら重みと一緒に測り直す。
@@ -350,9 +350,9 @@ SHARD_DEFAULT_WEIGHT=10
 # 割り当て（FANDHE_TEST_SHARD）からは外す。理由は 2 つ（docs/testing.md 5.573）。
 # - 重いファイル（ops-limit 以外の 6 本）: ファイルの中の試験が直列のため、分割に入れるとそのファイルの秒（約 230〜430 秒）が分割の
 #   実時間の下限になり、本数を増やしても縮まない。data-payload-tamper は CSP の側ごとに場面の 2 つの組（base・delivery）の
-#   ファイルに分けている（1 つの側の 1 ファイルが単独の本でも node --test に 428〜476 秒かかり（2026-11-30 の PR と main の run 4 本・8 ジョブ）、PR の待ち時間の最長だったため。docs/testing.md 5.574）
+#   ファイルに分けている（1 つの側の 1 ファイルが単独の本でも node --test に 428〜476 秒かかり、PR の待ち時間の最長だったため。docs/testing.md 5.574）
 # - 時間の判定が runner の負荷に弱いファイル（ops-limit）: 再読み込みからマウントまでを 1 秒の基準（SAFE-19）で測る。重いファイルを
-#   外した後の分割では、短いファイルが 3 並列で次々に起動して負荷が上がり、2026-11-30 の run で 972ms・1,077ms（前は 565〜813ms）に
+#   外した後の分割では、短いファイルが 3 並列で次々に起動して負荷が上がり、972ms・1,077ms に
 #   なって落ちた。基準は変えず、ほかのファイルと並べないことで負荷を下げる
 # ここに足す・外すときは、ci.yml の browser-test-shard の matrix の solo の行と ruleset の必須チェックを同時に直す（本数が食い違うと
 # FANDHE_TEST_SOLO の検査で止まる）。足すときは末尾に足し、既存の k の番号を変えない（ruleset の必須チェックの名前 solo <k> と結び付く）。
