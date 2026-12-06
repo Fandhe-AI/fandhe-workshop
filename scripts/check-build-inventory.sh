@@ -85,7 +85,8 @@ root="$(cd "${root}" && pwd)"
   || fatal "--root must be the top of the git work tree"
 [ -f "${root}/Cargo.lock" ] || fatal "Cargo.lock not found"
 
-# 許可リスト。形は「pair<TAB>path<TAB>語（小文字）」と「exclude<TAB>path」。
+# 許可リスト。形は「pair<TAB>path<TAB>語（小文字）」と「exclude<TAB>path」と「binary<TAB>path」。
+# binary は走査できないバイナリ（書体など）を名指しで外す。一覧に無いバイナリは検査を完了できない扱い（2）のまま。
 # 古い項目（どこにも一致しない・存在しない）は失敗にして、黙って腐らないようにする。
 # 語は識別子の末尾の `_token`・`_pat` などの偶然の一致（secret ではない）と、検出の見本・検査自身の説明に限る。
 default_allowlist() {
@@ -96,6 +97,8 @@ exclude	scripts/test-check-build-inventory.sh
 exclude	scripts/test-check-workflow-secrets.sh
 exclude	scripts/test-check-fork-ci.sh
 exclude	tools/browser/secret-warning.test.mjs
+# --- 走査しないバイナリ（同梱した書体。#2393） ---
+binary	crates/web/static/fonts/ZenKakuGothicNew-Black.ttf
 # --- (path, 語) の完全一致。語は小文字。実装時点（2026-10-28）の HEAD の一覧 ---
 # ファイル名の言及（check-workflow-secrets.sh）
 pair	.github/workflows/ci.yml	check-workflow-secrets.sh
@@ -131,6 +134,8 @@ pair	crates/web/src/action.rs	esc_key_token
 pair	crates/web/src/action.rs	esc_key_token.to_owned
 # 識別子の末尾の偶然の一致（キー名・検索パターン・解決の語。secret ではない）
 pair	crates/web/src/engine_parts.rs	bind_attr_token
+# 識別子の末尾の偶然の一致（属性の束縛の関数名。secret ではない。#2304 で増えた）
+pair	crates/web/src/hello.rs	bind_attr_token
 # 識別子の末尾の偶然の一致（キー名・検索パターン・解決の語。secret ではない）
 pair	crates/web/src/host.rs	esc_key_token
 # 識別子の末尾の偶然の一致（キー名・検索パターン・解決の語。secret ではない）
@@ -228,7 +233,8 @@ done <<EOF
 ${members_list}
 EOF
 
-awk -v registry="${CRATES_REGISTRY}" -v members="${member_names}" '
+# 改行を含む値は -v で渡さない（BSD の awk は -v の値の改行で止まる。#2450）。環境変数で渡す
+BI_MEMBERS="${member_names}" awk -v registry="${CRATES_REGISTRY}" '
   function flush(   ok) {
     if (!inpkg) { return }
     total++
@@ -246,7 +252,7 @@ awk -v registry="${CRATES_REGISTRY}" -v members="${member_names}" '
     inpkg = 0
   }
   BEGIN {
-    n = split(members, arr, "\n")
+    n = split(ENVIRON["BI_MEMBERS"], arr, "\n")
     for (i = 1; i <= n; i++) { if (arr[i] != "") { ismember[arr[i]] = 1 } }
   }
   {
@@ -303,6 +309,7 @@ in_scope() {
 # 一覧の取得は独立した処理にして終了状態を確認する（process substitution では失敗が伝わらない）
 git -C "${root}" ls-files -s -z > "${tmp}/files.bin" || fatal "git ls-files failed"
 : > "${tmp}/hits.txt"
+: > "${tmp}/binaries.txt"
 scanned=0
 while IFS= read -r -d '' rec; do
   meta="${rec%%$'\t'*}"
@@ -314,7 +321,9 @@ while IFS= read -r -d '' rec; do
   fi
   [ -f "${root}/${path}" ] || fatal "tracked file is missing from the work tree: ${path}"
   if [ "$(tr -d '\0' < "${root}/${path}" | wc -c)" != "$(wc -c < "${root}/${path}")" ]; then
-    fatal "binary file inside the scanned scope: ${path}"
+    grep -Fqx "binary	${path}" "${tmp}/allow.txt" || fatal "binary file inside the scanned scope: ${path}"
+    printf '%s\n' "${path}" >> "${tmp}/binaries.txt"
+    continue
   fi
   scanned=$((scanned + 1))
   # 行の本文は出さず、語だけを取り出す。_token・_pat は識別子の末尾でだけ一致（GITHUB_PATH・*_TOKENS は対象外）
@@ -347,8 +356,10 @@ awk -F'\t' '
     if ($0 ~ /^#/ || $0 == "") { next }
     if ($1 == "pair") { pair[$2 "\t" $3] = 1; npair++; next }
     if ($1 == "exclude") { excl[$2] = 1; nexcl++; next }
+    if ($1 == "binary") { bin[$2] = 1; nbin++; next }
     print "FATAL bad allowlist line " FNR; next
   }
+  FILENAME == BINS { binused[$0] = 1; next }
   FILENAME == HITS {
     if ($1 in excl) { exused[$1] = 1; next }
     key = $1 "\t" $3
@@ -359,9 +370,11 @@ awk -F'\t' '
   END {
     for (k in pair) { if (!(k in used)) { split(k, kk, "\t"); print "STALE allowlist:" kk[1] ":" kk[2] " stale" } }
     for (e in excl) { if (!(e in exused)) { print "STALE allowlist:" e " excluded file has no match or does not exist" } }
-    print "COUNT " npair + 0 " " nexcl + 0 " " nallowed + 0
+    for (b in bin) { if (!(b in binused)) { print "STALE allowlist:" b " listed binary is not a binary in scope or does not exist" } }
+    print "COUNT " npair + 0 " " nexcl + 0 " " nallowed + 0 " " nbin + 0
   }
-' ALLOW="${tmp}/allow.txt" HITS="${tmp}/hits.txt" "${tmp}/allow.txt" "${tmp}/hits.txt" > "${tmp}/b.out"
+' ALLOW="${tmp}/allow.txt" BINS="${tmp}/binaries.txt" HITS="${tmp}/hits.txt" \
+  "${tmp}/allow.txt" "${tmp}/binaries.txt" "${tmp}/hits.txt" > "${tmp}/b.out"
 
 if grep -q '^FATAL ' "${tmp}/b.out"; then
   fatal "allowlist: $(grep -m1 '^FATAL ' "${tmp}/b.out" | cut -c7-)"
@@ -377,7 +390,7 @@ if [ "${stale}" != "0" ]; then
   rc=1
 fi
 b_count="$(grep -m1 '^COUNT ' "${tmp}/b.out")" || fatal "allowlist: no count produced"
-read -r _ al_pairs al_excl al_hits <<EOF
+read -r _ al_pairs al_excl al_hits al_bin <<EOF
 ${b_count}
 EOF
 
@@ -395,6 +408,6 @@ echo "build inventory: commit=${commit} cargo_lock_sha256=${lock_sha}"
 echo "cargo-lock: version=4 packages=${pk_total} crates-io=${pk_crates} workspace-members=${pk_member} git=${pk_git} other=${pk_other}"
 echo "private-deps: ${private_deps}"
 echo "workflow-uses (ci.yml, record only; pinning is judged by check-fork-ci B3): ${uses_count}"
-echo "secret-refs: ${secret_refs} (scanned-files=${scanned} allowlisted-pairs=${al_pairs} allowlisted-hits=${al_hits} excluded-files=${al_excl} stale=${stale})"
+echo "secret-refs: ${secret_refs} (scanned-files=${scanned} allowlisted-pairs=${al_pairs} allowlisted-hits=${al_hits} excluded-files=${al_excl} skipped-binaries=${al_bin} stale=${stale})"
 echo "result: ${result}"
 exit "${rc}"
