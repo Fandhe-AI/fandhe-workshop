@@ -148,3 +148,35 @@ pub fn review_content(
     }
     Ok(out)
 }
+
+/// 記録の写しのログだけから、触れた Step の入力と左の変化を、最初に触れた順に返す（#2406）。
+///
+/// 今の教材でたどり直せない記録に使う。教材を引かないので、表示名（`label`）と確認の結果（`check`）は持たない。
+/// 触れた Step の決め方と左の変化の導き方は [`review_content`] と同じ。
+pub fn recorded_review(log: &[Event]) -> Vec<ReviewStep> {
+    let mut out = Vec::new();
+    for (i, event) in log.iter().enumerate() {
+        let (at, input) = match event {
+            Event::InputReceived { at, input } => (at, Some(input)),
+            Event::HintOpened { at, .. } | Event::Achieved { at, .. } => (at, None),
+            _ => continue,
+        };
+        let Some(s) = item(&mut out, &at.step) else {
+            continue;
+        };
+        if let Some(input) = input {
+            s.inputs.push(ReviewInput {
+                event: u32::try_from(i).unwrap_or(u32::MAX),
+                input: input.clone(),
+                label: None,
+            });
+        }
+    }
+    let projection = Projection::from_events(log);
+    for s in &mut out {
+        if let Some(r) = projection.review().iter().find(|r| r.step == s.step) {
+            s.changes.clone_from(&r.changes);
+        }
+    }
+    out
+}

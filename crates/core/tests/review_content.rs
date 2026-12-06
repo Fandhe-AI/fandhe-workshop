@@ -16,7 +16,7 @@ use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
 use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::ops_record::SessionOp;
-use fandhe_workshop_core::review_content::{review_content, ReviewStep};
+use fandhe_workshop_core::review_content::{recorded_review, review_content, ReviewStep};
 use fandhe_workshop_core::session::{RunState, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
 use serde_json::{json, Value};
@@ -188,4 +188,39 @@ fn event_points_to_the_input_in_the_log() {
             Event::InputReceived { input, .. } if *input == i.input
         ));
     }
+}
+
+/// 記録のログだけから組む中身（#2406）は、たどり直した中身から表示名と確認の結果を除いたものと同じ。
+#[test]
+fn recorded_review_matches_replay_without_labels_and_checks() {
+    let ops: Vec<SessionOp> = [
+        Op::Input(Input::Command("/no-such".into())),
+        Op::Input(Input::Command("/make-note my-note".into())),
+        Op::Input(Input::Ui {
+            view: "v-files".into(),
+            path: "notes/draft".into(),
+        }),
+        choice("opt-memo"),
+        choice("opt-todo"),
+        Op::Control(Control::OpenHint),
+        choice("opt-memo"),
+        approval(Decision::Reject),
+        approval(Decision::Approve),
+    ]
+    .map(HistoryOp::Engine)
+    .into();
+    let end = replay(&ir(), entered("main/st-1"), &ops).expect("replay");
+    let mut expected = review_content(&ir(), entered("main/st-1"), &ops).expect("replay");
+    assert!(
+        expected.iter().any(|s| !s.changes.is_empty()),
+        "変化のある Step を含む"
+    );
+    for s in &mut expected {
+        s.check = None;
+        for i in &mut s.inputs {
+            i.label = None;
+        }
+    }
+    assert_eq!(recorded_review(&end.log), expected);
+    assert!(recorded_review(&[]).is_empty());
 }

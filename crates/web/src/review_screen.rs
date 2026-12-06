@@ -3,6 +3,7 @@
 //!
 //! 周の始まりを書いた教材では、その上に学習目標ごと・周ごとのマークの表を置く（REVIEW-11。#1102）。
 //! 見るだけで開いた記録は、知らせをつけて同じ形で描く（[`view_only_review_screen`]。#1111）。
+//! 今の教材でたどり直せない記録は、教材から引く文字を出さず、記録にある入力と左の変化だけを文字で描く（#2406）。
 //! 呼び出し元は `host::EngineHost` だけで、開いた時点の `review_content` の結果を受けて描く。点数・合否は出さない。
 //! 開く操作は、上部（[`ACTION_TOGGLE_REVIEW`]。`shell_frame::top_place_list`）と章の終わり（[`ACTION_REVIEW_CHAPTER`]。
 //! `next_chapter::next_chapter_list`）に置く。開く画面は同じで、教材の画面は `static/app.css` が隠す。
@@ -67,6 +68,22 @@ pub const OMITTED_TESTID: &str = "review-omitted";
 /// 見るだけで開いた記録の復習画面に出し続ける知らせ（#1111）。
 pub const VIEW_ONLY_NOTICE: &str = "前の版の教材で作った記録です。見るだけで、続きはできません。";
 
+/// 今の教材でたどり直せない記録の復習画面で、Step の並びの前に出す断り（#2406）。
+pub const RECORDED_NOTE: &str =
+    "今の教材と中身が違うため、題と確認結果は出さず、記録にある入力と左の変化だけを出します。";
+
+/// 今の教材でたどり直せない記録で、選んだ答え・対象の名前の代わりに出す文字。
+const NO_NAME: &str = "名前は記録にありません";
+
+/// 見るだけで開いた記録を、どう描くか（#2406）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Past {
+    /// 今の教材でたどり直した結果が記録の写しと一致した。受講中と同じ形で描く。
+    Replayed,
+    /// たどり直せなかった。記録の写しのログだけから描く。
+    Recorded,
+}
+
 /// 復習画面の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const SCREEN_CLASS: &str = "sh-review";
 
@@ -122,8 +139,13 @@ fn mark_node((class, word): Mark) -> Node {
 }
 
 /// 送った入力 1 件。選んだ答え・行の種類は読み上げにだけ出す。取り消し（Esc）は出さない。
-fn input_node(i: &ReviewInput, ui_label: Option<&str>) -> Option<Node> {
-    let named = |id: &str| i.label.clone().unwrap_or_else(|| id.to_owned());
+/// `ids` が偽なら、表示名の無い選択肢・対象の ID を出さず [`NO_NAME`] にする（ID は今の教材と同じとは限らない）。
+fn input_node(i: &ReviewInput, ui_label: Option<&str>, ids: bool) -> Option<Node> {
+    let named = |id: &str| {
+        i.label
+            .clone()
+            .unwrap_or_else(|| if ids { id } else { NO_NAME }.to_owned())
+    };
     let (kind, words) = match &i.input {
         Input::Command(s) | Input::Text(s) => return Some(text(s.as_str())),
         Input::Choice(id) => ("選んだ答え: ", named(id)),
@@ -310,15 +332,19 @@ fn frame(name: &str, mut lines: Vec<Node>, empty: &str) -> Node {
     el("div", vec![], children)
 }
 
+/// Step の入力の枠の中身。画面操作の題は、記録（`state` のログ）の要素から引く。
+fn input_nodes(state: &SessionState, step: &ReviewStep, ids: bool) -> Vec<Node> {
+    let wanted: BTreeSet<u32> = step.inputs.iter().map(|i| i.event).collect();
+    let labels = ui_labels(&state.log, &wanted);
+    step.inputs
+        .iter()
+        .filter_map(|i| input_node(i, labels.get(&i.event).copied(), ids))
+        .collect()
+}
+
 /// Step 1 つの題と 3 つの枠。
 fn step_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
-    let wanted: BTreeSet<u32> = step.inputs.iter().map(|i| i.event).collect();
-    let labels = ui_labels(&s.state.log, &wanted);
-    let inputs = step
-        .inputs
-        .iter()
-        .filter_map(|i| input_node(i, labels.get(&i.event).copied()))
-        .collect();
+    let inputs = input_nodes(s.state, step, true);
     let mut check = vec![check_node(step.check.as_ref())];
     if let Some(c) = step.check.as_ref().filter(|c| c.max_hint > 0) {
         let hint = format!("（ヒント {} 段）", c.max_hint);
@@ -485,19 +511,49 @@ pub fn review_screen(
 }
 
 /// 見るだけで開いた記録の復習画面（#1111）。知らせはスクロールの外に置き、閉じる操作を持たない。
-/// `past` は、記録を今の教材でたどり直した状態と中身。記録の写しと一致しないときは `None` で、中身を出さない。
-pub fn view_only_review_screen(ir: &Ir, past: Option<(&SessionState, &Vec<ReviewStep>)>) -> Node {
+/// `past` は、描き方と、記録を今の教材でたどり直した状態（たどり直せなければ記録の写し）と中身。記録を読めなければ `None`。
+pub fn view_only_review_screen(
+    ir: &Ir,
+    past: Option<(Past, &SessionState, &[ReviewStep])>,
+) -> Node {
     let notice = el(
         "p",
         vec![("data-mode", "view_only")],
         vec![text(VIEW_ONLY_NOTICE)],
     );
     let body = match past {
-        Some((_, steps)) if steps.is_empty() => message("振り返る Step がありません。"),
-        Some((state, steps)) => step_list(&Source { ir, state }, steps, false),
+        Some((_, _, [])) => message("振り返る Step がありません。"),
+        Some((Past::Replayed, state, steps)) => step_list(&Source { ir, state }, steps, false),
+        Some((Past::Recorded, state, steps)) => recorded_list(state, steps),
         None => message("今の教材では、この記録の中身を表示できません。"),
     };
     screen(vec![("notice".to_owned(), notice), body_item(body)])
+}
+
+/// たどり直せない記録の Step の並び。題・選択肢の名前・確認の結果は今の教材から引くと違う中身になりうるので出さず、
+/// 記録の写しにある入力と左の変化だけを、触れた順の番号つきで出す。左の変化はビューの宣言を引かず文字にする。
+fn recorded_list(state: &SessionState, steps: &[ReviewStep]) -> Vec<Node> {
+    let mut body = message(RECORDED_NOTE);
+    body.extend(steps.iter().zip(1..).map(|(step, n): (_, u32)| {
+        let changes = step.changes.iter().map(|c| text(change_text(c))).collect();
+        let heading = text(format!("記録の {n} 番目の Step"));
+        el(
+            "section",
+            vec![("data-testid", STEP_TESTID)],
+            vec![
+                el("h3", vec![], vec![heading]),
+                el(
+                    "dl",
+                    vec![],
+                    vec![
+                        frame("入力", input_nodes(state, step, false), "入力なし"),
+                        frame("左の変化", changes, "変化なし"),
+                    ],
+                ),
+            ],
+        )
+    }));
+    body
 }
 
 fn message(words: &str) -> Vec<Node> {

@@ -123,7 +123,7 @@ use crate::next_chapter::{chapter_end, next_chapter_list, ChapterEnd, NEXT_CHAPT
 use crate::parts::{FieldKind, PartKind, PartRegistry};
 use crate::profile::{InputField, LeftPane};
 use crate::review_screen::{
-    review_screen, view_only_review_screen, REVIEW_SCREEN_FIELD, VIEW_ONLY_NOTICE,
+    review_screen, view_only_review_screen, Past, REVIEW_SCREEN_FIELD, VIEW_ONLY_NOTICE,
 };
 use crate::secret_notice::{unacknowledged, SECRET_CHOICE_FIELD, SECRET_NOTICE_FIELD};
 use crate::shell_frame::TOP_PLACE_FIELD;
@@ -140,7 +140,7 @@ use crate::top_menu::{menu_toggle, top_menu, MENU_REVIEW_FIELD};
 use crate::view_only_notice::VIEW_ONLY_NOTICE_FIELD;
 use crate::view_select::{self, ViewChoice};
 use fandhe_workshop_contract::profile::InputFieldMode;
-use fandhe_workshop_core::review_content::{review_content, ReviewStep};
+use fandhe_workshop_core::review_content::{recorded_review, review_content, ReviewStep};
 use fandhe_workshop_core::secret_scan::{shapes_of, Finding, SecretShape};
 
 /// 部品が読む表示用の値。読み出しの口だけを持ち、可変の口は持たない。
@@ -699,20 +699,26 @@ fn read_input_field(session: &Session) -> InputField {
     }
 }
 
-/// 見るだけで開いた記録を、今の教材でたどり直した状態と復習の中身。記録の写しと一致しないときは、違う中身を見せないために `None`。
+/// 見るだけで開いた記録の描き方・状態・復習の中身。記録を読めなければ `None`。
 /// `bytes` は読み込みの判定（大きさ・入れ子・件数）を通ったもの。
+/// - 今の教材でたどり直した結果が記録の写しと一致すれば、たどり直した状態と中身（[`Past::Replayed`]）
+/// - 一致しなければ、記録の写しと、そのログだけから組んだ中身（[`Past::Recorded`]。#2406）
 fn past_review(
     ir: &Ir,
     initial: &SessionState,
     bytes: &[u8],
-) -> Option<(SessionState, Vec<ReviewStep>)> {
+) -> Option<(Past, SessionState, Vec<ReviewStep>)> {
     let env = parse_history_json(bytes)
         .and_then(parse_history_envelope)
         .ok()?;
-    let (state, filled) = verify_envelope_upgrading(ir, initial.clone(), &env).ok()?;
-    let ops = filled.as_deref().unwrap_or(&env.ops);
-    let steps = review_content(ir, initial.clone(), ops).ok()?;
-    Some((state, steps))
+    if let Ok((state, filled)) = verify_envelope_upgrading(ir, initial.clone(), &env) {
+        let ops = filled.as_deref().unwrap_or(&env.ops);
+        if let Ok(steps) = review_content(ir, initial.clone(), ops) {
+            return Some((Past::Replayed, state, steps));
+        }
+    }
+    let steps = recorded_review(&env.snapshot.log);
+    Some((Past::Recorded, env.snapshot, steps))
 }
 
 /// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
@@ -1099,8 +1105,8 @@ pub struct EngineHost {
     initial: Option<SessionState>,
     /// 復習画面の中身。開いた時点で 1 回だけ導き、閉じている間は `None`。
     review: Option<Result<Vec<ReviewStep>, ReplayError>>,
-    /// 見るだけで開いた記録を今の教材でたどり直した状態。復習の中身を描くためだけに持ち、`Session` にしない（#1111）。
-    past_state: Option<SessionState>,
+    /// 見るだけで開いた記録の描き方と状態（[`past_review`]）。復習の中身を描くためだけに持ち、`Session` にしない（#1111）。
+    past_state: Option<(Past, SessionState)>,
     /// 復習画面を章の終わりのボタンで開いたか。
     review_from_chapter_end: bool,
     /// 直近に `ops` へ記録した下書き。入力欄の値がこれと違うときだけ、下書きを記録する（未操作の入力欄は記録しない）。
@@ -3294,7 +3300,9 @@ impl EngineHost {
         self.review = Some(match self.view_only_bytes.as_deref() {
             None => review_content(ir, initial.clone(), rec.ops()),
             Some(bytes) => {
-                let (state, steps) = past_review(ir, initial, bytes).unzip();
+                let (state, steps) = past_review(ir, initial, bytes)
+                    .map(|(past, state, steps)| ((past, state), steps))
+                    .unzip();
                 self.past_state = state;
                 Ok(steps.unwrap_or_default())
             }
@@ -4304,7 +4312,8 @@ impl Component for EngineHost {
             // 復習画面は tablist・panes より前に置く（開いている間、後ろの 2 つを CSS が隠す）。
             match (self.model.session(), self.review.as_ref()) {
                 (Some(s), Some(Ok(steps))) if self.model.view_only.is_some() => {
-                    view_only_review_screen(s.ir(), self.past_state.as_ref().zip(Some(steps)))
+                    let past = self.past_state.as_ref();
+                    view_only_review_screen(s.ir(), past.map(|(p, st)| (*p, st, steps.as_slice())))
                 }
                 (s, review) => review_screen(s, review, self.review_from_chapter_end),
             },
