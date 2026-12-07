@@ -79,6 +79,13 @@ fresh; printf '[x](./docs/none.md#a)\n' >>"${T}/README.md"
 expect "a broken relative link" 1 "README.md:N6" --template "${T}"
 fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
 expect "a required doc is not linked" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
+# 必須の資料のリンクが描画されないところ（コード表記・HTML コメント・フェンスのコードブロック）にだけある
+KG="${URL}/${REV}/docs/known-gaps.md"
+for c in "\`[x](${KG})\`" "<!-- [x](${KG}) -->" "<!--\n[x](${KG})\n-->" "\`\`\`text\n[x](${KG})\n\`\`\`"; do
+  fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
+  printf '%b\n' "${c}" >>"${T}/README.md"
+  expect "a required doc only in: ${c}" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
+done
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} case(s) failed" >&2

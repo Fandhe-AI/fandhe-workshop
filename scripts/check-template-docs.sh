@@ -7,8 +7,10 @@
 # - N2: エンジン repo の URL は `/blob/<40 桁>/<path>` の形（`main` などの可変の参照を認めない）
 # - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
 # - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
-# - N6: 相対リンクの行き先がある / N7: README.md に必須の資料 5 種のリンクがある
-# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。
+# - N6: 相対リンクの行き先がある / N7: README.md に必須の資料 5 種のリンクがある（描画されるリンクの行き先と完全一致。
+#   フェンスのコードブロック・HTML コメント・コード表記の中は数えない）
+# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。N7 は参照形式のリンク（`[x][ref]`）と
+# 字下げのコードブロックを見分けない（雛形の README はインラインのリンクだけを使う）。
 #
 # 使い方: scripts/check-template-docs.sh [--template <dir>]（既定は template-workshop）
 # 終了コード: 0 = 合格 / 1 = 違反あり / 2 = 誤用、または検査を完了できない（fail-closed）
@@ -17,7 +19,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
-for c in git grep sed find; do
+for c in git grep sed find awk; do
   require_cmd "${c}" || exit 2
 done
 
@@ -58,6 +60,26 @@ grep_any() {
   local rc=0
   grep "$@" || rc=$?
   [ "${rc}" -le 1 ]
+}
+
+# rendered_text <file>: フェンスのコードブロック・HTML コメント・コード表記を除いた本文（描画されるリンクだけが残る）
+rendered_text() {
+  awk '
+    !incom && /^ *(```|~~~)/ { infence = !infence; next }
+    infence { next }
+    {
+      line = $0; out = ""
+      while (1) {
+        if (incom) {
+          i = index(line, "-->"); if (!i) break
+          line = substr(line, i + 3); incom = 0
+        }
+        i = index(line, "<!--"); if (!i) { out = out line; break }
+        out = out substr(line, 1, i - 1); line = substr(line, i + 4); incom = 1
+      }
+      gsub(/`[^`]*`/, "", out); print out
+    }
+  ' "$1"
 }
 
 FAILS=0
@@ -121,8 +143,12 @@ done <<EOF
 ${FILES}
 EOF
 
+LINKS="$(rendered_text "${TEMPLATE}/README.md" | grep_any -oE '\]\([^) ]+' | sed 's/^](//; s/#.*//')" || {
+  echo "error: cannot read README.md (check incomplete)" >&2
+  exit 2
+}
 while IFS= read -r p; do
-  grep -qF "${ENGINE_URL}/blob/${REV}/${p}" "${TEMPLATE}/README.md" || fail "README.md:N7 no link to ${p}"
+  printf '%s\n' "${LINKS}" | grep -qxF "${ENGINE_URL}/blob/${REV}/${p}" || fail "README.md:N7 no link to ${p}"
 done <<EOF
 ${REQUIRED}
 EOF
