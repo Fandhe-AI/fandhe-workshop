@@ -141,7 +141,7 @@ check-fork-ci: ## fork が secret 無しでも CI を通せる構成であるこ
 test-check-fork-ci: ## fork CI 検査自体の回帰テスト。直接: scripts/test-check-fork-ci.sh
 	@scripts/test-check-fork-ci.sh
 
-check-template-layout: ## 雛形（template-workshop/）が構成の定義（docs/template-layout.md 版 1）に適合することの検査（ディレクトリ・ENGINE_REV の形・ジョブの分離は check-fork-ci に任せる。ruby が必要。#1186）。直接: scripts/check-template-layout.sh [--template <dir>] [--dist <dir>]
+check-template-layout: ## 雛形（template-workshop/）が構成の定義（docs/template-layout.md 版 1）に適合することの検査（ディレクトリ・ENGINE_REV の形・ジョブの分離は check-fork-ci に任せる。ruby・python3 が必要。#1186）。直接: scripts/check-template-layout.sh [--template <dir>] [--dist <dir>]
 	@scripts/check-template-layout.sh
 
 test-check-template-layout: ## 上の検査自体の回帰テスト（崩した写し。CI の check）。直接: scripts/test-check-template-layout.sh

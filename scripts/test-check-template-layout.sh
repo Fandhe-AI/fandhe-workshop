@@ -146,6 +146,44 @@ expect "src/href in a comment, data-href, a script body and an attribute value p
 cp "${D}/index.orig" "${D}/index.html"
 edit index.html '</head>' $'<!-- note -->\n<script src="/x"></script>\n</head>'
 expect "a root-absolute src next to a comment" 1 ":S2" --dist "${D}"
+# 空・空白だけ・値なしの属性も `./` で始まらない（直し前はコマンド置換が末尾の空行を落として 0 で通った）
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html '</body>' '<a href=""></a></body>'
+expect "an empty href at the end" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html 'src="./app.js"' 'src=""'
+expect "an empty src as the last attribute" 1 ":S2" --dist "${D}"
+printf '<a href=""></a>\n' >"${D}/index.html"
+expect "an index.html whose only attribute is an empty href" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html 'src="./app.js"' 'src="   "'
+expect "a src of spaces only" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html '</body>' '<a href></a></body>'
+expect "an href without a value" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html 'src="./app.js"' 'SRC="/app.js"'
+expect "an upper-case SRC" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html 'href="./app.css"' 'href="/app.css"'
+edit index.html '</body>' '<a href=""></a></body>'
+expect "each violating value is counted" 1 "2 violation(s)" --dist "${D}"
+# ブラウザが上の階層と読む書き方（`..` で終わる・`%2e%2e`・`\`・改行を挟む）
+for v in './..' './%2E%2e/app.js' './a\..\..\app.js' './.&#10;./app.js'; do
+  cp "${D}/index.orig" "${D}/index.html"
+  edit index.html 'src="./app.js"' "src=\"${v}\""
+  expect "a src going up written as ${v}" 1 ":S2" --dist "${D}"
+done
+# `<!-->`・`<!--->` はブラウザがそこでコメントを閉じるので、後ろの要素を数える
+for c in '<!-->' '<!--->'; do
+  cp "${D}/index.orig" "${D}/index.html"
+  edit index.html '</body>' "${c}<img src=\"/x\">--></body>"
+  expect "a src after an abrupt comment ${c}" 1 ":S2" --dist "${D}"
+done
+# UTF-8 として読めない index.html は判定できないので 2
+cp "${D}/index.orig" "${D}/index.html"
+printf '\377\376<\000a\000>\000' >"${D}/index.html"
+expect "an index.html that is not UTF-8 stops with 2" 2 "check incomplete" --dist "${D}"
 # 読めない index.html は 2（直し前は grep の失敗がプロセス置換に隠れて 0 で通った）。root では省く
 cp "${D}/index.orig" "${D}/index.html"
 chmod 000 "${D}/index.html"

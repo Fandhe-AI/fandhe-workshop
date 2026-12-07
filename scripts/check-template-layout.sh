@@ -111,7 +111,7 @@ check_template() {
 }
 
 check_dist() {
-  local d="$1" f v list=""
+  local d="$1" f n rc list=""
   for f in ${DIST_FILES}; do
     [ -f "${d}/${f}" ] || report "${d}/${f}:S1 required file is missing"
   done
@@ -120,32 +120,54 @@ check_dist() {
   fi
   [ -n "${list}" ] || report "${d}/wasm:S1 no .wasm file"
   [ -f "${d}/index.html" ] || return 0
-  # 文字列で拾うとコメント・data-href・script の中の文字まで数えるため、標準の HTML パーサで要素の
-  # src・href 属性の値だけを取る。値の中の改行は空白にして 1 値 1 行で出す
-  list="$(python3 -I - "${d}/index.html" <<'PY'
+  # 標準の HTML パーサで要素の src・href 属性の値だけを読み、判定まで Python の中で行う（値をシェルへ渡さない）。
+  # 出力は違反の件数 1 行。終了コード 0 = 違反なし / 1 = 違反あり / 2 = 読めない・パースできない
+  rc=0
+  n="$(python3 -I - "${d}/index.html" <<'PY'
+import re
 import sys
 from html.parser import HTMLParser
 
 class P(HTMLParser):
-    def handle_starttag(self, tag, attrs):
-        for k, v in attrs:
-            if k in ("src", "href") and v is not None:
-                print(v.replace("\r", " ").replace("\n", " "))
+    bad = 0
 
-with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
-    p = P(convert_charrefs=True)
-    p.feed(f.read())
-    p.close()
+    def handle_starttag(self, tag, attrs):
+        # 属性名はパーサが小文字にする。値なし（`<a href>`）は空の値として扱う
+        for k, v in attrs:
+            if k not in ("src", "href"):
+                continue
+            v = v or ""
+            # 値は出さない（配信物は教材の作成者が作る）。`./` 以外（空・`/`・`//`・スキーム）はサブパスの外を指しうる
+            # `..` はブラウザの URL の読み方（タブ・改行を除く・`\` を `/`・`%2e` を `.`）に寄せた区切りで見る
+            path = re.split(r"[?#]", re.sub(r"[\t\n\r]", "", v).replace("\\", "/"))[0]
+            if not v.startswith("./"):
+                why = "must start with ./"
+            elif "../" in v or ".." in re.sub(r"(?i)%2e", ".", path).split("/"):
+                why = "must not go up with .."
+            else:
+                continue
+            self.bad += 1
+            print(f"error: {sys.argv[1]}:S2 src/href {why}", file=sys.stderr)
+
+try:
+    # UTF-8 として読めないもの（UTF-16 など）は判定できないので 2。`<!-->`・`<!--->` はブラウザがそこで閉じる
+    with open(sys.argv[1], encoding="utf-8") as f:
+        p = P(convert_charrefs=True)
+        p.feed(re.sub(r"<!---?>", "<!---->", f.read()))
+        p.close()
+except Exception as e:
+    print(f"error: {type(e).__name__}", file=sys.stderr)
+    sys.exit(2)
+print(p.bad)
+sys.exit(1 if p.bad else 0)
 PY
-)" || incomplete "cannot extract src/href from ${d}/index.html"
-  [ -n "${list}" ] || return 0
-  # 値は出さない（配信物は教材の作成者が作る）。`./` 以外（`/`・`//`・スキーム・`../`）はサブパスの外を指しうる
-  while IFS= read -r v; do
-    case "${v}" in
-      ./*) case "${v}" in *../*) report "${d}/index.html:S2 src/href must not go up with ../" ;; esac ;;
-      *) report "${d}/index.html:S2 src/href must start with ./" ;;
-    esac
-  done <<<"${list}"
+)" || rc=$?
+  case "${rc}:${n}" in
+    0:0) ;;
+    1: | 1:0* | 1:*[!0-9]*) incomplete "unexpected count from the src/href check" ;;
+    1:*) VIOLATIONS=$((VIOLATIONS + n)) ;;
+    *) incomplete "cannot check src/href in ${d}/index.html" ;;
+  esac
 }
 
 [ -z "${TEMPLATE}" ] || check_template "${TEMPLATE}"
