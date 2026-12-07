@@ -1,0 +1,40 @@
+# 雛形のビルド・テストのワークフローの骨格（構成の定義はエンジン repo の docs/template-layout.md。中身は #1197 で作る）。
+#
+# エンジン repo の中では GitHub が読まない（ワークフローとして動くのは repo 直下の .github/ だけ）。
+# 雛形から作った教材 repo で動く。形は scripts/check-template-layout.sh（scripts/check-fork-ci.sh の
+# A5・B・C1・C3・D）が検査する。
+# - エンジンは ENGINE_REV の commit を正準の 3 step で取得する（4 番目以降の step はエンジンに触れない）
+# - secret を参照しない。配信のジョブは置かない（deploy.yml に分ける）
+# 固定した版・SHA には版コメントを付ける（.claude/rules/github-actions.md）。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: build + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: rev
+        run: echo "rev=$(cat ENGINE_REV)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Fandhe-AI/fandhe-workshop
+          ref: ${{ steps.rev.outputs.rev }}
+          path: fandhe
+          persist-credentials: false
+      # 成功で終わる空のジョブは置かない（呼び出し元が終了コードを信じてしまう）。失敗で止める
+      - name: Not implemented
+        run: |
+          echo "::error::build and test are not implemented yet"
+          exit 1

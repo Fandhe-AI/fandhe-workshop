@@ -152,6 +152,8 @@ check "mount_app is exported (compiled IR)" has_export '^mount_app$' "${DELIVERY
 check "no network capability with compiled IR (check-no-egress dist)" "${DIR}/check-no-egress.sh" dist "${DELIVERY_PACK}"
 # wasm-opt の有無に依らず流す（`name` セクションを除いて数えるため。tools/wasm-scan.mjs）。CI の SKIP_WASM_OPT=1 でも通る。
 check "tools/check-delivery.sh passes (compiled IR)" "${ROOT_DIR}/tools/check-delivery.sh" "${DELIVERY_PACK}"
+# 雛形の成果物の形（docs/template-layout.md の 5 節。雛形のビルドができるまではエンジンの配信物で確かめる）
+check "artifact form of the template layout (check-template-layout --dist)" "${DIR}/check-template-layout.sh" --dist "${DELIVERY_PACK}"
 # 記録のみ（判定に使わない）。基点の様式は TASK-78 2/2。
 echo "info: $(grep -m1 'wasm-opt' "${TMP}/delivery-pack.log" || echo 'wasm-opt: (no line)')" >&2
 
