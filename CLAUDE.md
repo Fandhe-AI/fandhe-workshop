@@ -381,12 +381,12 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
   （スキルの更新が届かなくなる）
 - 一時 worktree は `.claude/worktrees/`、ツリーの状態は `_/issue-trees/` に置かれる（どちらも git 管理外）
 - 自動マージ（`autoMerge: true`）は、ruleset `main-protection` が PR HEAD の全チェックを必須にしていることを前提に
-  成立する（`.claude/rules/github-actions.md` の「必須チェック」）。起動時は外部 App のチェックを宣言する。
+  成立する（`.claude/rules/github-actions.md` の「必須チェック」）。起動時は外部 App のチェックを `externalChecks` で宣言する（現在は外部 App が無いため `[]`）。
   ai-review の provider 別チェックだけは必須に入れず、`coveredChecks` の宣言も足す（宣言の全文・条件・根拠は同じ節の 1 か所にだけ書く）
 
     ```json
     { "parent": 42, "repo": "Fandhe-AI/fandhe-workshop", "autoMerge": true,
-      "externalChecks": [{ "app": "cursor", "context": "Cursor Bugbot" }] }
+      "externalChecks": [] }
     ```
 
 - CI のジョブを追加・改名・削除すると、必須チェックと HEAD のチェックがずれて自動マージが辞退する。ruleset を同じ
