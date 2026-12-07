@@ -69,7 +69,7 @@
 | `index.html`・`app.js`・`app.css` | 必須（S1） |
 | `wasm/*.wasm` | 1 つ以上（S1） |
 | `ir/main.json` | 必須。`fandhe-pack compile` の出力（S1） |
-| `index.html` の `src`・`href` | すべて `./` で始まり、`../` を含まない（S2）。サブパスの名前に依らず解決させるため |
+| `index.html` の要素の `src`・`href` 属性 | すべて `./` で始まり、`../` を含まない（S2）。サブパスの名前に依らず解決させるため。コメント・`data-href`・`script` の中の文字は数えない |
 
 - 静的な検査が見るのは上の表だけである。サブパスの下での実際の解決と直接リンクは、ブラウザの試験
   （delivery-subpath・delivery-bases・delivery-direct-links。DLV-1・DLV-2・DLV-7）が確かめる

@@ -312,7 +312,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-check-workflow-secrets` | `scripts/test-check-workflow-secrets.sh` | secret 参照の検査自体の回帰テスト |
 | `make check-fork-ci` | `scripts/check-fork-ci.sh` | fork が secret 無しでも CI を通せる構成であることを、パーサで復号した値で検査する（A〜C。教材 repo 向けの D は `--pack-workflow` と `--engine-rev` を渡したときだけ。`ruby`・`jq`・`cargo` が必要） |
 | `make test-check-fork-ci` | `scripts/test-check-fork-ci.sh` | fork CI 検査自体の回帰テスト |
-| `make check-template-layout` | `scripts/check-template-layout.sh` | 雛形（`template-workshop/`）が構成の定義（[docs/template-layout.md](./docs/template-layout.md) 版 1）に適合することを検査する（ディレクトリ・`ENGINE_REV` の形・ビルド・テストと配信のジョブの分離。項目の判定は `check-fork-ci` に任せる。成果物の形は `--dist` で、`make test-build-web` が実ビルドに流す。`ruby` が必要） |
+| `make check-template-layout` | `scripts/check-template-layout.sh` | 雛形（`template-workshop/`）が構成の定義（[docs/template-layout.md](./docs/template-layout.md) 版 1）に適合することを検査する（ディレクトリ・`ENGINE_REV` の形・ビルド・テストと配信のジョブの分離。項目の判定は `check-fork-ci` に任せる。成果物の形は `--dist` で、`make test-build-web` が実ビルドに流す。`ruby`・`python3` が必要） |
 | `make test-check-template-layout` | `scripts/test-check-template-layout.sh` | 雛形の構成の検査自体の回帰テスト（崩した写し） |
 | `make serve` | `node tools/serve.mjs` | `dist/web` をサブパス（既定 `/subpath/`、`--base` で任意の名前）の下で gzip つきで配る。例: `make build-web` の後に `node tools/serve.mjs --base /my-site/` を実行し、`http://127.0.0.1:8765/my-site/` を開く |
 | `make check-generic-words` | `tools/check-generic-words.mjs` | エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査（CI の `browser-test` が回帰テストとともに流します。#2034） |

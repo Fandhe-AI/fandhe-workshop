@@ -12,7 +12,9 @@ reject_args "$(basename "$0")" "$@"
 
 SCRIPT="${DIR}/check-template-layout.sh"
 SRC="${ROOT_DIR}/template-workshop"
-require_cmd ruby
+for c in ruby tar grep cat cp mv rm mkdir chmod ln seq; do
+  require_cmd "${c}" || exit 1
+done
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -136,6 +138,14 @@ expect "a root-absolute src split by a newline" 1 ":S2" --dist "${D}"
 cp "${D}/index.orig" "${D}/index.html"
 edit index.html 'src="./app.js"' $'src=\n  "/app.js"'
 expect "a root-absolute src with the value on the next line" 1 ":S2" --dist "${D}"
+# 要素の属性だけを読む。コメント・data-href・script の文字列・属性値の中の src= は数えない
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html '</head>' $'<!-- <script src="/old.js"></script> -->\n<script src="./app.js">var s = \'<img src="/x">\';</script>\n</head>'
+edit index.html '<body' '<body data-href="/x" title="href=/x"'
+expect "src/href in a comment, data-href, a script body and an attribute value pass" 0 "" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html '</head>' $'<!-- note -->\n<script src="/x"></script>\n</head>'
+expect "a root-absolute src next to a comment" 1 ":S2" --dist "${D}"
 # 読めない index.html は 2（直し前は grep の失敗がプロセス置換に隠れて 0 で通った）。root では省く
 cp "${D}/index.orig" "${D}/index.html"
 chmod 000 "${D}/index.html"

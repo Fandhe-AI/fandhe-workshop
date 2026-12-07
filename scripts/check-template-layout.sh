@@ -5,7 +5,8 @@
 #   L1 必須のファイル・ディレクトリがあり、雛形の中にシンボリックリンクが無い / L2 直下に定義の外の項目が無い
 #   V・J エンジンの版の指定の形とジョブの分離。scripts/check-fork-ci.sh の D（--pack-workflow）・
 #     A5・B・C1・C3（--ci）・C2（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
-#   S1 成果物に必須のファイルがある / S2 index.html の src・href が全て `./` で始まる（サブパスの下で解決する）
+#   S1 成果物に必須のファイルがある / S2 index.html の要素の src・href 属性が全て `./` で始まる
+#     （サブパスの下で解決する。属性は python3 の html.parser で読む）
 #
 # 使い方: scripts/check-template-layout.sh [--template <dir>] [--dist <dir>]
 #   引数なし: --template template-workshop と同じ。--dist は tools/build-web.sh の出力（scripts/test-build-web.sh が渡す）
@@ -15,7 +16,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
-for c in find grep sed tr; do
+for c in find python3; do
   require_cmd "${c}" || exit 2
 done
 
@@ -119,17 +120,25 @@ check_dist() {
   fi
   [ -n "${list}" ] || report "${d}/wasm:S1 no .wasm file"
   [ -f "${d}/index.html" ] || return 0
-  # 属性の名前・= ・値の間に改行を挟めるため、改行を空白に変えて 1 行にしてから取る
-  v="$(tr '\r\n' '  ' <"${d}/index.html")" || incomplete "cannot read ${d}/index.html"
-  # HTML を読まず文字列で取るため、コメントや data-href の中も S2 に数える。誤りは正しい成果物を
-  # 落とす側だけで、雛形の出す HTML は形が決まっているため実際には起きない。属性だけを読む形は #2468
-  # grep の 1 は一致なし（src・href が無い）。2 以上は読めなかった
-  list="$(printf '%s\n' "${v}" |
-    grep -oiE '(src|href)[[:space:]]*=[[:space:]]*("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]>]+)')" || [ "$?" -eq 1 ] ||
-    incomplete "cannot extract src/href from ${d}/index.html"
+  # 文字列で拾うとコメント・data-href・script の中の文字まで数えるため、標準の HTML パーサで要素の
+  # src・href 属性の値だけを取る。値の中の改行は空白にして 1 値 1 行で出す
+  list="$(python3 -I - "${d}/index.html" <<'PY'
+import sys
+from html.parser import HTMLParser
+
+class P(HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            if k in ("src", "href") and v is not None:
+                print(v.replace("\r", " ").replace("\n", " "))
+
+with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
+    p = P(convert_charrefs=True)
+    p.feed(f.read())
+    p.close()
+PY
+)" || incomplete "cannot extract src/href from ${d}/index.html"
   [ -n "${list}" ] || return 0
-  list="$(printf '%s\n' "${list}" | sed -E 's/^[^=]*=[[:space:]]*//; s/^["'"'"']//; s/["'"'"']$//')" ||
-    incomplete "cannot extract src/href values from ${d}/index.html"
   # 値は出さない（配信物は教材の作成者が作る）。`./` 以外（`/`・`//`・スキーム・`../`）はサブパスの外を指しうる
   while IFS= read -r v; do
     case "${v}" in
