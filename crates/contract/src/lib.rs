@@ -8,10 +8,12 @@
 //! 保存先の口と履歴の鍵の生成規則（[`storage`]、TASK-310）も持つ。
 //! キー判定表 `decide` の入出力の型と行の判定（[`key_decide`]、TASK-257 版 1、TASK-281 版 2）も持つ。
 //! 読み込みの拒否理由コードの一覧と判定の順序（[`load_reason`]、TASK-310）も持つ。
+//! 教材一覧の項目の宣言の形（[`catalog`]、TASK-586）も持つ。
 //! ほかの型は後続のタスクで追加する。
 #![forbid(unsafe_code)]
 
 pub mod appearance;
+pub mod catalog;
 pub mod condition;
 pub mod confirm_spec;
 pub mod content_hash;
