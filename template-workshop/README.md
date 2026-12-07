@@ -10,6 +10,27 @@ CI のビルド・テストのジョブが取得して使います（ジョブ�
 エンジン repo の `docs/template-layout.md` の 3.1 節にあります。
 エンジンの版を上げるときに雛形の変更を差分で取り込む手順は、エンジン repo の `docs/template-update-procedure.md` にあります。
 
+## 作成者向けの資料
+
+教材の書き方の資料は、エンジン repo の `docs/` にあります。エンジンの Rust のソースを読まなくても、次の資料で教材を書けます。
+リンクは `ENGINE_REV` の commit に固定しているため、この雛形が使うエンジンの版と同じ内容が開きます。
+
+| 資料 | 分かること |
+| --- | --- |
+| [構造定義（形式 B）](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/schema-format-b.md) | `workshop.yaml` などの欄・型・必須と、YAML の注意 |
+| [語彙（拡張点の一覧）](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/vocabulary/README.md) | `pack.vocab` の宣言と、名前つきの拡張点の索引 |
+| [診断コード](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/diagnostics.md) | `fandhe-pack validate` が出す `E-*` の名前と出る条件 |
+| [作成者向け CLI の使い方](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/cli-guide.md) | `fandhe-pack` の用意・ふだんの流れ・出力の読み方。画面で確かめる手順（`fandhe-pack preview`）もここにあります |
+| [既知の不足（忠実さの限界）](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/known-gaps.md) | エンジンで表せないことと、回避の書き方 |
+| [CLI の外部仕様](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/cli.md) | 命令・引数・終了コード・出力の形 |
+| [教材の作成者向けの文書](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/pack-authoring.md) | 教材の版と保存済みの履歴、主版を上げる条件 |
+| [操作プロファイルと外観](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/operation-profile.md) | 入力欄・コマンドの接頭辞・外観の選び方 |
+| [ビュー](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/views.md) | 左エリアの成果物の見せ方（7 種）と絞り込み |
+| [教材パックの例](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/examples/README.md) | 最小の教材パックの例と読む順 |
+
+`ENGINE_REV` を書き替えたら、この表のリンクの commit も同じ値に替えてください。エンジン repo では、`make check-template-docs` が
+リンクの commit と `ENGINE_REV` の一致、リンク先がその commit にあること、雛形の Markdown のリンク切れが 0 件であることを確かめます。
+
 ## 第三者によるビルドとテスト
 
 第 2 教材の例は、エンジンと同じ repo の中にあります。公開された repo を取得するだけで、同じ場所でビルドと教材テストを再現できます。secret や private な依存は要りません。まっさらなコンテナで確かめる手順は、ルートの `README.md` の「まっさらなコンテナでの試験（第三者の再現手順）」にあります（`tools/clean-room.sh run --only pack`）。結果の記録は `docs/testing.md` の 5.452 です。

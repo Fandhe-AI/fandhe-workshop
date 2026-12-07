@@ -62,6 +62,8 @@ cat <<'EOF'
   test-template-subpath        scripts/test-template-subpath.sh        雛形の成果物のサブパスでの解決と直接リンクのブラウザ試験（遅い）
   test-template-update         scripts/test-template-update.sh         雛形の更新手順を見本の教材 repo で流す回帰テスト（#1207）
   test-template-add-pack       scripts/test-template-add-pack.sh       雛形に教材を足して validate・test し、エンジンの差分 0 行を確かめる（遅い。#1188）
+  check-template-docs          scripts/check-template-docs.sh          雛形から作成者向けの資料へ辿れることとリンク切れ 0 件を検査する（#1200）
+  test-check-template-docs     scripts/test-check-template-docs.sh     雛形の資料の導線の検査自体の回帰テスト
   build-web                    tools/build-web.sh                      web を wasm にビルドして dist/web に配る一式を作る（TEST_HOOKS=1 は試験用）
   test-build-web               scripts/test-build-web.sh               build-web の受入基準を実ビルドで検査する
   build-l2                     tools/build-l2.mjs                      L2 の配布物（zip）を作る（L2_SERVER に miniserve が要る。先に make build-web。L2_PLATFORM=windows-x64 で Windows 向け）

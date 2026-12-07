@@ -242,6 +242,11 @@ jobs:
           make test-build-template
           # 雛形の更新手順（docs/template-update-procedure.md）を見本の教材 repo で流す（#1207）
           make test-template-update
+          # 雛形から作成者向けの資料への導線（TMPL-6。#1200）。リンクは ENGINE_REV の commit を指すため、浅い checkout に
+          # その commit を取り込んでから流す（public repo のため認証は要らない）
+          git fetch --no-tags --depth=1 origin "$(cat template-workshop/ENGINE_REV)"
+          make check-template-docs
+          make test-check-template-docs
 
       # 配布用の実行ファイルの作成スクリプト（TASK-415）の回帰テスト。偽の実行ファイルを使い、ビルドはしない。
       # 既存ジョブへの step 追加のため、ジョブ名・ci-complete の needs・ruleset の必須チェックは変わらない。
