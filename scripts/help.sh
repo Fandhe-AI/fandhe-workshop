@@ -55,6 +55,8 @@ cat <<'EOF'
   test-check-fork-ci           scripts/test-check-fork-ci.sh           fork CI 検査自体の回帰テスト
   check-template-layout        scripts/check-template-layout.sh        雛形が構成の定義（docs/template-layout.md 版 1）に適合することを検査する（#1186）
   test-check-template-layout   scripts/test-check-template-layout.sh   雛形の構成の検査自体の回帰テスト
+  check-template-engine        scripts/check-template-engine.sh        雛形の ENGINE_REV のエンジンで教材パックをビルド・教材テストする（遅い。#1196）
+  test-check-template-engine   scripts/test-check-template-engine.sh   上の検査の拒否の回帰テスト（ビルドなし）
   build-web                    tools/build-web.sh                      web を wasm にビルドして dist/web に配る一式を作る（TEST_HOOKS=1 は試験用）
   test-build-web               scripts/test-build-web.sh               build-web の受入基準を実ビルドで検査する
   build-l2                     tools/build-l2.mjs                      L2 の配布物（zip）を作る（L2_SERVER に miniserve が要る。先に make build-web。L2_PLATFORM=windows-x64 で Windows 向け）

@@ -60,6 +60,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── build-pack-release.sh # fandhe-pack の配布用の実行ファイルのビルド・アーキテクチャの検査・動的リンク先の検査（macOS は libSystem だけ）・Rust の無い PATH での煙試験（validate・test・preview）・梱包・展開した配布物での validate・test・sha256（回帰テストは test-build-pack-release.sh。TASK-415・TASK-416）
 │   ├── check-fork-ci.sh      # fork が secret 無しで CI を通せる構成か（A〜C）と教材 repo の ENGINE_REV の正準の形（D。指定時のみ）をパーサ復号で検査（回帰テストは test-check-fork-ci.sh。ruby・jq・cargo が必要）
 │   ├── check-template-layout.sh # 雛形が構成の定義（docs/template-layout.md）に適合することの検査（判定の多くは check-fork-ci に任せる。回帰テストは test-check-template-layout.sh。#1186）
+│   ├── check-template-engine.sh # 雛形の ENGINE_REV のエンジンで雛形の教材パックをビルド・教材テストする（遅い。回帰テストは test-check-template-engine.sh。#1196）
 │   ├── ci-rust-toolchain.sh  # CI で有効な Rust toolchain が docs/toolchain.md の channel（stable）であることの照合
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
@@ -188,6 +189,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-fork-ci` | fork CI 検査自体の回帰テスト |
 | `make check-template-layout` | 雛形（`template-workshop/`）が構成の定義（`docs/template-layout.md` 版 1）に適合することの検査（ディレクトリ・`ENGINE_REV` の形・ジョブの分離は `check-fork-ci` に任せる。成果物の形は `--dist` で `make test-build-web` が流す。CI の `check` が流す。#1186） |
 | `make test-check-template-layout` | 上の検査自体の回帰テスト（崩した写し。CI の `check` が流す） |
+| `make check-template-engine` | 雛形の `ENGINE_REV` の commit を手元の git から取り出して `fandhe-pack` をビルドし、雛形の教材パック（`packs/*/`・`examples/*/`）に `validate`・`test` を流す（差し替えの手順は `docs/template-layout.md` の 3.1 節。遅く、CI・フックには入れない。#1196） |
+| `make test-check-template-engine` | 上の検査がビルドの前に止まる拒否（L1・D1・L3・R1・R2）の回帰テスト（ビルドなし。CI の `check` が流す） |
 | `make build-web` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定） |
 | `make test-build-web` | `build-web` の受入基準（配信物に試験用の口が無い・compile した IR が配信する設定の `ir/main.json` に入る等）を実ビルドで検査する。CI の `browser-test` が流す |
 | `make check-delivery` | 配信物（`dist/web`。先に `make build-web`）に試験用の口が無いことの検査（`tools/check-delivery.sh`。`--control <試験の設定の dist>` で対照つき。CI では browser-test の `make test-build-web` が流す。TASK-82） |

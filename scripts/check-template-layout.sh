@@ -3,6 +3,7 @@
 #
 # 判定項目（エラー行の `<項目>` がこの名前で出る）
 #   L1 必須のファイル・ディレクトリがあり、雛形の中にシンボリックリンクが無い / L2 直下に定義の外の項目が無い
+#   L3 どの階層にもエンジンのソース（Cargo.toml・Cargo.lock・*.rs・crates・rust-toolchain(.toml)）が無い
 #   V・J エンジンの版の指定の形とジョブの分離。scripts/check-fork-ci.sh の D（--pack-workflow）・
 #     A5・B・C1・C3（--ci）・C2（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
 #   S1 成果物に必須のファイルがある / S2 index.html の要素の src・href 属性が全て `./` で始まる
@@ -93,6 +94,12 @@ check_template() {
     [ -n "${f}" ] || continue
     name="${f##*/}"
     in_list "${name}" "${ALLOWED_TOP}" || report "${f}:L2 not in the layout definition (docs/template-layout.md)"
+  done <<<"${list}"
+  # エンジンの写しと見なす名前。教材パックはどれも使わない
+  list="$(find "${t}" -mindepth 1 \( -name Cargo.toml -o -name Cargo.lock -o -name '*.rs' -o -name crates \
+    -o -name rust-toolchain -o -name rust-toolchain.toml \))" || incomplete "cannot search ${t} for engine source"
+  while IFS= read -r f; do
+    [ -z "${f}" ] || report "${f}:L3 engine source is not allowed (use the engine at ENGINE_REV)"
   done <<<"${list}"
 
   # 版の指定とワークフローの欠け・リンクは L1 で報告済み。欠けたまま渡すと check-fork-ci が 2 で止まるため渡さない
