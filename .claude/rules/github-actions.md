@@ -50,7 +50,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 25 件（下表。`Cursor Bugbot` は 2026-12-07 に契約を終了し、必須チェックから外した）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 25 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （provider ごとの review は P0・P1 の指摘で失敗し、集約の `ai-review / ai-review-gate` が失敗する）と、レビュースレッドの解決必須で担保する
 
