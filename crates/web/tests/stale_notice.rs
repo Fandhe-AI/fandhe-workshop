@@ -3,8 +3,9 @@
 //! 2 つのタブは、同じ localStorage の偽物を共有する 2 つの `BootGuard` と、それを関所にした保存先で模す（`boot_guard.rs` と同じ形）。
 //! 確かめるのは、(a) 追い越される前は出ない、(b) 追い越された後の最初の保存の試みと同じ `update` で出て、保存失敗の
 //! `shell-notice` の `save-failed` 項目は無いまま、(c) 新しいタブには出ない（陽性の対照）、(d) 出た後は消えず dirty に再び積まれない、
-//! (e) probe が無い・偽のホストでは出ない、(f) 文に教材の値が含まれない、(g) 照合の無い保存先では出ない（対照）の 7 点である。
-//! 文面は仮置きのため、文そのものでなく「空でない」を固定する。試験では `unwrap` を使ってよい。
+//! (e) probe が無い・偽のホストでは出ない、(f) 文に教材の値が含まれない、(g) 照合の無い保存先では出ない（対照）、
+//! (h) 画面に出る文が 2026-12-07 に決めた文面と字のとおり一致する、の 8 点である。
+//! 試験では `unwrap` を使ってよい。
 
 #[path = "common/storage_fakes.rs"]
 mod storage_fakes;
@@ -188,4 +189,17 @@ fn 照合の無い保存先では通知が出ない_照合の結果に依る対�
     move_once(&mut a);
     assert!(!ga.is_stale());
     assert_eq!(text(&a, "stale_notice"), "");
+}
+
+#[test]
+fn 古いタブの画面に出る文は決めた文面と字のとおり一致する() {
+    let local = Rc::new(FakeLocal::default());
+    let (mut a, _ga) = tab(&local, 0xa, true, true);
+    let (mut b, _gb) = tab(&local, 0xb, true, true);
+    move_once(&mut b);
+    move_once(&mut a);
+    assert_eq!(
+        text(&a, "stale_notice"),
+        "同じ教材を別のタブで開いたため、このタブでの操作は保存されていません。新しいほうのタブで続けるか、このページを再読み込みしてください（このタブで進めた分は消え、保存されている所から続きます）。"
+    );
 }
