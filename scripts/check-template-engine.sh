@@ -14,6 +14,8 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
+# shellcheck source=./lib-template-engine.sh
+source "${DIR}/lib-template-engine.sh"
 for c in git tar cargo jq find; do
   require_cmd "${c}" || exit 2
 done
@@ -31,13 +33,7 @@ esac
 rc=0
 "${DIR}/check-template-layout.sh" --template "${TEMPLATE}" || rc=$?
 [ "${rc}" -eq 0 ] || exit "${rc}"
-
-# 形は D1 で確かめ済み（40 桁の小文字の 16 進と、末尾の改行 1 つまで）
-REV="$(cat "${TEMPLATE}/ENGINE_REV")"
-if ! git -C "${ROOT_DIR}" cat-file -e "${REV}^{commit}" 2>/dev/null; then
-  echo "error: ${TEMPLATE}/ENGINE_REV:R1 the commit is not in this repository (fetch it, or fix ENGINE_REV)" >&2
-  exit 1
-fi
+template_engine_require_rev "${TEMPLATE}"
 
 # packs は L1 で在ることを確かめ済み。examples は任意の項目
 ROOTS=("${TEMPLATE}/packs")
@@ -59,22 +55,8 @@ cleanup() {
 }
 trap cleanup EXIT
 WORK="$(mktemp -d)"
-mkdir "${WORK}/engine"
-git -C "${ROOT_DIR}" archive --format=tar "${REV}" >"${WORK}/engine.tar"
-tar -xf "${WORK}/engine.tar" -C "${WORK}/engine"
-
-log "building fandhe-pack at ${REV}"
-# 依存の再ビルドを避けるため、target は手元の既定と共有する。cargo は中身の違う同名の crate を区別する
-messages="$(cd "${WORK}/engine" && CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}" \
-  cargo build --locked -p fandhe-workshop-pack --bin fandhe-pack --message-format=json-render-diagnostics)" || {
-  echo "error: could not build fandhe-pack at ENGINE_REV" >&2
-  exit 2
-}
-BIN="$(printf '%s\n' "${messages}" | jq -r 'select(.reason == "compiler-artifact" and .target.name == "fandhe-pack" and .executable != null) | .executable')"
-if [ -z "${BIN}" ] || [ "$(printf '%s\n' "${BIN}" | wc -l | tr -d ' ')" != "1" ] || [ ! -x "${BIN}" ]; then
-  echo "error: could not resolve a single fandhe-pack executable from cargo output" >&2
-  exit 2
-fi
+template_engine_build "${TEMPLATE}" "${WORK}"
+BIN="${PACK_BIN}"
 
 FAILS=0
 while IFS= read -r f; do

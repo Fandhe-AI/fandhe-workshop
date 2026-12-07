@@ -111,8 +111,12 @@
 - 静的な検査が見るのは上の表だけである。サブパスの下での実際の解決と直接リンクは、ブラウザの試験
   （delivery-subpath・delivery-bases・delivery-direct-links。DLV-1・DLV-2・DLV-7）が確かめる
 - 試験用の口が無いことは `tools/check-delivery.sh`、通信の手段が無いことは `scripts/check-no-egress.sh` が確かめる
-- 雛形のビルドが成果物を出すのは #1189（TASK-772）からである。それまでの検査は、`scripts/test-build-web.sh` が
-  エンジンの配信物（教材 IR を compile して入れたもの）に `--dist` を渡して流す
+- 雛形のビルドは `scripts/build-template.sh`（`make build-template`）。`ENGINE_REV` の commit のエンジンで `packs/` の
+  教材パック（ちょうど 1 つ）を `validate`・`compile` し、その commit の `tools/build-web.sh`（配信する設定）で
+  `ir/main.json` を同梱して出し、最後に `--dist` で上の表を確かめる（#1190）。エンジンの配信物への `--dist` は
+  引き続き `scripts/test-build-web.sh` が流す
+- 雛形の成果物の資源が名前の違う 2 つのサブパスの下で解決することは、`make test-template-subpath`
+  （`tools/browser/template-subpath.test.mjs`）が確かめる。直接リンクは #1191 で同じ試験に足す
 
 ## 6. 検査の限界
 
@@ -123,8 +127,9 @@
 - `index.html` 以外のファイル（`app.js`・WASM の glue）の参照の形は静的に見ない（5 節のブラウザの試験に任せる）
 - 実際の fork での実行はしていない（D-29 の行わない確認）
 - L3 は名前だけを見る。名前を変えたエンジンの写し（拡張子を変えた Rust のファイルなど）は見抜けない
-- `make check-template-engine` は遅い（エンジンのビルド）ため CI では流さない。CI はビルドの前に止まる拒否だけを
-  回帰テスト（`make test-check-template-engine`）で確かめる
+- `make check-template-engine`・`make build-template`・`make test-template-subpath` は遅い（エンジンのビルド）ため
+  CI では流さない。CI はビルドの前に止まる拒否だけを回帰テスト（`make test-check-template-engine`・
+  `make test-build-template`）で確かめる
 
 ## 7. 変更履歴
 
