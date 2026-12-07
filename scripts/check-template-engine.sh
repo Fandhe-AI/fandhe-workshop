@@ -4,7 +4,8 @@
 #
 # 流れ: 構成の検査（check-template-layout.sh。ENGINE_REV の形・エンジンのソースが無いこと）→ commit が手元の git に
 #   あること（R1）→ 教材パックが 1 つ以上あること（R2）→ その commit を git archive で取り出して fandhe-pack をビルド
-#   → 各パックに validate と test（R3）。教材パックは packs/*/ と examples/*/ の workshop.yaml を持つディレクトリ
+#   → 各パックに validate と test（R3。診断の行を見せる）→ pack.vocab の宣言があること（R4。無いと validate の
+#   語彙の版の一致の検査が働かない。TMPL-16）。教材パックは packs/*/ と examples/*/ の workshop.yaml を持つディレクトリ
 # 複製の再現: packs/ は、examples/ を除いた雛形の写し（複製する範囲。docs/template-layout.md の 2 節）を兄弟の無い
 #   一時ディレクトリに置いて流す。雛形の外のファイル（兄弟のディレクトリ・エンジン repo の testdata/ など）に頼る
 #   パックはここで落ちる（#1193）。examples/ はエンジン repo の中だけの例のため、その場で流す
@@ -83,10 +84,12 @@ while IFS= read -r f; do
   esac
   for cmd in validate test; do
     rc=0
-    "${BIN}" "${cmd}" "${p}" >/dev/null || rc=$?
+    "${BIN}" "${cmd}" "${p}" >"${WORK}/out" || rc=$?
     case "${rc}" in
       0) echo "PASS ${cmd} ${name}" ;;
       1)
+        # 診断の行（E-VOCAB-MISMATCH など）をそのまま見せる。fandhe-pack は値を診断に写さない
+        cat "${WORK}/out" >&2
         echo "error: ${TEMPLATE}/${name}:R3 fandhe-pack ${cmd} reported diagnostics or failures" >&2
         FAILS=$((FAILS + 1))
         ;;
@@ -96,6 +99,27 @@ while IFS= read -r f; do
         ;;
     esac
   done
+  # R4: pack.vocab を省いた教材は validate の語彙の版の一致（E-VOCAB-MISMATCH）が働かない。IR に欄があるかで見る
+  # compile の 1（診断あり）は validate も 1 になる（compile の関門は validate の部分集合）ため R3 で数え済み
+  rc=0
+  "${BIN}" compile "${p}" >"${WORK}/ir" 2>/dev/null || rc=$?
+  case "${rc}" in
+    0)
+      has="$(jq -r '.pack | has("vocab")' "${WORK}/ir")" || {
+        echo "error: cannot read the IR of ${p} (check incomplete)" >&2
+        exit 2
+      }
+      if [ "${has}" != "true" ]; then
+        echo "error: ${TEMPLATE}/${name}/workshop.yaml:R4 pack.vocab is not declared (validate skips the vocabulary version check)" >&2
+        FAILS=$((FAILS + 1))
+      fi
+      ;;
+    1) ;;
+    *)
+      echo "error: fandhe-pack compile ${p} could not complete (exit ${rc})" >&2
+      exit 2
+      ;;
+  esac
 done <<<"${PACKS}"
 
 if [ "${FAILS}" -ne 0 ]; then

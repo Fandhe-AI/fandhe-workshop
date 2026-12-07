@@ -88,7 +88,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `docs/toolchain.md` | ツールチェーンの固定（版 7。Rust は stable に追従）。固定した版と前提の一か所の正。固定ファイルとの一致は `make check-toolchain` が検査する |
 | `docs/vocabulary/vocabulary.md` | 語彙の文書（版 10）。語彙 v1〜v1.10 の語ごとの版・名前つき拡張点 EP-1〜EP-13・版と拡張点の対応表・固有の語の一覧を固定する契約。文書と pack crate の表（`crates/pack/src/vocab.rs`）の一致は `crates/pack/tests/vocabulary_terms.rs`、汎用名の検査は `crates/pack/tests/vocabulary_extension_points.rs` |
 | `docs/l2-update-procedure.md` | L2 の配布物の更新手順（版 2）。`site/` の差し替え 1 操作・引き継ぐもの・検査・限界 |
-| `docs/template-update-procedure.md` | 雛形の更新を教材 repo に差分で取り込む手順書（版 1）。取り込む範囲・衝突の直し方・教材テスト・保存済みの履歴の理由の見方を固定する（TASK-785 1/2） |
+| `docs/template-update-procedure.md` | 雛形の更新を教材 repo に差分で取り込む手順書（版 2）。取り込む範囲・衝突の直し方・教材テスト（語彙の版の一致の検査が働く条件を含む）・保存済みの履歴の理由の見方を固定する（TASK-785） |
 | `docs/upstream-bump-procedure.md` | 参照元の版を上げる手順書（版 1）。洗い出し・教材テスト・公開前の人の確認と記録・AI の生成物を無検証で公開しないことを固定する（TASK-182 2/2） |
 | `docs/history-build-procedure.md` | 履歴の保存とビルドの手順書（版 1）。挙動を変えたらエンジンの版を上げる運用・版ごとに残す組・別の版のビルドと確かめ方・記録の様式（TASK-183 1/2） |
 | `docs/extension-point-procedure.md` | 拡張点の追加の手続きの文書（版 1）。汎用であることの説明・語彙の文書の固定・診断コードの追加・公開の一覧への追記・既存の教材パックが同じ IR になることの確認を固定する。実行時の登録の仕組みは作らない（D-53）。形の検査は `crates/pack/tests/extension_point_procedure_doc.rs` |
@@ -315,8 +315,8 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-check-fork-ci` | `scripts/test-check-fork-ci.sh` | fork CI 検査自体の回帰テスト |
 | `make check-template-layout` | `scripts/check-template-layout.sh` | 雛形（`template-workshop/`）が構成の定義（[docs/template-layout.md](./docs/template-layout.md) 版 2）に適合することを検査する（ディレクトリ・`ENGINE_REV` の形・ビルド・テストと配信のジョブの分離・runner。項目の判定は `check-fork-ci` に任せる。道具の版の一覧は `check-toolchain`、雛形の外への参照は `check-testdata` に任せる。成果物の形は `--dist` で、`make test-build-web` が実ビルドに流す。`ruby`・`python3`・`jq` が必要） |
 | `make test-check-template-layout` | `scripts/test-check-template-layout.sh` | 雛形の構成の検査自体の回帰テスト（崩した写し） |
-| `make check-template-engine` | `scripts/check-template-engine.sh` | 雛形の `ENGINE_REV` の commit のエンジンで `fandhe-pack` をビルドし、雛形の教材パックに `validate`・`test` を流す。`packs/` は `examples/` を除いた雛形の写しを兄弟の無い一時ディレクトリに置いて流し、雛形の外に頼るパックを落とす（#1193。差し替えの手順は [docs/template-layout.md](./docs/template-layout.md) の 3.1 節。遅く、CI・フックには入れない。`cargo`・`jq`・`git` が必要） |
-| `make test-check-template-engine` | `scripts/test-check-template-engine.sh` | 上の検査がビルドの前に止まる拒否（`ENGINE_REV` が無い・形が崩れた・エンジンのソースを含む・commit が手元に無い・教材パックが無い）と、偽の `cargo` で `packs/` が写しで流れること・不合格が 1 になることの回帰テスト（ビルドなし） |
+| `make check-template-engine` | `scripts/check-template-engine.sh` | 雛形の `ENGINE_REV` の commit のエンジンで `fandhe-pack` をビルドし、雛形の教材パックに `validate`・`test` を流し（不合格では診断の行を出す）、`pack.vocab` の宣言があることを確かめる（無いと語彙の版の一致の検査が働かない。TMPL-16）。`packs/` は `examples/` を除いた雛形の写しを兄弟の無い一時ディレクトリに置いて流し、雛形の外に頼るパックを落とす（#1193。差し替えの手順は [docs/template-layout.md](./docs/template-layout.md) の 3.1 節。遅く、CI・フックには入れない。`cargo`・`jq`・`git` が必要） |
+| `make test-check-template-engine` | `scripts/test-check-template-engine.sh` | 上の検査がビルドの前に止まる拒否（`ENGINE_REV` が無い・形が崩れた・エンジンのソースを含む・commit が手元に無い・教材パックが無い）と、偽の `cargo` で `packs/` が写しで流れること・不合格が 1 になり診断の行が出ること・`pack.vocab` の無いパックが 1 になることの回帰テスト（ビルドなし） |
 | `make build-template` | `scripts/build-template.sh` | 雛形の `ENGINE_REV` の commit のエンジンで `packs/` の教材パックを `compile` し、サブパスの下に置ける成果物（ページ・WASM・CSS・教材 IR）を `dist/template-web` に出す（`--out <dir>` で出し先を変える。成果物の形は [docs/template-layout.md](./docs/template-layout.md) の 5 節。遅く、CI・フックには入れない） |
 | `make test-build-template` | `scripts/test-build-template.sh` | 上のビルドがビルドの前に止まる拒否（構成の違反・commit が手元に無い・教材パックが 0 個か 2 個）の回帰テスト（ビルドなし） |
 | `make test-template-subpath` | `scripts/test-template-subpath.sh` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、直接リンク（`?start=`）で章の開始点へ入れることのブラウザ試験（遅く、ブラウザを要し、CI・フックには入れない） |

@@ -96,7 +96,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── docs/architecture.md      # 実装 repo の構成設計（crate の境界・依存の向き・型の置き場。版つきの契約）
 ├── docs/vocabulary/          # 語彙の文書（vocabulary.md が固定の契約、README.md が作成者向けの索引）
 ├── docs/l2-update-procedure.md # L2 の配布物の更新手順（site/ の差し替え 1 操作・引き継ぐもの・検査・限界。版 2。TASK-116・#1932）
-├── docs/template-update-procedure.md # 雛形の更新を教材 repo に差分で取り込む手順書（取り込む範囲・衝突・教材テスト・履歴の理由の見方。版 1。手順の本体は test-template-update.sh が流す。TASK-785 1/2）
+├── docs/template-update-procedure.md # 雛形の更新を教材 repo に差分で取り込む手順書（取り込む範囲・衝突・教材テスト・履歴の理由の見方。版 2。手順の本体は test-template-update.sh が流す。TASK-785）
 ├── docs/upstream-bump-procedure.md # 参照元の版を上げる手順書（洗い出し・教材テスト・公開前の人の確認と記録・生成物を無検証で公開しない。版 1。TASK-182 2/2）
 ├── docs/history-build-procedure.md # 履歴の保存とビルドの手順書（エンジンの版を上げる運用・残す組・別の版のビルドと確かめ方・記録の様式。版 1。TASK-183 1/2）
 ├── docs/extension-point-procedure.md # 拡張点の追加の手続き（固定→実装→公開・診断コード・IR の同一の確認。版 1。TASK-189）
@@ -193,7 +193,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-fork-ci` | fork CI 検査自体の回帰テスト |
 | `make check-template-layout` | 雛形（`template-workshop/`）が構成の定義（`docs/template-layout.md` 版 2）に適合することの検査（ディレクトリ・`ENGINE_REV` の形・ジョブの分離・runner は `check-fork-ci`、道具の版の一覧は `check-toolchain.sh --template`、雛形の外への参照は `check-testdata-refs.sh --template` に任せる。成果物の形は `--dist` で `make test-build-web` が流す。CI の `check` が流す。#1186） |
 | `make test-check-template-layout` | 上の検査自体の回帰テスト（崩した写し。CI の `check` が流す） |
-| `make check-template-engine` | 雛形の `ENGINE_REV` の commit を手元の git から取り出して `fandhe-pack` をビルドし、雛形の教材パック（`packs/*/`・`examples/*/`）に `validate`・`test` を流す。`packs/` は兄弟の無い一時ディレクトリの写しで流す（#1193。差し替えの手順は `docs/template-layout.md` の 3.1 節。遅く、CI・フックには入れない。#1196） |
+| `make check-template-engine` | 雛形の `ENGINE_REV` の commit を手元の git から取り出して `fandhe-pack` をビルドし、雛形の教材パック（`packs/*/`・`examples/*/`）に `validate`・`test` を流し、`pack.vocab` の宣言があることを確かめる（R4。無いと語彙の版の一致の検査が働かない。TMPL-16）。`packs/` は兄弟の無い一時ディレクトリの写しで流す（#1193。差し替えの手順は `docs/template-layout.md` の 3.1 節。遅く、CI・フックには入れない。#1196） |
 | `make test-check-template-engine` | 上の検査がビルドの前に止まる拒否（L1・D1・L3・R1・R2）の回帰テスト（ビルドなし。CI の `check` が流す） |
 | `make build-template` | 雛形の `ENGINE_REV` の commit のエンジンで `packs/` の教材パック（ちょうど 1 つ）を `validate`・`compile` し、その commit の `tools/build-web.sh`（配信する設定）で教材 IR を同梱した、サブパスの下に置ける成果物を `dist/template-web` に出す（`--out` で変更。最後に `check-template-layout --dist`。遅く、CI・フックには入れない。#1190） |
 | `make test-build-template` | 上のビルドがビルドの前に止まる拒否（L1・R1・R2 の 0 個と 2 個・誤用）の回帰テスト（ビルドなし。CI の `check` が流す） |

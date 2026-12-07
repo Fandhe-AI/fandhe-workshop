@@ -1,4 +1,4 @@
-ceb4e094edf962100ee4c3a620ba5f31eb25bba5cf9075e9ba8631ec87bedac4  README.md
+d65459db7960a45381825108fe9ad03b6afab892f001be1a6264778ec34489df  README.md
 71037142e1431b66547081f9bf607c70811517f594590ea316555a93a2b2c2cb  choice-only-pack/chapters/c-pick/chapter.yaml
 7e11d7c3db7c52dd51920046b998ae2df880e022aded48778bc544bd8577f420  choice-only-pack/chapters/c-pick/st-pick.md
 850040d303b9c5c32e650fd21a7d534eb405a7562be5316263588e3119db79a9  choice-only-pack/fixtures/note.md
@@ -8,4 +8,4 @@ e6d5d251287eff934668bd0b68d5036300bd31f981d99f3195f905eed75c4e20  minimal-pack/c
 7fc0acf52c06c35fb89a78d85a5d7e66c10b1fe09f3f563c5d581c3a4687ebad  minimal-pack/chapters/c-mini/st-hello.md
 07f7917d46de64b82913c1cb7b093470dbf244ee199b17dea6e4219245cfd51a  minimal-pack/fixtures/item.txt
 1ba8ddcfded52590831ed02762ae20fbf3f91a7d6cdb7f802977d041625335ed  minimal-pack/tests/playthrough.yaml
-7662e88e586c92de734821e4799d9693b4ff60c7df7a05e1d89abbfc29dcf79c  minimal-pack/workshop.yaml
+6e07d7b11ee673fc0a126d5bf504c7bd486d599d2da70a0bb64f9558df94e7fb  minimal-pack/workshop.yaml
