@@ -22,6 +22,7 @@
 | `rust` | `stable` | `rust-toolchain.toml` の `channel` | 版は固定しない（第 1 節） |
 | `rust-target` | `wasm32-unknown-unknown` | `rust-toolchain.toml` の `targets` | 画面を WASM にビルドする |
 | `wasm-bindgen` | `0.2.128` | `cargo install wasm-bindgen-cli --version 0.2.128 --locked` | エンジンの `Cargo.lock` の `wasm-bindgen` と同じ版にする。違うと生成が失敗する |
+| `jq` | `>=1.7` | 導入する jq の版 | エンジンの `tools/build-web.sh` が使う。版は固定しない（エンジンの `docs/toolchain.md` の第 3 節と同じ）。1.7 で確かめた |
 | `node` | `>=24 <25` | 導入する Node の版 | ブラウザの試験で使う |
 | `playwright` | `1.63.0` | 導入する Playwright の版（exact） | ブラウザの試験で使う |
 | `chromium` | `153.0.8010.12` | `playwright` の版で決まる（`npx playwright install chromium`） | 試験はこの Chromium で流す |

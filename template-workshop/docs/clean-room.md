@@ -71,7 +71,7 @@
 | Chromium | 153.0.8010.12（Playwright 1.63.0 の版） |
 | git | 2.47.3（イメージの版） |
 
-- `jq` は [`toolchain.md`](./toolchain.md) の表にありませんが、エンジンの `tools/build-web.sh` が使います。
+- `jq` は [`toolchain.md`](./toolchain.md) の表のとおり、エンジンの `tools/build-web.sh` が使います。
   公開の Rust のイメージには入っていないため、導入が要ります
 
 ## 3. 手順
