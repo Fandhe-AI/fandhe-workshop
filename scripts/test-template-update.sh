@@ -7,6 +7,9 @@
 #      差分は取り込まれず、作者の変更が残り、結果が雛形の構成の検査に通る
 #   B: 作者と雛形が同じ行を変えると失敗し、ENGINE_REV が書き替わらない
 #   C: ENGINE_REV の commit がエンジン repo に無いと失敗し、何も変わらない
+#   D: 取り込む差分が 0 件（エンジンだけの更新）でも通り、ENGINE_REV が新しい版になる
+#   E: 2 回目の更新で、作者が変えたファイルの同じ行を雛形が変えると、衝突の印が残る（1 回目の取り込みで書かれた
+#      雛形の blob を持たない clone でも 3 方向で当たる）
 # 限界: fandhe-pack のビルドを伴う教材テスト（文書の 6 節）は流さない（make check-template-engine に任せる）。
 # 終了コード: 0 = 全件期待どおり / 1 = 期待と違う件がある
 set -euo pipefail
@@ -70,6 +73,15 @@ git -C "${E}" add -A
 git -C "${E}" commit -qm new
 NEW="$(git -C "${E}" rev-parse HEAD)"
 
+# エンジンだけの更新（取り込まない場所だけが変わる）と、その後の README の末尾の変更
+echo "engine v3" >"${E}/crates/lib.rs"
+echo "# template v3" >>"${TW}/packs/minimal-pack/workshop.yaml"
+git -C "${E}" commit -qam engine-only
+ENGINE_ONLY="$(git -C "${E}" rev-parse HEAD)"
+echo "template tail" >>"${TW}/README.md"
+git -C "${E}" commit -qam tail
+TAIL="$(git -C "${E}" rev-parse HEAD)"
+
 # fresh <名前>: 旧い版から複製した教材 repo を作り、作者の変更（README の末尾・教材パックの名前替え）をコミットする
 M=""
 fresh() {
@@ -86,10 +98,10 @@ fresh() {
   git -C "${M}" commit -qam "author changes"
 }
 
-# run_steps: 文書の手順を教材 repo の直下で流す。終了コードを返す
+# run_steps [取り込む先]: 文書の手順を教材 repo の直下で流す（既定の取り込む先は NEW）。終了コードを返す
 run_steps() {
-  local rc=0
-  (cd "${M}" && ENGINE_DIR="${E}" NEW="${NEW}" bash -euo pipefail -c "${STEPS}") >"${WORK}/out" 2>&1 || rc=$?
+  local rc=0 to="${1:-${NEW}}"
+  (cd "${M}" && ENGINE_DIR="${E}" NEW="${to}" bash -euo pipefail -c "${STEPS}") >"${WORK}/out" 2>&1 || rc=$?
   return "${rc}"
 }
 
@@ -141,6 +153,29 @@ printf '%040d\n' 2 >"${M}/ENGINE_REV"
 git -C "${M}" commit -qam "unknown engine commit"
 if run_steps; then ng "C: an unknown ENGINE_REV fails the procedure"; else ok "C: an unknown ENGINE_REV fails the procedure"; fi
 check "C: the work tree is unchanged" clean_tree
+
+# update_to <取り込む先>: 手順を流して 1 つのコミットにする（2 回目の更新の前置き）
+update_to() {
+  run_steps "$1" && git -C "${M}" commit -qm "update the template"
+}
+
+# D: 取り込む差分が 0 件でも止まらず、ENGINE_REV だけが変わる
+fresh d
+update_to "${NEW}" || ng "D: the first update ($(cat "${WORK}/out"))"
+if run_steps "${ENGINE_ONLY}"; then ok "D: an empty diff succeeds"; else ng "D: an empty diff succeeds ($(cat "${WORK}/out"))"; fi
+check "D: ENGINE_REV is the new commit" rev_is "${ENGINE_ONLY}"
+check "D: only ENGINE_REV is staged" [ "$(git -C "${M}" diff --cached --name-only)" = "ENGINE_REV" ]
+
+# E: 1 回目の更新で作者の README は雛形の版のどれとも違う。2 回目に雛形が同じ末尾を変えると衝突の印が残る。
+# 1 回目の git apply が書いた雛形の blob はどのコミットからも辿れないため、別の clone（CI・共同の作者）には無い
+fresh e0
+update_to "${NEW}" || ng "E: the first update ($(cat "${WORK}/out"))"
+git clone -q "file://${M}" "${WORK}/e"
+M="${WORK}/e"
+if run_steps "${TAIL}"; then ng "E: a conflict fails the procedure"; else ok "E: a conflict fails the procedure"; fi
+check "E: ENGINE_REV stays the first update" rev_is "${NEW}"
+check "E: the conflict is left for the author" grep -qF "<<<<<<<" "${M}/README.md"
+check "E: the template's line is in the conflict" has_line "${M}/README.md" "template tail"
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} case(s) failed" >&2

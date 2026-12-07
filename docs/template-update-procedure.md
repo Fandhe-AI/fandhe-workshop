@@ -59,7 +59,10 @@ git -C "$ENGINE_DIR" diff --binary --relative=template-workshop "$OLD" "$NEW" --
   ':(exclude)template-workshop/ENGINE_REV' \
   ':(exclude)template-workshop/packs' \
   ':(exclude)template-workshop/examples' >"$PATCH"
-git apply --3way "$PATCH"
+printf '%s\n' "$OLD:template-workshop" | git -C "$ENGINE_DIR" pack-objects --revs --stdout -q | git unpack-objects -q
+if [ -s "$PATCH" ]; then
+  git apply --3way "$PATCH"
+fi
 rm -f "$PATCH"
 printf '%s\n' "$NEW" >ENGINE_REV
 git add ENGINE_REV
@@ -67,6 +70,10 @@ git add ENGINE_REV
 <!-- template-update:end -->
 
 - `set -e` の下で流す（回帰テストは `bash -euo pipefail` で流す）。どれかが失敗すると、`ENGINE_REV` は書き替わらない
+- `pack-objects` と `unpack-objects` の行は、`OLD` の雛形のファイルの中身（blob）を教材 repo に写す。
+  `git apply --3way` は、差分が元にした中身を適用先の repo から探す。前の取り込みの後に作者が変えたファイルでは、
+  その中身が教材 repo のどのコミットにも無く（特に別の clone では）、写さないと 3 方向で当てられず衝突の印も残らない
+- 取り込む差分が 0 件（エンジンだけの更新など）のときは、適用を飛ばして `ENGINE_REV` だけを書き替える
 - `git apply --3way` は、作者が変えた行と雛形が変えた行が重ならなければ、両方の変更を残して取り込む。重なると
   衝突の印を残して失敗する（5 節）
 - 取り込んだ結果は index に載る。`git diff --cached` で見直し、6 節の教材テストを通してから 1 つのコミットにする
