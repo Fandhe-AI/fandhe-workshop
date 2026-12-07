@@ -83,7 +83,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── ai-review.yml         # codex・antigravity ほかによる PR 自動レビュー（ai-review-multi.yml を呼ぶ）
 │   └── update-external.yml   # スキル・submodule の日次追従 PR
 ├── .claude/
-│   ├── agents/<category>/    # Sub-agents（research / implement / testing / quality / docs。specialists は designer-* 6 件の相談役で、`init-claude-specialist` が生成する）
+│   ├── agents/<category>/    # Sub-agents（research / implement / testing / quality / docs。specialists は designer-* 6 件の相談役で、上流の `init-claude-specialist` で生成した）
 │   ├── rules/                # ルール（一部は paths で読み込み条件を限定）
 │   ├── settings.json         # 共有設定（SessionStart hook）
 │   ├── skills/               # .agents/skills/ への symlink
@@ -302,7 +302,7 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 ## Specialist Agents
 
 デザイン系のスペシャリスト skill（「スペシャリストスキル」節）を 1 agent 1 skill で包んだ相談役。定義は
-`.claude/agents/specialists/<name>.md` で、`init-claude-specialist` が生成する（再生成の手順は同スキル）。起動時に
+`.claude/agents/specialists/<name>.md` で、上流の `init-claude-specialist`（「スペシャリストスキル」節）で生成した。起動時に
 frontmatter の `skills` で対応 skill の本文を読み込み、専門領域の質問・相談に答える。`tools` は
 `Read`・`Glob`・`Grep`・`WebFetch`・`WebSearch` だけで、編集はしない。main が直接答えず委譲する規約は
 `.claude/rules/specialist-delegation.md`。
@@ -365,7 +365,7 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 `rust`・`fandhe-frontend`・`playwright`・`make`・`lefthook`・`github-docs`・`editorconfig`・`commitlint`・
 `anthropic-claude-code`・`openai-codex`
 
-### スペシャリストスキル（`Fandhe-AI/agent-specialist-skills`・7 件）
+### スペシャリストスキル（`Fandhe-AI/agent-specialist-skills`・6 件）
 
 画面の使い勝手と見た目の見直し（#2277）に使う、デザイン系の相談役。物理製品・ロゴ・グラフ・WebGL・管理画面・
 各社のデザインシステム向けの `designer-*` は、この教材の画面に当たらないため入れていない。
@@ -375,9 +375,10 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 `computedHash` と一致したときだけ `.agents/skills/` に置く。流す前の `.claude/skills/designer-*` は切れた symlink
 になり、対応する sub-agent（「Specialist Agents」）も skill を読み込めない。
 
-7 件目の `init-claude-specialist` は小さいため repo に入れている（追跡する）。導入済みの `designer-*` から
-`.claude/agents/specialists/` の sub-agent と `.claude/rules/specialist-delegation.md` を生成・更新する。
-実行は `designer-*` の実体を置いた後（`make install-skills` の後）に行う（検出が `.claude/skills/` の `SKILL.md` を読むため）。
+相談役（`.claude/agents/specialists/`）と `.claude/rules/specialist-delegation.md` は、上流の
+`init-claude-specialist`（agent-specialist-skills の `a911e1a`）で生成した。生成に一度使うだけなので repo には入れていない。
+入れる `designer-*` を変えて作り直すときは、`make install-skills` の後に上流を固定した commit で一時的に取り込んで流し、
+取り込んだものは commit しない。
 
 | 観点 | スキル |
 | --- | --- |

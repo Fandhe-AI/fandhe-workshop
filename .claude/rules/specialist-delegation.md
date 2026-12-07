@@ -21,7 +21,7 @@ description: >
 | `designer-ux-writing` | sonnet | low | `designer-ux-writing` | 画面の文言・マイクロコピー・エラーメッセージ・用語の統一・やさしい日本語 |
 | `designer-accessibility` | sonnet | low | `designer-accessibility` | WCAG 2.2 の監査・キーボード操作・スクリーンリーダー・ARIA |
 
-この表は `init-claude-specialist` が `.claude/agents/specialists/` の生成結果から埋める。手で足し引きせず、
+この表は上流の `init-claude-specialist` が `.claude/agents/specialists/` の生成結果から埋めたもの。手で足し引きせず、
 再実行した結果と食い違わないようにする。`CLAUDE.md` の「Specialist Agents」の表と同じ内容に保つ。
 
 ## 前提
