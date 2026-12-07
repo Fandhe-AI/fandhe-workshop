@@ -5,6 +5,15 @@
 //! `test` で落ちる、手引きに写した出力が実際と違う、のいずれも資料として壊れているため、CI（`rust-test`）で守る。
 //! 試験は fail-closed にする（試験 0 件・転記 0 件・許可リストの外の印は失敗）。文書から取り出した文字列は
 //! シェルに渡さず、引数として 1 つずつ渡す。
+//!
+//! 末尾の `tmpl3_` の試験は、雛形（`template-workshop/`）の最小の教材パックを守る（TASK-770、TMPL-3）。
+//! 判定の範囲: 雛形を一時ディレクトリへ複製した直後（`examples/` を除く。エンジンは雛形に無い）の `packs/*/` に、
+//! この commit の `fandhe-pack` で `validate` が診断 0 件・`test` が全件合格すること。雛形の `packs/` の教材パックが
+//! `docs/examples/` の同名の例とファイルの組・バイト単位で一致すること（ずれを検出することも確かめる）。
+//! 限界・範囲外: `ENGINE_REV` の版のエンジンで通ることは `make check-template-engine`、雛形の構成（エンジンのソース・
+//! リンクが無いこと）は `make check-template-layout` が見る。雛形の CI からの呼び出しは #1197 の範囲。
+
+mod common;
 
 #[path = "common/sha256.rs"]
 mod sha256;
@@ -39,15 +48,20 @@ fn stdout(o: &Output) -> String {
     String::from_utf8(o.stdout.clone()).expect("utf-8 stdout")
 }
 
+/// `validate` が診断 0 件・終了コード 0 で、出力が `OK:` の 1 行だけであることを確かめる。
+fn assert_validates(name: &str, pack: &str) {
+    let o = run(&["validate", pack]);
+    assert_eq!(o.status.code(), Some(0), "{name}: exit code");
+    assert!(o.stderr.is_empty(), "{name}: stderr must be empty");
+    let out = stdout(&o);
+    assert_eq!(out.lines().count(), 1, "{name}: exactly one line: {out}");
+    assert!(out.starts_with("OK: 診断 0 件（"), "{name}: {out}");
+}
+
 #[test]
 fn author12_examples_validate_with_zero_diagnostics() {
     for name in PACKS {
-        let o = run(&["validate", &pack_arg(name)]);
-        assert_eq!(o.status.code(), Some(0), "{name}: exit code");
-        assert!(o.stderr.is_empty(), "{name}: stderr must be empty");
-        let out = stdout(&o);
-        assert_eq!(out.lines().count(), 1, "{name}: exactly one line: {out}");
-        assert!(out.starts_with("OK: 診断 0 件（"), "{name}: {out}");
+        assert_validates(name, &pack_arg(name));
     }
 }
 
@@ -66,29 +80,34 @@ fn ratio(out: &str, label: &str) -> (u32, u32) {
     )
 }
 
+/// `test` が終了コード 0 で、模範解答の完走（1 件以上）と誤入力の分類が全件合格であることを確かめる。
+fn assert_passes_test(name: &str, pack: &str) {
+    let o = run(&["test", pack]);
+    let out = stdout(&o);
+    assert_eq!(o.status.code(), Some(0), "{name}: exit code: {out}");
+    assert!(o.stderr.is_empty(), "{name}: stderr must be empty");
+    assert!(
+        !out.lines().any(|l| l.starts_with("FAIL ")),
+        "{name}: FAIL line: {out}"
+    );
+    assert!(
+        !out.lines().any(|l| l.contains("E-")),
+        "{name}: diagnostic line: {out}"
+    );
+    let (done, total) = ratio(&out, "模範解答:");
+    assert!(
+        total >= 1,
+        "{name}: no playthrough ran (0 tests are not a pass)"
+    );
+    assert_eq!(done, total, "{name}: playthroughs");
+    let (ok, all) = ratio(&out, "誤入力:");
+    assert_eq!(ok, all, "{name}: error inputs");
+}
+
 #[test]
 fn author12_examples_pass_test() {
     for name in PACKS {
-        let o = run(&["test", &pack_arg(name)]);
-        let out = stdout(&o);
-        assert_eq!(o.status.code(), Some(0), "{name}: exit code: {out}");
-        assert!(o.stderr.is_empty(), "{name}: stderr must be empty");
-        assert!(
-            !out.lines().any(|l| l.starts_with("FAIL ")),
-            "{name}: FAIL line: {out}"
-        );
-        assert!(
-            !out.lines().any(|l| l.contains("E-")),
-            "{name}: diagnostic line: {out}"
-        );
-        let (done, total) = ratio(&out, "模範解答:");
-        assert!(
-            total >= 1,
-            "{name}: no playthrough ran (0 tests are not a pass)"
-        );
-        assert_eq!(done, total, "{name}: playthroughs");
-        let (ok, all) = ratio(&out, "誤入力:");
-        assert_eq!(ok, all, "{name}: error inputs");
+        assert_passes_test(name, &pack_arg(name));
     }
 }
 
@@ -277,5 +296,122 @@ fn author12_cli_guide_transcripts_match() {
     for (cmd, name, body) in all {
         let o = run(&[&cmd, &pack_arg(&name)]);
         assert_eq!(stdout(&o), body, "{cmd} {name}");
+    }
+}
+
+fn template_dir() -> PathBuf {
+    docs_dir().join("../template-workshop")
+}
+
+/// 雛形の `packs/` に置く教材パック。どれも `docs/examples/` の同名の例の写しである。
+const TEMPLATE_PACKS: [&str; 1] = ["minimal-pack"];
+
+/// 2 つのディレクトリの間で、片方にしか無いファイルと中身の違うファイルの相対パスを返す（空なら一致）。
+fn tree_mismatches(a: &Path, b: &Path) -> Vec<String> {
+    let (mut fa, mut fb) = (BTreeSet::new(), BTreeSet::new());
+    collect_files(a, a, &mut fa);
+    collect_files(b, b, &mut fb);
+    let mut out = Vec::new();
+    for rel in fa.union(&fb) {
+        let same = fa.contains(rel)
+            && fb.contains(rel)
+            && std::fs::read(a.join(rel)).expect("read")
+                == std::fs::read(b.join(rel)).expect("read");
+        if !same {
+            out.push(rel.clone());
+        }
+    }
+    out
+}
+
+/// ディレクトリ直下の項目の名前を返す。
+fn entries(dir: &Path) -> BTreeSet<String> {
+    std::fs::read_dir(dir)
+        .expect("read dir")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn tmpl3_template_packs_match_examples() {
+    let packs = template_dir().join("packs");
+    let want: BTreeSet<String> = TEMPLATE_PACKS.iter().map(|s| s.to_string()).collect();
+    assert_eq!(
+        entries(&packs),
+        want,
+        "template packs/ must hold only the copied examples"
+    );
+    for name in TEMPLATE_PACKS {
+        let got = tree_mismatches(&packs.join(name), &examples_dir().join(name));
+        assert!(
+            got.is_empty(),
+            "{name}: differs from docs/examples: {got:?}"
+        );
+    }
+}
+
+/// ずれの対照: 写しに加える変更と、検出されるはずの相対パスの組。
+type Drift = (&'static str, fn(&Path));
+
+#[test]
+fn tmpl3_pack_drift_is_detected() {
+    let src = examples_dir().join("minimal-pack");
+    let edits: [Drift; 3] = [
+        ("chapters/c-mini/chapter.yaml", |d| {
+            let p = d.join("chapters/c-mini/chapter.yaml");
+            let mut b = std::fs::read(&p).expect("read");
+            b.push(b'\n');
+            std::fs::write(p, b).expect("write");
+        }),
+        ("fixtures/item.txt", |d| {
+            std::fs::remove_file(d.join("fixtures/item.txt")).expect("remove");
+        }),
+        ("extra.md", |d| {
+            std::fs::write(d.join("extra.md"), "x\n").expect("write")
+        }),
+    ];
+    for (rel, edit) in edits {
+        let t = common::Tmp::new("tmpl3-drift");
+        common::copy_dir(&src, &t.0);
+        assert!(
+            tree_mismatches(&t.0, &src).is_empty(),
+            "a plain copy must match"
+        );
+        edit(&t.0);
+        assert_eq!(
+            tree_mismatches(&t.0, &src),
+            [rel],
+            "{rel}: drift must be reported"
+        );
+    }
+}
+
+#[test]
+fn tmpl3_copied_template_validates_and_tests() {
+    // 作成者が雛形を複製する場面を写す。examples/ はエンジン repo の中だけのもので、複製する対象に含めない。
+    let t = common::Tmp::new("tmpl3-copy");
+    for name in entries(&template_dir()) {
+        if name == "examples" {
+            continue;
+        }
+        let (src, dst) = (template_dir().join(&name), t.0.join(&name));
+        if src.is_dir() {
+            common::copy_dir(&src, &dst);
+        } else {
+            std::fs::copy(&src, &dst).expect("copy");
+        }
+    }
+    let packs: Vec<String> = entries(&t.0.join("packs"))
+        .into_iter()
+        .filter(|n| t.0.join("packs").join(n).join("workshop.yaml").is_file())
+        .collect();
+    assert_eq!(
+        packs, TEMPLATE_PACKS,
+        "packs with workshop.yaml (0 packs are not a pass)"
+    );
+    for name in &packs {
+        let p = t.0.join("packs").join(name).to_string_lossy().into_owned();
+        assert_validates(name, &p);
+        assert_passes_test(name, &p);
     }
 }
