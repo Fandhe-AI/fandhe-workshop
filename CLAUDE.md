@@ -22,7 +22,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── README.md                 # 人向けの説明（構成・セットアップ・コマンド・CI・MCP）
 ├── Cargo.toml / Cargo.lock   # Cargo ワークスペース（仮想 manifest）と固定した依存の版
 ├── crates/                   # contract / core / pack / web の 4 crate（pack は compile・compare・metrics・vocab・validate まで実装済み）
-├── template-workshop/        # 雛形の置き場（ライセンス表記と、第 2 教材の例 examples/review-request/ の要件の記録と、第 3 教材の例 examples/task-breakdown/ のビュー確認の記録・確認用パックと本体の教材パック（8 Step。TASK-763）と、packs/minimal-pack/（docs/examples/minimal-pack/ の写し。TASK-770）。LIC-2・TASK-130・TASK-742。構成の定義は docs/template-layout.md。TASK-769）
+├── template-workshop/        # 雛形の置き場（ライセンス表記と、第 2 教材の例 examples/review-request/ の要件の記録と、第 3 教材の例 examples/task-breakdown/ のビュー確認の記録・確認用パックと本体の教材パック（8 Step。TASK-763）と、packs/minimal-pack/（docs/examples/minimal-pack/ の写し。TASK-770）と、雛形に教材を足す試験の教材 examples/meeting-notes/（3 Step。#1188）。LIC-2・TASK-130・TASK-742。構成の定義は docs/template-layout.md。TASK-769）
 ├── testdata/                 # 試験データ（spec repo の写し。出所は testdata/README.md。整形ツールの対象外）
 ├── rust-toolchain.toml       # Rust の channel（stable に追従。版は固定しない）・component・wasm32 ターゲット
 ├── package.json / package-lock.json / .npmrc  # Node・Playwright の版の固定（ブラウザ試験用）
@@ -60,6 +60,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── build-pack-release.sh # fandhe-pack の配布用の実行ファイルのビルド・アーキテクチャの検査・動的リンク先の検査（macOS は libSystem だけ）・Rust の無い PATH での煙試験（validate・test・preview）・梱包・展開した配布物での validate・test・sha256（回帰テストは test-build-pack-release.sh。TASK-415・TASK-416）
 │   ├── check-fork-ci.sh      # fork が secret 無しで CI を通せる構成か（A〜C）と教材 repo の ENGINE_REV の正準の形（D。指定時のみ）をパーサ復号で検査（回帰テストは test-check-fork-ci.sh。ruby・jq・cargo が必要）
 │   ├── check-template-layout.sh # 雛形が構成の定義（docs/template-layout.md）に適合することの検査（判定の多くは check-fork-ci に任せる。回帰テストは test-check-template-layout.sh。#1186）
+│   ├── test-template-add-pack.sh # 雛形の写しの packs/ に教材を足して validate・test し、エンジンの差分 0 行を確かめる（遅い。#1188）
 │   ├── test-template-update.sh # 雛形の更新手順（docs/template-update-procedure.md の 4 節）を見本の教材 repo で流す回帰テスト（#1207）
 │   ├── check-template-engine.sh # 雛形の ENGINE_REV のエンジンで雛形の教材パックをビルド・教材テストする（遅い。回帰テストは test-check-template-engine.sh。#1196）
 │   ├── build-template.sh     # 雛形の ENGINE_REV のエンジンでサブパスの下に置ける成果物を出す（遅い。共有は lib-template-engine.sh。回帰テストは test-build-template.sh、サブパスの試験は test-template-subpath.sh。#1190）
@@ -197,6 +198,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make build-template` | 雛形の `ENGINE_REV` の commit のエンジンで `packs/` の教材パック（ちょうど 1 つ）を `validate`・`compile` し、その commit の `tools/build-web.sh`（配信する設定）で教材 IR を同梱した、サブパスの下に置ける成果物を `dist/template-web` に出す（`--out` で変更。最後に `check-template-layout --dist`。遅く、CI・フックには入れない。#1190） |
 | `make test-build-template` | 上のビルドがビルドの前に止まる拒否（L1・R1・R2 の 0 個と 2 個・誤用）の回帰テスト（ビルドなし。CI の `check` が流す） |
 | `make test-template-subpath` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、エラー・外部通信が 0 件で、IR の開始点すべての直接リンク（`?start=`）が開始点の Step の題・入力待ちの状態・位置で開き WASM が読まれるブラウザ試験（ルート絶対の参照と、開始点を足した写しの負の対照つき。遅く、CI・フックには入れない。#1190・#1191） |
+| `make test-template-add-pack` | 雛形の写し（兄弟の無い一時ディレクトリ）の `packs/` に教材 `template-workshop/examples/meeting-notes` を足し、`ENGINE_REV` のエンジンで `validate`・`test` を流し（`check-template-engine.sh`）、教材の追加の窓でエンジンの crate の差分が 0 行であることを確かめる（`check-engine-zero-diff.sh`。遅く、CI・フックには入れない。#1188） |
 | `make test-template-update` | 雛形の更新手順（`docs/template-update-procedure.md` の 4 節）を文書から取り出し、旧い版の雛形から作った見本の教材 repo で流す回帰テスト（取り込み・衝突・未取得の commit。ビルドなし。CI の `check` が流す。#1207） |
 | `make build-web` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定） |
 | `make test-build-web` | `build-web` の受入基準（配信物に試験用の口が無い・compile した IR が配信する設定の `ir/main.json` に入る等）を実ビルドで検査する。CI の `browser-test` が流す |
