@@ -75,7 +75,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── release.yml           # 作成者向けの実行ファイル（fandhe-pack）のビルド（workflow_dispatch のみ・macos-latest・Apple シリコン・artifact に残す・fork では skip・Release は作らず人が承認の後に手で作る。TASK-415 1/2・2/2）
 │   ├── deploy.yml            # 配信の骨格（workflow_dispatch のみ・permissions {}・fork では skip・未実装で失敗。TASK-121 で実装）
 │   ├── main-red-notify.yml   # main の CI が赤になったら Issue で知らせ、緑に戻ったら close（workflow_run のみ・permissions {}・ジョブは actions/contents read と issues write・fork では skip・PR の必須チェックに入れない）
-│   ├── ai-review.yml         # codex による PR 自動レビュー
+│   ├── ai-review.yml         # codex・antigravity ほかによる PR 自動レビュー（ai-review-multi.yml を呼ぶ）
 │   └── update-external.yml   # スキル・submodule の日次追従 PR
 ├── .claude/
 │   ├── agents/<category>/    # Sub-agents（research / implement / testing / quality / docs）
@@ -376,7 +376,8 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
   （スキルの更新が届かなくなる）
 - 一時 worktree は `.claude/worktrees/`、ツリーの状態は `_/issue-trees/` に置かれる（どちらも git 管理外）
 - 自動マージ（`autoMerge: true`）は、ruleset `main-protection` が PR HEAD の全チェックを必須にしていることを前提に
-  成立する（`.claude/rules/github-actions.md` の「必須チェック」）。起動時は外部 App のチェックを宣言する
+  成立する（`.claude/rules/github-actions.md` の「必須チェック」）。起動時は外部 App のチェックを宣言する。
+  ai-review の provider 別チェックだけは必須に入れず、`coveredChecks` の宣言も足す（宣言の全文・条件・根拠は同じ節の 1 か所にだけ書く）
 
     ```json
     { "parent": 42, "repo": "Fandhe-AI/fandhe-workshop", "autoMerge": true,
@@ -389,5 +390,5 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 ## main ブランチの保護
 
 - `main` へ直接 push はできない（ruleset `main-protection`）。変更は必ずブランチを切り、PR を経由する
-- マージは squash のみ。必須チェック 28 件の成功と、レビュースレッドの解決が条件（承認数は 0）
+- マージは squash のみ。必須チェック 26 件の成功と、レビュースレッドの解決が条件（承認数は 0）
 - ruleset・リポジトリ設定の内容は `.claude/rules/github-actions.md`、変更手順は `setup-repo-guards` スキル

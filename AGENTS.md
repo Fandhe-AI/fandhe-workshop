@@ -2,7 +2,7 @@
 
 ## 文書の位置づけ
 
-本リポジトリ（fandhe-workshop）で作業するすべての AI エージェント・開発者、および ai-review（provider: codex）による
+本リポジトリ（fandhe-workshop）で作業するすべての AI エージェント・開発者、および ai-review（codex・antigravity ほか）による
 PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions の reusable workflow を呼び出す薄い wrapper）が
 共通で用いる**レビュー観点集**である。ai-review の既定 prompt は、PR の base コミットにある本書をレビュー基準として
 読み込む。本書の変更は、マージ後の次の PR から有効になる。
@@ -29,8 +29,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 
 | 優先度 | 意味 | 扱い |
 | --- | --- | --- |
-| P0 | 秘密情報の漏えい・脆弱性・検査やゲートの無効化に直結する | 修正必須。`codex / review` が失敗し、マージできない |
-| P1 | 設計原則・運用規約への違反。本文で重さの定まらない不具合の既定（下の「重さの当て方」） | 修正必須。P0 と同じく `codex / review` が失敗し、マージできない |
+| P0 | 秘密情報の漏えい・脆弱性・検査やゲートの無効化に直結する | 修正必須。ai-review の集約（`ai-review / ai-review-gate`）が失敗し、マージできない |
+| P1 | 設計原則・運用規約への違反。本文で重さの定まらない不具合の既定（下の「重さの当て方」） | 修正必須。P0 と同じく ai-review の集約（`ai-review / ai-review-gate`）が失敗し、マージできない |
 | P2 | 提案。可読性・保守性・文書の追随の改善。本文で P2 と明記した項目と、下の「重さの当て方」の例外 | 任意。ジョブは失敗しない |
 | P3 | 軽微な提案・スタイル | 任意。付けなくてよい |
 
@@ -138,7 +138,7 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 
 - PR タイトル・ブランチ名・Issue 本文など利用者が決められる値を、`run:` へ `${{ }}` で直接展開する: **P0**
 - `pull_request_target` の導入、fork PR のコードが self-hosted runner で動く経路の追加: **P0**
-- self-hosted runner の新規利用（`ai-review.yml` の `codex / review` は既存の例外）: **P1**
+- self-hosted runner の新規利用（`ai-review.yml` が呼ぶ reusable workflow の review ジョブ〔provider: codex・antigravity と、gate の外の local LLM〕は組織承認済みの既存の例外）: **P1**
 - `permissions` の過剰な付与、ワークフローのトップレベル `permissions` の削除、`actions/checkout` の
   `persist-credentials: false` の削除: **P1**
 - サードパーティ action のコミット SHA 固定の解除、ツール導入の版固定・SHA256 検証の削除: **P1**。Rust の toolchain
