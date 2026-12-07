@@ -50,9 +50,6 @@ export const SECRET_EXCEPTIONS = new Map([
   // スキルの日次更新で内容が変わったら、新しい当たりを同じ手順で確かめ直す。
   ['.agents/skills/create-commit/SKILL.md', '1cccd8dfc8f0f5750a4acee42578c1868882f655f375b18353322ee648700233'],
   ['.agents/skills/implement-issue-tree/runner/lib/worktree.mjs', '9d387012278bb5adc3a0c96e307ed73709153aa47d39bd52cbadc89e74ec8b7d'],
-  ['.agents/skills/implement-issue-tree/tests/base-merge-unit.test.mjs', '3c69a58c4445231a93051608a94de187c65800fd2a038bb75707da9c2989cfa4'],
-  ['.agents/skills/implement-issue-tree/tests/lib/base-merge-suite.mjs', 'c839fa3bae8f9df121ed68d4ef6d5e727060b7f94dc31027d121adc0c4e9195e'],
-  ['.agents/skills/implement-issue-tree/tests/lib/pr-push-suite.mjs', '1436147017db731bdfafe6ac11a3e4e7e537155238b1b6c7ef674f07f32b9406'],
 ]);
 
 class CheckError extends Error {}
