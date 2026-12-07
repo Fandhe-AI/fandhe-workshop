@@ -76,6 +76,13 @@ fresh; rm "${T}/${WF}/deploy.yml"
 expect "deploy.yml is missing" 1 ":L1" --template "${T}"
 fresh; mkdir "${T}/crates"
 expect "an entry outside the definition (engine source)" 1 ":L2" --template "${T}"
+# 直下でなくても、エンジンのソースの写しは拒否する
+fresh; mkdir -p "${T}/docs/engine"; : >"${T}/docs/engine/Cargo.toml"
+expect "a Cargo.toml under docs/" 1 ":L3" --template "${T}"
+fresh; : >"${T}/packs/main.rs"
+expect "a .rs file under packs/" 1 ":L3" --template "${T}"
+fresh; mkdir -p "${T}/testdata/crates"
+expect "a crates directory under testdata/" 1 ":L3" --template "${T}"
 fresh; printf 'main\n' >"${T}/ENGINE_REV"
 expect "ENGINE_REV is a branch name, not a commit" 1 ":D1" --template "${T}"
 fresh; edit "${WF}/deploy.yml" $'on:\n  workflow_dispatch:' $'on:\n  push:\n  workflow_dispatch:'

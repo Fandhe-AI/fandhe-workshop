@@ -2,6 +2,13 @@
 
 教材 repo の雛形（仮称）の置き場です。現時点ではライセンスの表記と、第 2 教材「レビューの頼み方」の例の置き場（[`examples/review-request/`](./examples/review-request/docs/requirements.md)。要件の記録と、教材パックの骨格（Step は 8 つの正しい経路と、模範解答 2 通り。練習データと文書のビューの 5 行を含みます。誤答への応答は今後足します））を置いています。第 3 教材「タスクの分解と進行管理」の例の置き場（[`examples/task-breakdown/`](./examples/task-breakdown/docs/requirements.md)）も用意しました。タスクの木とカードの一覧のビューの動作を確かめた記録と確認用の小さな教材パック（`probes/views/`）に加え、本体の教材パック（1 章・8 Step。章立てと Step は同じ記録の 7 節）を置いています。エンジンの差分が 0 行だったことの記録は `docs/engine-zero-diff/task-breakdown/`（リポジトリ直下の `docs/` にある `README.md`） にあります。構成（直下に置くもの・エンジンの版の指定 `ENGINE_REV`・CI のジョブの分離・成果物の形）は、エンジン repo の `docs/template-layout.md`（リポジトリ直下の `docs/`。版 1）で定めています。`packs/`・`testdata/`・`docs/` はまだ空で、`.github/workflows/` の 2 つは失敗で止まる骨格です。中身は後続の作業で足します。
 
+## エンジンの版
+
+この雛形はエンジンのソースを含みません。`ENGINE_REV` に書いたエンジン repo の commit（40 桁）を、
+CI のビルド・テストのジョブが取得して使います（ジョブの中身は後続の作業で足します）。
+複製したときと、エンジンの版を上げるときの書き替え方、crates.io などで公開された版の指定へ移る手順は、
+エンジン repo の `docs/template-layout.md` の 3.1 節にあります。
+
 ## 第三者によるビルドとテスト
 
 第 2 教材の例は、エンジンと同じ repo の中にあります。公開された repo を取得するだけで、同じ場所でビルドと教材テストを再現できます。secret や private な依存は要りません。まっさらなコンテナで確かめる手順は、ルートの `README.md` の「まっさらなコンテナでの試験（第三者の再現手順）」にあります（`tools/clean-room.sh run --only pack`）。結果の記録は `docs/testing.md` の 5.452 です。
