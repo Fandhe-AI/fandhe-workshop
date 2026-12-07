@@ -57,6 +57,9 @@ cat <<'EOF'
   test-check-template-layout   scripts/test-check-template-layout.sh   雛形の構成の検査自体の回帰テスト
   check-template-engine        scripts/check-template-engine.sh        雛形の ENGINE_REV のエンジンで教材パックをビルド・教材テストする（遅い。#1196）
   test-check-template-engine   scripts/test-check-template-engine.sh   上の検査の拒否の回帰テスト（ビルドなし）
+  build-template               scripts/build-template.sh               雛形の ENGINE_REV のエンジンでサブパスの下に置ける成果物を dist/template-web に出す（遅い。#1190）
+  test-build-template          scripts/test-build-template.sh          上のビルドの拒否の回帰テスト（ビルドなし）
+  test-template-subpath        scripts/test-template-subpath.sh        雛形の成果物の資源がサブパスの下で解決することのブラウザ試験（遅い）
   build-web                    tools/build-web.sh                      web を wasm にビルドして dist/web に配る一式を作る（TEST_HOOKS=1 は試験用）
   test-build-web               scripts/test-build-web.sh               build-web の受入基準を実ビルドで検査する
   build-l2                     tools/build-l2.mjs                      L2 の配布物（zip）を作る（L2_SERVER に miniserve が要る。先に make build-web。L2_PLATFORM=windows-x64 で Windows 向け）
