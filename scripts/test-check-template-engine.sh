@@ -3,7 +3,9 @@
 #
 # 確かめること: 誤用の拒否（2）と、エンジンのビルドの前に止まる拒否（1）が狙った項目の名前つきで出ること。
 # ENGINE_REV が無い（L1）・形が崩れた（D1）・エンジンのソースを含む（L3）・commit が手元に無い（R1）・教材パックが無い（R2）。
-# 合格の経路はエンジンのビルドが要るため流さない（`make check-template-engine` を手元で流す）。
+# 合格の経路は、偽の cargo（偽の fandhe-pack を出す）で流れだけを確かめる。packs/ が雛形の外（兄弟の無い一時
+# ディレクトリの写し）で流れること（#1193）と、パックの不合格が R3 で 1 になること。本物のエンジンでの合格は
+# `make check-template-engine` を手元で流す。
 # 終了コード: 0 = 全件期待どおり / 1 = 期待と違う件がある
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -68,6 +70,59 @@ fresh; printf '%040d\n' 0 >"${T}/ENGINE_REV"
 expect "ENGINE_REV names a commit that is not here" 1 ":R1" --template "${T}"
 fresh; rm -r "${T}/packs"; mkdir "${T}/packs"
 expect "the template has no pack" 1 ":R2" --template "${T}"
+
+# 偽の cargo は、偽の fandhe-pack を成果物として出す。偽の fandhe-pack は渡されたパスと、写しの親の項目の数を記録し、
+# FAKE_RC で終わる（${2} は パック → 雛形 → 写しの親 の順に上る）
+BIN="${WORK}/bin"
+mkdir "${BIN}"
+cat >"${BIN}/fandhe-pack" <<'FAKE'
+#!/usr/bin/env bash
+parent="$(dirname "$(dirname "$(dirname "$2")")")"
+printf '%s %s %s\n' "$1" "$2" "$(ls -A "${parent}" | wc -l | tr -d ' ')" >>"${FAKE_LOG}"
+exit "${FAKE_RC:-0}"
+FAKE
+cat >"${BIN}/cargo" <<FAKE
+#!/usr/bin/env bash
+printf '%s\n' '{"reason":"compiler-artifact","target":{"name":"fandhe-pack"},"executable":"${BIN}/fandhe-pack"}'
+FAKE
+chmod +x "${BIN}/fandhe-pack" "${BIN}/cargo"
+
+# run_fake <FAKE_RC>: 偽の道具で流し、終了コードを RC、出力を OUT、記録を LOG に入れる
+RC=0
+OUT=""
+LOG=""
+run_fake() {
+  LOG="${WORK}/fake-${N}.log"
+  : >"${LOG}"
+  RC=0
+  OUT="$(PATH="${BIN}:${PATH}" FAKE_LOG="${LOG}" FAKE_RC="$1" "${SCRIPT}" --template "${T}" 2>&1)" || RC=$?
+}
+
+fresh; run_fake 0
+name="packs are tested in an isolated copy of the template"
+if [ "${RC}" -ne 0 ]; then
+  ng "${name} (exit ${RC}, expected 0)"
+elif ! grep -q '^validate .*/packs/minimal-pack ' "${LOG}" || ! grep -q '^test .*/packs/minimal-pack ' "${LOG}"; then
+  ng "${name} (validate and test were not run on packs/minimal-pack)"
+elif grep -qF " ${T}/" "${LOG}"; then
+  ng "${name} (a pack was run in place, not in a copy)"
+elif grep -qv ' 1$' "${LOG}"; then
+  ng "${name} (the copy has a sibling)"
+elif ! printf '%s\n' "${OUT}" | grep -qF "PASS test packs/minimal-pack"; then
+  ng "${name} (the report does not name the pack inside the template)"
+else
+  ok "${name}"
+fi
+
+fresh; run_fake 1
+name="a failing pack exits 1"
+if [ "${RC}" -ne 1 ]; then
+  ng "${name} (exit ${RC}, expected 1)"
+elif ! printf '%s\n' "${OUT}" | grep -qF "${T}/packs/minimal-pack:R3"; then
+  ng "${name} (no R3 on the pack inside the template)"
+else
+  ok "${name}"
+fi
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} case(s) failed" >&2

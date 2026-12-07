@@ -5,6 +5,9 @@
 # 流れ: 構成の検査（check-template-layout.sh。ENGINE_REV の形・エンジンのソースが無いこと）→ commit が手元の git に
 #   あること（R1）→ 教材パックが 1 つ以上あること（R2）→ その commit を git archive で取り出して fandhe-pack をビルド
 #   → 各パックに validate と test（R3）。教材パックは packs/*/ と examples/*/ の workshop.yaml を持つディレクトリ
+# 複製の再現: packs/ は、examples/ を除いた雛形の写し（複製する範囲。docs/template-layout.md の 2 節）を兄弟の無い
+#   一時ディレクトリに置いて流す。雛形の外のファイル（兄弟のディレクトリ・エンジン repo の testdata/ など）に頼る
+#   パックはここで落ちる（#1193）。examples/ はエンジン repo の中だけの例のため、その場で流す
 # 遅い（エンジンのビルド）ため CI・フックには入れない。R1・R2 までの拒否は回帰テストが確かめる。
 #
 # 使い方: scripts/check-template-engine.sh [--template <dir>]（既定は template-workshop）
@@ -35,8 +38,29 @@ rc=0
 [ "${rc}" -eq 0 ] || exit "${rc}"
 template_engine_require_rev "${TEMPLATE}"
 
+WORK=""
+CLONE_PARENT=""
+cleanup() {
+  local d
+  for d in "${WORK}" "${CLONE_PARENT}"; do
+    if [ -n "${d}" ] && [ -d "${d}" ]; then
+      rm -rf "${d}"
+    fi
+  done
+}
+trap cleanup EXIT
+WORK="$(mktemp -d)"
+# 写しの親は写しだけを持つ（兄弟が無い）。エンジンの取り出し先（WORK）とも分ける
+CLONE_PARENT="$(mktemp -d)"
+CLONE="${CLONE_PARENT}/template"
+mkdir "${CLONE}"
+(cd "${TEMPLATE}" && tar cf - --exclude ./examples .) | (cd "${CLONE}" && tar xf -) || {
+  echo "error: cannot copy ${TEMPLATE} to an isolated directory (check incomplete)" >&2
+  exit 2
+}
+
 # packs は L1 で在ることを確かめ済み。examples は任意の項目
-ROOTS=("${TEMPLATE}/packs")
+ROOTS=("${CLONE}/packs")
 [ ! -d "${TEMPLATE}/examples" ] || ROOTS+=("${TEMPLATE}/examples")
 PACKS="$(find "${ROOTS[@]}" -mindepth 2 -maxdepth 2 -type f -name workshop.yaml)" || {
   echo "error: cannot list packs under ${TEMPLATE} (check incomplete)" >&2
@@ -46,28 +70,24 @@ if [ -z "${PACKS}" ]; then
   echo "error: ${TEMPLATE}:R2 no pack (packs/*/workshop.yaml or examples/*/workshop.yaml) to test" >&2
   exit 1
 fi
-
-WORK=""
-cleanup() {
-  if [ -n "${WORK}" ] && [ -d "${WORK}" ]; then
-    rm -rf "${WORK}"
-  fi
-}
-trap cleanup EXIT
-WORK="$(mktemp -d)"
 template_engine_build "${TEMPLATE}" "${WORK}"
 BIN="${PACK_BIN}"
 
 FAILS=0
 while IFS= read -r f; do
   p="$(dirname "${f}")"
+  # 報告は雛形の中の相対パスで出す（写しの一時パスを出さない）
+  case "${p}" in
+    "${CLONE}"/*) name="${p#"${CLONE}"/}" ;;
+    *) name="${p#"${TEMPLATE}"/}" ;;
+  esac
   for cmd in validate test; do
     rc=0
     "${BIN}" "${cmd}" "${p}" >/dev/null || rc=$?
     case "${rc}" in
-      0) echo "PASS ${cmd} ${p#"${TEMPLATE}"/}" ;;
+      0) echo "PASS ${cmd} ${name}" ;;
       1)
-        echo "error: ${p}:R3 fandhe-pack ${cmd} reported diagnostics or failures" >&2
+        echo "error: ${TEMPLATE}/${name}:R3 fandhe-pack ${cmd} reported diagnostics or failures" >&2
         FAILS=$((FAILS + 1))
         ;;
       *)

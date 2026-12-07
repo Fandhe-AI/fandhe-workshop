@@ -60,6 +60,9 @@
 - エンジン repo の中では、`make check-template-engine`（`scripts/check-template-engine.sh`）がこの値を読む。
   その commit を手元の git から取り出して `fandhe-pack` をビルドし、雛形の教材パック（`packs/*/`・`examples/*/`）に
   `validate`・`test` を流す。commit が手元に無い・教材パックが無い・診断や不合格がある、のどれでも 1 で終わる
+- `packs/` は、`examples/` を除いた雛形の写し（複製する範囲）を兄弟の無い一時ディレクトリに置いて流す。雛形の外
+  （兄弟のディレクトリ・エンジン repo の `testdata/` など）に頼るパックはここで落ちる（D-140。#1193）。`examples/` は
+  エンジン repo の中だけの例のため、その場で流す
 - 将来の移り先（配布される `fandhe-pack` の実行ファイルの版、crates.io の版）へは、`ENGINE_REV` の中身を差し替える
   手順（3.1 節）で移る（D-140）
 

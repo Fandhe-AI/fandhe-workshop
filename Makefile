@@ -147,10 +147,10 @@ check-template-layout: ## 雛形（template-workshop/）が構成の定義（doc
 test-check-template-layout: ## 上の検査自体の回帰テスト（崩した写し。CI の check）。直接: scripts/test-check-template-layout.sh
 	@scripts/test-check-template-layout.sh
 
-check-template-engine: ## 雛形の ENGINE_REV の commit のエンジンで fandhe-pack をビルドし、雛形の教材パックに validate・test を流す（遅い。CI・フックには入れない。#1196）。直接: scripts/check-template-engine.sh [--template <dir>]
+check-template-engine: ## 雛形の ENGINE_REV の commit のエンジンで fandhe-pack をビルドし、雛形の教材パックに validate・test を流す（packs/ は兄弟の無い一時ディレクトリの写しで流す。遅い。CI・フックには入れない。#1196）。直接: scripts/check-template-engine.sh [--template <dir>]
 	@scripts/check-template-engine.sh
 
-test-check-template-engine: ## 上の検査がビルドの前に止まる拒否の回帰テスト（ビルドなし。CI の check）
+test-check-template-engine: ## 上の検査がビルドの前に止まる拒否と、偽の cargo で packs/ を写しで流すことの回帰テスト（ビルドなし。CI の check）
 	@scripts/test-check-template-engine.sh
 
 build-template: ## 雛形の ENGINE_REV のエンジンで packs/ の教材パックを compile し、サブパスの下に置ける成果物を dist/template-web に出す（遅い。#1190）。直接: scripts/build-template.sh [--template <dir>] [--out <dir>]
