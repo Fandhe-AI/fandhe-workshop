@@ -30,6 +30,7 @@ target/debug/fandhe-pack test docs/examples/minimal-pack
 |---|---|---|
 | `minimal-pack` | 最後の Step の確認を `confirm: none` から `point_at` に替え、`views: [v-files]` を足した | `test` は、章の完了を「最後の入力が `achieved` であること」で判定する（`docs/cli.md` の 12.1 節の経過措置）。`confirm: none` の Step は `accepted` で終わり、完走にならない |
 | `minimal-pack` | 教材テストの `asserts` を消し、末尾に `{ ui: "v-files shelf/b.dat", expect: achieved }` を足した | `asserts` は今の `test` が判定せず、定義があるだけで終了コード 1 になる。世界状態は教材テストでは確かめず、`point_at` が `shelf/b.dat` の存在を確かめる |
+| `minimal-pack` | 開始の Step の本文の冒頭に「この画面は模擬です」の表示と `【非公式表示】` の枠を足した | 雛形の写しが既定で持つ表示（TMPL-14）。例と雛形の写しは同じ内容に保つ |
 | `choice-only-pack` | `pack.vocab` のコメントを、`validate` が `E-VOCAB-MISMATCH` で検査する説明に直した | 以前の「検査されない」は事実と違う |
 | `choice-only-pack` | `fixtures/note.md` の説明を、`body` を省略した場合の説明に直した | `views.<ID>.body: shown`（語彙 1.4 の EP-13。`docs/views.md`）で本文を出せる |
 

@@ -12,6 +12,10 @@
 //! `docs/examples/` の同名の例とファイルの組・バイト単位で一致すること（ずれを検出することも確かめる）。
 //! 限界・範囲外: `ENGINE_REV` の版のエンジンで通ることは `make check-template-engine`、雛形の構成（エンジンのソース・
 //! リンクが無いこと）は `make check-template-layout` が見る。雛形の CI からの呼び出しは #1197 の範囲。
+//!
+//! `tmpl14_` は、雛形の教材パックの開始点の本文に「模擬」の表示と非公式表示の枠（`【非公式表示】`）があり、練習データを
+//! 1 つ以上持つことを compile の IR で確かめる（TMPL-14）。【架空】の印は `validate` の `E-FICTIONAL-MARK` が見る。
+//! 限界: 文面が適切かと、社内固有の語が 0 件であること（`make check-internal-info`。語の一覧は private）は見ない。
 
 mod common;
 
@@ -414,4 +418,79 @@ fn tmpl3_copied_template_validates_and_tests() {
         assert_validates(name, &p);
         assert_passes_test(name, &p);
     }
+}
+
+/// 開始点ごとに、開始の Step の本文（compile の `body_doc`）の文字を連ねたものを返す。
+fn start_body_texts(pack: &Path) -> (Vec<String>, usize) {
+    let o = run(&["compile", &pack.to_string_lossy()]);
+    assert!(o.status.success(), "compile {}", pack.display());
+    let ir: serde_json::Value = serde_json::from_slice(&o.stdout).expect("ir json");
+    fn texts(v: &serde_json::Value, out: &mut String) {
+        match v {
+            serde_json::Value::Object(m) => {
+                if let Some(serde_json::Value::String(t)) = m.get("text") {
+                    out.push_str(t);
+                }
+                m.values().for_each(|c| texts(c, out));
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|c| texts(c, out)),
+            _ => {}
+        }
+    }
+    let nodes = ir["nodes"].as_array().expect("nodes");
+    let starts = ir["starts"].as_array().expect("starts");
+    let bodies = starts
+        .iter()
+        .map(|s| {
+            let n = nodes
+                .iter()
+                .find(|n| n["uid"] == s["node"])
+                .expect("start node");
+            let mut out = String::new();
+            texts(&n["body_doc"], &mut out);
+            out
+        })
+        .collect();
+    let fixtures = ir["fixtures"].as_object().map_or(0, |m| m.len());
+    (bodies, fixtures)
+}
+
+/// 本文が「模擬」の表示と非公式表示の枠を持たないときの理由を返す（空なら合格）。
+fn tmpl14_missing(body: &str) -> Vec<&'static str> {
+    [("mock", "模擬"), ("unofficial frame", "【非公式表示】")]
+        .into_iter()
+        .filter(|(_, w)| !body.contains(w))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[test]
+fn tmpl14_template_packs_show_mock_and_unofficial_frame() {
+    for name in TEMPLATE_PACKS {
+        let (bodies, fixtures) = start_body_texts(&template_dir().join("packs").join(name));
+        assert!(!bodies.is_empty(), "{name}: no starts (fail-closed)");
+        for b in &bodies {
+            assert!(
+                tmpl14_missing(b).is_empty(),
+                "{name}: {:?}",
+                tmpl14_missing(b)
+            );
+        }
+        // 練習データが 0 件だと E-FICTIONAL-MARK の検査が空回りする。
+        assert!(fixtures > 0, "{name}: no fixtures");
+    }
+    let readme = std::fs::read_to_string(template_dir().join("README.md")).expect("README");
+    assert!(
+        readme.contains("\n## 非公式表示\n"),
+        "README lacks the section"
+    );
+}
+
+#[test]
+fn tmpl14_missing_notice_is_detected() {
+    let t = common::Tmp::new("tmpl14-drop");
+    common::copy_dir(&template_dir().join("packs/minimal-pack"), &t.0);
+    std::fs::write(t.0.join("chapters/c-mini/st-hello.md"), "本文\n").expect("write");
+    let (bodies, _) = start_body_texts(&t.0);
+    assert_eq!(tmpl14_missing(&bodies[0]), ["mock", "unofficial frame"]);
 }
