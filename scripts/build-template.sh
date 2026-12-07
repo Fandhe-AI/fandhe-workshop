@@ -38,6 +38,20 @@ case "${OUT}" in
   /*) ;;
   *) OUT="${PWD}/${OUT}" ;;
 esac
+# 既定の出力先は消して作り直すため、dist/ が symlink などでリポの中の dist/ 以外を指すなら外を消さずに拒否する
+# （build-web.sh の出力先の守りより前に消すので、ここで守る）
+guard_default_out() {
+  local root_real dist_real=""
+  [ "${OUT}" = "${DEFAULT_OUT}" ] || return 0
+  [ -e "${ROOT_DIR}/dist" ] || [ -L "${ROOT_DIR}/dist" ] || return 0
+  root_real="$(cd "${ROOT_DIR}" && pwd -P)"
+  dist_real="$(cd "${ROOT_DIR}/dist" 2>/dev/null && pwd -P)" || dist_real=""
+  if [ "${dist_real}" != "${root_real}/dist" ]; then
+    echo "error: refusing to remove ${DEFAULT_OUT}: dist/ does not resolve to ${root_real}/dist" >&2
+    exit 2
+  fi
+}
+guard_default_out
 
 rc=0
 "${DIR}/check-template-layout.sh" --template "${TEMPLATE}" >&2 || rc=$?
@@ -82,6 +96,7 @@ for cmd in validate compile; do
 done
 
 # 既定の出力先だけは作り直す。利用者が指定した場所は消さない
+guard_default_out
 [ "${OUT}" != "${DEFAULT_OUT}" ] || rm -rf "${DEFAULT_OUT}"
 mkdir -p "$(dirname "${OUT}")"
 # 配信する設定（TEST_HOOKS は空）。ENGINE_REV の版の build-web.sh を使い、手元の版とずらさない

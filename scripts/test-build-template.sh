@@ -2,6 +2,7 @@
 # scripts/build-template.sh の回帰テスト（`make test-build-template`。CI の check ジョブが流す。#1190）。
 #
 # 確かめること: 誤用の拒否（2）と、エンジンのビルドの前に止まる拒否（1）が狙った項目の名前つきで出ること。
+# 既定の出力先の親 dist/ が外を指す symlink のとき、外を消さずに拒否すること（scripts/ だけを写した偽の root で流す）。
 # 構成の違反（L1）・commit が手元に無い（R1）・packs/ の教材パックが 0 個か 2 個（R2）。
 # 合格の経路はエンジンと wasm のビルドが要るため流さない（`make test-template-subpath` を手元で流す）。
 # 終了コード: 0 = 全件期待どおり / 1 = 期待と違う件がある
@@ -69,6 +70,22 @@ fresh; cp -R "${T}/packs/minimal-pack" "${T}/packs/second"
 expect "the template has two packs" 1 ":R2" --template "${T}" --out "${WORK}/out"
 if [ -e "${WORK}/out" ]; then
   ng "a rejected build left ${WORK}/out"
+fi
+
+# dist/ が外のディレクトリを指す symlink: 既定の出力先（dist/template-web）を作り直す rm -rf で外を消さない
+FAKE="${WORK}/fake-root"
+mkdir -p "${FAKE}/scripts" "${WORK}/outside/template-web"
+cp "${DIR}/lib.sh" "${DIR}/lib-template-engine.sh" "${SCRIPT}" "${FAKE}/scripts/"
+touch "${WORK}/outside/template-web/keep"
+ln -s "${WORK}/outside" "${FAKE}/dist"
+rc=0
+out="$("${FAKE}/scripts/build-template.sh" --template "${WORK}/none" 2>&1)" || rc=$?
+if [ ! -e "${WORK}/outside/template-web/keep" ]; then
+  ng "dist/ symlinked outside: the outside template-web was removed"
+elif [ "${rc}" -ne 2 ] || ! printf '%s\n' "${out}" | grep -qF "refusing to remove"; then
+  ng "dist/ symlinked outside is refused before anything (exit ${rc})"
+else
+  ok "dist/ symlinked outside is refused and the outside is kept"
 fi
 
 if [ "${FAILS}" -ne 0 ]; then
