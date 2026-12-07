@@ -77,17 +77,23 @@ fresh; printf '[x](%s/%s/crates/pack/src/main.rs)\n' "${URL}" "${REV}" >>"${T}/R
 expect "a link to engine source" 1 "README.md:N5" --template "${T}"
 fresh; printf '[x](./docs/none.md#a)\n' >>"${T}/README.md"
 expect "a broken relative link" 1 "README.md:N6" --template "${T}"
+N7="README.md:N7 the author docs table differs"
 fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
-expect "a required doc is not linked" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
-# 必須の資料のリンクが「作成者向けの資料」の節の表の行の外にだけある（表の行でもコード表記・HTML コメント・
-# フェンスの中、字下げのコードブロック・本文）。後ろの 2 通りは、表の行だけを見る前の N7 が合格にしていた
+expect "a required doc is not linked" 1 "${N7}" --template "${T}"
+fresh; printf '| [x](%s/%s/docs/cli.md) | a |\n' "${URL}" "${REV}" >"${T}/row"
+awk -v r="$(cat "${T}/row")" '{ print } /docs\/examples\/README.md/ { print r }' "${T}/README.md" >"${T}/README.md.new"
+mv "${T}/README.md.new" "${T}/README.md"
+expect "a row not in EXPECTED_ROWS" 1 "${N7}" --template "${T}"
+# 既知の不足の行を、描画ではリンクにならない形（コード表記・HTML コメント・フェンス・字下げのコード・画像）か
+# 表の外の本文に書き替える。前の N7 は表の中の画像（![x](...)）と字下げのコードを合格にしていた
 KG="${URL}/${REV}/docs/known-gaps.md"
-for c in "| \`[x](${KG})\` | a |" "| <!-- [x](${KG}) --> | a |" "<!--\n| [x](${KG}) | a |\n-->" \
-  "\`\`\`text\n| [x](${KG}) | a |\n\`\`\`" "\n    [x](${KG})\n" "[x](${KG})"; do
-  fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
-  awk -v l="${c}" '{ print } /^## 作成者向けの資料$/ { printf "\n%s\n", l }' "${T}/README.md" >"${T}/README.md.new"
+ROW="$(grep -F "${KG}" "${SRC}/README.md")"
+for c in "| \`[x](${KG})\` | a |" "| <!-- [x](${KG}) --> | a |" "<!--\n${ROW}\n-->" \
+  "\`\`\`text\n${ROW}\n\`\`\`" "\n    ${ROW}\n" "\n[x](${KG})\n" "| ![x](${KG}) | a |"; do
+  fresh
+  awk -v k="${KG}" -v l="${c}" 'index($0, k) { print l; next } { print }' "${T}/README.md" >"${T}/README.md.new"
   mv "${T}/README.md.new" "${T}/README.md"
-  expect "a required doc only outside the table rows: ${c}" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
+  expect "the known-gaps row rewritten: ${c}" 1 "${N7}" --template "${T}"
 done
 
 if [ "${FAILS}" -ne 0 ]; then

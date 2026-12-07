@@ -2,15 +2,18 @@
 # 雛形から作成者向けの資料へ辿れること（TMPL-6）と、雛形の Markdown のリンク切れが 0 件であることの検査
 # （`make check-template-docs`。#1200。資料の表は template-workshop/README.md の「作成者向けの資料」）。
 #
-# 対象: 雛形の *.md（examples/ を除く）。リンクは `](...)` の行き先と、エンジン repo の URL の文字列。
+# 対象: 雛形の *.md（examples/ を除く）。リンクは `](...)` の行き先と、エンジン repo の下の URL の文字列（`<repo>/...`。clone の URL `<repo>.git` は対象外）。
 # - N1: ENGINE_REV の commit が手元の git にある（浅い clone では先に `git fetch --depth=1 origin <rev>`）
 # - N2: エンジン repo の URL は `/blob/<40 桁>/<path>` の形（`main` などの可変の参照を認めない）
 # - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
 # - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
-# - N6: 相対リンクの行き先がある / N7: README.md の「作成者向けの資料」の節の表の行（1 文字目が `|` の行）に、
-#   必須の資料 5 種のリンクがある（`](...)` の行き先と完全一致。表の行でもフェンス・HTML コメント・コード表記の中は数えない）
-# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。N7 は表の行だけを見るため、
-# 本文・字下げのコードブロック・参照形式（`[x][ref]`）・節の外のリンクは数えない。
+# - N6: 相対リンクの行き先がある
+# - N7: README.md の「作成者向けの資料」の節の表（最初の `|` の行から最後の `|` の行まで）が、下の EXPECTED_ROWS と
+#   1 文字違わず一致する（行の並び・数も含む。`@REV@` は ENGINE_REV に置き替える）。Markdown の描画は推し量らない
+#   ため、表の行をコード・画像・HTML コメント・字下げに書き替えると、文字が変わって落ちる
+#   表に行を足す・文言を直すときは、EXPECTED_ROWS も同じに直す（#1201・#1202 が行を足す）
+# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。N7 は表の外側（表の前と後ろ）に
+# フェンス・HTML コメントを置いて表全体を包む書き替えは見ない。
 #
 # 使い方: scripts/check-template-docs.sh [--template <dir>]（既定は template-workshop）
 # 終了コード: 0 = 合格 / 1 = 違反あり / 2 = 誤用、または検査を完了できない（fail-closed）
@@ -38,12 +41,22 @@ if [ ! -d "${TEMPLATE}" ] || [ ! -f "${TEMPLATE}/README.md" ]; then
 fi
 
 ENGINE_URL="https://github.com/Fandhe-AI/fandhe-workshop"
-# 雛形の README から辿れなければならない資料（TMPL-6 の 5 種）。#1201・#1202 が足す資料は任意の行で足す
-REQUIRED="docs/schema-format-b.md
-docs/vocabulary/README.md
-docs/diagnostics.md
-docs/cli-guide.md
-docs/known-gaps.md"
+# N7 の正しい行。表を直したらここも直す
+EXPECTED_ROWS="$(cat <<'EOF'
+| 資料 | 分かること |
+| --- | --- |
+| [構造定義（形式 B）](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/schema-format-b.md) | `workshop.yaml` などの欄・型・必須と、YAML の注意 |
+| [語彙（拡張点の一覧）](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/vocabulary/README.md) | `pack.vocab` の宣言と、名前つきの拡張点の索引 |
+| [診断コード](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/diagnostics.md) | `fandhe-pack validate` が出す `E-*` の名前と出る条件 |
+| [作成者向け CLI の使い方](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/cli-guide.md) | `fandhe-pack` の用意・ふだんの流れ・出力の読み方。画面で確かめる手順（`fandhe-pack preview`）もここにあります |
+| [既知の不足（忠実さの限界）](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/known-gaps.md) | エンジンで表せないことと、回避の書き方 |
+| [CLI の外部仕様](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/cli.md) | 命令・引数・終了コード・出力の形 |
+| [教材の作成者向けの文書](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/pack-authoring.md) | 教材の版と保存済みの履歴、主版を上げる条件 |
+| [操作プロファイルと外観](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/operation-profile.md) | 入力欄・コマンドの接頭辞・外観の選び方 |
+| [ビュー](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/views.md) | 左エリアの成果物の見せ方（7 種）と絞り込み |
+| [教材パックの例](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/examples/README.md) | 最小の教材パックの例と読む順 |
+EOF
+)"
 
 REV="$(cat "${TEMPLATE}/ENGINE_REV" 2>/dev/null || true)"
 if ! printf '%s\n' "${REV}" | grep -qE '^[0-9a-f]{40}$'; then
@@ -60,26 +73,6 @@ grep_any() {
   local rc=0
   grep "$@" || rc=$?
   [ "${rc}" -le 1 ]
-}
-
-# rendered_text <file>: フェンスのコードブロック・HTML コメント・コード表記を除いた本文（描画されるリンクだけが残る）
-rendered_text() {
-  awk '
-    !incom && /^ *(```|~~~)/ { infence = !infence; next }
-    infence { next }
-    {
-      line = $0; out = ""
-      while (1) {
-        if (incom) {
-          i = index(line, "-->"); if (!i) break
-          line = substr(line, i + 3); incom = 0
-        }
-        i = index(line, "<!--"); if (!i) { out = out line; break }
-        out = out substr(line, 1, i - 1); line = substr(line, i + 4); incom = 1
-      }
-      gsub(/`[^`]*`/, "", out); print out
-    }
-  ' "$1"
 }
 
 FAILS=0
@@ -114,7 +107,7 @@ FILES="$(cd "${TEMPLATE}" && find . -path ./examples -prune -o -type f -name '*.
 }
 while IFS= read -r f; do
   [ -n "${f}" ] || continue
-  urls="$(grep_any -oE "${ENGINE_URL}[^] )>\`\"']*" "${TEMPLATE}/${f}")" || {
+  urls="$(grep_any -oE "${ENGINE_URL}/[^] )>\`\"']*" "${TEMPLATE}/${f}")" || {
     echo "error: cannot read ${f} (check incomplete)" >&2
     exit 2
   }
@@ -143,16 +136,14 @@ done <<EOF
 ${FILES}
 EOF
 
-LINKS="$(rendered_text "${TEMPLATE}/README.md" |
-  awk '/^## / { insec = ($0 == "## 作成者向けの資料"); next } insec && /^\|/' | grep_any -oE '\]\([^) ]+' | sed 's/^](//; s/#.*//')" || {
+ROWS="$(awk '/^## / { insec = ($0 == "## 作成者向けの資料"); next } insec' "${TEMPLATE}/README.md" |
+  awk '/^\|/ { last = NR } { line[NR] = $0 } END { for (i = 1; i <= last; i++) if (first || line[i] ~ /^\|/) { first = 1; print line[i] } }')" || {
   echo "error: cannot read README.md (check incomplete)" >&2
   exit 2
 }
-while IFS= read -r p; do
-  printf '%s\n' "${LINKS}" | grep -qxF "${ENGINE_URL}/blob/${REV}/${p}" || fail "README.md:N7 no link to ${p}"
-done <<EOF
-${REQUIRED}
-EOF
+if [ "${ROWS}" != "${EXPECTED_ROWS//@REV@/${REV}}" ]; then
+  fail "README.md:N7 the author docs table differs from EXPECTED_ROWS in $(basename "$0")"
+fi
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} violation(s) in ${TEMPLATE}" >&2
