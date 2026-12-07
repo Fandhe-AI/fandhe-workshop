@@ -29,7 +29,7 @@
 |---|---|---|
 | エンジンのリポジトリ | `fandhe-workshop` | 本リポジトリ。public で作成済み。製品名は未確定 |
 | 教材のリポジトリ | `fandhe-tutorials` | 未確認（GitHub から参照できなかった。作成済みかどうかは不明） |
-| 外部向けの雛形 | `template-workshop` | 初回は本リポジトリ内のディレクトリに置く方針。現時点ではライセンス表記（TASK-130）と、第 2 教材の例 `examples/review-request/` の要件の記録（TASK-742）と、第 3 教材の例 `examples/task-breakdown/` のビュー確認の記録・確認用パックと本体の教材パック（8 Step。TASK-763）を置いた。構成は [docs/template-layout.md](./docs/template-layout.md)（版 1）で定め、`ENGINE_REV`・ワークフローの骨格・空の `testdata/`・`docs/` を置いた。`packs/` には最小の教材パックの例の写し `minimal-pack/` を置いた（TASK-770）（[docs/architecture.md](./docs/architecture.md) の第 8 節）。独立リポジトリにする時期は未定 |
+| 外部向けの雛形 | `template-workshop` | 初回は本リポジトリ内のディレクトリに置く方針。現時点ではライセンス表記（TASK-130）と、第 2 教材の例 `examples/review-request/` の要件の記録（TASK-742）と、第 3 教材の例 `examples/task-breakdown/` のビュー確認の記録・確認用パックと本体の教材パック（8 Step。TASK-763）を置いた。構成は [docs/template-layout.md](./docs/template-layout.md)（版 2）で定め、`ENGINE_REV`・`rust-toolchain.toml`・道具の版の一覧 `docs/toolchain.md`・ワークフローの骨格・空の `testdata/` を置いた。`packs/` には最小の教材パックの例の写し `minimal-pack/` を置いた（TASK-770）（[docs/architecture.md](./docs/architecture.md) の第 8 節）。独立リポジトリにする時期は未定 |
 | crate（4 つ） | `fandhe-workshop-contract`・`fandhe-workshop-core`・`fandhe-workshop-pack`・`fandhe-workshop-web` | `crates/` 配下。pack に読み込み層と `compile`・`compare`・`metrics`・`vocab` を実装済みで、他は骨格中心（2026-10-15 時点）。役割は [docs/architecture.md](./docs/architecture.md) の第 3 節 |
 | 作成者向け CLI | `fandhe-pack` | pack crate に置く。`compile <pack-dir> [--chapters <id>,...]`（IR の JSON を標準出力へ書く。`--chapters` で章の範囲を絞る）・`compare <pack-dir-a> <pack-dir-b>`（IR のバイト一致を判定する）・`preview <pack-dir>`（関門を通す。診断があれば配らず 1 で終わる。配信は後続）・`metrics <pack-dir>`（ファイルごとの行数・実効行数・バイト数・入れ子の深さを CSV で出す）・`vocab <pack-dir>`（拡張点を使った Step の数え上げ）を実装済み。外部仕様は `docs/cli.md` |
 
@@ -98,7 +98,7 @@ MIT OR Apache-2.0 のデュアルライセンスです（[LICENSE-MIT](./LICENSE
 | `docs/cli.md` | CLI の外部仕様（版 16）。`fandhe-pack` のバイナリ名・コマンド 7 つ（`preview` は関門と診断時の終了まで。配信は後続）と引数の形・使い方・終了コード 0/1/2・診断 1 行・項目の書式・最終行（`OK:`・`NG:`）・診断の出し先・`compile` の出力（`-o`・末尾・バイト単位の決定性）・`metrics` の出力・`vocab` の出力（表・集計行。TASK-399・TASK-407・TASK-402・TASK-408・TASK-409）。文書との一致は `crates/pack/tests/cli_contract_doc.rs`、実行ファイルの挙動は `crates/pack/tests/cli_contract.rs` が検査する |
 | `docs/history-format.md` | 履歴の形式の文書（版 1）。包みの 7 欄・4 軸の版・追記だけで増える列（EXT-5・D-53）。冒頭の版と欄の並びは `crates/contract/tests/history_format_doc.rs` が型と照合する |
 | `docs/catalog-format.md` | 教材カタログ（教材一覧に載せる項目の宣言）の形の文書（版 2。TASK-586）。正は `crates/contract/src/catalog.rs`（`CATALOG_FORMAT` 2）。欄の表とサンプルの一致は `crates/contract/tests/catalog_contract.rs` が照合する |
-| `docs/template-layout.md` | 外部向けの雛形（`template-workshop/`）の構成の定義（版 1。直下に置くもの・`ENGINE_REV`・CI のジョブの分離・成果物の形。TASK-769）。適合は `make check-template-layout` が確かめる |
+| `docs/template-layout.md` | 外部向けの雛形（`template-workshop/`）の構成の定義（版 2。直下に置くもの・`ENGINE_REV`・CI のジョブの分離・成果物の形。TASK-769）。適合は `make check-template-layout` が確かめる |
 | `docs/pack-authoring.md` | 教材の作成者向けの文書。版と保存済みの履歴（本文だけの修正は `content_hash` を変えず、主版の上げ忘れは履歴の版の判定に現れない）。主版を上げる条件と `pack.vocab` の書き方の規約（検査は採らず作成者の規約。D-52）。根拠の試験は `crates/core/tests/version_record.rs`・`crates/contract/tests/fixed_histories.rs` |
 | `docs/manual-checks/` | 人の確認表と記録の様式（条件 7）。日本語入力の試験文 30 文・他のアプリからの貼り付け・Tab の出入りとキーボードだけの完走・VoiceOver の確認の項目と、確かめた版・日付・確かめた人・結果の欄。TASK-93（#992）の進め方は `task-93-runbook.md`。利用者自身の確認は人の評価に数えない（D-34）。TASK-19 |
 | `docs/known-gaps.md` | 既知の不足（忠実さの限界）。受講者が選んだ値を差し込めないこと（H-3）と属性を書き換える回避に加え、PoC の記録の H-6・H-7・H-8・AUTHOR-13 の今の状態を記録する。確かめていない ID は明記する。根拠の試験は `crates/pack/tests/chosen_value_gap.rs` ほか |
@@ -312,7 +312,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-check-workflow-secrets` | `scripts/test-check-workflow-secrets.sh` | secret 参照の検査自体の回帰テスト |
 | `make check-fork-ci` | `scripts/check-fork-ci.sh` | fork が secret 無しでも CI を通せる構成であることを、パーサで復号した値で検査する（A〜C。教材 repo 向けの D は `--pack-workflow` と `--engine-rev` を渡したときだけ。`ruby`・`jq`・`cargo` が必要） |
 | `make test-check-fork-ci` | `scripts/test-check-fork-ci.sh` | fork CI 検査自体の回帰テスト |
-| `make check-template-layout` | `scripts/check-template-layout.sh` | 雛形（`template-workshop/`）が構成の定義（[docs/template-layout.md](./docs/template-layout.md) 版 1）に適合することを検査する（ディレクトリ・`ENGINE_REV` の形・ビルド・テストと配信のジョブの分離。項目の判定は `check-fork-ci` に任せる。成果物の形は `--dist` で、`make test-build-web` が実ビルドに流す。`ruby`・`python3` が必要） |
+| `make check-template-layout` | `scripts/check-template-layout.sh` | 雛形（`template-workshop/`）が構成の定義（[docs/template-layout.md](./docs/template-layout.md) 版 2）に適合することを検査する（ディレクトリ・`ENGINE_REV` の形・ビルド・テストと配信のジョブの分離・runner。項目の判定は `check-fork-ci` に任せる。道具の版の一覧は `check-toolchain`、雛形の外への参照は `check-testdata` に任せる。成果物の形は `--dist` で、`make test-build-web` が実ビルドに流す。`ruby`・`python3`・`jq` が必要） |
 | `make test-check-template-layout` | `scripts/test-check-template-layout.sh` | 雛形の構成の検査自体の回帰テスト（崩した写し） |
 | `make check-template-engine` | `scripts/check-template-engine.sh` | 雛形の `ENGINE_REV` の commit のエンジンで `fandhe-pack` をビルドし、雛形の教材パックに `validate`・`test` を流す（差し替えの手順は [docs/template-layout.md](./docs/template-layout.md) の 3.1 節。遅く、CI・フックには入れない。`cargo`・`jq`・`git` が必要） |
 | `make test-check-template-engine` | `scripts/test-check-template-engine.sh` | 上の検査がビルドの前に止まる拒否（`ENGINE_REV` が無い・形が崩れた・エンジンのソースを含む・commit が手元に無い・教材パックが無い）の回帰テスト（ビルドなし） |

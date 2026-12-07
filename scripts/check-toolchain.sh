@@ -13,8 +13,10 @@
 #   - README.md の「前提」節の表（docs/toolchain.md の表の写し）と、セットアップの wasm-bindgen CLI の導入行
 # 手元に導入された CLI の版は見ない（それは doctor.sh の役割）。道具なしで CI でも流せる純粋なファイル間の検査にする。
 #
-# 使い方: scripts/check-toolchain.sh [--root <dir>]
+# 使い方: scripts/check-toolchain.sh [--root <dir>] [--template <dir>]
 #   --root は回帰テスト（scripts/test-check-toolchain.sh）が一時コピーを検査するために使う。
+#   --template は雛形（scripts/check-template-layout.sh が渡す）の rust-toolchain.toml と docs/toolchain.md の表だけを、
+#   本 repo の docs/toolchain.md と照合する（表の 5 キーの値が同じ・chromium の版が第 3 節の Chromium と同じ）。
 # 終了コード: 0 = 一致 / 1 = 不一致あり / 2 = 誤用、または検査を完了できない
 #   （ファイルが無い・読めない、表のキーが 0 行か複数行、jq の失敗）。2 でも合格にしない（fail-closed）。
 set -euo pipefail
@@ -23,12 +25,18 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${DIR}/lib.sh"
 
 TARGET_ROOT="${ROOT_DIR}"
-if [ "$#" -eq 2 ] && [ "$1" = "--root" ]; then
-  TARGET_ROOT="$2"
-elif [ "$#" -ne 0 ]; then
-  echo "usage: $(basename "$0") [--root <dir>]" >&2
-  exit 2
-fi
+TEMPLATE=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --root) [ "$#" -ge 2 ] && TARGET_ROOT="$2" ;;
+    --template) [ "$#" -ge 2 ] && [ -d "$2" ] && TEMPLATE="$2" ;;
+    *) false ;;
+  esac || {
+    echo "usage: $(basename "$0") [--root <dir>] [--template <dir>]" >&2
+    exit 2
+  }
+  shift 2
+done
 
 require_cmd jq || exit 2
 
@@ -86,6 +94,49 @@ WASM_BINDGEN="$(doc_value wasm-bindgen)"
 NODE="$(doc_value node)"
 PLAYWRIGHT="$(doc_value playwright)"
 
+# check_rust_toolchain <file>: channel が stable で、targets・components が表どおりであること。
+check_rust_toolchain() {
+  local rt="$1" channel comp
+  channel="$(awk -F'"' '/^channel[ \t]*=/ { print $2 }' "${rt}")"
+  if [ "${channel}" != "${RUST_CHANNEL}" ]; then
+    fail "${rt} channel is '${channel}', must be '${RUST_CHANNEL}' (docs/toolchain.md)"
+  fi
+  if ! grep -E '^targets[[:space:]]*=' "${rt}" | grep -qF "\"${RUST_TARGET}\""; then
+    fail "${rt} targets does not include ${RUST_TARGET}"
+  fi
+  for comp in rustfmt clippy; do
+    if ! grep -E '^components[[:space:]]*=' "${rt}" | grep -qF "\"${comp}\""; then
+      fail "${rt} components does not include ${comp}"
+    fi
+  done
+}
+
+# 雛形の検査（--template）。本 repo の固定ファイルは見ない
+if [ -n "${TEMPLATE}" ]; then
+  TDOC="${TEMPLATE}/docs/toolchain.md"
+  need_file "${TDOC}"
+  need_file "${TEMPLATE}/rust-toolchain.toml"
+  for key in rust rust-target wasm-bindgen node playwright chromium; do
+    if ! v="$(toolchain_value "${TDOC}" "${key}")"; then
+      fail "${TDOC} must have exactly one non-empty row for key: ${key}"
+      continue
+    fi
+    if [ "${key}" = chromium ]; then
+      # 版は playwright の版で決まる。本 repo の docs/toolchain.md の第 3 節に書いた版と同じであること
+      grep -oE "Chromium [0-9][0-9.]*" "${DOC}" | grep -qxF "Chromium ${v}" || fail "${TDOC} chromium '${v}' is not the Chromium written in docs/toolchain.md"
+    else
+      [ "${v}" = "$(doc_value "${key}")" ] || fail "${TDOC} ${key} is '${v}', docs/toolchain.md says '$(doc_value "${key}")'"
+    fi
+  done
+  check_rust_toolchain "${TEMPLATE}/rust-toolchain.toml"
+  if [ "${violations}" -ne 0 ]; then
+    echo "toolchain check failed: ${violations} violation(s) in the template" >&2
+    exit 1
+  fi
+  echo "toolchain check passed for the template (${TEMPLATE})" >&2
+  exit 0
+fi
+
 # README.md の「前提」節（見出し `## 前提` から次の `## ` の手前まで）。節の外の表（MCP の表など）と
 # キーが衝突しないよう、節だけを一時ファイルに抜き出して読む。見出しがちょうど 1 つでなければ検査不能。
 if [ "$(grep -cx '## 前提' "${README}")" -ne 1 ]; then
@@ -119,20 +170,7 @@ if [ "${RUST}" != "${RUST_CHANNEL}" ]; then
   fail "docs/toolchain.md rust is '${RUST}', must be '${RUST_CHANNEL}' (the Rust toolchain follows stable, not a pinned version)"
 fi
 
-# rust-toolchain.toml
-RT="${TARGET_ROOT}/rust-toolchain.toml"
-channel="$(awk -F'"' '/^channel[ \t]*=/ { print $2 }' "${RT}")"
-if [ "${channel}" != "${RUST_CHANNEL}" ]; then
-  fail "rust-toolchain.toml channel is '${channel}', must be '${RUST_CHANNEL}' (docs/toolchain.md)"
-fi
-if ! grep -E '^targets[[:space:]]*=' "${RT}" | grep -qF "\"${RUST_TARGET}\""; then
-  fail "rust-toolchain.toml targets does not include ${RUST_TARGET}"
-fi
-for comp in rustfmt clippy; do
-  if ! grep -E '^components[[:space:]]*=' "${RT}" | grep -qF "\"${comp}\""; then
-    fail "rust-toolchain.toml components does not include ${comp}"
-  fi
-done
+check_rust_toolchain "${TARGET_ROOT}/rust-toolchain.toml"
 
 # Cargo.toml の [workspace.dependencies]
 manifest_wb="$(awk '

@@ -231,6 +231,21 @@ ycase "run with clone.recurseSubmodules is rejected (A5)" 1 A5 ci "$(ci_doc - ""
 ycase "run in a block scalar mentioning submodule is rejected (A5)" 1 A5 ci "$(ci_doc - "" "" $'      - run: |\n          echo a\n          git submodule update')"
 ycase "job env GIT_CONFIG_KEY_0 is rejected (A5)" 1 A5 ci "$(ci_doc - "" $'    env:\n      GIT_CONFIG_KEY_0: x' "")"
 ycase "workflow env GIT_CONFIG_COUNT is rejected (A5)" 1 A5 ci "$(ci_doc - $'env:\n  GIT_CONFIG_COUNT: "1"' "" "")"
+# A6: runs-on は GitHub の標準の runner のラベル 1 つだけ
+A6_CI="$(ci_doc - "" "" "")"
+A6_DEPLOY="$(deploy_doc - - -)"
+ycase "macos-latest runner passes (A6)" 0 - ci "${A6_CI/ubuntu-latest/macos-latest}"
+ycase "self-hosted runner is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/self-hosted}"
+ycase "arm runner is accepted (A6)" 0 - ci "${A6_CI/ubuntu-latest/ubuntu-24.04-arm}"
+ycase "larger runner is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/macos-latest-xlarge}"
+ycase "runner label list is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/[self-hosted, linux]}"
+# 置き換え後の値は変数で渡す（bash 3.2 は置き換え文字列の \ を残す）
+A6_GROUP='{group: in-house}'
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える
+A6_EXPR='${{ vars.RUNNER }}'
+ycase "runner group is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_GROUP}}"
+ycase "runner from an expression is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_EXPR}}"
+ycase "self-hosted runner in deploy.yml is rejected (A6)" 1 A6 deploy "${A6_DEPLOY/ubuntu-latest/self-hosted}"
 ycase "step env git_ in lower case is rejected (A5)" 1 A5 ci "$(ci_doc - "" "" $'      - run: echo a\n        env:\n          git_dir: x')"
 ycase "env that is not a mapping is rejected (A5)" 1 A5 ci "$(ci_doc - "" "    env: \${{ fromJSON(x) }}" "")"
 ycase "cp --recursive is not mistaken for a submodule (no A5)" 0 - ci "$(ci_doc - "" "" $'      - run: cp --recursive a b')"

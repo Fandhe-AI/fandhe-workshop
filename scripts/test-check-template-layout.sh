@@ -68,6 +68,9 @@ expect "the current template passes" 0 "" --template "${SRC}"
 expect "no arguments checks the current template" 0 ""
 
 WF=".github/workflows"
+# 上の階層と兄弟のディレクトリの名前。check-testdata-refs.sh の照合に自分が当たらないよう組み立てる
+UP=".."
+SIBLING="03-""poc"
 fresh; rm "${T}/ENGINE_REV"
 expect "ENGINE_REV is missing" 1 ":L1" --template "${T}"
 fresh; rm -r "${T}/packs"
@@ -83,6 +86,9 @@ fresh; : >"${T}/packs/main.rs"
 expect "a .rs file under packs/" 1 ":L3" --template "${T}"
 fresh; mkdir -p "${T}/testdata/crates"
 expect "a crates directory under testdata/" 1 ":L3" --template "${T}"
+# 直下の rust-toolchain.toml（T）は除くが、下の階層のものは拒否する
+fresh; : >"${T}/packs/rust-toolchain.toml"
+expect "a rust-toolchain.toml under packs/" 1 ":L3" --template "${T}"
 fresh; printf 'main\n' >"${T}/ENGINE_REV"
 expect "ENGINE_REV is a branch name, not a commit" 1 ":D1" --template "${T}"
 fresh; edit "${WF}/deploy.yml" $'on:\n  workflow_dispatch:' $'on:\n  push:\n  workflow_dispatch:'
@@ -97,6 +103,37 @@ edit "${WF}/ci.yml" 'ref: ${{ steps.rev.outputs.rev }}' 'ref: main'
 expect "ci.yml fetches the engine by a branch, not ENGINE_REV" 1 ":D2" --template "${T}"
 fresh; edit "${WF}/ci.yml" $'permissions:\n  contents: read' $'permissions:\n  contents: write'
 expect "ci.yml has write permission" 1 ":C1" --template "${T}"
+fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: self-hosted"
+expect "ci.yml runs on a self-hosted runner" 1 ":A6" --template "${T}"
+# 道具の版（T）と雛形の外への参照（X）
+fresh; rm "${T}/rust-toolchain.toml"
+expect "rust-toolchain.toml is missing" 1 ":L1" --template "${T}"
+fresh; rm "${T}/docs/toolchain.md"
+expect "the tool version list is missing" 1 ":L1" --template "${T}"
+fresh; edit rust-toolchain.toml 'channel = "stable"' 'channel = "1.98.0"'
+expect "rust-toolchain.toml pins a Rust version" 1 "channel is '1.98.0'" --template "${T}"
+fresh; edit rust-toolchain.toml 'targets = ["wasm32-unknown-unknown"]' 'targets = []'
+expect "rust-toolchain.toml without the wasm target" 1 "targets does not include" --template "${T}"
+fresh
+# shellcheck disable=SC2016 # 表の行のバッククォートを文字のまま置き換える
+edit docs/toolchain.md '| `wasm-bindgen` | `0.2.128` |' '| `wasm-bindgen` | `0.2.129` |'
+expect "the list has a different wasm-bindgen" 1 "wasm-bindgen is '0.2.129'" --template "${T}"
+fresh
+# shellcheck disable=SC2016 # 表の行のバッククォートを文字のまま置き換える
+edit docs/toolchain.md '| `playwright` | `1.63.0` |' '| `playwright` | |'
+expect "the list has no Playwright version" 1 "key: playwright" --template "${T}"
+fresh
+# shellcheck disable=SC2016 # 表の行のバッククォートを文字のまま置き換える
+edit docs/toolchain.md '| `chromium` | `153.0.8010.12` |' '| `chromium` | `latest` |'
+expect "the list has an unpinned Chromium" 1 "chromium 'latest'" --template "${T}"
+fresh
+# shellcheck disable=SC2016 # 表の行のバッククォートを文字のまま置き換える
+edit docs/toolchain.md '| `chromium` | `153.0.8010.12` |' '| `chromium` | `153.0.8010.1` |'
+expect "the list has a prefix of the Chromium version" 1 "chromium '153.0.8010.1'" --template "${T}"
+fresh; printf '%s\n' "- data: ${UP}/${UP}/testdata/x.json" >>"${T}/docs/toolchain.md"
+expect "a reference outside the template" 1 "escapes the repository root" --template "${T}"
+fresh; printf '%s\n' "      - run: cat ${UP}/${SIBLING}/fixtures.json" >>"${T}/${WF}/ci.yml"
+expect "ci.yml reads a sibling directory" 1 "escapes the repository root" --template "${T}"
 # リンクは末端の必須項目だけでなく、親（.github）と任意の配下（packs/）も見る。直し前はどちらも 0 で通った
 fresh; mv "${T}/.github" "${T}.github"; ln -s "${T}.github" "${T}/.github"
 expect "a symlinked parent directory (.github)" 1 ":L1" --template "${T}"

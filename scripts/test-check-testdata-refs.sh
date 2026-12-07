@@ -119,6 +119,9 @@ expect "missing testdata fails closed" 2 "${RC}"
 RC=0
 "${DIR}/${CHECK_NAME}" --unknown >/dev/null 2>&1 || RC=$?
 expect "unknown argument is a usage error" 2 "${RC}"
+RC=0
+"${DIR}/${CHECK_NAME}" --template "" >/dev/null 2>&1 || RC=$?
+expect "empty --template is a usage error" 2 "${RC}"
 
 echo "# passed: ${passed}, failed: ${failed}"
 if [ "${failed}" -ne 0 ]; then

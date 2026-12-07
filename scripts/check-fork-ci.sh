@@ -20,6 +20,8 @@
 #     A4 .cargo/config(.toml) が無い（`[source]` の置き換えは cargo metadata に現れないため、存在自体を拒否する）
 #     A5 .gitmodules の全 submodule が `update = none`。ci.yml が submodule を取得しない
 #        （checkout の submodules が false 以外・run に submodule の語・env の GIT_ キーを拒否する）
+#     A6 ci.yml と C2〜C6 のファイルの全ジョブの runs-on が GitHub の標準の runner のラベル 1 つ（ubuntu・macos・
+#        windows の latest か版。-arm・-intel は可）。self-hosted・larger runner・グループ・ラベルの列・式は拒否する
 #   B ci.yml からの secret の参照が 0 件
 #     B1 scripts/check-workflow-secrets.sh を呼ぶ（検査を二重に書かない）
 #     B2 トークン・PAT・git-fetch-with-cli の語、許可外の CARGO_ の env キーを拒否する
@@ -79,11 +81,11 @@
 #
 # 使い方: scripts/check-fork-ci.sh [オプション]
 #   引数なし: 本 repo の全ファイルを検査する。下のオプションを 1 つでも渡すと、渡したものだけを検査する
-#   --ci <file>                  ci.yml（A5・B・C1・C3 と Y。B1 を含む）
-#   --deploy <file>              deploy.yml（C2 と Y）
-#   --release <file>             release.yml（C4 と Y）
-#   --clean-room <file>          clean-room.yml（C5 と Y。secret の参照 0 件を含む）
-#   --mutations <file>           mutations.yml（C6 と Y。secret の参照 0 件を含む）
+#   --ci <file>                  ci.yml（A5・A6・B・C1・C3 と Y。B1 を含む）
+#   --deploy <file>              deploy.yml（C2・A6 と Y）
+#   --release <file>             release.yml（C4・A6 と Y）
+#   --clean-room <file>          clean-room.yml（C5・A6 と Y。secret の参照 0 件を含む）
+#   --mutations <file>           mutations.yml（C6・A6 と Y。secret の参照 0 件を含む）
 #   --cargo-manifest <Cargo.toml> A1 を cargo metadata --locked で判定する
 #   --cargo-metadata-json <file> A1 を、cargo metadata の出力 JSON で判定する（回帰テストだけが使う。
 #                                オフラインでは解決できない git・別 registry の source の見本を作るため）
@@ -313,6 +315,14 @@ def each_node(n, &blk)
   n.children.each { |c| each_node(c, &blk) } if n.children
 end
 
+# A6 runs-on が無いジョブは見ない（reusable workflow は B3・C4 が別に扱う）
+# 有料の larger runner（-large・-xlarge・-8core など）と任意の名前の自前 runner は通さない
+RUNNER_RE = /\A(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-(?:arm|intel))?\z/
+def check_runner(jv)
+  ro = mget(jv, "runs-on")
+  add(mkey(jv, "runs-on"), "A6", "runs-on must be one GitHub-hosted runner label (ubuntu-*/macos-*/windows-*)") if ro && str(ro) !~ RUNNER_RE
+end
+
 # permissions は、空のマッピングか、全ての値が read / none のマッピングだけを許す
 # （スカラー形の read-all・write-all、式、write は拒否）
 def perm_ok?(n)
@@ -342,6 +352,7 @@ def check_ci(root, owners)
       add(jp, "C1", "job permissions must be read-only (read / none)") if jp && !perm_ok?(jp)
       add(mkey(jv, "environment"), "C1", "environment is not allowed in ci.yml") if mget(jv, "environment")
       add(mkey(jv, "uses"), "B3", "reusable workflow is not allowed in ci.yml") if mget(jv, "uses")
+      check_runner(jv)
     end
   else
     add(root, "C3", "jobs must be a mapping")
@@ -434,6 +445,7 @@ def check_deploy(root, tag = "C2", owners = nil, clean_room = false)
     guard = jv.is_a?(N::Mapping) ? str(mget(jv, "if")) : nil
     g = guard.to_s.strip
     add(jk, tag, "every job needs the fork guard: if: #{GUARD}") unless g == GUARD || g == "${{ #{GUARD} }}"
+    check_runner(jv) if jv.is_a?(N::Mapping)
   end
 
   return unless owners
