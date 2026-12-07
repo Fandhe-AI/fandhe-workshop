@@ -65,6 +65,7 @@ expect "unknown argument exits 2" 2 "" --bogus
 expect "--template without a value exits 2" 2 "" --template
 expect "a missing template directory exits 2" 2 "" --template "${WORK}/none"
 expect "the current template passes" 0 "" --template "${SRC}"
+expect "a trailing slash keeps the top rust-toolchain.toml allowed" 0 "" --template "${SRC}/"
 expect "no arguments checks the current template" 0 ""
 
 WF=".github/workflows"

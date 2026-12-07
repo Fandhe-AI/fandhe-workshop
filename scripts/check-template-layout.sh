@@ -49,6 +49,8 @@ while [ "$#" -gt 0 ]; do
   shift 2
 done
 [ -n "${TEMPLATE}${DIST}" ] || TEMPLATE="${ROOT_DIR}/template-workshop"
+# 末尾の / を落とす（find の出力と "${t}/rust-toolchain.toml" の比較を一致させるため）
+[ "${TEMPLATE}" = / ] || TEMPLATE="${TEMPLATE%/}"
 for d in "${TEMPLATE}" "${DIST}"; do
   if [ -n "${d}" ] && [ ! -d "${d}" ]; then
     echo "error: not a directory: ${d}" >&2
