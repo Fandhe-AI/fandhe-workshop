@@ -91,14 +91,17 @@ git add ENGINE_REV
 取り込んだ後、教材 repo の各教材パックで次を流す。どれも終了コード 0 で通るまでコミットしない。
 
 1. `fandhe-pack validate "$PACK_DIR"` が診断 0 件。`pack.vocab` の宣言より新しい語彙を使う教材は `E-VOCAB-MISMATCH` に
-    なる（`docs/pack-authoring.md` の「`pack.vocab` の宣言と使用の一致」）
+    なる（`docs/pack-authoring.md` の「`pack.vocab` の宣言と使用の一致」）。取り込んだ版で新しい語彙を使い始めたら、
+    宣言も上げる
 2. `fandhe-pack test "$PACK_DIR"` が全件合格
 3. 教材 repo の CI の `build + test` のジョブが通る
 
 - `fandhe-pack` は、取り込む先の `ENGINE_REV` の版を使う。エンジン repo の手元では `make check-template-engine` が、
   その版で雛形の例の教材パックが通るかを先に確かめる（`docs/template-layout.md` の 3.1 節）
-- 語彙の版の一致の検査を教材 repo の教材テストに組み込むのは TASK-785 2/2、雛形の CI のジョブの中身は TASK-776 の範囲で、
-  本文書の版 1 では手で流す
+- 語彙の版の一致の検査は、`pack.vocab` を書いた教材だけに働く。雛形の例（`minimal-pack`）は `"1.0"` を宣言しており、
+  そこから作った教材パックは宣言を消さない。`make check-template-engine` は、宣言の無い教材パックを R4 で落とし、
+  `validate`・`test` の診断の行（`E-VOCAB-MISMATCH` など）をそのまま出す
+- 雛形の CI のジョブの中身は TASK-776 の範囲で、本文書の版 2 では 1・2 を手で流す
 
 ## 7. 保存済みの履歴の互換が崩れるときの理由の見方
 
@@ -135,3 +138,4 @@ git add ENGINE_REV
 | 版 | 日付 | 内容 | タスク |
 | --- | --- | --- | --- |
 | 1 | 2026-12-07 | 初版 | TASK-785 1/2 |
+| 2 | 2026-12-07 | 6 節に語彙の版の一致の検査が働く条件（`pack.vocab` の宣言）と `make check-template-engine` の R4 を書く | TASK-785 2/2 |

@@ -420,6 +420,39 @@ fn tmpl3_copied_template_validates_and_tests() {
     }
 }
 
+/// `tmpl16_`: 雛形の教材パックの写しで、宣言より新しい語彙を使うと教材テスト（`validate`・`test`）が
+/// `E-VOCAB-MISMATCH` で落ちる（TMPL-16）。検査の中身は `vocab_declaration.rs`（TASK-59）が持つ。ここでは雛形が
+/// `pack.vocab` を宣言しており、複製した教材 repo で検査が働くことだけを見る。宣言の無い教材は検査されない
+/// （`make check-template-engine` の R4 が拒否する）。
+#[test]
+fn tmpl16_vocab_mismatch_fails_the_pack_test() {
+    let t = common::Tmp::new("tmpl16-vocab");
+    common::copy_dir(&template_dir().join("packs/minimal-pack"), &t.0);
+    let y = t.0.join("workshop.yaml");
+    let src = std::fs::read_to_string(&y).expect("read");
+    let declared = "vocab: \"1.0\" }";
+    assert!(
+        src.contains(declared),
+        "the template pack declares vocab 1.0"
+    );
+    // pack.fast_forward は語彙 1.9。宣言 1.0 のままで使う
+    std::fs::write(
+        &y,
+        src.replace(declared, "vocab: \"1.0\", fast_forward: true }"),
+    )
+    .expect("write");
+    let p = t.0.to_string_lossy().into_owned();
+    for cmd in ["validate", "test"] {
+        let o = run(&[cmd, &p]);
+        assert_eq!(o.status.code(), Some(1), "{cmd}: exit code");
+        assert!(
+            stdout(&o).contains("E-VOCAB-MISMATCH"),
+            "{cmd}: {}",
+            stdout(&o)
+        );
+    }
+}
+
 /// 開始点ごとに、開始の Step の本文（compile の `body_doc`）の文字を連ねたものを返す。
 fn start_body_texts(pack: &Path) -> (Vec<String>, usize) {
     let o = run(&["compile", &pack.to_string_lossy()]);
