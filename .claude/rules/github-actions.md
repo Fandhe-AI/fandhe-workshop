@@ -50,7 +50,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 2026-10-11 に ruleset `main-protection`（id 24879606）を適用した。対象は既定ブランチ、enforcement は active、
   bypass は無し。classic branch protection は使っていない。変更は `setup-repo-guards` スキルの手順に従う
 - ruleset の内容: ブランチの削除と force push の禁止、PR 必須（承認数 0・レビュースレッドの解決必須・マージ方式は
-  squash のみ）、必須チェック 26 件（下表）。`main` へ直接 push はできず、すべて PR を経由する
+  squash のみ）、必須チェック 25 件（下表。`Cursor Bugbot` は 2026-12-07 に契約を終了し、必須チェックから外した）。`main` へ直接 push はできず、すべて PR を経由する
 - 承認数を 0 にしているのは、人の承認者を置かない運用のため。レビューのゲートは ai-review の必須チェック
   （provider ごとの review は P0・P1 の指摘で失敗し、集約の `ai-review / ai-review-gate` が失敗する）と、レビュースレッドの解決必須で担保する
 
@@ -81,11 +81,10 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 | `browser test (Chromium, solo 5)` | github-actions（15368） |
 | `browser test (Chromium, solo 6)` | github-actions（15368） |
 | `browser test (Chromium, solo 7)` | github-actions（15368） |
-| `Cursor Bugbot` | cursor（1210556） |
 
 - ジョブ名（`name:`）を変えると required check の参照が切れて pending のままマージ不能になる。名前を変える場合は ruleset 側も同時に更新する
 - implement-issue-tree の自動マージ（`autoMerge: true`）を使うため、ruleset の必須チェックには PR HEAD に報告される
-  全チェック（`ci.yml` の全ジョブ・ai-review の集約ジョブ `ai-review / ai-review-gate`・Cursor Bugbot）を、発行元 App の
+  全チェック（`ci.yml` の全ジョブ・ai-review の集約ジョブ `ai-review / ai-review-gate`）を、発行元 App の
   `integration_id` を束縛して登録する。自動マージの事前検証（G0）は、必須に無いチェックが HEAD に 1 件でもある場合と、
   必須のチェックが HEAD に報告されない場合の両方で辞退するため。`ci-complete` は全ジョブの結果を集約する必須チェックとして残す
 - **ai-review の必須は集約ジョブ `ai-review / ai-review-gate`（integration_id 15368）1 本だけ**（オーナー決定 2026-12-06・12-07）。
@@ -93,7 +92,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
   （provider の追加・削除は `Fandhe-AI/actions` 側の変更だけで起き、列挙すると追随のたびに ruleset の PUT が要るため。gate は全 provider が通ったときだけ成功する）。
   上の「全チェックを登録する」の例外はこの provider 別だけで、implement-issue-tree の args `coveredChecks` で
   「gate が代表するチェック」として宣言し G0 の判定から外す（Fandhe-AI/agent-cli-skills#1126）。それ以外のジョブを `coveredChecks` で外さない
-  - autoMerge で実行するときの宣言: `"externalChecks": [{"app": "cursor", "context": "Cursor Bugbot"}]` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
+  - autoMerge で実行するときの宣言: `"externalChecks": []` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
   - 除外が効く条件: gate が必須に App ID 束縛で載り、HEAD で success し、PR が `.github` を変えていないとき。どれかを満たさなければ従来どおり辞退する（fail-closed）。
     宣言の無い実行と、`coveredChecks` を持たない版の implement-issue-tree でも止まる（スキルは `update-external.yml` の「エージェントスキルを最新に更新」PR で入る）
   - 除外の根拠は人の判断: gate が `needs` で代表するのは codex・antigravity で、local LLM は gate の外の参考レビューのため結果をマージ条件にしない。

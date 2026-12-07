@@ -429,7 +429,7 @@ Linux・macOS（標準の bash 3.2 を含む）について実行します。`sc
 - `fandhe-frontend` の版上げ PR は、受け入れ確認 (1)〜(5) を CI で確かめます。判断・事前の PR・外れたときの対処は `docs/testing.md` の 6.6.2 にあります（TASK-363）
 - `main` は ruleset `main-protection` で保護しています（2026-10-11 適用）。直接 push はできず、変更はすべて PR を経由します。
   マージ方式は squash のみで、必須チェックがすべて成功し、レビュースレッドがすべて解決済みであることが条件です（承認数は 0）
-- ruleset の必須チェック（required status checks）には、PR の HEAD に報告される全チェック（`ci.yml` の全ジョブ・ai-review の集約ジョブ `ai-review / ai-review-gate`・Cursor Bugbot）を登録しています。ai-review の provider ごとのチェック（`ai-review / codex / *` 等）だけは必須に入れず、`implement-issue-tree` の `coveredChecks` で gate が代表するチェックとして宣言します。
+- ruleset の必須チェック（required status checks）には、PR の HEAD に報告される全チェック（`ci.yml` の全ジョブ・ai-review の集約ジョブ `ai-review / ai-review-gate`）を登録しています（Cursor Bugbot は 2026-12-07 に契約を終了し、必須チェックから外しました）。ai-review の provider ごとのチェック（`ai-review / codex / *` 等）だけは必須に入れず、`implement-issue-tree` の `coveredChecks` で gate が代表するチェックとして宣言します。
   `implement-issue-tree` の自動マージは、必須に無いチェックが HEAD に 1 件でもある場合と、必須のチェックが HEAD に報告されない場合に辞退するためです。
   方針の詳細は `.claude/rules/github-actions.md` の「必須チェック」、ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従います
 - 2026-10-14 に、`rust lint (fmt + clippy + check-deps)` と `rust build + test (--workspace)` の 2 件（発行元は github-actions）を必須チェックに加え、合計 12 件にしました。`deploy.yml` の `deploy` は PR に報告されないため、必須に入れません。詳細は `.claude/rules/github-actions.md` の「必須チェック」です
