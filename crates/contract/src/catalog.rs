@@ -1,4 +1,4 @@
-//! 教材カタログ（教材一覧に載せる項目の宣言）の形の契約（TASK-586、`catalog_format` 1）。
+//! 教材カタログ（教材一覧に載せる項目の宣言）の形の契約（TASK-586、`catalog_format` 2）。
 //!
 //! 一覧は手で書く（D-132）。一覧サイト・一覧の必須項目の確認・外部向けの雛形が同じ形を前提にできるよう、
 //! 欄と検査の規則をここに置く。欄・境界（定義しないもの）の説明は `docs/catalog-format.md`。
@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::history_version::Version3;
 
 /// この契約の版。欄・規則を変えたら上げる。宣言の `catalog_format` と一致しなければ拒否する。
-pub const CATALOG_FORMAT: u32 = 1;
+///
+/// 版 2 で始めるリンクの `..` のセグメントを断る規則を足した（#2462）。旧い版は読まない。
+pub const CATALOG_FORMAT: u32 = 2;
 
 /// カタログ全体。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +73,7 @@ pub enum CatalogError {
     ZeroMinutes,
     /// 同じ項目の中で章の ID が重複する。
     DuplicateChapter,
-    /// 始めるリンクが相対パスでない（`/`・`\` 始まり、`:` を含む、空白・制御文字を含む）。
+    /// 始めるリンクが相対パスでない（`/`・`\` 始まり、`:` を含む、空白・制御文字を含む、`..` のセグメントを含む）。
     NotRelativeUrl,
     /// 版が `主.副.修` の正規の表記でない。
     BadVersion,
@@ -156,15 +158,28 @@ fn text(s: &str) -> Result<(), CatalogError> {
 }
 
 // `:` を含むものを一律に断り、`javascript:` などのスキームと外部の配信元を通さない（INDEX-15 の配信元以外への通信 0）。
+// `..` のセグメントを断り、リンク先を一覧のページのサブパスの下に閉じる。
 fn relative_url(s: &str) -> Result<(), CatalogError> {
     let bad = s.is_empty()
         || s.starts_with('/')
         || s.starts_with('\\')
         || s.chars()
-            .any(|c| c == ':' || c.is_whitespace() || c.is_control());
+            .any(|c| c == ':' || c.is_whitespace() || c.is_control())
+        || has_dot_dot_segment(s);
     if bad {
         Err(CatalogError::NotRelativeUrl)
     } else {
         Ok(())
     }
+}
+
+// URL の解析（WHATWG）と同じく、`?`・`#` より前を `/`・`\` で割り、`..` と `%2e` を使った同じ意味の形を探す。
+fn has_dot_dot_segment(s: &str) -> bool {
+    let path = s.split(['?', '#']).next().unwrap_or_default();
+    path.split(['/', '\\']).any(|seg| {
+        matches!(
+            seg.to_ascii_lowercase().as_str(),
+            ".." | ".%2e" | "%2e." | "%2e%2e"
+        )
+    })
 }
