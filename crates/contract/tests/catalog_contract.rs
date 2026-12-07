@@ -1,6 +1,6 @@
-//! 教材カタログの形（TASK-586、`catalog_format` 1）の適合試験（INDEX-3・INDEX-11 の項目の宣言の水準）。
+//! 教材カタログの形（TASK-586、`catalog_format` 2）の適合試験（INDEX-3・INDEX-11 の項目の宣言の水準）。
 //!
-//! 確かめること: `tests/data/catalog_1/sample.json` が通ること、必須の欄を 1 つ欠いた宣言・未知の欄・規則に反する値が
+//! 確かめること: `tests/data/catalog_2/sample.json` が通ること、必須の欄を 1 つ欠いた宣言・未知の欄・規則に反する値が
 //! 拒否されること、`docs/catalog-format.md` の欄の表とサンプルの欄が一致すること。
 //! 範囲外: 一覧の画面の表示（TASK-588）とリンク先の実在（INDEX-16）。
 //! サンプルの書き換えは契約の変更で、`CATALOG_FORMAT` の版上げの判断が要る。試験では `unwrap` を使ってよい。
@@ -16,7 +16,7 @@ fn root() -> &'static Path {
 }
 
 fn sample() -> Value {
-    let p = root().join("tests/data/catalog_1/sample.json");
+    let p = root().join("tests/data/catalog_2/sample.json");
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
@@ -46,8 +46,8 @@ fn keys(v: &Value, out: &mut BTreeSet<String>) {
 }
 
 #[test]
-fn version_is_one() {
-    assert_eq!(CATALOG_FORMAT, 1);
+fn version_is_two() {
+    assert_eq!(CATALOG_FORMAT, 2);
 }
 
 #[test]
@@ -97,7 +97,8 @@ fn unknown_field_is_rejected() {
 fn rule_violations_are_rejected() {
     use CatalogError::*;
     let cases: Vec<(&str, Value, CatalogError)> = vec![
-        ("/catalog_format", 2.into(), UnsupportedFormat),
+        ("/catalog_format", 1.into(), UnsupportedFormat),
+        ("/catalog_format", 3.into(), UnsupportedFormat),
         ("/packs", Value::Array(vec![]), EmptyList),
         ("/packs/0/rounds", Value::Array(vec![]), EmptyList),
         (

@@ -115,7 +115,7 @@ TASK-24 が置く `cargo metadata` の検査は、上表の禁止を機械的に
 | 確認 4 種の宣言の型と、受付と達成の分け方の純関数（実行時の判定は core、診断は pack、表示は web） | contract | TASK-47 |
 | 差し込みの枠の閉じた集合・構文の読み取り・差し込みの純関数（`slot`。実行時の値の組み立ては core〔TASK-267〕、診断と IR を総なめにする数え上げは pack） | contract | TASK-46 |
 | 学習目標の確認の記録の型と導出（`lo_check`） | contract | TASK-291 |
-| 教材一覧の項目の宣言（教材カタログ）の型と検査（`catalog`。`CATALOG_FORMAT` 1。一覧サイト・一覧の確認・雛形が参照する。教材パックの語彙・IR とは別） | contract | TASK-586 |
+| 教材一覧の項目の宣言（教材カタログ）の型と検査（`catalog`。`CATALOG_FORMAT` 2。一覧サイト・一覧の確認・雛形が参照する。教材パックの語彙・IR とは別） | contract | TASK-586 |
 | 保存先の口 `HistoryStore`・配信の区間・履歴の鍵の生成規則と読み戻し（`storage`。鍵に教材の版・内容を混ぜない） | contract | TASK-310 |
 | 履歴の 4 軸の版の型、判定の結果の型、履歴の包みの型、保存先の口、拒否理由コードと判定の順序（`load_reason`。順序は `HISTORY_LOAD_ORDER`、`STORAGE_CONTRACT_VERSION` 1） | contract | TASK-173・TASK-309・TASK-310 |
 | 読み込みの拒否理由から次の行動への対応づけ（`load_next_action`。割り当ては案で D-57 の決定待ち） | contract | TASK-334 |

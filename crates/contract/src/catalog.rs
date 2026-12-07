@@ -1,4 +1,4 @@
-//! 教材カタログ（教材一覧に載せる項目の宣言）の形の契約（TASK-586、`catalog_format` 1）。
+//! 教材カタログ（教材一覧に載せる項目の宣言）の形の契約（TASK-586、`catalog_format` 2）。
 //!
 //! 一覧は手で書く（D-132）。一覧サイト・一覧の必須項目の確認・外部向けの雛形が同じ形を前提にできるよう、
 //! 欄と検査の規則をここに置く。欄・境界（定義しないもの）の説明は `docs/catalog-format.md`。
@@ -17,8 +17,8 @@ use crate::history_version::Version3;
 
 /// この契約の版。欄・規則を変えたら上げる。宣言の `catalog_format` と一致しなければ拒否する。
 ///
-/// 最初の配布より前の締め直しは版を上げない。2026-12-07 に `..` のセグメントを断る規則を版 1 に入れた（#2462）。
-pub const CATALOG_FORMAT: u32 = 1;
+/// 版 2 で始めるリンクの `..` のセグメントを断る規則を足した（#2462）。旧い版は読まない。
+pub const CATALOG_FORMAT: u32 = 2;
 
 /// カタログ全体。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
