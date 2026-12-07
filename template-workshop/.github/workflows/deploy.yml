@@ -1,0 +1,33 @@
+# 雛形の配信のワークフローの骨格（構成の定義はエンジン repo の docs/template-layout.md。中身は #1198 で、Fandhe-AI の教材の
+# Pages 配信が動いてから写す）。
+#
+# エンジン repo の中では GitHub が読まない。雛形から作った教材 repo で動く。
+# 形はエンジン repo の .github/workflows/deploy.yml と同じで、scripts/check-template-layout.sh
+# （scripts/check-fork-ci.sh の C2）が検査する。
+# - 発火は workflow_dispatch だけ。push・pull_request を足さない
+# - 全ジョブに fork の guard を置く。値は雛形を置いた repo の名前で、複製した repo では自分の名前に替える
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ github.workflow }}
+  # 配信の途中で止めると中途半端な状態が残るため、実行中のものは止めない
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Fandhe-AI/fandhe-workshop'
+    name: deploy (skeleton)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # 成功で終わる空のジョブは置かない。失敗で止める
+      - name: Not implemented
+        run: |
+          echo "::error::deploy is not implemented yet"
+          exit 1

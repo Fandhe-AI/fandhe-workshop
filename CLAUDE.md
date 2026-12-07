@@ -22,7 +22,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── README.md                 # 人向けの説明（構成・セットアップ・コマンド・CI・MCP）
 ├── Cargo.toml / Cargo.lock   # Cargo ワークスペース（仮想 manifest）と固定した依存の版
 ├── crates/                   # contract / core / pack / web の 4 crate（pack は compile・compare・metrics・vocab・validate まで実装済み）
-├── template-workshop/        # 雛形の置き場（ライセンス表記と、第 2 教材の例 examples/review-request/ の要件の記録と、第 3 教材の例 examples/task-breakdown/ のビュー確認の記録・確認用パックと本体の教材パック（8 Step。TASK-763）。LIC-2・TASK-130・TASK-742。構成は TASK-769）
+├── template-workshop/        # 雛形の置き場（ライセンス表記と、第 2 教材の例 examples/review-request/ の要件の記録と、第 3 教材の例 examples/task-breakdown/ のビュー確認の記録・確認用パックと本体の教材パック（8 Step。TASK-763）。LIC-2・TASK-130・TASK-742。構成の定義は docs/template-layout.md。TASK-769）
 ├── testdata/                 # 試験データ（spec repo の写し。出所は testdata/README.md。整形ツールの対象外）
 ├── rust-toolchain.toml       # Rust の channel（stable に追従。版は固定しない）・component・wasm32 ターゲット
 ├── package.json / package-lock.json / .npmrc  # Node・Playwright の版の固定（ブラウザ試験用）
@@ -59,6 +59,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── gen-third-party-licenses.sh # fandhe-pack の配布物の THIRD-PARTY-LICENSES を Cargo.lock から決定的に作る（許容外の license で失敗。回帰テストは test-build-pack-release.sh。LIC-9・#1957）
 │   ├── build-pack-release.sh # fandhe-pack の配布用の実行ファイルのビルド・アーキテクチャの検査・動的リンク先の検査（macOS は libSystem だけ）・Rust の無い PATH での煙試験（validate・test・preview）・梱包・展開した配布物での validate・test・sha256（回帰テストは test-build-pack-release.sh。TASK-415・TASK-416）
 │   ├── check-fork-ci.sh      # fork が secret 無しで CI を通せる構成か（A〜C）と教材 repo の ENGINE_REV の正準の形（D。指定時のみ）をパーサ復号で検査（回帰テストは test-check-fork-ci.sh。ruby・jq・cargo が必要）
+│   ├── check-template-layout.sh # 雛形が構成の定義（docs/template-layout.md）に適合することの検査（判定の多くは check-fork-ci に任せる。回帰テストは test-check-template-layout.sh。#1186）
 │   ├── ci-rust-toolchain.sh  # CI で有効な Rust toolchain が docs/toolchain.md の channel（stable）であることの照合
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
@@ -104,6 +105,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── docs/cli.md               # CLI の外部仕様（fandhe-pack のコマンド・引数・使い方・終了コード・診断 1 行・最終行・出し先・`compile`・`metrics`・`vocab` の出力・`test` の PASS／FAIL の行と集計。版 16（`preview` の関門と診断時の終了を追加）。TASK-399・TASK-407・TASK-402・TASK-408・TASK-409・TASK-67・TASK-403・TASK-404・TASK-405）
 ├── docs/history-format.md    # 履歴の形式の文書（版 1。包みの 7 欄・4 軸の版・追記だけで増える列）
 ├── docs/catalog-format.md    # 教材カタログ（一覧の項目の宣言）の形の文書（版 2。欄 10 個・始めるリンクの規則。TASK-586）
+├── docs/template-layout.md    # 雛形の構成の定義（版 1。ディレクトリ・ENGINE_REV・CI のジョブの分離・成果物の形。適合の検査は check-template-layout.sh。TASK-769）
 ├── docs/pack-authoring.md    # 教材の作成者向けの文書（版と履歴・主版を上げる条件・pack.vocab の規約）
 ├── docs/publish-checks.md    # 公開前の確認の記録（LIC-12。確かめた版・日付・確かめた人。TASK-139）
 ├── docs/manual-checks/       # 人の確認表と記録の様式（実 IME の試験文 30 文・貼り付け・Tab の出入り・VoiceOver。#992 の進め方。TASK-19）
@@ -184,6 +186,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-workflow-secrets` | secret 参照の検査自体の回帰テスト |
 | `make check-fork-ci` | fork が secret 無しで CI を通せる構成かの検査（A〜C。D は教材 repo 用で `--pack-workflow` と `--engine-rev` の指定時のみ。パーサで復号して判定。ruby・jq・cargo が必要） |
 | `make test-check-fork-ci` | fork CI 検査自体の回帰テスト |
+| `make check-template-layout` | 雛形（`template-workshop/`）が構成の定義（`docs/template-layout.md` 版 1）に適合することの検査（ディレクトリ・`ENGINE_REV` の形・ジョブの分離は `check-fork-ci` に任せる。成果物の形は `--dist` で `make test-build-web` が流す。CI の `check` が流す。#1186） |
+| `make test-check-template-layout` | 上の検査自体の回帰テスト（崩した写し。CI の `check` が流す） |
 | `make build-web` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定） |
 | `make test-build-web` | `build-web` の受入基準（配信物に試験用の口が無い・compile した IR が配信する設定の `ir/main.json` に入る等）を実ビルドで検査する。CI の `browser-test` が流す |
 | `make check-delivery` | 配信物（`dist/web`。先に `make build-web`）に試験用の口が無いことの検査（`tools/check-delivery.sh`。`--control <試験の設定の dist>` で対照つき。CI では browser-test の `make test-build-web` が流す。TASK-82） |
