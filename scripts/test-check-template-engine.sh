@@ -66,7 +66,7 @@ fresh; mkdir -p "${T}/packs/p/src"; : >"${T}/packs/p/src/lib.rs"
 expect "the template contains engine source" 1 ":L3" --template "${T}"
 fresh; printf '%040d\n' 0 >"${T}/ENGINE_REV"
 expect "ENGINE_REV names a commit that is not here" 1 ":R1" --template "${T}"
-fresh
+fresh; rm -r "${T}/packs"; mkdir "${T}/packs"
 expect "the template has no pack" 1 ":R2" --template "${T}"
 
 if [ "${FAILS}" -ne 0 ]; then

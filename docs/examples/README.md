@@ -20,6 +20,8 @@ target/debug/fandhe-pack test docs/examples/minimal-pack
 
 どちらの例も、`validate` は診断 0 件、`test` は全件合格で終了コード 0 になります。この 2 点は、試験（`crates/pack/tests/examples_pack.rs`）が CI で守っています。
 
+`minimal-pack/` は、雛形の `template-workshop/packs/minimal-pack/` にも同じ内容で写してあります。例を直すときは雛形の写しも同じに直してください。食い違うと同じ試験が落ちます。
+
 ## 出所と、写した後に変えた点
 
 出所は、仕様の PoC-5 の代替案 (a) の `public/examples/` です。そのまま通らなかったため、次の点だけを変えています。
