@@ -121,6 +121,8 @@ check_dist() {
   [ -f "${d}/index.html" ] || return 0
   # 属性の名前・= ・値の間に改行を挟めるため、改行を空白に変えて 1 行にしてから取る
   v="$(tr '\r\n' '  ' <"${d}/index.html")" || incomplete "cannot read ${d}/index.html"
+  # HTML を読まず文字列で取るため、コメントや data-href の中も S2 に数える。誤りは正しい成果物を
+  # 落とす側だけで、雛形の出す HTML は形が決まっているため実際には起きない。属性だけを読む形は #2468
   # grep の 1 は一致なし（src・href が無い）。2 以上は読めなかった
   list="$(printf '%s\n' "${v}" |
     grep -oiE '(src|href)[[:space:]]*=[[:space:]]*("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]>]+)')" || [ "$?" -eq 1 ] ||
