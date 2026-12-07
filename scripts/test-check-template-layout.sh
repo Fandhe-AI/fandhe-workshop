@@ -88,6 +88,19 @@ edit "${WF}/ci.yml" 'ref: ${{ steps.rev.outputs.rev }}' 'ref: main'
 expect "ci.yml fetches the engine by a branch, not ENGINE_REV" 1 ":D2" --template "${T}"
 fresh; edit "${WF}/ci.yml" $'permissions:\n  contents: read' $'permissions:\n  contents: write'
 expect "ci.yml has write permission" 1 ":C1" --template "${T}"
+# リンクは末端の必須項目だけでなく、親（.github）と任意の配下（packs/）も見る。直し前はどちらも 0 で通った
+fresh; mv "${T}/.github" "${T}.github"; ln -s "${T}.github" "${T}/.github"
+expect "a symlinked parent directory (.github)" 1 ":L1" --template "${T}"
+fresh; ln -s ../README.md "${T}/packs/link"
+expect "a symbolic link under packs/" 1 ":L1" --template "${T}"
+# 読めない配下で列挙が失敗したら 2（直し前は直下しか列挙せず 0 で通った）。root では読めてしまうので省く
+fresh; mkdir "${T}/docs/locked"; chmod 000 "${T}/docs/locked"
+if [ -r "${T}/docs/locked" ]; then
+  ok "# skip: an unreadable subdirectory (readable as this user)"
+else
+  expect "an unreadable subdirectory stops with 2" 2 "check incomplete" --template "${T}"
+fi
+chmod 755 "${T}/docs/locked"
 
 # 成果物（tools/build-web.sh の出力の形を合成する。実物は scripts/test-build-web.sh が流す）
 D="${WORK}/dist"
@@ -96,6 +109,10 @@ cp "${ROOT_DIR}/crates/web/static/index.html" "${ROOT_DIR}/crates/web/static/app
 printf '{}\n' >"${D}/ir/main.json"
 : >"${D}/wasm/fandhe_workshop_web_bg.wasm"
 expect "a synthetic dist passes" 0 "" --dist "${D}"
+# 2 つ以上の .wasm も「1 つ以上」を満たす（直し前は pipefail と grep -q の SIGPIPE で S1 になりえた）
+for i in $(seq 1 200); do : >"${D}/wasm/extra${i}.wasm"; done
+expect "dist with many .wasm files passes" 0 "" --dist "${D}"
+rm -f "${D}"/wasm/extra*.wasm
 expect "--dist with a missing directory exits 2" 2 "" --dist "${WORK}/none"
 mv "${D}/ir/main.json" "${D}/main.json.bak"
 expect "dist without ir/main.json" 1 ":S1" --dist "${D}"
@@ -113,6 +130,21 @@ expect "an external src" 1 ":S2" --dist "${D}"
 cp "${D}/index.orig" "${D}/index.html"
 edit index.html 'src="./app.js"' 'src="./../app.js"'
 expect "a src going up with ../" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html 'src="./app.js"' $'src\n="/app.js"'
+expect "a root-absolute src split by a newline" 1 ":S2" --dist "${D}"
+cp "${D}/index.orig" "${D}/index.html"
+edit index.html 'src="./app.js"' $'src=\n  "/app.js"'
+expect "a root-absolute src with the value on the next line" 1 ":S2" --dist "${D}"
+# 読めない index.html は 2（直し前は grep の失敗がプロセス置換に隠れて 0 で通った）。root では省く
+cp "${D}/index.orig" "${D}/index.html"
+chmod 000 "${D}/index.html"
+if [ -r "${D}/index.html" ]; then
+  ok "# skip: an unreadable index.html (readable as this user)"
+else
+  expect "an unreadable index.html stops with 2" 2 "check incomplete" --dist "${D}"
+fi
+chmod 644 "${D}/index.html"
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} case(s) failed" >&2

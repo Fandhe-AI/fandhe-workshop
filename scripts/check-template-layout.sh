@@ -2,7 +2,7 @@
 # 雛形が構成の定義（docs/template-layout.md 版 1）に適合することの検査（`make check-template-layout`。#1186）。
 #
 # 判定項目（エラー行の `<項目>` がこの名前で出る）
-#   L1 必須のファイル・ディレクトリがある / L2 直下に定義の外の項目が無い
+#   L1 必須のファイル・ディレクトリがあり、雛形の中にシンボリックリンクが無い / L2 直下に定義の外の項目が無い
 #   V・J エンジンの版の指定の形とジョブの分離。scripts/check-fork-ci.sh の D（--pack-workflow）・
 #     A5・B・C1・C3（--ci）・C2（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
 #   S1 成果物に必須のファイルがある / S2 index.html の src・href が全て `./` で始まる（サブパスの下で解決する）
@@ -15,6 +15,9 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
+for c in find grep sed tr; do
+  require_cmd "${c}" || exit 2
+done
 
 # 定義の 2 節の表と同じ並び。変えるときは docs/template-layout.md の版を上げる
 REQUIRED_FILES="README.md LICENSE-MIT LICENSE-APACHE ENGINE_REV .github/workflows/ci.yml .github/workflows/deploy.yml"
@@ -53,31 +56,45 @@ report() {
   VIOLATIONS=$((VIOLATIONS + 1))
 }
 
+# 列挙・抽出が失敗したまま合格にしない（fail-closed）
+incomplete() {
+  echo "error: $* (check incomplete)" >&2
+  exit 2
+}
+
 in_list() { # <word> <space separated list>
   case " $2 " in *" $1 "*) return 0 ;; esac
   return 1
 }
 
 check_template() {
-  local t="$1" f name missing=0 rc=0
+  local t="$1" f name list missing=0 rc=0
+  # リンクは複製の先で別の物を指しうるため、親（.github など）や任意の配下を含めて 1 つも認めない
+  list="$(find "${t}" -mindepth 1 -type l)" || incomplete "cannot list symbolic links under ${t}"
+  if [ -n "${list}" ]; then
+    while IFS= read -r f; do
+      report "${f}:L1 symbolic link is not allowed"
+    done <<<"${list}"
+    missing=1
+  fi
   for f in ${REQUIRED_FILES}; do
-    # リンクは複製の先で別の物を指しうるため、通常のファイルだけを認める
-    if [ ! -f "${t}/${f}" ] || [ -L "${t}/${f}" ]; then
+    if [ ! -f "${t}/${f}" ]; then
       report "${t}/${f}:L1 required file is missing"
       missing=1
     fi
   done
   for f in ${REQUIRED_DIRS}; do
-    if [ ! -d "${t}/${f}" ] || [ -L "${t}/${f}" ]; then
-      report "${t}/${f}:L1 required directory is missing"
-    fi
+    [ -d "${t}/${f}" ] || report "${t}/${f}:L1 required directory is missing"
   done
-  while IFS= read -r -d '' f; do
+  # 名前に改行があると分かれて出るが、どの断片も定義の外として報告される
+  list="$(find "${t}" -mindepth 1 -maxdepth 1)" || incomplete "cannot list ${t}"
+  while IFS= read -r f; do
+    [ -n "${f}" ] || continue
     name="${f##*/}"
     in_list "${name}" "${ALLOWED_TOP}" || report "${f}:L2 not in the layout definition (docs/template-layout.md)"
-  done < <(find "${t}" -mindepth 1 -maxdepth 1 -print0)
+  done <<<"${list}"
 
-  # 版の指定とワークフローの欠けは L1 で報告済み。欠けたまま渡すと check-fork-ci が 2 で止まるため渡さない
+  # 版の指定とワークフローの欠け・リンクは L1 で報告済み。欠けたまま渡すと check-fork-ci が 2 で止まるため渡さない
   [ "${missing}" -eq 0 ] || return 0
   local wf="${t}/.github/workflows"
   "${DIR}/check-fork-ci.sh" --ci "${wf}/ci.yml" --deploy "${wf}/deploy.yml" \
@@ -93,22 +110,31 @@ check_template() {
 }
 
 check_dist() {
-  local d="$1" f v
+  local d="$1" f v list=""
   for f in ${DIST_FILES}; do
     [ -f "${d}/${f}" ] || report "${d}/${f}:S1 required file is missing"
   done
-  if ! find "${d}/wasm" -maxdepth 1 -type f -name '*.wasm' 2>/dev/null | grep -q .; then
-    report "${d}/wasm:S1 no .wasm file"
+  if [ -d "${d}/wasm" ]; then
+    list="$(find "${d}/wasm" -maxdepth 1 -type f -name '*.wasm')" || incomplete "cannot list ${d}/wasm"
   fi
+  [ -n "${list}" ] || report "${d}/wasm:S1 no .wasm file"
   [ -f "${d}/index.html" ] || return 0
+  # 属性の名前・= ・値の間に改行を挟めるため、改行を空白に変えて 1 行にしてから取る
+  v="$(tr '\r\n' '  ' <"${d}/index.html")" || incomplete "cannot read ${d}/index.html"
+  # grep の 1 は一致なし（src・href が無い）。2 以上は読めなかった
+  list="$(printf '%s\n' "${v}" |
+    grep -oiE '(src|href)[[:space:]]*=[[:space:]]*("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]>]+)')" || [ "$?" -eq 1 ] ||
+    incomplete "cannot extract src/href from ${d}/index.html"
+  [ -n "${list}" ] || return 0
+  list="$(printf '%s\n' "${list}" | sed -E 's/^[^=]*=[[:space:]]*//; s/^["'"'"']//; s/["'"'"']$//')" ||
+    incomplete "cannot extract src/href values from ${d}/index.html"
   # 値は出さない（配信物は教材の作成者が作る）。`./` 以外（`/`・`//`・スキーム・`../`）はサブパスの外を指しうる
   while IFS= read -r v; do
     case "${v}" in
       ./*) case "${v}" in *../*) report "${d}/index.html:S2 src/href must not go up with ../" ;; esac ;;
       *) report "${d}/index.html:S2 src/href must start with ./" ;;
     esac
-  done < <(grep -oiE '(src|href)[[:space:]]*=[[:space:]]*("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]>]+)' "${d}/index.html" |
-    sed -E 's/^[^=]*=[[:space:]]*//; s/^["'"'"']//; s/["'"'"']$//')
+  done <<<"${list}"
 }
 
 [ -z "${TEMPLATE}" ] || check_template "${TEMPLATE}"
