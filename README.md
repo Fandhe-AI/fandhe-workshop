@@ -319,7 +319,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-check-template-engine` | `scripts/test-check-template-engine.sh` | 上の検査がビルドの前に止まる拒否（`ENGINE_REV` が無い・形が崩れた・エンジンのソースを含む・commit が手元に無い・教材パックが無い）と、偽の `cargo` で `packs/` が写しで流れること・不合格が 1 になることの回帰テスト（ビルドなし） |
 | `make build-template` | `scripts/build-template.sh` | 雛形の `ENGINE_REV` の commit のエンジンで `packs/` の教材パックを `compile` し、サブパスの下に置ける成果物（ページ・WASM・CSS・教材 IR）を `dist/template-web` に出す（`--out <dir>` で出し先を変える。成果物の形は [docs/template-layout.md](./docs/template-layout.md) の 5 節。遅く、CI・フックには入れない） |
 | `make test-build-template` | `scripts/test-build-template.sh` | 上のビルドがビルドの前に止まる拒否（構成の違反・commit が手元に無い・教材パックが 0 個か 2 個）の回帰テスト（ビルドなし） |
-| `make test-template-subpath` | `scripts/test-template-subpath.sh` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれることのブラウザ試験（遅く、ブラウザを要し、CI・フックには入れない） |
+| `make test-template-subpath` | `scripts/test-template-subpath.sh` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、直接リンク（`?start=`）で章の開始点へ入れることのブラウザ試験（遅く、ブラウザを要し、CI・フックには入れない） |
 | `make test-template-update` | `scripts/test-template-update.sh` | 雛形の更新手順（[docs/template-update-procedure.md](./docs/template-update-procedure.md) の 4 節）を文書から取り出し、旧い版の雛形から作った見本の教材 repo で流して、取り込み・衝突・未取得の commit の扱いを確かめる回帰テスト（ビルドなし。CI の `check` が流す。#1207） |
 | `make serve` | `node tools/serve.mjs` | `dist/web` をサブパス（既定 `/subpath/`、`--base` で任意の名前）の下で gzip つきで配る。例: `make build-web` の後に `node tools/serve.mjs --base /my-site/` を実行し、`http://127.0.0.1:8765/my-site/` を開く |
 | `make check-generic-words` | `tools/check-generic-words.mjs` | エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査（CI の `browser-test` が回帰テストとともに流します。#2034） |

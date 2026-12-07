@@ -119,7 +119,8 @@
   `ir/main.json` を同梱して出し、最後に `--dist` で上の表を確かめる（#1190）。エンジンの配信物への `--dist` は
   引き続き `scripts/test-build-web.sh` が流す
 - 雛形の成果物の資源が名前の違う 2 つのサブパスの下で解決することは、`make test-template-subpath`
-  （`tools/browser/template-subpath.test.mjs`）が確かめる。直接リンクは #1191 で同じ試験に足す
+  （`tools/browser/template-subpath.test.mjs`）が確かめる。同じ試験が、教材 IR の開始点すべての直接リンク（`?start=`）で開始点の Step の題・入力待ちの状態・位置で
+  開き、WASM が読まれることも確かめる（#1191）
 
 ## 6. 検査の限界
 
