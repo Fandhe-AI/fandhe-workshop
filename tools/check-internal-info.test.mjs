@@ -65,6 +65,14 @@ test('語が対象のファイルにあれば 1、無ければ 0。出力に語�
   assert.equal(run(['--list', list, '--root', clean]).status, 0);
 });
 
+test('雛形（template-workshop/）の語は対象に入る（TMPL-14）', () => {
+  const list = writeList(`${WORD}\n`);
+  const root = makeRepo({ 'template-workshop/packs/p/fixtures/a.md': `x\n${WORD}\n` });
+  const r = run(['--list', list, '--root', root]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^template-workshop\/packs\/p\/fixtures\/a\.md:2: term#1$/m);
+});
+
 test('対象外のパスの語は 0、--all を付けると 1', () => {
   const list = writeList(`${WORD}\n`);
   const root = makeRepo({ 'docs/other.md': `${WORD}\n` });

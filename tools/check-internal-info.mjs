@@ -9,8 +9,8 @@
 //   1. 社内固有の語: `--list <file>` の一覧（1 行 1 語。`#` 行と空行は読み飛ばす）で照合する。一覧の正は private の
 //      spec repo にあり、ユーザーが更新する（D-77）。この repo へ写さない。一覧が git で追跡されていたら断る
 //      （public の repo へ語を持ち込む経路を閉じる）。`--list` の既定値は持たない。
-//      対象: docs/examples/**・testdata/**・crates/web/static/**・.github/workflows/**（LIC-12 の 4 種類を本 repo に
-//      当てはめたもの。教材パック・練習データ・配信物の画面と試験用教材・CI 設定）。教材 repo と講師資料は本 repo の
+//      対象: docs/examples/**・testdata/**・crates/web/static/**・.github/workflows/**・template-workshop/**（LIC-12 の
+//      4 種類を本 repo に当てはめたもの。教材パック・練習データ・配信物の画面と試験用教材・CI 設定。雛形は TMPL-14）。教材 repo と講師資料は本 repo の
 //      外で、TASK-794 で照合する。`--all` で追跡中の全ファイルを対象にする（対象外の箇所の洗い出し用）。
 //   2. 認証情報の形: `--secrets-only` で、追跡中の全ファイル（外部取得のスキルを含む）を照合する。判定の正は
 //      crates/core/src/secret_scan.rs で、JS へ写さず crates/pack/examples/secret_scan_files.rs を呼ぶ。
@@ -38,7 +38,7 @@ import { fileURLToPath } from 'node:url';
 const TOOL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // 語の照合の既定の対象（相対パスの接頭辞）。
-export const WORD_SCOPE = ['docs/examples/', 'testdata/', 'crates/web/static/', '.github/workflows/'];
+export const WORD_SCOPE = ['docs/examples/', 'testdata/', 'crates/web/static/', '.github/workflows/', 'template-workshop/'];
 
 // 認証情報の形の固定した例外。キーは相対パス、値は目で確かめたときのファイル内容の SHA-256。意図した試験用の偽の値だけを入れる。
 // 内容が 1 バイトでも変わったら例外を適用せず、そのファイルの当たりを違反として出す（同じ件数の別の値や、同じ行への

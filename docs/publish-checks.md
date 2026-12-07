@@ -68,6 +68,22 @@ AI（Claude Code）が実在を確かめて推奨を出し、ユーザー（リ�
 
 架空の名前のうち、実在の private の repo と一致・酷似するものは見つからなかった（照合は機械、一致の判断は AI の目視）。
 
+### 追記 3（2026-12-07。雛形を語の照合の対象に足した。TASK-783・TMPL-14）
+
+雛形（`template-workshop/**`）を `tools/check-internal-info.mjs` の語の照合の既定の対象（`WORD_SCOPE`）に足した。
+雛形から作る教材 repo の教材パック・練習データ・CI 設定の元になるため。
+
+| 欄 | 内容 |
+| --- | --- |
+| 確かめた版 | エンジン repo: `a0b0e018` に本変更を載せた作業ブランチ |
+| 日付 | 2026-12-07 |
+| 実行したコマンド | `make check-internal-info WORDS=<spec repo の checks/internal-terms.txt>` と `make check-internal-info-secrets` |
+| 語の一覧 | `list: terms=124 sha256=b79cb63dd5fe31480c22cbbaf4ec0b430d42642b3136b9110a2e268f4058ca49`（記録 2 と同じ版） |
+| 対象 | 社内固有の語: 598 ファイル（雛形の 51 ファイルを含む）。認証情報の形: 追跡中の全ファイル 4,480 件 |
+| 結果 | 語・認証情報の形とも終了コード 0（違反 0 件） |
+| 確かめた人 | AI（Claude Code）による機械の照合。人の確認は未実施 |
+| 承認 | 未承認（承認者: ユーザー（リポジトリの管理者））。雛形の公開前の確認は TASK-786 |
+
 ## LIC-1 エンジン repo のライセンス表記の確認（TASK-129）
 
 ライセンスは D-6 で `MIT OR Apache-2.0` と決まっている。機械が `cargo metadata` で全 crate の `license` を、直下のファイルで 2 つの本文を確かめる（`make check-license`）。公開は TASK-122 で行う。
