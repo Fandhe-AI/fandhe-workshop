@@ -1,0 +1,42 @@
+# 雛形に教材を足してもエンジンの差分が 0 であることの例（TMPL-4。TASK-771）。packs/minimal-pack を複製し、
+# 教材定義・説明・練習データ・テストを書き足した通常の教材（コマンド・掲示板・周回を使わない）。
+# 試験は scripts/test-template-add-pack.sh が、雛形の写しの packs/ に足して流す。記録は docs/record.md。
+pack:
+  id: meeting-notes
+  title: 会議メモのまとめ方
+  version: 0.0.1
+  ir_format: 1
+  guidance: A
+  vocab: "1.3"
+  profile:
+    command_prefix: ""          # コマンドを持たない（EP-10）
+    input_field: hidden         # 入力欄・送信ボタンを出さない（EP-10）
+commands: {}
+views:
+  v-memo: { kind: document }
+fixtures:
+  fx-memo: { path: fixtures/memo.md, kind: document }
+rejections:
+  rj-unknown: { category: unknown_command, message: この操作は、この教材にはありません。, next_action: 画面の選択肢から選び直します。 }
+  rj-wrong: { category: wrong_order, message: まだ先の手順です。, next_action: 今の手順の選択肢から選びます。 }
+  rj-missing: { category: missing_arg, message: 選ぶ内容が足りません。, next_action: 画面の選択肢から選び直します。 }
+  rj-bad: { category: bad_arg_shape, message: 決まった形で書かれていません。, next_action: 画面の選択肢から選び直します。 }
+  rj-busy: { category: busy, message: 処理中です。, next_action: 終わるまで待ちます。 }
+  rj-nis: { category: not_in_this_step, message: この手順では選べません。, next_action: 画面の選択肢から選びます。 }
+  rj-ns: { category: not_supported, message: この教材では扱いません。, next_action: 画面の選択肢に戻ります。 }
+  rj-ft: { category: free_text_unjudged, message: 書いた内容は判定しません。, next_action: 自分で見直します。 }
+  rj-all-talk: { category: not_in_this_step, message: 話した順に全部書くと、決まったことが埋もれます。, next_action: 決まったことだけを書く選択肢を選び直します。 }
+  rj-miss-decided: { category: not_in_this_step, message: そこは「決まったこと」の行ではありません。, next_action: 「決まったこと」の行を指し直します。 }
+  rj-confirm-wrong: { category: not_in_this_step, message: その答えは、今の場面には合いません。, next_action: 状況に合う答えを選び直します。 }
+  rj-owner-none: { category: not_in_this_step, message: 担当がいないと、次の作業が誰の仕事か分かりません。, next_action: 担当と期限を書く理由を選び直します。 }
+  rj-owner-all: { category: not_in_this_step, message: 全員の担当にすると、結局だれも手を付けません。, next_action: 担当と期限を書く理由を選び直します。 }
+  rj-send-late: { category: not_in_this_step, message: 時間がたつと、出た人も内容を忘れます。, next_action: 送る時期を選び直します。 }
+defaults:
+  unknown_command: rj-unknown
+  wrong_order: rj-wrong
+  missing_arg: rj-missing
+  bad_arg_shape: rj-bad
+  busy: rj-busy
+  not_in_this_step: rj-nis
+  not_supported: rj-ns
+  free_text_unjudged: rj-ft

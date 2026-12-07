@@ -1,0 +1,15 @@
+playthroughs:
+  - id: pt-main
+    end: complete
+    segments:
+      - start: s-1
+        steps:
+          - { choice: opt-decided, expect: accepted }
+          - { ui: "v-memo memo/decided", expect: achieved }
+          - { choice: opt-owner, expect: accepted }
+          - { choice: ans-owner, expect: achieved }
+          - { choice: opt-today, expect: accepted }
+          - { ui: "v-memo memo/send", expect: achieved }
+error_inputs:
+  - { id: e-all-talk, start: s-1, input: { choice: opt-all, expect: "rejected:not_in_this_step" } }
+  - { id: e-later-step, start: s-1, input: { choice: opt-today, expect: "rejected:not_in_this_step" } }

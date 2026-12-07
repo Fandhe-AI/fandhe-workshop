@@ -1,0 +1,91 @@
+# Step は st-1〜st-3。どれも選択肢で受け付け、文書のビューの行を指すか、問いに答えて確かめる。
+# 拒否の規則は outcome に kind と rejection だけを持ち、effects を書かない（拒否のあと左の行は変わらない）。
+id: ch-notes
+title: 会議メモのまとめ方
+starts:
+  - id: s-1
+    node: st-1
+    effects:
+      - put: { path: memo/decided, fixture: fx-memo, attrs: { title: 決まったこと, state: 未記入, detail: （まだ書いていません） } }
+      - put: { path: memo/next, fixture: fx-memo, attrs: { title: 次の作業, state: 未記入, detail: （まだ書いていません） } }
+      - put: { path: memo/send, fixture: fx-memo, attrs: { title: 送り先, state: 未送信, detail: （まだ送っていません） } }
+steps:
+  - id: st-1
+    title: 決まったことを書く
+    do: メモに書く内容を選ぶ
+    body: st-1.md
+    views: [v-memo]
+    input:
+      kind: choice
+      options:
+        - { id: opt-decided, label: 決まったことだけを書く }
+        - { id: opt-all, label: 話した順に全部書く }
+    rules:
+      - id: r-decided
+        on: { option: opt-decided }
+        outcome:
+          kind: accept
+          effects:
+            - set_attr: { path: memo/decided, attr: detail, value: 来月の発表は 2 部構成にする }
+            - set_attr: { path: memo/decided, attr: state, value: 記入済み }
+      - id: r-all
+        on: { option: opt-all }
+        outcome: { kind: reject, rejection: rj-all-talk }
+    confirm:
+      kind: point_at
+      on_miss: rj-miss-decided
+      targets:
+        - { view: v-memo, path: memo/decided }
+    next: [{ to: st-2 }]
+  - id: st-2
+    title: 次の作業を書く
+    do: 次の作業の書き方を選ぶ
+    body: st-2.md
+    views: [v-memo]
+    input:
+      kind: choice
+      options:
+        - { id: opt-owner, label: 担当と期限を添えて書く }
+    rules:
+      - id: r-owner
+        on: { option: opt-owner }
+        outcome:
+          kind: accept
+          effects:
+            - set_attr: { path: memo/next, attr: detail, value: 資料の下書きを佐藤さんが金曜までに作る }
+            - set_attr: { path: memo/next, attr: state, value: 記入済み }
+    # 誤答ごとの文面は、確認の選択肢の on_wrong（EP-6）で出し分ける。
+    confirm:
+      kind: answer
+      on_wrong: rj-confirm-wrong
+      options:
+        - { id: ans-owner, label: だれが・いつまでに動くかが分かる, correct: true }
+        - { id: ans-none, label: 担当は書かなくてよい, correct: false, on_wrong: rj-owner-none }
+        - { id: ans-all, label: 全員の担当にすればよい, correct: false, on_wrong: rj-owner-all }
+    next: [{ to: st-3 }]
+  - id: st-3
+    title: メモを送る
+    do: メモを送る時期を選ぶ
+    body: st-3.md
+    final: true
+    views: [v-memo]
+    input:
+      kind: choice
+      options:
+        - { id: opt-today, label: 会議の当日に送る }
+        - { id: opt-later, label: 来週まとめて送る }
+    rules:
+      - id: r-today
+        on: { option: opt-today }
+        outcome:
+          kind: accept
+          effects:
+            - set_attr: { path: memo/send, attr: detail, value: 出席者全員に当日送りました }
+            - set_attr: { path: memo/send, attr: state, value: 送信済み }
+      - id: r-later
+        on: { option: opt-later }
+        outcome: { kind: reject, rejection: rj-send-late }
+    confirm:
+      kind: point_at
+      targets:
+        - { view: v-memo, path: memo/send }
