@@ -83,12 +83,12 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── ai-review.yml         # codex・antigravity ほかによる PR 自動レビュー（ai-review-multi.yml を呼ぶ）
 │   └── update-external.yml   # スキル・submodule の日次追従 PR
 ├── .claude/
-│   ├── agents/<category>/    # Sub-agents（research / implement / testing / quality / docs）
+│   ├── agents/<category>/    # Sub-agents（research / implement / testing / quality / docs。specialists は designer-* 6 件の相談役で、上流の `init-claude-specialist` で生成した）
 │   ├── rules/                # ルール（一部は paths で読み込み条件を限定）
 │   ├── settings.json         # 共有設定（SessionStart hook）
 │   ├── skills/               # .agents/skills/ への symlink
 │   └── workflows/            # implement-issue-tree.js（スキル側の実体への symlink）
-├── .agents/skills/           # スキルの実体（skills-lock.json で管理する外部取得物）
+├── .agents/skills/           # スキルの実体（skills-lock.json で管理する外部取得物。designer-* 6 件は追跡外で、make install-skills が置く）
 ├── skills-lock.json
 ├── .mcp.json                 # プロジェクト共有 MCP サーバー（Playwright MCP）
 ├── CONTRIBUTING.md           # 貢献ガイド（人向けの入口）
@@ -295,8 +295,29 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 | quality | `reviewer` | `sonnet` | 差分のレビュー（読み取り専用） |
 | quality | `security-auditor` | `sonnet` | 秘密情報・インジェクション・CI の権限と供給網の監査（読み取り専用） |
 | docs | `docs-writer` | `haiku` | `README.md`・`CLAUDE.md` の更新 |
+| specialists | `designer-*`（6 件） | `sonnet` | デザイン系の相談役（読み取りと Web 検索だけ）。一覧は下の「Specialist Agents」 |
 
 エンジンの実装に対応する builder（`rust-builder` 等）と `e2e-runner` は未定義。実装着手時に追加する。
+
+## Specialist Agents
+
+デザイン系のスペシャリスト skill（「スペシャリストスキル」節）を 1 agent 1 skill で包んだ相談役。定義は
+`.claude/agents/specialists/<name>.md` で、上流の `init-claude-specialist`（「スペシャリストスキル」節）で生成した。起動時に
+frontmatter の `skills` で対応 skill の本文を読み込み、専門領域の質問・相談に答える。`tools` は
+`Read`・`Glob`・`Grep`・`WebFetch`・`WebSearch` だけで、編集はしない。main が直接答えず委譲する規約は
+`.claude/rules/specialist-delegation.md`。
+
+skill の実体は `make install-skills` で `.agents/skills/` に置く。流す前は `.claude/skills/designer-*` が切れた
+symlink のため、sub-agent は skill を読み込めず、一般論で答えずに止まる。
+
+| subagent_type | model | effort | 対応 skill | 相談領域 |
+|---|---|---|---|---|
+| `designer-ux-research` | `sonnet` | `low` | `designer-ux-research` | ユーザビリティテスト・インタビュー・ヒューリスティック評価 |
+| `designer-interaction` | `sonnet` | `low` | `designer-interaction` | 操作感・動き・`prefers-reduced-motion` |
+| `designer-web` | `sonnet` | `low` | `designer-web` | 見た目の方向性・色と書体・構図 |
+| `designer-typography` | `sonnet` | `low` | `designer-typography` | 和文の組版・行長と行送り |
+| `designer-ux-writing` | `sonnet` | `low` | `designer-ux-writing` | 画面の文言 |
+| `designer-accessibility` | `sonnet` | `low` | `designer-accessibility` | WCAG 2.2 の監査・キーボードとスクリーンリーダー |
 
 ## Rules
 
@@ -311,6 +332,7 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 | `japanese-style.md` | 常時 | 日本語の文体・表記 |
 | `conventional-commits.md` | 常時 | コミット件名・PR タイトルの形式と検証の仕組み |
 | `out-of-scope-tracking.md` | 常時 | スコープ外の事項を Issue に記録する流れ |
+| `specialist-delegation.md` | 常時 | デザイン系の専門領域の相談を、該当する specialists の sub-agent へ委譲する対応表と起動判断 |
 | `pr-scope.md` | 常時 | PR の大きさの目安（レビュアーが一度で判断できる大きさ）・分け方 |
 | `coding-shell.md` | `**/*.sh`・`.shellcheckrc` | bash 3.2 互換・クォート・エラー処理・shellcheck |
 | `coding-rust.md` | `**/*.rs`・`**/Cargo.toml` | workspace lint・unsafe と `#[allow]` の理由・エラー処理・依存の版固定と向き・検証コマンド |
@@ -348,9 +370,15 @@ Agent の `model:` には、この表の alias だけを書く。最上位 tier 
 画面の使い勝手と見た目の見直し（#2277）に使う、デザイン系の相談役。物理製品・ロゴ・グラフ・WebGL・管理画面・
 各社のデザインシステム向けの `designer-*` は、この教材の画面に当たらないため入れていない。
 
-中身は大きいため repo に入れていない（`.gitignore` で追跡外）。使う前に最初に `scripts/install-skills.sh`
-（`make install-skills`）を流す。固定した commit から取り、`skills-lock.json` の `computedHash` と一致したときだけ
-`.agents/skills/` に置く。流す前の `.claude/skills/designer-*` は切れた symlink になる。
+`designer-*` の 6 件は中身が大きいため repo に入れていない（`.gitignore` で追跡外）。使う前に最初に
+`scripts/install-skills.sh`（`make install-skills`）を流す。固定した commit から取り、`skills-lock.json` の
+`computedHash` と一致したときだけ `.agents/skills/` に置く。流す前の `.claude/skills/designer-*` は切れた symlink
+になり、対応する sub-agent（「Specialist Agents」）も skill を読み込めない。
+
+相談役（`.claude/agents/specialists/`）と `.claude/rules/specialist-delegation.md` は、上流の
+`init-claude-specialist`（agent-specialist-skills の `a911e1a`）で生成した。生成に一度使うだけなので repo には入れていない。
+入れる `designer-*` を変えて作り直すときは、`make install-skills` の後に上流を固定した commit で一時的に取り込んで流し、
+取り込んだものは commit しない。
 
 | 観点 | スキル |
 | --- | --- |

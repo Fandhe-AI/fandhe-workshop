@@ -24,6 +24,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 ### Agents（`.claude/agents/<category>/<name>.md`）
 
 - カテゴリは `research` / `implement` / `testing` / `quality` / `docs`
+- `specialists/` は上流の `init-claude-specialist` で生成したデザイン系の相談役の置き場。手で足さない（作り直しの手順は CLAUDE.md の「スペシャリストスキル」節）
 - frontmatter のキーは `name`・`description`・`model`・`tools`
 - `model:` は `CLAUDE.md` の model 配分表にある alias から選ぶ（表に無い alias を書かない）
 - `tools:` は必要最小限にする。調査・レビュー系に `Edit`・`Write` を与えない
