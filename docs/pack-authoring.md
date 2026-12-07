@@ -827,9 +827,10 @@ Step ごとの上流の行を持つ欄は、語彙にありません。足さな
 - Step の ID の一覧は `fandhe-pack vocab` の表の `scope,step` 列から取れます（`docs/cli.md` の 12 節。展開後の複製は含みません）。別の文書の行と突き合わせ、存在しない Step ID を教材テストで検出してください
 - 参照版（参照元の名前・commit・版つきのリンク）は、パック全体の `refs` に書けます。型は検査せず、IR にそのまま写ります。Step とは結びつかず、上流の文面は写しません（D-11）。置き場の最終の形は教材の部品の定義（TASK-717）が決めます
 - 参照元の版を上げたときに影響する Step の洗い出しには、`tools/upstream-impact.mjs`（TASK-182）を使えます。エンジン（crate）は対応表を持たず、道具は `tools/` にあります。対応表は CSV（版 1）で、必須の列は `scope,step,ref`、任意の列は `path`（上流 repo の中の相対パス。空は参照名の全体に依拠）と `lines`（人が読む欄）です。`scope,step` は `fandhe-pack vocab` の表と同じ文字列で書きます。使い方は `node tools/upstream-impact.mjs --map <表> (--changed <参照名>... | --changes <ref,path の CSV>) [--vocab <vocab の出力>]` です。出力は `scope,step` の表と `# ` で始まる集計行で、終了コードは 0（列挙できた）・1（`--vocab` に無い Step を指す行がある）・2（入力の形が不正。標準出力は空）です。行番号では照合しません。実際の対応表と Step ID の突き合わせの教材テストは教材 repo の担当です。版を上げる全体の手順（教材テスト・公開前の人の確認と記録・AI の生成物の扱い）は `docs/upstream-bump-procedure.md` にあります
+- 上流を参照しない教材では、対応表の文書を空のままにでき、置かなくてもかまいません。教材パックの中に置いても読み込まれず、`validate`・`test` の結果と IR は変わりません（TMPL-15）
 - ヒントの 3 段目の日本語の括弧書き（「組み立ての例」など）は、コマンドの文字列の外（ヒントの別の文）に置きます。教材側の約束で、語彙に語は足さず（D-55 と同じ扱い）、守られているかの検査もありません
 
-根拠の試験: `crates/pack/tests/upstream_map_gap.rs` の `pack46_`（`docs/known-gaps.md` の PACK-46）。洗い出しの道具の試験は `tools/upstream-impact.test.mjs`（`make test-upstream-impact`。`docs/testing.md` 5.235）。
+根拠の試験: `crates/pack/tests/upstream_map_gap.rs` の `pack46_`（`docs/known-gaps.md` の PACK-46）。対応表の文書を空にしても雛形の最小の教材パックと第 2 教材が通ることは `crates/pack/tests/upstream_map_template.rs` の `tmpl15_`。洗い出しの道具の試験は `tools/upstream-impact.test.mjs`（`make test-upstream-impact`。`docs/testing.md` 5.235）。
 
 ## 講師資料の補助ファイル（`instructor/instructor.yaml`）
 
@@ -854,6 +855,7 @@ Step ごとの上流の行を持つ欄は、語彙にありません。足さな
 | `crates/pack/tests/per_instance_guidance_gap.rs` の `pack45_` | `use.guidance` が `compile`・`validate` とも `E-PARSE` で値を写さないこと、実体が案内レベルの欄を持たないこと、ヒントの ID を引数で渡せて文面は置換されないこと（PACK-45・D-55） |
 | `crates/pack/tests/body_arg_gap.rs` の `guide15_` | 本文の木とヒントの文面に引数の値が入らず実体で共有されること、本文の未定義の名前が検査されないこと、`do` と拒否の文面の `{{step_do}}` は実体ごとの値を受けること（GUIDE-15・TASK-302） |
 | `crates/pack/tests/upstream_map_gap.rs` の `pack46_` | Step の上流らしい欄が `compile`・`validate` とも `E-PARSE` で値を写さないこと、パック全体の `refs` が検査されず IR に写ること、`vocab` の表から Step ID が漏れなく取れて別の文書との突き合わせが組めること、括弧書きの位置が検査されないこと（PACK-46・D-70） |
+| `crates/pack/tests/upstream_map_template.rs` の `tmpl15_` | 雛形の最小の教材パックと第 2 教材の写しに、対応表の文書を置かない・空・ヘッダだけ・参照版の commit を書いた行つきのどれで置いても、`validate` が診断 0 件・`test` が終了コード 0・IR がバイト単位で同じで、文書の値が IR と出力に写らないこと（TMPL-15・D-70） |
 | `crates/pack/tests/text_rule_content.rs` の `pack41_` | 自然文の内容で規則を分ける書き方（`on` の未知のキー・真偽値でない `on.text`）が `E-PARSE` になり、値が診断に出ないこと |
 | `crates/contract/tests/content_hash_contract.rs` | 本文の木を除いて求めること、本文だけの修正でハッシュが変わらないこと |
 | `crates/core/tests/version_record.rs` の `body_only_edit_yields_the_same_version_record` | 本文だけを直した IR から作る版の記録が、全欄で同じになること |
