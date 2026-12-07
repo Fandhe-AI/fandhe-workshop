@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 雛形の成果物の資源がサブパスの下で解決することの試験（`make test-template-subpath`。#1190）。
+# 雛形の成果物の資源がサブパスの下で解決し、直接リンクで章の開始点へ入れることの試験（`make test-template-subpath`）。
 # build-template.sh で一時ディレクトリへ成果物を作り、tools/browser/template-subpath.test.mjs に渡す。
 # 遅く（エンジンと wasm のビルド）、ブラウザを要するため CI・フックには入れない。
 # 前提: `npm ci` と `npx playwright install chromium` の済み。

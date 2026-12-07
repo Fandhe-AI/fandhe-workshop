@@ -159,7 +159,7 @@ build-template: ## 雛形の ENGINE_REV のエンジンで packs/ の教材パ�
 test-build-template: ## 上のビルドがビルドの前に止まる拒否の回帰テスト（ビルドなし。CI の check）
 	@scripts/test-build-template.sh
 
-test-template-subpath: ## 雛形の成果物の資源が名前の違う 2 つのサブパスの下で解決することのブラウザ試験（遅い。CI・フックには入れない。#1190）
+test-template-subpath: ## 雛形の成果物の資源が名前の違う 2 つのサブパスの下で解決し、直接リンクで章の開始点へ入れることのブラウザ試験（遅い。CI・フックには入れない。#1190・#1191）
 	@scripts/test-template-subpath.sh
 
 test-template-update: ## 雛形の更新手順（docs/template-update-procedure.md の 4 節）を見本の教材 repo で流す回帰テスト（ビルドなし。CI の check。#1207）

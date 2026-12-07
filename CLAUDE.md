@@ -196,7 +196,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-template-engine` | 上の検査がビルドの前に止まる拒否（L1・D1・L3・R1・R2）の回帰テスト（ビルドなし。CI の `check` が流す） |
 | `make build-template` | 雛形の `ENGINE_REV` の commit のエンジンで `packs/` の教材パック（ちょうど 1 つ）を `validate`・`compile` し、その commit の `tools/build-web.sh`（配信する設定）で教材 IR を同梱した、サブパスの下に置ける成果物を `dist/template-web` に出す（`--out` で変更。最後に `check-template-layout --dist`。遅く、CI・フックには入れない。#1190） |
 | `make test-build-template` | 上のビルドがビルドの前に止まる拒否（L1・R1・R2 の 0 個と 2 個・誤用）の回帰テスト（ビルドなし。CI の `check` が流す） |
-| `make test-template-subpath` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、エラー・外部通信が 0 件のブラウザ試験（ルート絶対の参照の負の対照つき。遅く、CI・フックには入れない。直接リンクは #1191。#1190） |
+| `make test-template-subpath` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、エラー・外部通信が 0 件で、IR の開始点すべての直接リンク（`?start=`）が開始点の Step の題・入力待ちの状態・位置で開き WASM が読まれるブラウザ試験（ルート絶対の参照と、開始点を足した写しの負の対照つき。遅く、CI・フックには入れない。#1190・#1191） |
 | `make test-template-update` | 雛形の更新手順（`docs/template-update-procedure.md` の 4 節）を文書から取り出し、旧い版の雛形から作った見本の教材 repo で流す回帰テスト（取り込み・衝突・未取得の commit。ビルドなし。CI の `check` が流す。#1207） |
 | `make build-web` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定） |
 | `make test-build-web` | `build-web` の受入基準（配信物に試験用の口が無い・compile した IR が配信する設定の `ir/main.json` に入る等）を実ビルドで検査する。CI の `browser-test` が流す |
