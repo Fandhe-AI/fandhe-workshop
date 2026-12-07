@@ -146,6 +146,39 @@ fn rule_violations_are_rejected() {
 }
 
 #[test]
+fn dot_dot_segments_are_rejected() {
+    // 一覧のページのサブパスより上を指す形。`%2e` は URL の解析で `.` と同じに扱われる。
+    let bad = [
+        "../",
+        "../other/",
+        "./a/../../x/",
+        "a/..",
+        "a/..?start=s-0-1",
+        "a/..#top",
+        "..\\x/",
+        "a\\..\\..\\x",
+        ".%2e/",
+        "%2E./",
+        "%2e%2E/x/",
+    ];
+    for s in bad {
+        let r = with(|v| v["packs"][0]["start_url"] = s.into());
+        assert_eq!(r, Err(CatalogError::NotRelativeUrl), "{s}");
+    }
+}
+
+#[test]
+fn dot_and_names_with_dots_are_accepted() {
+    let ok = [
+        ".", "./", "./a/./b/", "a..b/", "...", "v1.2.3/", "a/?x=..", "a/#..", "%2e/",
+    ];
+    for s in ok {
+        let r = with(|v| v["packs"][0]["start_url"] = s.into());
+        assert!(r.is_ok(), "{s}: {r:?}");
+    }
+}
+
+#[test]
 fn error_text_does_not_embed_input() {
     let r = with(|v| v["packs"][0]["start_url"] = "javascript:alert(1)".into());
     assert!(!r.unwrap_err().to_string().contains("alert"));
