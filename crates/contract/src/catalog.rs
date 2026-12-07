@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::history_version::Version3;
 
 /// この契約の版。欄・規則を変えたら上げる。宣言の `catalog_format` と一致しなければ拒否する。
+///
+/// 最初の配布より前の締め直しは版を上げない。2026-12-07 に `..` のセグメントを断る規則を版 1 に入れた（#2462）。
 pub const CATALOG_FORMAT: u32 = 1;
 
 /// カタログ全体。

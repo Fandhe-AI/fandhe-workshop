@@ -14,6 +14,8 @@
 - 正は `crates/contract/src/catalog.rs` の型と rustdoc である。本文書は一覧であり、型と食い違ったら型を正として直す
 - 一覧は手で書く（D-132）。カタログは教材パックから作らず、教材パックの語彙・IR に欄を足さない
 - 欄・規則を変えるときは、仕様を先に直し、`CATALOG_FORMAT` と本文書の版を上げる
+- ただし最初の配布より前の締め直しは版を上げない。2026-12-07 に `..` のセグメントを断る規則を版 1 に入れた
+  （#2462）
 - 3 節の表の欄名とサンプル（`crates/contract/tests/data/catalog_1/sample.json`）の欄の一致は、
   `crates/contract/tests/catalog_contract.rs` が照合する
 
