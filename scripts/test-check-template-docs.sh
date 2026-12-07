@@ -79,12 +79,15 @@ fresh; printf '[x](./docs/none.md#a)\n' >>"${T}/README.md"
 expect "a broken relative link" 1 "README.md:N6" --template "${T}"
 fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
 expect "a required doc is not linked" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
-# 必須の資料のリンクが描画されないところ（コード表記・HTML コメント・フェンスのコードブロック）にだけある
+# 必須の資料のリンクが「作成者向けの資料」の節の表の行の外にだけある（表の行でもコード表記・HTML コメント・
+# フェンスの中、字下げのコードブロック・本文）。後ろの 2 通りは、表の行だけを見る前の N7 が合格にしていた
 KG="${URL}/${REV}/docs/known-gaps.md"
-for c in "\`[x](${KG})\`" "<!-- [x](${KG}) -->" "<!--\n[x](${KG})\n-->" "\`\`\`text\n[x](${KG})\n\`\`\`"; do
+for c in "| \`[x](${KG})\` | a |" "| <!-- [x](${KG}) --> | a |" "<!--\n| [x](${KG}) | a |\n-->" \
+  "\`\`\`text\n| [x](${KG}) | a |\n\`\`\`" "\n    [x](${KG})\n" "[x](${KG})"; do
   fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
-  printf '%b\n' "${c}" >>"${T}/README.md"
-  expect "a required doc only in: ${c}" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
+  awk -v l="${c}" '{ print } /^## 作成者向けの資料$/ { printf "\n%s\n", l }' "${T}/README.md" >"${T}/README.md.new"
+  mv "${T}/README.md.new" "${T}/README.md"
+  expect "a required doc only outside the table rows: ${c}" 1 "README.md:N7 no link to docs/known-gaps.md" --template "${T}"
 done
 
 if [ "${FAILS}" -ne 0 ]; then

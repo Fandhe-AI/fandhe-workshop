@@ -7,10 +7,10 @@
 # - N2: エンジン repo の URL は `/blob/<40 桁>/<path>` の形（`main` などの可変の参照を認めない）
 # - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
 # - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
-# - N6: 相対リンクの行き先がある / N7: README.md に必須の資料 5 種のリンクがある（描画されるリンクの行き先と完全一致。
-#   フェンスのコードブロック・HTML コメント・コード表記の中は数えない）
-# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。N7 は参照形式のリンク（`[x][ref]`）と
-# 字下げのコードブロックを見分けない（雛形の README はインラインのリンクだけを使う）。
+# - N6: 相対リンクの行き先がある / N7: README.md の「作成者向けの資料」の節の表の行（1 文字目が `|` の行）に、
+#   必須の資料 5 種のリンクがある（`](...)` の行き先と完全一致。表の行でもフェンス・HTML コメント・コード表記の中は数えない）
+# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。N7 は表の行だけを見るため、
+# 本文・字下げのコードブロック・参照形式（`[x][ref]`）・節の外のリンクは数えない。
 #
 # 使い方: scripts/check-template-docs.sh [--template <dir>]（既定は template-workshop）
 # 終了コード: 0 = 合格 / 1 = 違反あり / 2 = 誤用、または検査を完了できない（fail-closed）
@@ -143,7 +143,8 @@ done <<EOF
 ${FILES}
 EOF
 
-LINKS="$(rendered_text "${TEMPLATE}/README.md" | grep_any -oE '\]\([^) ]+' | sed 's/^](//; s/#.*//')" || {
+LINKS="$(rendered_text "${TEMPLATE}/README.md" |
+  awk '/^## / { insec = ($0 == "## 作成者向けの資料"); next } insec && /^\|/' | grep_any -oE '\]\([^) ]+' | sed 's/^](//; s/#.*//')" || {
   echo "error: cannot read README.md (check incomplete)" >&2
   exit 2
 }
