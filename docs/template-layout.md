@@ -1,7 +1,7 @@
 # 雛形の構成の定義
 
 ```text
-雛形の構成の定義の版: 1
+雛形の構成の定義の版: 2
 決定日: 2026-12-07
 状態: 固定（契約）
 ```
@@ -25,18 +25,32 @@
 | `README.md` | ファイル | 必須 | 雛形の案内・ライセンスの節 | 各タスクが追記する |
 | `LICENSE-MIT`・`LICENSE-APACHE` | ファイル | 必須 | 雛形のライセンス本文（LIC-2） | 変えない（`make check-license` が照合する） |
 | `ENGINE_REV` | ファイル | 必須 | エンジンの版の指定（3 節） | 差し替えの手順は 3.1 節（#1196） |
+| `rust-toolchain.toml` | ファイル | 必須 | Rust の版の指定（stable に追従。2a 節） | エンジン repo の `rust-toolchain.toml` と同じ値 |
 | `.github/workflows/ci.yml` | ファイル | 必須 | ビルド・テストのジョブ（4 節） | #1197（TASK-776） |
 | `.github/workflows/deploy.yml` | ファイル | 必須 | 配信のジョブ（4 節） | #1198（TASK-777）。D-143 により写すのは後 |
 | `packs/` | ディレクトリ | 必須 | 教材パック（形式 B） | #1187（TASK-770） |
 | `testdata/` | ディレクトリ | 必須 | 試験データ。repo の中で自己完結させる（D-140） | #1192（TASK-773） |
-| `docs/` | ディレクトリ | 必須 | 教材 repo の文書（道具の版の一覧・対応表など） | #1192 ほか |
+| `docs/` | ディレクトリ | 必須 | 教材 repo の文書。道具の版の一覧 `docs/toolchain.md` は必須（2a 節） | #1192 ほか |
 | `examples/` | ディレクトリ | 任意 | 第 2・第 3 教材の例（D-91）。エンジン repo の中だけで、複製する対象に含めない | 既存 |
 
 - エンジンのソース（`crates/`・`Cargo.toml` など）は置かない。雛形はエンジンを複製せず、3 節の版で取得する。
-  直下に限らず、どの階層の `Cargo.toml`・`Cargo.lock`・`*.rs`・`crates`・`rust-toolchain(.toml)` も認めない（検査の L3）
+  直下に限らず、どの階層の `Cargo.toml`・`Cargo.lock`・`*.rs`・`crates`・`rust-toolchain(.toml)` も認めない（検査の L3）。
+  ただし直下の `rust-toolchain.toml`（2a 節の道具の版の指定）は除く
 - 置くのは通常のファイル・ディレクトリだけで、シンボリックリンクを置かない（複製の先で別の物を指しうるため）
 - `.github/workflows/` は、エンジン repo の中では GitHub が読まない（ワークフローとして動くのは repo 直下だけ）。
   雛形から作った教材 repo で動く
+
+## 2a. 道具の版と外部の資源
+
+- 道具の版の一覧 `docs/toolchain.md` は、エンジン repo の `docs/toolchain.md` の表の写しである（D-140）。キー `rust`・
+  `rust-target`・`wasm-bindgen`・`node`・`playwright` の値はエンジンと同じで、`chromium` はエンジンの第 3 節に書いた
+  Chromium の版と同じ。`rust-toolchain.toml` は channel が `stable` で、targets に `wasm32-unknown-unknown`、
+  components に `rustfmt`・`clippy` を含む（検査の T。
+  `scripts/check-toolchain.sh --template` に任せる）
+- 雛形の中のファイルは、雛形の外（兄弟のディレクトリを含む）を相対参照しない。`.github/` の中は repo の直下からも
+  解決する（検査の X。`scripts/check-testdata-refs.sh --template` に任せる。`examples/` は除く）
+- secret・submodule・action の固定・runner は 4 節の規則で見る。有料の契約（AI のサービスなど）を使わないことは
+  静的には見ない（6 節）
 
 ## 3. エンジンの版の指定
 
@@ -73,13 +87,13 @@
 
 | ファイル | 発火 | 権限 | 規則（検査の項目） |
 | --- | --- | --- | --- |
-| `ci.yml` | `pull_request`・`push` | 読み取りだけ | secret を参照しない（B1・B2）。action は `actions/*` の 40 桁 SHA 固定（B3）。environment を持たない（C1）。名前に `deploy` を含むジョブを置かない（C3）。submodule を取得しない（A5）。エンジンの取得は 3 節（D2〜D4） |
-| `deploy.yml` | `workflow_dispatch` だけ | トップレベルは空 | 全ジョブが fork で飛ぶ guard（`if: github.repository == '<配信元>'`）を持つ（C2）。エンジン repo の `deploy.yml` と同じ形（D-143） |
+| `ci.yml` | `pull_request`・`push` | 読み取りだけ | secret を参照しない（B1・B2）。action は `actions/*` の 40 桁 SHA 固定（B3）。environment を持たない（C1）。名前に `deploy` を含むジョブを置かない（C3）。submodule を取得しない（A5）。runs-on は GitHub の標準の runner のラベル 1 つ（A6）。エンジンの取得は 3 節（D2〜D4） |
+| `deploy.yml` | `workflow_dispatch` だけ | トップレベルは空 | 全ジョブが fork で飛ぶ guard（`if: github.repository == '<配信元>'`）を持つ（C2）。runs-on は ci.yml と同じ（A6）。エンジン repo の `deploy.yml` と同じ形（D-143） |
 
 - 項目の判定は `scripts/check-fork-ci.sh` に任せ、適合の検査は `--ci`・`--deploy`・`--pack-workflow`・`--engine-rev`
   を渡すだけにする（同じ検査を二重に書かない）
 - runner は GitHub の標準のもの（`ubuntu-latest` など）を使い、`Fandhe-AI/actions` に任せない（D-140）
-- 配信元の値は、版 1 では雛形を置いた repo（`Fandhe-AI/fandhe-workshop`）である。複製した repo での値の替え方と、
+- 配信元の値は、版 2 では雛形を置いた repo（`Fandhe-AI/fandhe-workshop`）である。複製した repo での値の替え方と、
   検査が配信元を引数で受ける形は #1197（TASK-776）で決める
 
 ## 5. 成果物の形
@@ -104,8 +118,17 @@
 
 - 自分たちが書く構成の誤りを防ぐための検査であり、悪意ある変更を防ぐ境界ではない（`check-fork-ci.sh` と同じ）
 - 中身の正しさ（教材パックが通ること・試験データが足りること・ビルドが通ること）は見ない。後続のタスクの試験が見る
+- 道具の版は文書の表の値だけを見る。手元・CI に入った道具の版は見ない。有料の契約を使わないこと、`run` の中で
+  文字列を組み立てた参照（`../` を変数で作るなど）は見抜けない
 - `index.html` 以外のファイル（`app.js`・WASM の glue）の参照の形は静的に見ない（5 節のブラウザの試験に任せる）
 - 実際の fork での実行はしていない（D-29 の行わない確認）
 - L3 は名前だけを見る。名前を変えたエンジンの写し（拡張子を変えた Rust のファイルなど）は見抜けない
 - `make check-template-engine` は遅い（エンジンのビルド）ため CI では流さない。CI はビルドの前に止まる拒否だけを
   回帰テスト（`make test-check-template-engine`）で確かめる
+
+## 7. 変更履歴
+
+| 版 | 日付 | 内容 | タスク |
+| --- | --- | --- | --- |
+| 1 | 2026-12-07 | 初版 | TASK-769 |
+| 2 | 2026-12-07 | 直下に `rust-toolchain.toml`、`docs/` に道具の版の一覧 `docs/toolchain.md` を必須で足す。2a 節（検査の T・X）と runner の規則（A6）を足す | TASK-773 |

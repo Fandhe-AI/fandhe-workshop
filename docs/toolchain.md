@@ -1,8 +1,8 @@
 # ツールチェーンの固定
 
 ```text
-ツールチェーンの版: 7
-決定日: 2026-11-29
+ツールチェーンの版: 8
+決定日: 2026-12-07
 状態: 固定
 ```
 
@@ -34,6 +34,8 @@
 - `Cargo.toml` では `=0.2.128` と exact で書く。`Cargo.lock` なしの解決は 0.2.129 になり、CLI と食い違うため
   （PoC-11 `_setup` F-1）
 - README の「前提」の表は、この表の写しである。`check-toolchain.sh` が値の一致を検査する
+- 雛形の道具の版の一覧 `template-workshop/docs/toolchain.md` と `template-workshop/rust-toolchain.toml` も、この表の写しである。
+  キー `chromium` には第 3 節の Chromium の版を書く。一致は `check-toolchain.sh --template`（`make check-template-layout`）が検査する
 - `rust` の値は channel 名で、`stable` でなければ `check-toolchain.sh` が失敗する（表・README・`rust-toolchain.toml` が
   同じ具体的な版にそろっていても失敗にする）。CI で有効な toolchain が stable であることは `scripts/ci-rust-toolchain.sh` が確かめる
 - `Cargo.lock` と `package-lock.json` はコミットする。ビルドは `--locked`、Node の依存の導入は `npm ci` で行う
@@ -86,8 +88,9 @@ Rust には版を上げる手順が無い（第 1 節。stable に追従する�
 （依存クレートの版は変えない）。Rust 以外の道具は次の手順で上げる。
 
 1. 固定ファイル（`Cargo.toml`・`Cargo.lock`・`package.json`・`package-lock.json`）、
-    本文書の表、README の「前提」の表とセットアップの導入行、導入する CLI を、同じ PR で上げる
-2. `make check-toolchain` を通す
+    本文書の表、README の「前提」の表とセットアップの導入行、雛形の `template-workshop/docs/toolchain.md`、導入する CLI を、
+    同じ PR で上げる
+2. `make check-toolchain` と `make check-template-layout` を通す
 3. wasm-bindgen を上げるときは、`web-sys`・`js-sys` の版を揃える。0.2.128 に対応するのは 0.3.105 で、
     0.3.106 は `wasm-bindgen =0.2.129` を要求する（TASK-26 への申し送り）
 
@@ -108,3 +111,4 @@ Rust には版を上げる手順が無い（第 1 節。stable に追従する�
 | 5 | 2026-10-27 | 第 3 節に jq の対応版を追記（測定の結果の組み立てが jq 1.7 で通ることの回帰検査を足した）。固定する版は変えない | #1822 |
 | 6 | 2026-11-28 | 第 2 節に試験だけで使う npm の依存（axe-core 4.11.0）と承認の記録を追記 | #1021 |
 | 7 | 2026-11-29 | Rust を版の固定から外し stable に追従する（`rust` の値を `stable` に。第 1 節・第 4 節・第 5 節を追随）。根拠は Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」（2026-11-28・オーナー判断） | — |
+| 8 | 2026-12-07 | 雛形の道具の版の一覧（`template-workshop/docs/toolchain.md`）を本表の写しとし、`check-toolchain.sh --template` が照合する。固定する版は変えない | TASK-773 |

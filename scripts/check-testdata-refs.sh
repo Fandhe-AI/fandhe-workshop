@@ -13,6 +13,8 @@
 # さらに、先頭の `../` の連なりの直後が 03-poc か prototype の参照は、基準によらず拒否する（字句検査）。
 # 自分自身の照合に一致しないよう、禁止語は実行時に組み立てる。
 #
+# `--template <dir>` は雛形（scripts/check-template-layout.sh が渡す）を 1 つの repo とみなし、examples/ を除く全ファイルの
+# 雛形の外への参照を拒否する（複製した教材 repo で外を指すため）。.github/ はコード側として直下からも解決する。
 # 失敗時は `error: <path>: <token>` を標準エラーへ出す（本文は出さない）。
 # 終了コード: 0 = 違反なし / 1 = 違反あり / 2 = 検査を完了できない（fail-closed）または誤用。
 # 回帰テストは scripts/test-check-testdata-refs.sh。
@@ -21,12 +23,18 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
 
-reject_args "$(basename "$0")" "$@"
+TEMPLATE=""
+if [ "$#" -eq 2 ] && [ "$1" = "--template" ] && [ -d "$2" ]; then
+  TEMPLATE="$2"
+elif [ "$#" -ne 0 ]; then
+  echo "usage: $(basename "$0") [--template <dir>]" >&2
+  exit 2
+fi
 require_cmd grep
 require_cmd find
 export LC_ALL=C
 
-cd "${ROOT_DIR}"
+cd "${TEMPLATE:-${ROOT_DIR}}"
 
 if [ ! -d testdata ]; then
   echo "error: testdata/ not found" >&2
@@ -52,6 +60,9 @@ resolve_token() {
   IFS='/' read -r -a base_parts <<<"${base}"
   IFS='/' read -r -a token_parts <<<"${token}"
   for part in ${base_parts[@]+"${base_parts[@]}"}; do
+    case "${part}" in
+      '' | .) continue ;;
+    esac
     stack[n]="${part}"
     n=$((n + 1))
   done
@@ -108,7 +119,9 @@ scan_file() {
   local file="$1" is_code="$2" rc=0 token reason fdir croot
   fdir="$(dirname "${file}")"
   croot=""
-  if [ "${is_code}" = 1 ]; then
+  if [ "${is_code}" = 1 ] && [ -n "${TEMPLATE}" ]; then
+    croot="."
+  elif [ "${is_code}" = 1 ]; then
     croot="$(crate_root "${fdir}")"
   fi
   grep -IoE -e '\.\./[^[:space:]"'"'"'`)<>]*' "${file}" >"${TMP_DIR}/tokens.txt" || rc=$?
@@ -139,9 +152,18 @@ for d in crates scripts tools; do
     scan_dirs+=("${d}")
   fi
 done
-find "${scan_dirs[@]}" -name target -prune -o -type f -print0 >"${TMP_DIR}/files.bin"
+if [ -n "${TEMPLATE}" ]; then
+  # 雛形は全ファイルをファイルの位置から解決する。`./` を外さないと `.` が 1 階層に数えられる
+  find . -path ./examples -prune -o -type f -print0 >"${TMP_DIR}/files.bin"
+else
+  find "${scan_dirs[@]}" -name target -prune -o -type f -print0 >"${TMP_DIR}/files.bin"
+fi
 while IFS= read -r -d '' file; do
-  case "${file}" in
+  file="${file#./}"
+  case "${TEMPLATE:+template:}${file}" in
+    # ワークフローは repo の直下で動くので、直下からも解決する（コード側と同じ扱い）
+    template:.github/*) scan_file "${file}" 1 ;;
+    template:*) scan_file "${file}" 0 ;;
     testdata/*) scan_file "${file}" 0 ;;
     *) scan_file "${file}" 1 ;;
   esac

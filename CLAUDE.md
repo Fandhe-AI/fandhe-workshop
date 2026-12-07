@@ -106,7 +106,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ├── docs/cli.md               # CLI の外部仕様（fandhe-pack のコマンド・引数・使い方・終了コード・診断 1 行・最終行・出し先・`compile`・`metrics`・`vocab` の出力・`test` の PASS／FAIL の行と集計。版 16（`preview` の関門と診断時の終了を追加）。TASK-399・TASK-407・TASK-402・TASK-408・TASK-409・TASK-67・TASK-403・TASK-404・TASK-405）
 ├── docs/history-format.md    # 履歴の形式の文書（版 1。包みの 7 欄・4 軸の版・追記だけで増える列）
 ├── docs/catalog-format.md    # 教材カタログ（一覧の項目の宣言）の形の文書（版 2。欄 10 個・始めるリンクの規則。TASK-586）
-├── docs/template-layout.md    # 雛形の構成の定義（版 1。ディレクトリ・ENGINE_REV・CI のジョブの分離・成果物の形。適合の検査は check-template-layout.sh。TASK-769）
+├── docs/template-layout.md    # 雛形の構成の定義（版 2。ディレクトリ・ENGINE_REV・CI のジョブの分離・成果物の形。適合の検査は check-template-layout.sh。TASK-769）
 ├── docs/pack-authoring.md    # 教材の作成者向けの文書（版と履歴・主版を上げる条件・pack.vocab の規約）
 ├── docs/publish-checks.md    # 公開前の確認の記録（LIC-12。確かめた版・日付・確かめた人。TASK-139）
 ├── docs/manual-checks/       # 人の確認表と記録の様式（実 IME の試験文 30 文・貼り付け・Tab の出入り・VoiceOver。#992 の進め方。TASK-19）
@@ -187,7 +187,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-check-workflow-secrets` | secret 参照の検査自体の回帰テスト |
 | `make check-fork-ci` | fork が secret 無しで CI を通せる構成かの検査（A〜C。D は教材 repo 用で `--pack-workflow` と `--engine-rev` の指定時のみ。パーサで復号して判定。ruby・jq・cargo が必要） |
 | `make test-check-fork-ci` | fork CI 検査自体の回帰テスト |
-| `make check-template-layout` | 雛形（`template-workshop/`）が構成の定義（`docs/template-layout.md` 版 1）に適合することの検査（ディレクトリ・`ENGINE_REV` の形・ジョブの分離は `check-fork-ci` に任せる。成果物の形は `--dist` で `make test-build-web` が流す。CI の `check` が流す。#1186） |
+| `make check-template-layout` | 雛形（`template-workshop/`）が構成の定義（`docs/template-layout.md` 版 2）に適合することの検査（ディレクトリ・`ENGINE_REV` の形・ジョブの分離・runner は `check-fork-ci`、道具の版の一覧は `check-toolchain.sh --template`、雛形の外への参照は `check-testdata-refs.sh --template` に任せる。成果物の形は `--dist` で `make test-build-web` が流す。CI の `check` が流す。#1186） |
 | `make test-check-template-layout` | 上の検査自体の回帰テスト（崩した写し。CI の `check` が流す） |
 | `make check-template-engine` | 雛形の `ENGINE_REV` の commit を手元の git から取り出して `fandhe-pack` をビルドし、雛形の教材パック（`packs/*/`・`examples/*/`）に `validate`・`test` を流す（差し替えの手順は `docs/template-layout.md` の 3.1 節。遅く、CI・フックには入れない。#1196） |
 | `make test-check-template-engine` | 上の検査がビルドの前に止まる拒否（L1・D1・L3・R1・R2）の回帰テスト（ビルドなし。CI の `check` が流す） |

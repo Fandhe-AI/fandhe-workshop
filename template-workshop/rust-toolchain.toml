@@ -1,0 +1,8 @@
+# Rust ツールチェーン。エンジン repo と同じく版を固定せず最新の stable に追従する。
+# 値の一覧は docs/toolchain.md。エンジン repo の rust-toolchain.toml との一致は、エンジン repo の
+# `make check-template-layout` が検査する。手元の stable の更新は `rustup toolchain install stable`。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

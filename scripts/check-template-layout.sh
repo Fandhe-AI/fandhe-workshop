@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# 雛形が構成の定義（docs/template-layout.md 版 1）に適合することの検査（`make check-template-layout`。#1186）。
+# 雛形が構成の定義（docs/template-layout.md 版 2）に適合することの検査（`make check-template-layout`。#1186）。
 #
 # 判定項目（エラー行の `<項目>` がこの名前で出る）
 #   L1 必須のファイル・ディレクトリがあり、雛形の中にシンボリックリンクが無い / L2 直下に定義の外の項目が無い
 #   L3 どの階層にもエンジンのソース（Cargo.toml・Cargo.lock・*.rs・crates・rust-toolchain(.toml)）が無い
+#      （直下の rust-toolchain.toml は T の道具の版の指定なので除く）
 #   V・J エンジンの版の指定の形とジョブの分離。scripts/check-fork-ci.sh の D（--pack-workflow）・
-#     A5・B・C1・C3（--ci）・C2（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
+#     A5・A6・B・C1・C3（--ci）・C2・A6（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
+#   T 道具の版の一覧と rust-toolchain.toml が本 repo の docs/toolchain.md と一致する（check-toolchain.sh --template）
+#   X 雛形の外への相対参照が 0 件（check-testdata-refs.sh --template。examples/ は除く）
+#     T・X の出力は委譲先の文のまま（項目名は付かない）
 #   S1 成果物に必須のファイルがある / S2 index.html の要素の src・href 属性が全て `./` で始まる
 #     （サブパスの下で解決する。属性は python3 の html.parser で読む）
 #
@@ -22,10 +26,10 @@ for c in find python3; do
 done
 
 # 定義の 2 節の表と同じ並び。変えるときは docs/template-layout.md の版を上げる
-REQUIRED_FILES="README.md LICENSE-MIT LICENSE-APACHE ENGINE_REV .github/workflows/ci.yml .github/workflows/deploy.yml"
+REQUIRED_FILES="README.md LICENSE-MIT LICENSE-APACHE ENGINE_REV rust-toolchain.toml docs/toolchain.md .github/workflows/ci.yml .github/workflows/deploy.yml"
 REQUIRED_DIRS="packs testdata docs"
 # 直下に置いてよい項目。examples はエンジン repo の中だけの例の置き場（D-91）
-ALLOWED_TOP="README.md LICENSE-MIT LICENSE-APACHE ENGINE_REV .github packs testdata docs examples"
+ALLOWED_TOP="README.md LICENSE-MIT LICENSE-APACHE ENGINE_REV rust-toolchain.toml .github packs testdata docs examples"
 DIST_FILES="index.html app.js app.css ir/main.json"
 
 usage() {
@@ -45,6 +49,8 @@ while [ "$#" -gt 0 ]; do
   shift 2
 done
 [ -n "${TEMPLATE}${DIST}" ] || TEMPLATE="${ROOT_DIR}/template-workshop"
+# 末尾の / を落とす（find の出力と "${t}/rust-toolchain.toml" の比較を一致させるため）
+[ "${TEMPLATE}" = / ] || TEMPLATE="${TEMPLATE%/}"
 for d in "${TEMPLATE}" "${DIST}"; do
   if [ -n "${d}" ] && [ ! -d "${d}" ]; then
     echo "error: not a directory: ${d}" >&2
@@ -70,7 +76,7 @@ in_list() { # <word> <space separated list>
 }
 
 check_template() {
-  local t="$1" f name list missing=0 rc=0
+  local t="$1" f name list missing=0
   # リンクは複製の先で別の物を指しうるため、親（.github など）や任意の配下を含めて 1 つも認めない
   list="$(find "${t}" -mindepth 1 -type l)" || incomplete "cannot list symbolic links under ${t}"
   if [ -n "${list}" ]; then
@@ -86,7 +92,10 @@ check_template() {
     fi
   done
   for f in ${REQUIRED_DIRS}; do
-    [ -d "${t}/${f}" ] || report "${t}/${f}:L1 required directory is missing"
+    if [ ! -d "${t}/${f}" ]; then
+      report "${t}/${f}:L1 required directory is missing"
+      missing=1
+    fi
   done
   # 名前に改行があると分かれて出るが、どの断片も定義の外として報告される
   list="$(find "${t}" -mindepth 1 -maxdepth 1)" || incomplete "cannot list ${t}"
@@ -97,21 +106,30 @@ check_template() {
   done <<<"${list}"
   # エンジンの写しと見なす名前。教材パックはどれも使わない
   list="$(find "${t}" -mindepth 1 \( -name Cargo.toml -o -name Cargo.lock -o -name '*.rs' -o -name crates \
-    -o -name rust-toolchain -o -name rust-toolchain.toml \))" || incomplete "cannot search ${t} for engine source"
+    -o -name rust-toolchain -o -name rust-toolchain.toml \) ! -path "${t}/rust-toolchain.toml")" || incomplete "cannot search ${t} for engine source"
   while IFS= read -r f; do
     [ -z "${f}" ] || report "${f}:L3 engine source is not allowed (use the engine at ENGINE_REV)"
   done <<<"${list}"
 
-  # 版の指定とワークフローの欠け・リンクは L1 で報告済み。欠けたまま渡すと check-fork-ci が 2 で止まるため渡さない
+  # 欠け・リンクは L1 で報告済み。欠けたまま渡すと委譲先が 2 で止まるため渡さない
   [ "${missing}" -eq 0 ] || return 0
   local wf="${t}/.github/workflows"
-  "${DIR}/check-fork-ci.sh" --ci "${wf}/ci.yml" --deploy "${wf}/deploy.yml" \
-    --pack-workflow "${wf}/ci.yml" --engine-rev "${t}/ENGINE_REV" || rc=$?
+  delegate check-fork-ci --ci "${wf}/ci.yml" --deploy "${wf}/deploy.yml" \
+    --pack-workflow "${wf}/ci.yml" --engine-rev "${t}/ENGINE_REV"
+  delegate check-toolchain --template "${t}"
+  delegate check-testdata-refs --template "${t}"
+}
+
+# delegate <scripts/ の名前> <引数...>: 委譲先の 1 は違反として数え、2 は検査を完了できないとして止める
+delegate() {
+  local name="$1" rc=0
+  shift
+  "${DIR}/${name}.sh" "$@" || rc=$?
   case "${rc}" in
     0) ;;
     1) VIOLATIONS=$((VIOLATIONS + 1)) ;;
     *)
-      echo "error: check-fork-ci could not complete (exit ${rc})" >&2
+      echo "error: ${name} could not complete (exit ${rc})" >&2
       exit 2
       ;;
   esac
