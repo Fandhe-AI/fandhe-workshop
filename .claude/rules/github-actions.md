@@ -29,7 +29,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 本リポジトリは **public**。runner は GitHub-hosted（`ubuntu-latest`）を使う（組織方針: Fandhe-AI/actions の `docs/runner-policy.md`）
 - OS 要件による例外: `ci.yml` の `test-hooks-macos` は macOS（BSD 系コマンド・bash 3.2 の挙動検証が目的）で `macos-latest` を使う（main への push でだけ動く）。`release.yml` の `build-pack-macos-arm64` も `macos-latest` を使う（Apple シリコン用の実行ファイルを作るのが目的。`uname -m` が `arm64` でなければ失敗する）
 - 例外（組織承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ
-  reusable workflow（`ai-review-multi.yml`）の review ジョブ（provider: codex・antigravity と、gate の外の local LLM）は、
+  reusable workflow（`ai-review-multi.yml`）の review ジョブ（provider: codex・antigravity・local LLM）は、
   provider ごとの self-hosted の専用 runner（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。
   ラベルは provider 名、local LLM は `llm`）。fork PR は reusable workflow 側が fail-closed で拒否する前提で受容している。
   適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。
@@ -90,14 +90,14 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
   `integration_id` を束縛して登録する。自動マージの事前検証（G0）は、必須に無いチェックが HEAD に 1 件でもある場合と、
   必須のチェックが HEAD に報告されない場合の両方で辞退するため。`ci-complete` は全ジョブの結果を集約する必須チェックとして残す
 - **ai-review の必須は集約ジョブ `ai-review / ai-review-gate`（integration_id 15368）1 本だけ**（オーナー決定 2026-12-06・12-07）。
-  provider ごとの `ai-review / codex / *`・`ai-review / antigravity / *` と gate の外の `ai-review / local-llm / *` は必須に入れない
-  （provider の追加・削除は `Fandhe-AI/actions` 側の変更だけで起き、列挙すると追随のたびに ruleset の PUT が要るため。gate は全 provider が通ったときだけ成功する）。
+  provider ごとの `ai-review / codex / *`・`ai-review / antigravity / *`・`ai-review / local-llm / *` は必須に入れない
+  （provider の追加・削除は `Fandhe-AI/actions` 側の変更だけで起き、列挙すると追随のたびに ruleset の PUT が要るため。gate は codex・antigravity が通り、かつ local LLM が P0/P1 を出していないときに成功する。local LLM の判定は下の「除外の根拠」のとおり）。
   上の「全チェックを登録する」の例外はこの provider 別だけで、implement-issue-tree の args `coveredChecks` で
   「gate が代表するチェック」として宣言し G0 の判定から外す（Fandhe-AI/agent-cli-skills#1126）。それ以外のジョブを `coveredChecks` で外さない
   - autoMerge で実行するときの宣言: `"externalChecks": []` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
   - 除外が効く条件: gate が必須に App ID 束縛で載り、HEAD で success し、PR が `.github` を変えていないとき。どれかを満たさなければ従来どおり辞退する（fail-closed）。
     宣言の無い実行と、`coveredChecks` を持たない版の implement-issue-tree でも止まる（スキルは `update-external.yml` の「エージェントスキルを最新に更新」PR で入る）
-  - 除外の根拠は人の判断: gate が `needs` で代表するのは codex・antigravity で、local LLM は gate の外の参考レビューのため結果をマージ条件にしない。
+  - 除外の根拠は人の判断: gate は codex・antigravity を `needs` で集約し、local LLM は `needs` に入れず、gate のステップが同じ run の local LLM の結果を最大 30 分待って読む。local LLM が最後まで完走して P0/P1 を出したときだけ gate を落とし、時間切れ・接続不可・未完了・失敗・取り消し・skipped・結果が読めない場合と、codex・antigravity の終了後 30 分以内に結果が出ない場合は「未実施」として通す（30 分を過ぎてから出た P0/P1 は止めない）。local LLM の個別チェックはそのため必須に入れず、`coveredChecks` で gate の代表として宣言する。
     gate の `needs` の中身は呼び出し先（`ai-review-multi.yml@latest`）の版で変わり G0 は検出できない。その変更は Fandhe-AI/actions 側のレビューと `multi-gate.test.mjs` で扱う
 - 条件付きのジョブは、ワークフロー単位の `paths` や動的 matrix ではなく、ジョブ単位の `if:` で制御し、チェック自体は
   常に報告させる（不要時は skipped。例: `test-hooks-macos`）。matrix ジョブを `if:` でスキップするとチェック名の
