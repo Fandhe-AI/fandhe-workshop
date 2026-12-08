@@ -8,8 +8,8 @@
 # - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
 # - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
 # - N6: 相対リンクの行き先がある
-# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。必須の資料のリンクが表に描画されるかは
-# 見ない（#2495 で作る）。
+# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。必須の資料のリンクが表に表示されるかは
+# 見ない（crates/pack/tests/template_readme_docs.rs が見る）。
 #
 # 使い方: scripts/check-template-docs.sh [--template <dir>]（既定は template-workshop）
 # 終了コード: 0 = 合格 / 1 = 違反あり / 2 = 誤用、または検査を完了できない（fail-closed）
