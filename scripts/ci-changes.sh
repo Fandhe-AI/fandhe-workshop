@@ -3,9 +3,9 @@
 # （ci.yml の changes ジョブと、rust-test・browser-test の step「Detect changed paths」から呼ばれる）。
 # 出力:
 #   test-hooks-os=<OS 名の JSON 配列文字列>（["ubuntu-latest"] か ["ubuntu-latest","macos-latest"]）。
-#     ci.yml の test-hooks-macos ジョブの実行可否（if:）と、ci-complete が test-hooks-macos の skipped を
-#     許容するかの判定が、この出力を読む。キー名・形式は ci.yml との契約のため、変える場合は同時に直す。
-#     macOS ランナーは起動待ちが長く課金も高いため、フック関連の変更が無い場合は ubuntu のみにする。
+#     2026-11-30 から 2026-12-08 までは、ci.yml の test-hooks-macos ジョブの実行可否（if:）と、ci-complete が test-hooks-macos の
+#     skipped を許容するかの判定が、この出力を読んでいた（フック関連の変更が無い場合は ubuntu のみ）。2026-12-08 から
+#     test-hooks-macos は PR では起動せず main への push で必ず起動するため（利用者の決定）、読み手は無い（ci.yml の changes ジョブは残す）。
 #   run=<true|false>・reason=<理由>。ci.yml の rust-test-part・rust-test・browser-test-shard・browser-test-results が、試験の本体の step
 #     （make test・make test-browser と、その出力を読む件数の照合・所要時間の集計・分割の結果の保存とまとめ。rust-test-part・rust-test も同じ）の
 #     `if: steps.paths.outputs.run != 'false'` で読む。false になるのは、

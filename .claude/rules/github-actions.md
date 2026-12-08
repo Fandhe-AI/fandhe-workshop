@@ -19,13 +19,15 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 - 待ち時間を縮めない変更では、従来どおりワークフロー数・ジョブ数・実行時間（課金分数）を増やさない。同じ検査の重複は消す
 - 分けても検査を弱めない。分割の取りこぼし（どの分割にも入らない試験）が起きない構成にし、集約のジョブで確かめる。
   分けたジョブも `ci-complete` の `needs` と ruleset の必須チェックに入れ、`ci-complete` の skipped の許容は広げない
-- PR の macOS のジョブは、該当する変更のときだけジョブ単位の `if:` で動かす（`test-hooks-macos`）。Windows の runner は
-  不可欠なときだけ使う
+- PR では macOS・Windows のジョブを動かさない（2026-12-08 の利用者の決定「PR の CI は全 repo で ubuntu だけにし、ubuntu 以外は
+  main への push ごとに実行する」。public repo で macOS の待ちによりマージできない PR が多数出たため）。`test-hooks-macos` は
+  ジョブ単位の `if:` で PR では skipped にし、main への push でだけ動かす。PR で macOS 固有の検証が 0 になることは利用者が受容済み。
+  main で落ちれば `main-red-notify.yml` が Issue にする。Windows の runner は不可欠なときだけ使う
 
 ## runner 方針
 
 - 本リポジトリは **public**。runner は GitHub-hosted（`ubuntu-latest`）を使う（組織方針: Fandhe-AI/actions の `docs/runner-policy.md`）
-- OS 要件による例外: `ci.yml` の `test-hooks-macos` は macOS（BSD 系コマンド・bash 3.2 の挙動検証が目的）で `macos-latest` を使う。`release.yml` の `build-pack-macos-arm64` も `macos-latest` を使う（Apple シリコン用の実行ファイルを作るのが目的。`uname -m` が `arm64` でなければ失敗する）
+- OS 要件による例外: `ci.yml` の `test-hooks-macos` は macOS（BSD 系コマンド・bash 3.2 の挙動検証が目的）で `macos-latest` を使う（main への push でだけ動く）。`release.yml` の `build-pack-macos-arm64` も `macos-latest` を使う（Apple シリコン用の実行ファイルを作るのが目的。`uname -m` が `arm64` でなければ失敗する）
 - 例外（組織承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ
   reusable workflow（`ai-review-multi.yml`）の review ジョブ（provider: codex・antigravity と、gate の外の local LLM）は、
   provider ごとの self-hosted の専用 runner（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。
@@ -254,27 +256,25 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
 - 例外: `mutations.yml`（`make check-mutations` と同じ `scripts/check-mutations.sh` の定期実行）も `schedule`（週 1 回。土曜 17:37 UTC）と `workflow_dispatch` だけで動く。1 件ごとに試験を複数回コンパイルして流すため遅く、PR の必須チェックにしない。`clean-room.yml` と同じく、`workflow_dispatch` に `inputs` を置かず、`pull_request`・`pull_request_target`・`push` を足さない。トップレベルの `permissions` は `{}`、ジョブは `contents: read` だけで、secret を参照しない。全ジョブに `if: github.repository == 'Fandhe-AI/fandhe-workshop'` を付けて fork では動かさない。`make check-fork-ci` の C6 がこれらの規則を機械で検査する
 - 例外: `main-red-notify.yml`（main の CI が赤になったら Issue で知らせ、緑に戻ったら close する。Fandhe-AI/actions の `main-red-issue`）は `workflow_run`（`ci.yml` の `CI` の `completed`・`branches: [main]`）だけで動く。action が `workflow_run` の起点を前提とし、`ci.yml` は `Fandhe-AI/*` の参照とトップレベル・ジョブの書き込み権限を持てない（`check-fork-ci` の B3・C1）。`ci.yml` のジョブは PR の HEAD に skipped として報告されて必須チェックと `ci-complete` の skipped の許容が増え、取り消された run の結果も見届けられないため、`ci.yml` のジョブにしない。トップレベルの `permissions` は `{}`、ジョブは `actions: read`・`contents: read`・`issues: write` だけで、checkout をせず secret を参照しない。`concurrency` は付けない（完了通知を取りこぼすため）。監視する workflow の ID をジョブの `if` と `workflow-id` の両方に固定で書き、`ci.yml` の `name:` を変えたら `workflows` と `workflow-name` も同時に直す。`if` に `github.repository == 'Fandhe-AI/fandhe-workshop'` を付けて fork では動かさない（`check-fork-ci` の検査の対象外で、`if` だけで守る）。`uses` は `Fandhe-AI/actions/main-red-issue@latest`（自組織の `@latest`）
 - 配信のジョブ（`deploy.yml`）と `release.yml`・`clean-room.yml`・`mutations.yml` の全ジョブは fork では動かさない。全ジョブに `if: github.repository == 'Fandhe-AI/fandhe-workshop'` を付け、`ci.yml` が secret・private な依存・submodule の取得に依存しないことと合わせて、`make check-fork-ci` が `check` ジョブで検査する（`release.yml` は C4、`clean-room.yml` は C5、`mutations.yml` は C6（どちらも発火の起点が `schedule` と `workflow_dispatch` のちょうど 2 つで、secret の参照が 0 件であることも見る）。パーサで復号した値で判定する。検査の限界は `scripts/check-fork-ci.sh` の冒頭と README の「fork の CI」）。教材 repo の版の固定（`ENGINE_REV` の正準の形）は、同じスクリプトの D（`--pack-workflow`・`--engine-rev` の指定時のみ）が見る
-- `concurrency` の `cancel-in-progress` を true にしてよいのは、次の 2 つの起点の古い実行だけ。置き換えてよい実行だけが
+- `concurrency` の `cancel-in-progress` を true にしてよいのは、次の 1 つの起点の古い実行だけ。置き換えてよい実行だけが
   同じ `group` に入るように分ける
   - PR（`pull_request`）: 同じ PR の古い実行を止める。`group` は PR 単位（workflow + ref、または workflow + PR 番号の `pr-<番号>`）
-  - `ci.yml`（`name: CI`。トップレベルの `permissions` は `contents: read` だけ）の `main` への `push`: 後から来た `main` への
-    `push` の実行で、古い実行を取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227））。`group` は
-    `github.ref`（`refs/heads/main`）で分ける。取り消された commit の検査は、`main` の先端の実行（squash で直列に積むため、
-    後の commit は前の commit の変更を含む）と `main-red-notify.yml`（`main` の最後の `CI` の実行が赤なら Issue で知らせる）が担う
-  - 上の 2 つ以外では `cancel-in-progress` を true にしない。`ci.yml` のそれ以外の実行は `run_id` で分け（`run-<run_id>` の形も可）、
+  - 2026-11-28 から 2026-12-08 までは、`ci.yml` の `main` への `push` の実行も、後から来た `main` への `push` の実行で取り消してよい例外があった
+    （オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227））。2026-12-08 に終わった（利用者の決定。`test-hooks-macos` を
+    `main` への push でだけ流すため、実行中の実行を取り消すとその commit の macOS の結果が残らない）。今は `main` への `push` の実行を取り消さず、
+    実行中の 1 本 + 待ちの最新の 1 本にする（待ちの実行は後から来た実行に置き換えられる）
+  - 上の 1 つ以外では `cancel-in-progress` を true にしない。`ci.yml` のそれ以外の実行は `run_id` で分け（`run-<run_id>` の形も可）、
     待機中の実行が置き換えられないようにする。`deploy.yml`・`release.yml`・`clean-room.yml`・`mutations.yml`・
     `update-external.yml` の実行と、`schedule`・`workflow_dispatch`・タグの push の実行は取り消さない
-  - `ci.yml` は次の式にしてよい（`group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}`・
-    `cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}`）。
-    PR だけを取り消す従来の式（`group` は PR では ref・それ以外は `run_id`、`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`）も
-    この条件の内側にある
-  - 条件を外れるもの（`ci.yml` 以外の workflow での `main` の実行の取り消し、`main` 以外への push・`schedule`・
+  - `ci.yml` は次の式にする（`group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}`・
+    `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`）。
+    `group` は PR では ref・それ以外は `run_id` の式も、この条件の内側にある
+  - 条件を外れるもの（`main` の実行の取り消し、`main` 以外への push・`schedule`・
     `workflow_dispatch` の実行の取り消し、`main` への `push` の実行を PR や他の起点と同じ `group` に入れることなど）は従来どおり指摘する
 - 必須チェックを含む workflow に workflow 単位の `paths` / `paths-ignore` を付けない
   （未実行の必須チェックが pending のままマージ不能になる）。変更検知はジョブ内で行い、対象のジョブをジョブ単位の
-  `if:` でスキップして、`ci-complete` で skipped を許容する（例: `changes` ジョブが `scripts/ci-changes.sh` で出力
-  `test-hooks-os` を決め、`test-hooks-macos` の `if:` がそれを読む。`ci-complete` は同じ出力と突き合わせ、skip が
-  正しい場合だけ許容する）
+  `if:` でスキップして、`ci-complete` で skipped を許容する（例: `test-hooks-macos` の `if:` は `pull_request` で skip し、
+  `ci-complete` は `pull_request` のときだけ許容する。2026-12-08 から。それまでは `changes` ジョブの出力 `test-hooks-os` で判定していた）
 - PR の差分による試験の本体の省略は step 単位で行い、ジョブ単位の `if:`・`needs` は使わない（ジョブは success で終わり、
   チェックは必ず報告される。`ci-complete` の skipped の許容は広げない）。`rust-test-part`・`rust-test`・`browser-test-shard`・`browser-test-results` の step「Detect changed
   paths」が `scripts/ci-changes.sh` を呼び、出力 `run` が `false` のとき（`pull_request` で、変更が `SKIP_PATHS` だけ）に、
@@ -305,8 +305,8 @@ choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受
       `uses:` の直前）のコメントに書く。
       レビューの判定の正本は `AGENTS.md` の観点 2 の「CI」）
 - [ ] サードパーティ action は既存と同じピン止め方式（コミット SHA + バージョンコメント）。自組織の reusable workflow は `@latest`
-- [ ] macOS など高コスト runner は必要な変更時のみ実行する（`changes` ジョブの出力と、`test-hooks-macos` のジョブ単位の
-      `if:` を参照。チェック自体は skipped として常に報告させる）
+- [ ] macOS・Windows の runner は PR では実行せず、main への push でだけ実行する（`test-hooks-macos` のジョブ単位の
+      `if:` を参照。チェック自体は skipped として常に報告させ、`ci-complete` で `pull_request` のときだけ許容する）
 - [ ] `timeout-minutes` を設定した
 - [ ] `actionlint` を通した
 
@@ -440,7 +440,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | `update-external.yml` | 日次の外部ソース追従（reusable） | 実績なし（未計測） |
 | `main-red-notify.yml` | notify（main の CI の赤の通知。2026-11-28 追加） | 実績なし（未計測）。timeout は 5 分 |
 
-施策: macOS のフック回帰テスト（`test-hooks-macos`）はフック関連の変更時のみ実行（`changes` ジョブ。不要時は skipped として報告）。`ci.yml` の `main` への push の実行は、後から来た `main` への push の実行で取り消してよい（オーナー判断 2026-11-28（組織の CI 方針 Fandhe-AI/actions#227）。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。2026-11-30 から、ブラウザ試験の本体を `browser-test-shard` の 4 本に分けた（上の「ブラウザ試験の分割で追加したチェック」。分ける前の `make test-browser` は 2,237 秒〔main の run 46284672495・2026-11-29〕、分けた後の実測は、割り当てを実測の秒数で釣り合わせた後の各本 611〜763 秒・`browser-test` 297〜366 秒・`browser-test-results` 7〜12 秒〔PR と main の run 7 本。2026-11-30〕）。割り当ての重みは `tools/browser/shard-weights.txt` で、各本の所要時間の集計から測り直す。
+施策: macOS のフック回帰テスト（`test-hooks-macos`）は PR では実行せず、main への push でだけ実行する（2026-12-08 の利用者の決定。PR では skipped として報告。それまではフック関連の変更時のみ実行していた）。`ci.yml` の `main` への push の実行は取り消さない（2026-11-28 から 2026-12-08 までは後から来た `main` への push の実行で取り消してよかった。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。2026-11-30 から、ブラウザ試験の本体を `browser-test-shard` の 4 本に分けた（上の「ブラウザ試験の分割で追加したチェック」。分ける前の `make test-browser` は 2,237 秒〔main の run 46284672495・2026-11-29〕、分けた後の実測は、割り当てを実測の秒数で釣り合わせた後の各本 611〜763 秒・`browser-test` 297〜366 秒・`browser-test-results` 7〜12 秒〔PR と main の run 7 本。2026-11-30〕）。割り当ての重みは `tools/browser/shard-weights.txt` で、各本の所要時間の集計から測り直す。
 
 ## fork の CI（2026-10-19）
 

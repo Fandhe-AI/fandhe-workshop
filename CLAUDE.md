@@ -69,7 +69,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
 │   ├── check-first-paint-direct.sh # 初回表示の 3 秒の目安（超過は警告だけ。回帰テストは test-measure-result.sh の (i)。TASK-108 2/2）
-│   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否と、rust-test-part・rust-test・browser-test-shard・browser-test-results の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
+│   ├── ci-changes.sh         # CI の test-hooks-macos の実行要否（出力 test-hooks-os。2026-12-08 から読み手なし）と、rust-test-part・rust-test・browser-test-shard・browser-test-results の試験の本体の step を省くか（skip の対象だけの PR）の判定（回帰テストは test-ci-changes.sh）
 │   ├── merge-rust-test-parts.sh # Rust の試験の分割（CI の rust-test-part）の組のログをまとめ、組のそろい・crate の重なりと取りこぼしの無さ・失敗 0 件を確かめる（CI の rust-test。回帰テストは test-rust-test-parts.sh）
 │   ├── merge-browser-shards.sh # ブラウザ試験の分割（CI の browser-test-shard の分割の本と単独の本）の結果をまとめ、割り当てとの一致・取りこぼしの無さ・失敗 0 件を確かめて TAP をまとめる（CI の browser-test-results。回帰テストは test-browser-shards.sh）
 │   ├── ci-install-wasm-bindgen.sh / ci-fetch-miniserve.sh # CI 専用の固定版の取得（再試行つき）と SHA256 の照合（wasm-bindgen CLI・L2 の試験の miniserve）

@@ -292,7 +292,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-check-sibling-free` | `scripts/test-check-sibling-free.sh` | 上の検査自体の回帰テスト（CI の `check` ジョブが流す） |
 | `make install-skills` | `scripts/install-skills.sh` | デザイン系のスペシャリストスキル 6 件を固定した commit から取り、`skills-lock.json` の `computedHash` と照合して `.agents/skills/` に置く（通信する。#2277） |
 | `make test-install-skills` | `scripts/test-install-skills.sh` | 上の取得スクリプト自体の回帰テスト（偽の取得元。通信なし。CI の `check` ジョブが流す） |
-| `make test-ci-changes` | `scripts/test-ci-changes.sh` | CI の変更の判定（`scripts/ci-changes.sh`。macOS のフックの回帰テストの要否と、`rust-test-part`・`rust-test`・`browser-test-shard`・`browser-test-results` の試験の本体の step を省くか）自体の回帰テスト（見本の repo。通信なし。CI の `check` ジョブが流す） |
+| `make test-ci-changes` | `scripts/test-ci-changes.sh` | CI の変更の判定（`scripts/ci-changes.sh`。macOS のフックの回帰テストの要否〔2026-12-08 から読み手なし〕と、`rust-test-part`・`rust-test`・`browser-test-shard`・`browser-test-results` の試験の本体の step を省くか）自体の回帰テスト（見本の repo。通信なし。CI の `check` ジョブが流す） |
 | `make check-mutation-defs` | `scripts/check-mutation-defs.sh` | 変異の定義の find の一意性と expect-fail の名前の実在の静的検査（`make check` に含む） |
 | `make test-check-mutation-defs` | `scripts/test-check-mutation-defs.sh` | 上の静的検査自体の回帰テスト |
 | `make check-ignored-tests` | `scripts/check-ignored-tests.sh` | clean-room の無視してよい試験の一覧と `crates/` の `#[ignore]` の現物のずれの静的検査（`make check` に含む） |
@@ -424,7 +424,7 @@ hooks に引っかかった場合は原因を修正してから再コミット�
 CI（`.github/workflows/ci.yml`）で行います。時間予算（pre-commit 合計 1 秒未満）と判断手順は `.claude/rules/git-hooks.md` に定義しています。
 
 フックスクリプト（`scripts/hooks/*.sh`）自体のテストもフックには置かず、CI の `test-hooks`・`test-hooks-macos` ジョブ（`make test-hooks`）で
-Linux・macOS（標準の bash 3.2 を含む）について実行します。`scripts/hooks/` を変更したらローカルでも `make test-hooks` を実行してください。
+Linux について実行し、macOS（標準の bash 3.2 を含む）は `main` への push でだけ実行します（PR では macOS を走らせません）。`scripts/hooks/` を変更したらローカルでも `make test-hooks` を実行してください。
 
 ## CI
 
