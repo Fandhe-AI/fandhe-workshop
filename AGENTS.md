@@ -179,6 +179,10 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 ### エンジンと教材の分離
 
 - エンジンは特定の教材の知識を持たない。特定の教材の章・Step・文言・判定条件を、エンジン側にハードコードする: **P1**
+  - 例外: 雛形（`template-workshop/`）を読む試験は、試験の中（`crates/*/tests/`）だけならエンジンの crate に置いてよい。
+    エンジンの本体（`crates/*/src/`）に教材・雛形の知識を入れることは、今までどおりこの項目の P1（オーナー判断: 2026-12-08。
+    エンジンでない道具の crate が workspace に無く、試験のためだけに crate を増やすと crate 構成の契約・依存の検査・試験の
+    分け方まで変わるため）
 - 仕様（`docs/spec/`。private の submodule）と食い違う実装を、理由の説明なしに入れる: **P1**。ai-review は仕様を
   読めないため、仕様そのものとは照合できない。`docs/` の契約の文書（`docs/architecture.md`・`docs/engine-api.md`・
   `docs/cli.md`・`docs/diagnostics.md` 等）や、試験ファイルの冒頭・`docs/testing.md` に写した仕様の要点と食い違う場合は、
@@ -303,6 +307,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   - 例外: 試験の追加の要求（分岐・境界値ごとの試験が無い）は P2。既存の試験の削除・期待値の弱体化と、`scripts/hooks/`
     を変えたときの `scripts/hooks/test-hooks.sh` の回帰ケースの欠落は、従来の重さ。PR が足す・変える試験の判定の範囲は
     「試験の判定の範囲と、検討中の仕様」の節のとおりで、この例外で変えない
+- 2026-12-08（#2495）: 雛形（`template-workshop/`）を読む試験は、`crates/*/tests/` の中だけならエンジンの crate に
+  置いてよい。エンジンの本体（`crates/*/src/`）への教材・雛形の知識の持ち込みは今までどおり P1（「エンジンと教材の分離」）
 
 ## Fandhe-AI/actions の参照方式（`@latest`）
 
