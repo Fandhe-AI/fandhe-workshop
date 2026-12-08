@@ -30,7 +30,8 @@ CI のビルド・テストのジョブが取得して使います（ジョブ�
 | [文書のビューの本文と、選んだ値の差し込み](./docs/fidelity-limits.md) | 本文を出す書き方（G-4）と、選んだ値を差し込めない限界・回避・諦める範囲（H-3） |
 | [Rust を入れずに `fandhe-pack` を使う](./docs/cli-without-rust.md) | 配布された実行ファイルだけで `validate`・`test` を流す手順と、確かめていない OS・CPU |
 
-`ENGINE_REV` を書き替えたら、この表のリンクの commit も同じ値に替えてください。エンジン repo では、`make check-template-docs` が
+`ENGINE_REV` を書き替えたら、エンジン repo へのリンクの commit も同じ値に替えてください。対象はこの表と `docs/` 内の資料など、
+`examples/` を除く雛形の Markdown にあるリンクです。エンジン repo では、`make check-template-docs` が
 リンクの commit と `ENGINE_REV` の一致、リンク先がその commit にあること、雛形の Markdown のリンク切れが 0 件であることを確かめます。
 
 ## 第三者によるビルドとテスト
