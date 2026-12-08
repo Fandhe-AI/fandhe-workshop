@@ -62,14 +62,15 @@ fail() {
 
 # check_engine_url <file> <url>: N2〜N5
 check_engine_url() {
-  local f="$1" url="$2" rest sha path
+  local f="$1" url="$2" rest loc sha path
   rest="${url#"${ENGINE_URL}"/blob/}"
-  sha="${rest%%/*}"
-  path="${rest#*/}"
-  path="${path%%#*}"
+  # アンカーを先に除く（`<40 桁>#a` を commit の形に合わないと誤らないため。#2506）
+  loc="${rest%%#*}"
+  sha="${loc%%/*}"
+  path="${loc#*/}"
   if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$'; then
     fail "${f}:N2 not pinned to a commit: ${url}"
-  elif [ "${path}" = "${rest}" ] || [ -z "${path}" ]; then
+  elif [ "${path}" = "${loc}" ] || [ -z "${path}" ]; then
     fail "${f}:N2 no file path: ${url}"
   elif [ "${sha}" != "${REV}" ]; then
     fail "${f}:N3 commit differs from ENGINE_REV: ${url}"
