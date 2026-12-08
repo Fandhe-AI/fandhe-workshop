@@ -120,7 +120,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   （終了状態 2 以上の握りつぶし・`|| true`・冒頭の自己テストの削除・`LC_ALL=C` の削除・`git diff` の
   `--no-color --no-ext-diff --no-textconv` 等の削除）: **P0**
 - `ci.yml` の `ci-complete` の弱体化（`needs` からのジョブの除外・`skipped` を許容する条件の拡大・`if: always()` の
-  削除・`continue-on-error` の追加）: **P0**
+  削除・`continue-on-error` の追加）: **P0**。例外は、`test-hooks-macos` の `pull_request` のときの skipped の許容だけ
+  （push で skipped を許容する形は P0）（オーナー判断: 2026-12-08。PR の CI は ubuntu だけにし、ubuntu 以外は main への push でだけ実行する）
 - ジョブを追加したのに `ci-complete` の `needs` へ追加していない（未検査のままマージ可能になる）: **P0**
 - PR の差分による試験の省略（`scripts/ci-changes.sh` の出力 `run`）の弱体化: 判定できない場合（差分の取得の失敗・
   grep の異常・symlink や submodule の変更・`pull_request` 以外のイベント・変更なし）を `run=false` に倒す、
@@ -303,6 +304,9 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   - 例外: 試験の追加の要求（分岐・境界値ごとの試験が無い）は P2。既存の試験の削除・期待値の弱体化と、`scripts/hooks/`
     を変えたときの `scripts/hooks/test-hooks.sh` の回帰ケースの欠落は、従来の重さ。PR が足す・変える試験の判定の範囲は
     「試験の判定の範囲と、検討中の仕様」の節のとおりで、この例外で変えない
+- 2026-12-08（#2509）: PR の CI は ubuntu だけにし、macOS・Windows は main への push でだけ実行する（public repo で macOS の
+  待ちによりマージできない PR が多数出たため）。`test-hooks-macos` は PR では起動せず、`ci-complete` は `pull_request` のときだけ
+  その skipped を許容する。PR で macOS 固有の検証が 0 になることは受容する。`ci.yml` の main への push の実行は取り消さない
 
 ## Fandhe-AI/actions の参照方式（`@latest`）
 
