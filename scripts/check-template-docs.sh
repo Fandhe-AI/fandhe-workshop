@@ -67,9 +67,9 @@ check_engine_url() {
   sha="${rest%%/*}"
   path="${rest#*/}"
   path="${path%%#*}"
-  if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$' || [ "${path}" = "${rest}" ]; then
+  if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$'; then
     fail "${f}:N2 not pinned to a commit: ${url}"
-  elif [ -z "${path}" ]; then
+  elif [ "${path}" = "${rest}" ] || [ -z "${path}" ]; then
     fail "${f}:N2 no file path: ${url}"
   elif [ "${sha}" != "${REV}" ]; then
     fail "${f}:N3 commit differs from ENGINE_REV: ${url}"
