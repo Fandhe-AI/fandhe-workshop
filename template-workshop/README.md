@@ -27,6 +27,7 @@ CI のビルド・テストのジョブが取得して使います（ジョブ�
 | [操作プロファイルと外観](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/operation-profile.md) | 入力欄・コマンドの接頭辞・外観の選び方 |
 | [ビュー](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/views.md) | 左エリアの成果物の見せ方（7 種）と絞り込み |
 | [教材パックの例](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/examples/README.md) | 最小の教材パックの例と読む順 |
+| [文書のビューの本文と、選んだ値の差し込み](./docs/fidelity-limits.md) | 本文を出す書き方（G-4）と、選んだ値を差し込めない限界・回避・諦める範囲（H-3） |
 
 `ENGINE_REV` を書き替えたら、この表のリンクの commit も同じ値に替えてください。エンジン repo では、`make check-template-docs` が
 リンクの commit と `ENGINE_REV` の一致、リンク先がその commit にあること、雛形の Markdown のリンク切れが 0 件であることを確かめます。
