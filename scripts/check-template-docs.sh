@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# 雛形からエンジン repo へのリンクが ENGINE_REV に固定されていること（TMPL-6）と、雛形の Markdown のリンク切れが 0 件であることの検査
+# （`make check-template-docs`。#1200。資料の表は template-workshop/README.md の「作成者向けの資料」）。
+#
+# 対象: 雛形の *.md（examples/ を除く）。リンクは `](...)` の行き先と、エンジン repo の下の URL の文字列（`<repo>/...`。clone の URL `<repo>.git` は対象外）。
+# - N1: ENGINE_REV の commit が手元の git にある（浅い clone では先に `git fetch --depth=1 origin <rev>`）
+# - N2: エンジン repo の URL は `/blob/<40 桁>/<path>` の形（`main` などの可変の参照を認めない）
+# - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
+# - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
+# - N6: 相対リンクの行き先がある
+# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。必須の資料のリンクが表に描画されるかは
+# 見ない（#2495 で作る）。
+#
+# 使い方: scripts/check-template-docs.sh [--template <dir>]（既定は template-workshop）
+# 終了コード: 0 = 合格 / 1 = 違反あり / 2 = 誤用、または検査を完了できない（fail-closed）
+# 回帰テスト: scripts/test-check-template-docs.sh
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./lib.sh
+source "${DIR}/lib.sh"
+for c in git grep sed find; do
+  require_cmd "${c}" || exit 2
+done
+
+TEMPLATE="${ROOT_DIR}/template-workshop"
+case "$#:${1:-}" in
+  0:) ;;
+  2:--template) TEMPLATE="$2" ;;
+  *)
+    echo "usage: $(basename "$0") [--template <dir>]" >&2
+    exit 2
+    ;;
+esac
+if [ ! -d "${TEMPLATE}" ] || [ ! -f "${TEMPLATE}/README.md" ]; then
+  echo "usage: $(basename "$0") [--template <dir>] (no README.md in ${TEMPLATE})" >&2
+  exit 2
+fi
+
+ENGINE_URL="https://github.com/Fandhe-AI/fandhe-workshop"
+REV="$(cat "${TEMPLATE}/ENGINE_REV" 2>/dev/null || true)"
+if ! printf '%s\n' "${REV}" | grep -qE '^[0-9a-f]{40}$'; then
+  echo "error: ${TEMPLATE}/ENGINE_REV:N1 not a 40-digit commit (check-template-layout D1)" >&2
+  exit 1
+fi
+if ! git -C "${ROOT_DIR}" cat-file -e "${REV}^{commit}" 2>/dev/null; then
+  echo "error: ${TEMPLATE}/ENGINE_REV:N1 the commit is not here (git fetch --depth=1 origin ${REV})" >&2
+  exit 1
+fi
+
+# grep_any <grep の引数...>: 一致なし（1）を空の出力として扱い、読めないなどの失敗（2）は失敗のまま返す
+grep_any() {
+  local rc=0
+  grep "$@" || rc=$?
+  [ "${rc}" -le 1 ]
+}
+
+FAILS=0
+fail() {
+  echo "error: $1" >&2
+  FAILS=$((FAILS + 1))
+}
+
+# check_engine_url <file> <url>: N2〜N5
+check_engine_url() {
+  local f="$1" url="$2" rest sha path
+  rest="${url#"${ENGINE_URL}"/blob/}"
+  sha="${rest%%/*}"
+  path="${rest#*/}"
+  path="${path%%#*}"
+  if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$' || [ "${path}" = "${rest}" ]; then
+    fail "${f}:N2 not pinned to a commit: ${url}"
+  elif [ "${sha}" != "${REV}" ]; then
+    fail "${f}:N3 commit differs from ENGINE_REV: ${url}"
+  elif ! git -C "${ROOT_DIR}" cat-file -e "${REV}:${path}" 2>/dev/null; then
+    fail "${f}:N4 no such file at ENGINE_REV: ${path}"
+  else
+    case "${path}" in
+      crates/* | *.rs) fail "${f}:N5 links to engine source: ${path}" ;;
+    esac
+  fi
+}
+
+FILES="$(cd "${TEMPLATE}" && find . -path ./examples -prune -o -type f -name '*.md' -print | sed 's|^\./||' | sort)" || {
+  echo "error: cannot list markdown files under ${TEMPLATE} (check incomplete)" >&2
+  exit 2
+}
+while IFS= read -r f; do
+  [ -n "${f}" ] || continue
+  urls="$(grep_any -oE "${ENGINE_URL}/[^] )>\`\"']*" "${TEMPLATE}/${f}")" || {
+    echo "error: cannot read ${f} (check incomplete)" >&2
+    exit 2
+  }
+  targets="$(grep_any -oE '\]\([^) ]+' "${TEMPLATE}/${f}" | sed 's/^](//')" || {
+    echo "error: cannot read ${f} (check incomplete)" >&2
+    exit 2
+  }
+  while IFS= read -r url; do
+    [ -n "${url}" ] || continue
+    check_engine_url "${f}" "${url}"
+  done <<EOF
+${urls}
+EOF
+  while IFS= read -r target; do
+    target="${target%%#*}"
+    case "${target}" in
+      "" | http://* | https://* | mailto:*) continue ;;
+    esac
+    if [ ! -e "$(dirname "${TEMPLATE}/${f}")/${target}" ]; then
+      fail "${f}:N6 broken relative link: ${target}"
+    fi
+  done <<EOF
+${targets}
+EOF
+done <<EOF
+${FILES}
+EOF
+
+if [ "${FAILS}" -ne 0 ]; then
+  echo "error: ${FAILS} violation(s) in ${TEMPLATE}" >&2
+  exit 1
+fi
+log "template docs: links ok (ENGINE_REV ${REV})"

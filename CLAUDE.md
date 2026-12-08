@@ -64,6 +64,7 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 │   ├── test-template-update.sh # 雛形の更新手順（docs/template-update-procedure.md の 4 節）を見本の教材 repo で流す回帰テスト（#1207）
 │   ├── check-template-engine.sh # 雛形の ENGINE_REV のエンジンで雛形の教材パックをビルド・教材テストする（遅い。回帰テストは test-check-template-engine.sh。#1196）
 │   ├── build-template.sh     # 雛形の ENGINE_REV のエンジンでサブパスの下に置ける成果物を出す（遅い。共有は lib-template-engine.sh。回帰テストは test-build-template.sh、サブパスの試験は test-template-subpath.sh。#1190）
+│   ├── check-template-docs.sh # 雛形からエンジン repo へのリンクが ENGINE_REV に固定されていることと、雛形の Markdown のリンク切れ 0 件の検査（必須の資料のリンクの検査は #2495。回帰テストは test-check-template-docs.sh。#1200）
 │   ├── ci-rust-toolchain.sh  # CI で有効な Rust toolchain が docs/toolchain.md の channel（stable）であることの照合
 │   ├── check-frontend-bump.sh # 版上げ PR の受け入れ確認 (1)〜(5) の関門（detect・guard・counts・wasm-gzip。回帰テストは test-check-frontend-bump.sh。期待値は expected-test-counts.txt、更新は update-test-counts.sh）
 │   ├── check-wasm-size.sh    # 配信する設定の WASM の gzip -9 が 1 MB 以下であることの関門（回帰テストは test-check-wasm-size.sh）
@@ -200,6 +201,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 | `make test-template-subpath` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、エラー・外部通信が 0 件で、IR の開始点すべての直接リンク（`?start=`）が開始点の Step の題・入力待ちの状態・位置で開き WASM が読まれるブラウザ試験（ルート絶対の参照と、開始点を足した写しの負の対照つき。遅く、CI・フックには入れない。#1190・#1191） |
 | `make test-template-add-pack` | 雛形の写し（兄弟の無い一時ディレクトリ）の `packs/` に教材 `template-workshop/examples/meeting-notes` を足し、`ENGINE_REV` のエンジンで `validate`・`test` を流し（`check-template-engine.sh`）、教材の追加の窓でエンジンの crate の差分が 0 行であることを確かめる（`check-engine-zero-diff.sh`。遅く、CI・フックには入れない。#1188） |
 | `make test-template-update` | 雛形の更新手順（`docs/template-update-procedure.md` の 4 節）を文書から取り出し、旧い版の雛形から作った見本の教材 repo で流す回帰テスト（取り込み・衝突・未取得の commit。ビルドなし。CI の `check` が流す。#1207） |
+| `make check-template-docs` | 雛形のエンジン repo へのリンクが `ENGINE_REV` の commit に固定され、リンク先がその commit にあり、エンジンのソースを指さず、雛形の Markdown の相対リンクの切れが 0 件であることの検査（`ENGINE_REV` の commit が手元の git に要る。CI の `check` が先に fetch して流す。TMPL-6。必須の資料のリンクの検査は #2495 で作る。#1200） |
+| `make test-check-template-docs` | 上の検査自体の回帰テスト（崩した写し。CI の `check` が流す） |
 | `make build-web` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定） |
 | `make test-build-web` | `build-web` の受入基準（配信物に試験用の口が無い・compile した IR が配信する設定の `ir/main.json` に入る等）を実ビルドで検査する。CI の `browser-test` が流す |
 | `make check-delivery` | 配信物（`dist/web`。先に `make build-web`）に試験用の口が無いことの検査（`tools/check-delivery.sh`。`--control <試験の設定の dist>` で対照つき。CI では browser-test の `make test-build-web` が流す。TASK-82） |

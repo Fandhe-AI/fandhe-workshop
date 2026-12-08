@@ -77,6 +77,9 @@
 | 教材 repo がエンジンの版を上げる | 上げる先の commit に書き替える。エンジン repo の手元で `make check-template-engine` を流すと、その版で雛形の教材パックが通るかを先に確かめられる |
 | エンジンが crates.io か配布の実行ファイルで出た後に、版の指定へ移る | 下の 4 段で移る |
 
+`ENGINE_REV` を替えたら、雛形の README から作成者向けの資料へのリンクの commit も同じ値に替える。
+`make check-template-docs` が、リンクの commit と `ENGINE_REV` の一致を確かめる（#1200）。
+
 版の指定へ移る 4 段は次のとおり。1 本の PR で行い、途中の状態を main に残さない。
 
 1. `ENGINE_REV` の中身を、commit の 40 桁から公開された版（例: `0.1.0`）に替える。commit と版の対応は、エンジン repo の
