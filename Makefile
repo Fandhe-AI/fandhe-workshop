@@ -168,7 +168,7 @@ test-template-update: ## 雛形の更新手順（docs/template-update-procedure.
 test-template-add-pack: ## 雛形の写しの packs/ に教材 meeting-notes を足して ENGINE_REV のエンジンで validate・test し、教材の追加の窓でエンジンの差分が 0 行であることを確かめる（遅い。CI・フックには入れない。#1188）
 	@scripts/test-template-add-pack.sh
 
-check-template-docs: ## 雛形から作成者向けの資料 5 種へ ENGINE_REV に固定したリンクで辿れ、雛形の Markdown のリンク切れが 0 件であることの検査（ENGINE_REV の commit が手元に要る。CI の check。#1200）。直接: scripts/check-template-docs.sh [--template <dir>]
+check-template-docs: ## 雛形からエンジン repo へのリンクが ENGINE_REV の commit に固定され、雛形の Markdown のリンク切れが 0 件であることの検査（必須の資料のリンクの検査は #2495 で作る。ENGINE_REV の commit が手元に要る。CI の check。#1200）。直接: scripts/check-template-docs.sh [--template <dir>]
 	@scripts/check-template-docs.sh
 
 test-check-template-docs: ## 上の検査自体の回帰テスト（崩した写し。CI の check）

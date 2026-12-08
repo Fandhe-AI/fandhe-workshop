@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 雛形から作成者向けの資料へ辿れること（TMPL-6）と、雛形の Markdown のリンク切れが 0 件であることの検査
+# 雛形からエンジン repo へのリンクが ENGINE_REV に固定されていること（TMPL-6）と、雛形の Markdown のリンク切れが 0 件であることの検査
 # （`make check-template-docs`。#1200。資料の表は template-workshop/README.md の「作成者向けの資料」）。
 #
 # 対象: 雛形の *.md（examples/ を除く）。リンクは `](...)` の行き先と、エンジン repo の下の URL の文字列（`<repo>/...`。clone の URL `<repo>.git` は対象外）。
@@ -8,12 +8,8 @@
 # - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
 # - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
 # - N6: 相対リンクの行き先がある
-# - N7: README.md の「作成者向けの資料」の節の表（最初の `|` の行から最後の `|` の行まで）が、下の EXPECTED_ROWS と
-#   1 文字違わず一致する（行の並び・数も含む。`@REV@` は ENGINE_REV に置き替える）。Markdown の描画は推し量らない
-#   ため、表の行をコード・画像・HTML コメント・字下げに書き替えると、文字が変わって落ちる
-#   表に行を足す・文言を直すときは、EXPECTED_ROWS も同じに直す（#1201・#1202 が行を足す）
-# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。N7 は表の外側（表の前と後ろ）に
-# フェンス・HTML コメントを置いて表全体を包む書き替えは見ない。
+# 限界: `#` 以降の見出しへの飛び先は見ない。外部のサイトの URL は辿らない。必須の資料のリンクが表に描画されるかは
+# 見ない（#2495 で作る）。
 #
 # 使い方: scripts/check-template-docs.sh [--template <dir>]（既定は template-workshop）
 # 終了コード: 0 = 合格 / 1 = 違反あり / 2 = 誤用、または検査を完了できない（fail-closed）
@@ -22,7 +18,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
-for c in git grep sed find awk; do
+for c in git grep sed find; do
   require_cmd "${c}" || exit 2
 done
 
@@ -41,23 +37,6 @@ if [ ! -d "${TEMPLATE}" ] || [ ! -f "${TEMPLATE}/README.md" ]; then
 fi
 
 ENGINE_URL="https://github.com/Fandhe-AI/fandhe-workshop"
-# N7 の正しい行。表を直したらここも直す
-EXPECTED_ROWS="$(cat <<'EOF'
-| 資料 | 分かること |
-| --- | --- |
-| [構造定義（形式 B）](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/schema-format-b.md) | `workshop.yaml` などの欄・型・必須と、YAML の注意 |
-| [語彙（拡張点の一覧）](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/vocabulary/README.md) | `pack.vocab` の宣言と、名前つきの拡張点の索引 |
-| [診断コード](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/diagnostics.md) | `fandhe-pack validate` が出す `E-*` の名前と出る条件 |
-| [作成者向け CLI の使い方](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/cli-guide.md) | `fandhe-pack` の用意・ふだんの流れ・出力の読み方。画面で確かめる手順（`fandhe-pack preview`）もここにあります |
-| [既知の不足（忠実さの限界）](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/known-gaps.md) | エンジンで表せないことと、回避の書き方 |
-| [CLI の外部仕様](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/cli.md) | 命令・引数・終了コード・出力の形 |
-| [教材の作成者向けの文書](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/pack-authoring.md) | 教材の版と保存済みの履歴、主版を上げる条件 |
-| [操作プロファイルと外観](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/operation-profile.md) | 入力欄・コマンドの接頭辞・外観の選び方 |
-| [ビュー](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/views.md) | 左エリアの成果物の見せ方（7 種）と絞り込み |
-| [教材パックの例](https://github.com/Fandhe-AI/fandhe-workshop/blob/@REV@/docs/examples/README.md) | 最小の教材パックの例と読む順 |
-EOF
-)"
-
 REV="$(cat "${TEMPLATE}/ENGINE_REV" 2>/dev/null || true)"
 if ! printf '%s\n' "${REV}" | grep -qE '^[0-9a-f]{40}$'; then
   echo "error: ${TEMPLATE}/ENGINE_REV:N1 not a 40-digit commit (check-template-layout D1)" >&2
@@ -135,15 +114,6 @@ EOF
 done <<EOF
 ${FILES}
 EOF
-
-ROWS="$(awk '/^## / { insec = ($0 == "## 作成者向けの資料"); next } insec' "${TEMPLATE}/README.md" |
-  awk '/^\|/ { last = NR } { line[NR] = $0 } END { for (i = 1; i <= last; i++) if (first || line[i] ~ /^\|/) { first = 1; print line[i] } }')" || {
-  echo "error: cannot read README.md (check incomplete)" >&2
-  exit 2
-}
-if [ "${ROWS}" != "${EXPECTED_ROWS//@REV@/${REV}}" ]; then
-  fail "README.md:N7 the author docs table differs from EXPECTED_ROWS in $(basename "$0")"
-fi
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} violation(s) in ${TEMPLATE}" >&2

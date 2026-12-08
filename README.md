@@ -322,8 +322,8 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-template-subpath` | `scripts/test-template-subpath.sh` | 雛形の成果物を名前の違う 2 つのサブパスで開き、資源がすべてその下で解決し、教材 IR が読まれ、直接リンク（`?start=`）で章の開始点へ入れることのブラウザ試験（遅く、ブラウザを要し、CI・フックには入れない） |
 | `make test-template-add-pack` | `scripts/test-template-add-pack.sh` | 雛形の写し（兄弟の無い一時ディレクトリ）の `packs/` に教材 `template-workshop/examples/meeting-notes` を足し、`ENGINE_REV` のエンジンで `validate` の診断 0 件・`test` の全件合格を確かめ、教材の追加の窓でエンジンの crate の差分が 0 行であることを `check-engine-zero-diff.sh` で確かめる（遅い。CI・フックには入れない。記録は教材の `docs/record.md`。#1188） |
 | `make test-template-update` | `scripts/test-template-update.sh` | 雛形の更新手順（[docs/template-update-procedure.md](./docs/template-update-procedure.md) の 4 節）を文書から取り出し、旧い版の雛形から作った見本の教材 repo で流して、取り込み・衝突・未取得の commit の扱いを確かめる回帰テスト（ビルドなし。CI の `check` が流す。#1207） |
-| `make check-template-docs` | `scripts/check-template-docs.sh` | 雛形の README から作成者向けの資料 5 種へ `ENGINE_REV` の commit に固定したリンクで辿れ、雛形の Markdown のリンク切れが 0 件であることを検査する（`ENGINE_REV` の commit が手元に要る。#1200） |
-| `make test-check-template-docs` | `scripts/test-check-template-docs.sh` | 雛形の資料の導線の検査自体の回帰テスト（崩した写し） |
+| `make check-template-docs` | `scripts/check-template-docs.sh` | 雛形からエンジン repo へのリンクが `ENGINE_REV` の commit に固定され、雛形の Markdown のリンク切れが 0 件であることを検査する（必須の資料のリンクの検査は #2495 で作る。`ENGINE_REV` の commit が手元に要る。#1200） |
+| `make test-check-template-docs` | `scripts/test-check-template-docs.sh` | 雛形のリンクの検査自体の回帰テスト（崩した写し） |
 | `make serve` | `node tools/serve.mjs` | `dist/web` をサブパス（既定 `/subpath/`、`--base` で任意の名前）の下で gzip つきで配る。例: `make build-web` の後に `node tools/serve.mjs --base /my-site/` を実行し、`http://127.0.0.1:8765/my-site/` を開く |
 | `make check-generic-words` | `tools/check-generic-words.mjs` | エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことの検査（CI の `browser-test` が回帰テストとともに流します。#2034） |
 | `make test-check-generic-words` | `scripts/test-check-generic-words.sh` | 教材固有の語の検査自体の回帰テスト |

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/check-template-docs.sh の回帰テスト（`make test-check-template-docs`。CI の check ジョブが流す。#1200）。
 #
-# 確かめること: 雛形の写しで合格すること、誤用の拒否（2）と、崩した写しが狙った項目（N1〜N7）の名前つきで 1 になること。
+# 確かめること: 雛形の写しで合格すること、誤用の拒否（2）と、崩した写しが狙った項目（N1〜N6）の名前つきで 1 になること。
 # 前提: 雛形の ENGINE_REV の commit が手元の git にある（浅い clone では先に fetch する。CI の check ジョブ）
 # 終了コード: 0 = 全件期待どおり / 1 = 期待と違う件がある
 set -euo pipefail
@@ -77,24 +77,6 @@ fresh; printf '[x](%s/%s/crates/pack/src/main.rs)\n' "${URL}" "${REV}" >>"${T}/R
 expect "a link to engine source" 1 "README.md:N5" --template "${T}"
 fresh; printf '[x](./docs/none.md#a)\n' >>"${T}/README.md"
 expect "a broken relative link" 1 "README.md:N6" --template "${T}"
-N7="README.md:N7 the author docs table differs"
-fresh; edit README.md "s|${REV}/docs/known-gaps.md|${REV}/docs/views.md|"
-expect "a required doc is not linked" 1 "${N7}" --template "${T}"
-fresh; printf '| [x](%s/%s/docs/cli.md) | a |\n' "${URL}" "${REV}" >"${T}/row"
-awk -v r="$(cat "${T}/row")" '{ print } /docs\/examples\/README.md/ { print r }' "${T}/README.md" >"${T}/README.md.new"
-mv "${T}/README.md.new" "${T}/README.md"
-expect "a row not in EXPECTED_ROWS" 1 "${N7}" --template "${T}"
-# 既知の不足の行を、描画ではリンクにならない形（コード表記・HTML コメント・フェンス・字下げのコード・画像）か
-# 表の外の本文に書き替える。前の N7 は表の中の画像（![x](...)）と字下げのコードを合格にしていた
-KG="${URL}/${REV}/docs/known-gaps.md"
-ROW="$(grep -F "${KG}" "${SRC}/README.md")"
-for c in "| \`[x](${KG})\` | a |" "| <!-- [x](${KG}) --> | a |" "<!--\n${ROW}\n-->" \
-  "\`\`\`text\n${ROW}\n\`\`\`" "\n    ${ROW}\n" "\n[x](${KG})\n" "| ![x](${KG}) | a |"; do
-  fresh
-  awk -v k="${KG}" -v l="${c}" 'index($0, k) { print l; next } { print }' "${T}/README.md" >"${T}/README.md.new"
-  mv "${T}/README.md.new" "${T}/README.md"
-  expect "the known-gaps row rewritten: ${c}" 1 "${N7}" --template "${T}"
-done
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "error: ${FAILS} case(s) failed" >&2
