@@ -119,8 +119,13 @@ git add ENGINE_REV
 | `pack.vocab`（語彙の版） | 適用し直して一致すれば変換して開く | `replay_diverged` | 語彙の版を上げるだけなら主版は上げない（`docs/pack-authoring.md`） |
 | 取り込みに合わせて教材の流れを変えた | 主版を上げれば表示だけ。上げ忘れると先へ進んだ履歴だけが表示だけ | `content_major`・`replay_diverged` | `docs/pack-authoring.md` の「主版を上げる条件」に従う |
 
-- 受講者の側が新しい版の履歴（エンジンを戻した配信物で開いた場合など）は開かない（`engine_newer`・`format_newer`・
-  `vocab_newer`）。エンジンの版を戻して公開しない
+- 受講者の側が新しい版の履歴（エンジンを戻した配信物で開いた場合など）は開かない（`engine_newer`・`format_newer`）。
+  エンジンの版を戻して公開しない
+- `vocab_newer` は、履歴または開く教材の語彙の版が、配信物のエンジンが読める語彙の上限（`VOCAB_MAX`）を超えたときに
+  開かない理由である。上限の内なら、履歴の語彙の版が開く教材より新しくても、上の表の `pack.vocab` の行のとおり
+  適用し直して判定する。`pack.vocab` を、`ENGINE_REV` のエンジンが読めない版に上げて公開しない。
+  この条件の正は `crates/core/src/history_open.rs` の `open_before_replay` の判定（`vocab_max` との比較）と
+  同じファイルの冒頭の説明である（VER-7・TASK-174）。2026-12-08 に、手順書の記述をこの実装に合わせた（#2483）
 - 「表示だけ」と「開かない」は、理由つきの通知が画面に出る。保存先の履歴は書き換えない（SAFE-40）
 - 理由を受講者の手元で確かめるには、前の版の配信物で書き出した履歴を、新しい版の `fandhe-pack preview` の画面で読み込む
 
