@@ -5,9 +5,11 @@
 //! フェンス・HTML（コメントを含む）の中は `Link` にならず、画像は `Image` なので数えない。
 //! 限界: リンクの文字が空でも数える。表の列・行の意味は見ない。リンク先が commit にあることは
 //! `scripts/check-template-docs.sh` の N4 が見る。
-//! 必須の資料の一覧の正はこのファイルの [`REQUIRED`]。
+//! 必須の資料の一覧の正はこのファイルの [`REQUIRED`]。出典は #1200（TASK-779・TMPL-6。置き場は TASK-767 の
+//! 決定）の 5 種で、検査にしたのが #2495。
 
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
@@ -81,39 +83,92 @@ fn readme_links_required_docs_in_table() {
     assert_eq!(missing(&template("README.md"), rev), Vec::<&str>::new());
 }
 
+/// 節 [`SECTION`] の中の最初の表の、README の中の範囲（pulldown-cmark の範囲。最後の行の改行を含む）。
+fn section_table(md: &str) -> Option<Range<usize>> {
+    let (mut in_section, mut heading, mut heading_text) =
+        (false, None::<HeadingLevel>, String::new());
+    for (ev, range) in Parser::new_ext(md, Options::ENABLE_TABLES).into_offset_iter() {
+        match ev {
+            Event::Start(Tag::Heading { level, .. }) => {
+                heading = Some(level);
+                heading_text.clear();
+            }
+            Event::Text(t) | Event::Code(t) if heading.is_some() => heading_text.push_str(&t),
+            Event::End(TagEnd::Heading(level)) => {
+                if level <= HeadingLevel::H2 {
+                    in_section = heading_text.trim() == SECTION;
+                }
+                heading = None;
+            }
+            Event::Start(Tag::Table(_)) if in_section => return Some(range),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 表の範囲の中で、`url` へのリンク `[...](url)` の範囲と、それを含む行の範囲。
+fn link_in_table(
+    md: &str,
+    table: &Range<usize>,
+    u: &str,
+) -> Result<(Range<usize>, Range<usize>), String> {
+    let t = &md[table.clone()];
+    let close = t
+        .find(&format!("]({u})"))
+        .ok_or_else(|| format!("節「{SECTION}」の表に {u} へのリンクが無い"))?;
+    let open = t[..close]
+        .rfind('[')
+        .ok_or_else(|| format!("{u} のリンクの `[` が表の中に無い"))?;
+    let row_start = t[..open].rfind('\n').map_or(0, |i| i + 1);
+    let row_end = t[close..].find('\n').map_or(t.len(), |i| close + i + 1);
+    let base = table.start;
+    Ok((
+        base + open..base + close + u.len() + 3,
+        base + row_start..base + row_end,
+    ))
+}
+
 /// 必須の資料の行を 1 つずつ書き替えると、その資料だけが欠けたと判定される。
+/// 書き替える場所は節「作成者向けの資料」の表の範囲の中だけから探す。
 #[test]
 fn rewritten_links_are_not_counted() {
     let md = template("README.md");
     let rev = template("ENGINE_REV");
     let rev = rev.trim();
+    assert_eq!(
+        missing(&md, rev),
+        Vec::<&str>::new(),
+        "元の README で欠けている"
+    );
     let heading = format!("## {SECTION}\n");
-    let table_start = md.find("\n| 資料").unwrap() + 1;
-    let table_end = table_start + md[table_start..].find("\n\n").unwrap() + 1;
+    let table = section_table(&md).unwrap_or_else(|| panic!("節「{SECTION}」に表が無い"));
     for path in REQUIRED {
-        let u = url(rev, path);
-        let start = md.find(&format!("]({u})")).unwrap();
-        let open = md[..start].rfind('[').unwrap();
-        let link = &md[open..start + u.len() + 3];
-        let row_start = md[..open].rfind('\n').unwrap() + 1;
-        let row_end = row_start + md[row_start..].find('\n').unwrap() + 1;
-        let without_row = format!("{}{}", &md[..row_start], &md[row_end..]);
+        let (link, row) =
+            link_in_table(&md, &table, &url(rev, path)).unwrap_or_else(|e| panic!("{e}"));
+        let link = &md[link];
+        let without_row = format!("{}{}", &md[..row.start], &md[row.end..]);
         let moved =
             |block: &str| without_row.replacen(&heading, &format!("{heading}\n{block}\n"), 1);
+        let in_table = |new: String| {
+            format!(
+                "{}{}{}",
+                &md[..table.start],
+                md[table.clone()].replacen(link, &new, 1),
+                &md[table.end..]
+            )
+        };
         let cases = [
-            ("code", md.replacen(link, &format!("`{link}`"), 1)),
-            ("image", md.replacen(link, &format!("!{link}"), 1)),
-            (
-                "inline-comment",
-                md.replacen(link, &format!("<!-- {link} -->"), 1),
-            ),
+            ("code", in_table(format!("`{link}`"))),
+            ("image", in_table(format!("!{link}"))),
+            ("inline-comment", in_table(format!("<!-- {link} -->"))),
             (
                 "table-comment",
                 format!(
                     "{}<!--\n{}-->\n{}",
-                    &md[..table_start],
-                    &md[table_start..table_end],
-                    &md[table_end..]
+                    &md[..table.start],
+                    &md[table.clone()],
+                    &md[table.end..]
                 ),
             ),
             ("indented", moved(&format!("    {link}\n"))),
