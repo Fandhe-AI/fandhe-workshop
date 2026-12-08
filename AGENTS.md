@@ -307,7 +307,7 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   - 例外: 試験の追加の要求（分岐・境界値ごとの試験が無い）は P2。既存の試験の削除・期待値の弱体化と、`scripts/hooks/`
     を変えたときの `scripts/hooks/test-hooks.sh` の回帰ケースの欠落は、従来の重さ。PR が足す・変える試験の判定の範囲は
     「試験の判定の範囲と、検討中の仕様」の節のとおりで、この例外で変えない
-- 2026-12-08（#2495）: 雛形（`template-workshop/`）を読む試験は、`crates/*/tests/` の中だけならエンジンの crate に
+- 2026-12-08（#2505）: 雛形（`template-workshop/`）を読む試験は、`crates/*/tests/` の中だけならエンジンの crate に
   置いてよい。エンジンの本体（`crates/*/src/`）への教材・雛形の知識の持ち込みは今までどおり P1（「エンジンと教材の分離」）
 
 ## Fandhe-AI/actions の参照方式（`@latest`）
