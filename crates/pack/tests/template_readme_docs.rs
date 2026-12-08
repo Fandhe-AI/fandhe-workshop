@@ -2,8 +2,10 @@
 //!
 //! 判定の範囲: README を pulldown-cmark（表の拡張あり）で読み、節「作成者向けの資料」の中の表のセルにある `Link` の
 //! 行き先が、必須の資料の URL（`ENGINE_REV` の commit に固定）と完全一致するかを見る。コード表記・字下げのコード・
-//! フェンス・HTML（コメントを含む）の中は `Link` にならず、画像は `Image` なので数えない。
-//! 限界: リンクの文字が空でも数える。表の列・行の意味は見ない。リンク先が commit にあることは
+//! フェンス・HTML（コメントや `a` 要素を含む）の中は `Link` にならず、画像は `Image` なので数えない。参照定義だけで
+//! 使われない URL も `Link` にならない。リンクの中に読者に見える文字（空白だけでない `Text`・`Code`。画像の代替の
+//! 文字は除く）が無いもの（`[](URL)`・`[ ](URL)`・画像だけのリンク）も数えない。
+//! 限界: 幅の無い文字（U+200B など）だけのリンクは数える。表の列・行の意味は見ない。リンク先が commit にあることは
 //! `scripts/check-template-docs.sh` の N4 が見る。
 //! 必須の資料の一覧の正はこのファイルの [`REQUIRED`]。出典は #1200（TASK-779・TMPL-6。置き場は TASK-767 の
 //! 決定）の 5 種で、検査にしたのが #2495。
@@ -37,9 +39,11 @@ fn url(rev: &str, path: &str) -> String {
     format!("https://github.com/Fandhe-AI/fandhe-workshop/blob/{rev}/{path}")
 }
 
-/// 節 [`SECTION`] の表のセルにある `Link` の行き先。
+/// 節 [`SECTION`] の表のセルにある、見える文字を持つ `Link` の行き先。
 fn table_links(md: &str) -> Vec<String> {
     let mut out = Vec::new();
+    // 開いているリンクの行き先・見える文字の有無と、開いている画像の深さ。
+    let (mut link, mut visible, mut image) = (None::<String>, false, 0u32);
     let (mut in_section, mut heading, mut heading_text) =
         (false, None::<HeadingLevel>, String::new());
     let mut cell = 0u32;
@@ -59,7 +63,18 @@ fn table_links(md: &str) -> Vec<String> {
             Event::Start(Tag::TableCell) => cell += 1,
             Event::End(TagEnd::TableCell) => cell -= 1,
             Event::Start(Tag::Link { dest_url, .. }) if in_section && cell > 0 => {
-                out.push(dest_url.into_string());
+                link = Some(dest_url.into_string());
+                visible = false;
+            }
+            Event::Start(Tag::Image { .. }) => image += 1,
+            Event::End(TagEnd::Image) => image -= 1,
+            Event::Text(t) | Event::Code(t) if link.is_some() && image == 0 => {
+                visible |= !t.trim().is_empty();
+            }
+            Event::End(TagEnd::Link) => {
+                if let Some(dest) = link.take().filter(|_| visible) {
+                    out.push(dest);
+                }
             }
             _ => {}
         }
@@ -144,8 +159,8 @@ fn rewritten_links_are_not_counted() {
     let heading = format!("## {SECTION}\n");
     let table = section_table(&md).unwrap_or_else(|| panic!("節「{SECTION}」に表が無い"));
     for path in REQUIRED {
-        let (link, row) =
-            link_in_table(&md, &table, &url(rev, path)).unwrap_or_else(|e| panic!("{e}"));
+        let u = url(rev, path);
+        let (link, row) = link_in_table(&md, &table, &u).unwrap_or_else(|e| panic!("{e}"));
         let link = &md[link];
         let without_row = format!("{}{}", &md[..row.start], &md[row.end..]);
         let moved =
@@ -162,6 +177,10 @@ fn rewritten_links_are_not_counted() {
             ("code", in_table(format!("`{link}`"))),
             ("image", in_table(format!("!{link}"))),
             ("inline-comment", in_table(format!("<!-- {link} -->"))),
+            ("empty-text", in_table(format!("[]({u})"))),
+            ("blank-text", in_table(format!("[ ]({u})"))),
+            ("image-only", in_table(format!("[![x](img.png)]({u})"))),
+            ("html-a", in_table(format!("<a href=\"{u}\">x</a>"))),
             (
                 "table-comment",
                 format!(
