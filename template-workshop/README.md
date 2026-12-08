@@ -28,6 +28,7 @@ CI のビルド・テストのジョブが取得して使います（ジョブ�
 | [ビュー](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/views.md) | 左エリアの成果物の見せ方（7 種）と絞り込み |
 | [教材パックの例](https://github.com/Fandhe-AI/fandhe-workshop/blob/dc47b939bc9beacd1a216dcfad54f773041292ee/docs/examples/README.md) | 最小の教材パックの例と読む順 |
 | [文書のビューの本文と、選んだ値の差し込み](./docs/fidelity-limits.md) | 本文を出す書き方（G-4）と、選んだ値を差し込めない限界・回避・諦める範囲（H-3） |
+| [Rust を入れずに `fandhe-pack` を使う](./docs/cli-without-rust.md) | 配布された実行ファイルだけで `validate`・`test` を流す手順と、確かめていない OS・CPU |
 
 `ENGINE_REV` を書き替えたら、この表のリンクの commit も同じ値に替えてください。エンジン repo では、`make check-template-docs` が
 リンクの commit と `ENGINE_REV` の一致、リンク先がその commit にあること、雛形の Markdown のリンク切れが 0 件であることを確かめます。
