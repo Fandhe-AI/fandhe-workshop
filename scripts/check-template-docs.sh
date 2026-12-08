@@ -4,7 +4,7 @@
 #
 # 対象: 雛形の *.md（examples/ を除く）。リンクは `](...)` の行き先と、エンジン repo の下の URL の文字列（`<repo>/...`。clone の URL `<repo>.git` は対象外）。
 # - N1: ENGINE_REV の commit が手元の git にある（浅い clone では先に `git fetch --depth=1 origin <rev>`）
-# - N2: エンジン repo の URL は `/blob/<40 桁>/<path>` の形（`main` などの可変の参照を認めない）
+# - N2: エンジン repo の URL は `/blob/<40 桁>/<path>` の形（`main` などの可変の参照と空の `<path>` を認めない）
 # - N3: その commit が ENGINE_REV と一致する / N4: path がその commit にある
 # - N5: path がエンジンのソース（`crates/`・`*.rs`）でない（Rust のソースを読まずに書けるため）
 # - N6: 相対リンクの行き先がある
@@ -67,7 +67,7 @@ check_engine_url() {
   sha="${rest%%/*}"
   path="${rest#*/}"
   path="${path%%#*}"
-  if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$' || [ "${path}" = "${rest}" ]; then
+  if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$' || [ "${path}" = "${rest}" ] || [ -z "${path}" ]; then
     fail "${f}:N2 not pinned to a commit: ${url}"
   elif [ "${sha}" != "${REV}" ]; then
     fail "${f}:N3 commit differs from ENGINE_REV: ${url}"
