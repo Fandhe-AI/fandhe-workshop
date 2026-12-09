@@ -680,10 +680,10 @@ button {
 [data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: start; min-height: 2.75rem; }
 [data-testid="hello-root"] > ul:not([data-testid="op-guide"]) { grid-row: 3; }
 [data-testid="hello-root"] > ul:not([data-testid="op-guide"], :empty) { margin-top: 0.5rem; }
-/* 候補の一覧は Tab で補う先を見せるだけで、押しても何も起きない（TERM-42）。ボタンの枠と指のカーソルを外し、
-  欄の文字の頭に字下げをそろえた等幅の補いの文字にする（#2518）。 */
+/* 候補の一覧は Tab で補う先を見せるだけで、押しても何も起きない（TERM-42）。ボタンの枠（強制の配色でも出ないよう幅 0）と
+  指のカーソルを外し、欄の文字の頭（下の入力の枠の規則の、枠 2px と字下げ 2.25rem）に字下げをそろえた等幅の補いの文字にする（#2518）。 */
 [data-testid="candidate-list"] { padding: 0; list-style: none; }
-[data-testid="candidate-btn"] { padding: 0 0 0 calc(2rem + 1px); border-color: transparent; color: var(--sub); font: 0.875rem/1.6 var(--mono); cursor: default; }
+[data-testid="candidate-btn"] { padding: 0 0 0 calc(2.25rem + 2px); border: 0; color: var(--sub); font: 0.875rem/1.6 var(--mono); cursor: default; }
 [data-testid="input-notice"] { grid-row: 4; }
 [data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 5; margin-top: 0.5rem; }
 [data-testid="hello-root"] > [data-testid="op-guide"] { grid-row: 6; margin-top: 0.75rem; }

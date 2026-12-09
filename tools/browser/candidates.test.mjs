@@ -225,19 +225,29 @@ for (const csp of [true, false]) {
     });
   });
 
-  test(`候補は指のカーソル・見える枠・塗りを持たず、押せるボタンの見た目にしない（#2518。CSP ${cspLabel}）`, async () => {
+  for (const forcedColors of ['none', 'active']) test(`候補は指のカーソル・見える枠・塗りを持たず、押せるボタンの見た目にせず、字下げが欄の文字の頭とそろう（#2518。強制の配色 ${forcedColors}。CSP ${cspLabel}）`, async () => {
     await run(async (srv) => {
       const { page, context, rec } = await open(srv);
+      // 強制の配色では透明の枠もシステムの色で描かれるため、枠の幅 0 で外していることをここで確かめる。
+      await page.emulateMedia({ forcedColors });
       await page.fill(INPUT, '/');
+      const inputHead = await page.locator(INPUT).evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return el.getBoundingClientRect().left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+      });
       const looks = await page.locator(BTNS).evaluateAll((els) => els.map((el) => {
         const cs = getComputedStyle(el);
         const clear = (c) => c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
         const edge = ['top', 'right', 'bottom', 'left'].some((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0
           && cs.getPropertyValue(`border-${side}-style`) !== 'none' && !clear(cs.getPropertyValue(`border-${side}-color`)));
-        return { text: el.textContent, cursor: cs.cursor, edge, fill: !clear(cs.backgroundColor) };
+        const head = el.getBoundingClientRect().left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+        return { text: el.textContent, cursor: cs.cursor, edge, fill: !clear(cs.backgroundColor), head };
       }));
       assert.equal(looks.length, 3, JSON.stringify(looks));
-      for (const l of looks) assert.deepEqual({ cursor: l.cursor, edge: l.edge, fill: l.fill }, { cursor: 'default', edge: false, fill: false }, l.text);
+      for (const l of looks) {
+        assert.deepEqual({ cursor: l.cursor, edge: l.edge, fill: l.fill }, { cursor: 'default', edge: false, fill: false }, l.text);
+        assert.ok(Math.abs(l.head - inputHead) < 0.5, `${l.text}: head ${l.head} vs input ${inputHead}`);
+      }
       assertClean(rec);
       await context.close();
     });
