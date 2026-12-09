@@ -1,0 +1,8 @@
+id: D150P-1
+package: fandhe-workshop-pack
+test: confirm_question
+target: crates/contract/src/confirm_spec.rs
+find:             non_empty(q)?;
+replace:             let _ = q;
+expect-fail: blank_question_is_a_structure_error_without_the_value
+note: 空白だけの `confirm.question` を通す（中身の無い問いの文が IR に入る）

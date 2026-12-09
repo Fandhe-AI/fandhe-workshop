@@ -53,6 +53,7 @@ fn answer_semantics() {
     let spec = |options: Vec<AnswerOption>, on_wrong: &str| AnswerSpec {
         options,
         on_wrong: on_wrong.into(),
+        question: None,
     };
     assert_eq!(spec(vec![], "w").check(), Err(ConfirmSpecError::EmptyList));
     assert_eq!(
@@ -180,8 +181,8 @@ fn pack23_answer_spec_of_reads_only_answer() {
 }
 
 #[test]
-fn confirm_spec_contract_version_is_3() {
-    assert_eq!(CONFIRM_SPEC_CONTRACT_VERSION, 3);
+fn confirm_spec_contract_version_is_4() {
+    assert_eq!(CONFIRM_SPEC_CONTRACT_VERSION, 4);
 }
 
 fn answer_with(options: serde_json::Value) -> AnswerSpec {
@@ -229,4 +230,44 @@ fn pack15_error_display_has_no_input_value() {
     let msg = a.check().unwrap_err().to_string();
     assert_eq!(msg, "on_wrong on a correct option");
     assert!(!msg.contains("SECRET"));
+}
+
+fn question_spec(q: serde_json::Value) -> AnswerSpec {
+    serde_json::from_value(json!({
+        "options": [{"id": "a", "correct": true}],
+        "on_wrong": "w",
+        "question": q
+    }))
+    .expect("answer")
+}
+
+#[test]
+fn d150_question_is_read_and_omission_is_none() {
+    assert_eq!(
+        question_spec(json!("どれが正しいか")).question.as_deref(),
+        Some("どれが正しいか")
+    );
+    assert_eq!(question_spec(json!(null)).question, None);
+    assert_eq!(
+        answer_with(json!([{"id": "a", "correct": true}])).question,
+        None
+    );
+}
+
+#[test]
+fn d150_blank_question_is_empty_name() {
+    assert_eq!(question_spec(json!("どれか")).check(), Ok(()));
+    for q in ["", "  ", "\u{3000}\n"] {
+        assert_eq!(
+            question_spec(json!(q)).check(),
+            Err(ConfirmSpecError::EmptyName)
+        );
+    }
+}
+
+#[test]
+fn d150_non_string_question_is_not_read() {
+    let bad = json!({"kind": "answer", "options": [{"id": "a", "correct": true}],
+        "on_wrong": "w", "question": 1});
+    assert!(answer_spec_of(&bad).is_none());
 }
