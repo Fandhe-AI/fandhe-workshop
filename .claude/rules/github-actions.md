@@ -33,8 +33,14 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
   provider ごとの self-hosted の専用 runner（非 root・sudo なし・docker.sock なし・PAT なし・1 ランナー 1 provider。
   ラベルは provider 名、local LLM は `llm`）。fork PR は reusable workflow 側が fail-closed で拒否する前提で受容している。
   適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。
-  例外は review ジョブに閉じる（`preflight`・`post_feedback`・集約の `ai-review-gate` は wrapper の `post-feedback-runner: ubuntu-latest`）
-- public リポジトリで self-hosted を新規に使わない。fork PR 経由で任意コードが実行されるリスクがある。
+  provider 専用 runner の例外は review ジョブに閉じる。
+- 別枠の限定的な許可（ユーザー承認済み 2026-12-09。上の review ジョブの例外とは別で、その範囲を広げない）: AI レビューの
+  `preflight`・`post_feedback`・集約の `ai-review-gate` は、既定の `ubuntu-latest` のままでも、light-public（ラベル `gha-light-public`。
+  資格情報を持たない public 専用の軽量なセルフホストランナー）でもよい。wrapper（`ai-review.yml`）に書く値は
+  `post-feedback-runner`（preflight と post_feedback）と `gate-runner`（gate）の `ubuntu-latest` または `gha-light-public` だけで、
+  `runs-on`・`runner`・`runner-label`・`runner-json` など他の runner 宣言は従来どおり GitHub ホステッドだけ。
+  条件は Fandhe-AI/actions の `docs/runner-policy.md` §3（本 org の public リポジトリでの任意の指定）に従い、ここへ書き写さない
+- public リポジトリで self-hosted を新規に使わない（上の 2 つの許可を除く）。fork PR 経由で任意コードが実行されるリスクがある。
   やむを得ない場合は fork PR の拒否を実装し、理由をワークフローのコメントに残す
 
 ## Rust の toolchain
