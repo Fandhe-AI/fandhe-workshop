@@ -4,9 +4,8 @@
 //! 列挙するか、選択ごとに属性へ固定値を書く回避で書く。本試験は、その現状を実パック
 //! （`tests/data/chosen-value-pack`）と一時ディレクトリの写しで固定する。
 //!
-//! - 差し込みらしい欄は、Step の効果（`on_enter` など）に書くと `E-PARSE`（未知の欄）で止まり、IR を出さない。
-//!   規則の `outcome.effects` の中では読み込み時に止まらないが、実行時に入力ごと拒否され（fail-closed）、
-//!   受講者の値は世界状態に届かない
+//! - 差し込みらしい欄は、Step の効果（`on_enter` など）にも規則の `outcome.effects` にも書くと
+//!   `E-PARSE`（未知の欄）で止まり、IR を出さない
 //! - 拒否の文面の枠は閉じた集合で、受講者の値を指す枠は `E-SLOT-UNKNOWN` になる
 //! - 章の中の `${名前}` は文字のまま残り、受講者の値は世界状態の経路にも属性にも入らない
 //! - 回避（列挙・固定値の属性）が書ける。列挙に無い値は拒否され、世界状態は変わらない
@@ -173,22 +172,19 @@ fn pack39_no_insertion_field_on_effects() {
 }
 
 #[test]
-fn pack39_insertion_field_in_rule_effects_never_takes_the_learner_value() {
-    // 観察: `rules[].outcome.effects` の中の未知の欄は、読み込み時には止まらない（`on_enter` などとは違う）。
-    // 差し込みの語が無いことには変わりがなく、受講者の値は世界状態に届かない。
+fn pack39_insertion_field_in_rule_effects_is_e_parse() {
+    // `rules[].outcome.effects` の中の未知の欄も、`on_enter` などと同じく読み込み時に止まる（#2552）。
     let tmp = variant(
         "chosen-rule-effect",
         CHAPTER,
         PUT_ALPHA,
         "put: {path: work/alpha, attrs_from_input: name}",
     );
-    let ir = ir_of(&tmp.0);
-    let mut session = session_at(&ir, "a", &[]);
-    let events = send(&mut session, Input::Command("/make-item alpha".into()));
-    // 実行時は fail-closed で、入力は受け付けられず世界状態は変わらない。
-    assert!(events.iter().any(|e| matches!(e, Event::Warning { .. })));
-    assert!(changed_paths(&events).is_empty());
-    assert!(session.state().run.world.is_empty());
+    let d = one_diag(&tmp.0);
+    assert_eq!(d.code(), DiagCode::Parse, "{d}");
+    assert!(d.message().contains("outcome.effects"), "{d}");
+    let v = validate_dir(&tmp.0);
+    assert_eq!(v, vec![d]);
 }
 
 #[test]

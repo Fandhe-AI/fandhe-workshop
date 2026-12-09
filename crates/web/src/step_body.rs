@@ -18,8 +18,8 @@
 //! - 達成の後に止まる Step では、「いまやること」の場所に完了の表示と「次へ」を出す（`step_done`）。止まらない Step
 //!   （読むだけの Step）を達成して次に入った直後だけは、題の前に「Step M を達成しました」を出す（#2291）。
 //! - 確認が `answer` の Step の確認待ち（選択肢のボタンが出ている間。`offers::answer_offers`）は、入力段の `do` を出し続けると
-//!   ボタンとずれるため、「いまやること」を固定の文（[`ANSWER_DO_BODY`]・[`ANSWER_DO`]）に替え、「解説」を開く（#2513）。
-//!   問いの文を書く欄は形式に無く、問いは本文に書く約束である（`docs/pack-authoring.md`。欄を足すかは #2514）。
+//!   ボタンとずれるため、「いまやること」を確かめの問い `confirm.question` に替え、「解説」を開く（#2513・D-150）。
+//!   問いを省いた教材では固定の文（[`ANSWER_DO_BODY`]・[`ANSWER_DO`]）を出す。
 //! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
 //!   D-127）。payload は例の番号だけで、入れる文字は押下の時点の本文から引く（[`example_text`]）。下書きがある間は
 //!   `disabled` にせず（押した直後にフォーカスを失わないため）、親の [`INSERT_STATE_ATTR`] と CSS で押せない見た目と理由を出す。
@@ -107,8 +107,10 @@ pub struct StepText<'a> {
     pub title: &'a str,
     /// 水準に応じた `do`。
     pub do_text: Option<&'a str>,
-    /// `answer` の確認待ちか。`do` の代わりに固定の文を出し、「解説」を開く。
+    /// `answer` の確認待ちか。`do` の代わりに問い（無ければ固定の文）を出し、「解説」を開く。
     pub answering: bool,
+    /// `answer` の確かめの問い。確認待ちの間だけ使う。
+    pub question: Option<&'a str>,
     /// 水準に応じた本文の木と、実際に見つかった版の水準。
     pub body: Option<(GuidanceLevel, &'a Doc)>,
 }
@@ -128,6 +130,13 @@ pub fn step_text<'a>(s: &'a Session, done: Option<&'a StepUid>) -> Option<StepTe
         title: node.step.title.as_str(),
         do_text: step_do_at(&node.step, level),
         answering: done.is_none() && !crate::offers::answer_offers(s).is_empty(),
+        // 確認待ちなら `answer_offers` が `AnswerSpec::check` を通しており、問いは空白だけでない文字列か無い。
+        question: node
+            .step
+            .confirm
+            .as_ref()
+            .and_then(|c| c.get("question"))
+            .and_then(|q| q.as_str()),
         body: select_body(node, level).map(|b| (b.level, b.doc)),
     })
 }
@@ -319,9 +328,10 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
         });
         // 確認待ちの間は項目のキーを変え、`do` と「解説」を作り直す（開いた状態で出すため）。
         let phase = if t.answering { ":answer" } else { "" };
-        let answer_do = match body {
-            Some(_) => ANSWER_DO_BODY,
-            None => ANSWER_DO,
+        let answer_do = match (t.question, &body) {
+            (Some(q), _) => q,
+            (None, Some(_)) => ANSWER_DO_BODY,
+            (None, None) => ANSWER_DO,
         };
         let do_text = if t.answering {
             Some(answer_do)
@@ -391,6 +401,7 @@ mod tests {
             title: "<b>題</b>",
             do_text: None,
             answering: false,
+            question: None,
             body: None,
             done: false,
         };
@@ -435,6 +446,7 @@ mod tests {
                 title: "題",
                 do_text: Some("入力の段の do"),
                 answering: true,
+                question: None,
                 body: Some((GuidanceLevel::A, doc)),
                 done: false,
             };
@@ -448,5 +460,45 @@ mod tests {
         assert_eq!(shown(&empty), (false, true, false));
         assert_eq!(shown(&same_title), (false, true, false));
         assert_eq!(shown(&question), (true, false, true));
+    }
+
+    /// 問いがあれば、本文の有無によらず確認待ちの「いまやること」は問いの文だけになり、「解説」は開いたまま。
+    /// 確認待ちでなければ問いは出さない。
+    #[test]
+    fn d150_question_replaces_the_fixed_guide() {
+        use fandhe_workshop_contract::doc::{Block, Inline, TREE_VERSION};
+        let doc = Doc {
+            version: TREE_VERSION,
+            blocks: vec![Block::Paragraph {
+                children: vec![Inline::Text {
+                    text: "本文".to_owned(),
+                }],
+            }],
+        };
+        let html = |answering: bool, body: Option<(GuidanceLevel, &Doc)>| {
+            let t = StepText {
+                uid: "main/s",
+                level: GuidanceLevel::A,
+                achieved: None,
+                title: "題",
+                do_text: Some("入力の段の do"),
+                answering,
+                question: Some("<b>問い</b>はどれ？"),
+                body,
+                done: false,
+            };
+            fandhe_frontend_core::render(&step_text_list(Some(&t), Some(true)))
+        };
+        let q = "&lt;b&gt;問い&lt;/b&gt;はどれ？";
+        for body in [None, Some((GuidanceLevel::A, &doc))] {
+            let h = html(true, body);
+            assert!(h.contains(q), "{h}");
+            assert!(!h.contains(ANSWER_DO_BODY) && !h.contains(ANSWER_DO), "{h}");
+            assert!(!h.contains("入力の段の do") && !h.contains("<b>"), "{h}");
+        }
+        let open = format!("<details data-testid=\"{STEP_MORE_TESTID}\" open");
+        assert!(html(true, Some((GuidanceLevel::A, &doc))).contains(&open));
+        let h = html(false, Some((GuidanceLevel::A, &doc)));
+        assert!(h.contains("入力の段の do") && !h.contains("問い"), "{h}");
     }
 }

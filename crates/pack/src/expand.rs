@@ -483,6 +483,22 @@ impl<'a> Expander<'a> {
                         self.diags.push(diag(&scope.file, &item, code, msg));
                     }
                 }
+                // core は規則の `outcome.effects` を同じ型の列で読み、読めなければ受け付けない。読み込みで断る。
+                let field = format!("rules[{i}].outcome.effects");
+                let effects = r.get("outcome").and_then(|o| o.get("effects"));
+                if effects.is_some_and(|e| !e.is_array()) {
+                    let msg = format!("{field}: must be a list");
+                    self.diags
+                        .push(diag(&scope.file, &item, DiagCode::Parse, msg));
+                }
+                for (code, msg) in check_effects(
+                    crate::validate::elements(effects),
+                    &field,
+                    &self.pack.workshop.fixtures,
+                    args.is_some(),
+                ) {
+                    self.diags.push(diag(&scope.file, &item, code, msg));
+                }
             }
             self.checks.push(Check {
                 file: scope.file.clone(),

@@ -12,6 +12,9 @@
 //! `answer` の選択肢の `on_wrong`（EP-6）は誤答のときの文面で、正答の選択肢には書けない（PACK-15）。
 //! 参照先の存在は pack の `validate` が検査する。`label`（v1.3）は表示名として解決する規則（PACK-23、TERM-24・TERM-25）を持つ。
 //!
+//! 版 4（2026-12-09、#2514・D-150）: `answer` に確かめの問いの文 `question`（v1.11）を足す。書くなら空白だけにしない
+//! （`check` が `EmptyName` で拒否する）。
+//!
 //! 版 3（2026-10-15、TASK-46 1/2）: 正答の選択肢の `on_wrong` を `OnWrongOnCorrectOption` で、空白だけの
 //! `on_wrong` を `EmptyName` で拒否する。
 //!
@@ -27,7 +30,7 @@ use std::collections::BTreeSet;
 pub use crate::input_spec::UiTarget;
 
 /// この契約の版。欄・規則を変えたら上げる。
-pub const CONFIRM_SPEC_CONTRACT_VERSION: u32 = 3;
+pub const CONFIRM_SPEC_CONTRACT_VERSION: u32 = 4;
 
 /// 確認の種類。語彙の文書 7 節の `confirm` の 4 語。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -179,6 +182,9 @@ pub struct AnswerSpec {
     pub options: Vec<AnswerOption>,
     /// Step の既定の誤答の文面の ID。
     pub on_wrong: String,
+    /// 確かめの問いの文（v1.11）。省略できる。書くなら空白だけにしない（`check` が拒否する）。
+    #[serde(default)]
+    pub question: Option<String>,
 }
 
 impl AnswerSpec {
@@ -208,6 +214,9 @@ impl AnswerSpec {
             return Err(ConfirmSpecError::EmptyList);
         }
         non_empty(&self.on_wrong)?;
+        if let Some(q) = &self.question {
+            non_empty(q)?;
+        }
         let mut seen = BTreeSet::new();
         for o in &self.options {
             non_empty(&o.id)?;

@@ -265,7 +265,7 @@ fn 本文は解説に畳まれ_do_の無い_step_だけ最初から開く() {
 /// `answer` の確認待ちの「いまやること」と「解説」（#2513）。
 ///
 /// - 判定の範囲: 入力段・確認待ち（受付の直後・誤答の後）・次の Step に入った後の `do` の文字と「解説」の開閉、確認待ちに入るときの dirty
-/// - 範囲外: 問いの文そのもの（形式に欄が無い。#2514）、ブラウザでの見え方（`tools/browser/step-body.test.mjs` の担当）
+/// - 範囲外: `confirm.question` を書いた場合（`d150_` の試験の担当）、ブラウザでの見え方（`tools/browser/step-body.test.mjs` の担当）
 #[test]
 fn answer_の確認待ちでは_do_を問いの案内に替えて解説を開く() {
     use fandhe_workshop_core::input::{Input, Op};
@@ -327,6 +327,43 @@ fn answer_の確認待ちでは_do_を問いの案内に替えて解説を開く
     choose(&mut h, "opt-read-a");
     assert_eq!(do_of(&h), format!("いまやること{ANSWER_DO}"));
     assert!(only(&h.view(), "step-more").is_none());
+}
+
+/// `answer` の確かめの問い `confirm.question` が確認待ちの「いまやること」に出る（#2514・D-150）。
+///
+/// - 判定の範囲: 確認待ち（受付の直後・誤答の後）の `do` の文字と「解説」の開閉、問いの中の記号が要素にならず文字のノードとして出ること、
+///   次の Step では問いを出さないこと
+/// - 範囲外: 問いを省いた場合（上の試験）、ブラウザでの見え方
+#[test]
+fn d150_answer_の確認待ちでは問いの文を出す() {
+    use fandhe_workshop_core::input::{Input, Op};
+
+    const READ: &str = "main/st-0-2a";
+    const Q: &str = "<b>カード</b>は何枚ですか";
+    let choose = |h: &mut EngineHost, id: &str| {
+        h.update(HostAction::Engine(Op::Input(Input::Choice(id.into()))));
+    };
+    let do_of = |h: &EngineHost| text_of(only(&h.view(), "step-do").expect("do が出る"));
+
+    let mut v = ir_json();
+    set_node(&mut v, READ, |n| {
+        n["step"]["confirm"]["question"] = json!(Q);
+        n["body_doc"] = doc("本文");
+    });
+    let mut h = host(load(&v), READ, GuidanceLevel::A);
+    assert!(!do_of(&h).contains(Q), "入力段は IR の do");
+
+    choose(&mut h, "opt-read-a");
+    assert_eq!(do_of(&h), format!("いまやること{Q}"));
+    let view = h.view();
+    assert!(attr(only(&view, "step-more").expect("解説"), "open").is_some());
+    assert_frame_ok(&view);
+
+    choose(&mut h, "ans-a-ng");
+    assert_eq!(do_of(&h), format!("いまやること{Q}"), "誤答の後も問い");
+
+    choose(&mut h, "ans-a-ok");
+    assert!(!do_of(&h).contains(Q), "次の Step は IR の do");
 }
 
 #[test]

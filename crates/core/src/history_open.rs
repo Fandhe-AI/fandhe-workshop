@@ -77,7 +77,7 @@ use crate::session::SessionState;
 /// 判定（TASK-174）の持ち物だからである（`history_version` の境界の節）。
 pub const VOCAB_MAX: VocabVersion = VocabVersion {
     major: 1,
-    minor: 10,
+    minor: 11,
 };
 
 /// 開く側が読める上限。履歴の外から渡し、既定値で黙って緩めない（`Default` は実装しない）。

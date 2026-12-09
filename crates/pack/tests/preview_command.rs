@@ -148,7 +148,7 @@ fn author22_diagnosed_pack_writes_nothing() {
     assert!(!out.contains("http://") && !out.contains("https://"));
 }
 
-/// 同梱の無いビルド（feature なし）では何も配らず、理由つきの誤りで 2 になる。
+/// 同梱の無いビルド（feature なし）では何も配らず、理由つきの誤りと作り方の案内（#2561）を出して 2 になる。
 #[cfg(not(feature = "embed-web"))]
 #[test]
 fn author22_clean_pack_without_bundle_is_usage_error() {
@@ -158,7 +158,11 @@ fn author22_clean_pack_without_bundle_is_usage_error() {
     assert!(o.stdout.is_empty());
     assert_eq!(
         String::from_utf8_lossy(&o.stderr),
-        "error: fandhe-pack preview: the engine's web files are not bundled in this build\n"
+        concat!(
+            "error: fandhe-pack preview: the engine's web files are not bundled in this build\n",
+            "hint: use the distributed fandhe-pack (docs/cli-guide.md 2.1), ",
+            "or build one with `make build-pack-preview` (docs/cli-guide.md 2.3)\n",
+        )
     );
 }
 

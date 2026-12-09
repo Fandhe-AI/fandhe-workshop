@@ -51,6 +51,7 @@
 | ART-19 | 誤答の後に前後の比較を自動で見せない。受講者が切り替えを押したときだけ「前」が出る。変化の印が無い場面では切り替えも出ない | 自動で開かないと決定（D-69、TASK-509（2026-10-31））。見直すかどうかは人の承認点。見直しの材料は下の ART-19 の節 | 本文・`do`・拒否文で、変わる箇所と変わらない箇所を言葉で書く | `tools/browser/wrong-answer-compare.test.mjs`（`docs/testing.md` 5.429） |
 | PACK-35 | 入力のない確認だけの Step は表せない。読むだけの Step は 1 択の `choice` と `answer` で書き、受講者の操作が 1 回増える | 足さないと決定（D-69、PACK-35） | 1 択の `choice` で書く（`docs/pack-authoring.md` の「読むだけの Step」） | `crates/pack/tests/read_only_step.rs` の `pack35_`・`tools/browser/read-only-step.test.mjs`（画面の操作の回数） |
 | VER-16 | `ir_format` 1 の履歴を `ir_format` 2 の教材で開くと、続きから進められず表示だけになる。エンジンは履歴の変換規則を持たない | 変換しないと決定（D-52、D-59。2026-10-12）。見直しの条件は実在する版 1 の履歴が出てきたとき。TASK-184 1/2 で見送りを記録 | 履歴を書き出して保管する。版 2 の項目を使わない教材パックは `ir_format` 1 のまま出す（PACK-24、D-59） | `crates/core/tests/history_open.rs` の `ver7_format_older_is_view_only`・`ver16_`、`crates/web/tests/ver16_unconvertible_history.rs` |
+| PACK-54（D-150） | 確認 `answer` に問いの文 `question` を書いた教材を、語彙 1.11 より前のエンジンで開くと、IR は読めるが、その Step の確認待ちで選択肢が出ずに止まる。`ir_format` を上げないため、古いエンジンは読む前に断れない（`confirm` の中身は判定の時点で初めて型に当てるため） | 割り切り（D-150。2026-12-09）。古いエンジンと新しい教材が混ざるのは、配信の古い写しが残る場合や版つき URL で旧版を並べる場合（VER-13）に限られる | 語彙 1.11 以上のエンジンで配信する。問いの文を使わない教材は `question` を書かない（従来の固定の案内が出る） | なし（古いエンジンを再現する試験は無い。新しいエンジンが `question` を検査して IR に載せることは `crates/pack/tests/confirm_question.rs`、確認待ちに出すことは `crates/web/tests/step_body_host.rs` の `d150_`） |
 | PACK-34 | 保存・書き出しを Step の入力にする語 `env_action` のうち、`action: export` は宣言できるが、実行時にどの操作でも達成にならない。書いた教材はその Step で止まる。保存（`action: save`）の Step は、保存の成功で受付・達成になる | 語は足すと決定（D-69。語彙 1.5、TASK-64 1/2）。書き出しの実行時の結線は未実装 | 書き出しを Step の入力にしない。本文で書き出しを案内し、次へ進む Step は別の入力で達成にする（`docs/pack-authoring.md` の「保存・書き出しを入力とする Step」） | `crates/pack/tests/env_action_input.rs`・`crates/core/tests/env_action_save.rs` の `pack34_` |
 | PACK-19（両方無い） | 解消した（2026-10-22、#1709）。確認も持たない、入力も `use` も無い終端でない Step も `E-STRUCTURE` で拒否する。拒否の前に試験データを直した（#1708）。経緯の実測: 全面の拒否の影響は pack crate の試験 113 件（33 ファイル）と `testdata/pack-defects` の土台（30c1ff0 での実測） | 解消 | 不要（途中の Step には入力か `use` を書く。読むだけの Step は 1 択の `choice`） | `crates/pack/tests/pack19_bare_step.rs` の `pack19_` |
 | SAFE-32（DLV-12） | 埋め込み（`iframe`）を隠す対策は JS が動くときだけ効き、HTTP ヘッダ（`frame-ancestors`・`X-Frame-Options`）ほど強くない。GitHub Pages は応答のヘッダを設定できないため、ヘッダの案は採れない。meta の CSP では `frame-ancestors`・`report-uri`・`sandbox` が効かず、その代わりは決めていない。同じ起源の親でも隠す | 決めた上で受け入れた限界（D-44、2026-10-12）。最上位のウィンドウでなければ内容を表示せず、操作を受け付けない対策を `static/app.js` に実装した（TASK-167 1/2） | 教材は最上位のウィンドウ（直接のリンク・新しいタブ）で開く | `tools/browser/iframe-embed.test.mjs`（`docs/testing.md` 5.413） |
@@ -68,7 +69,7 @@
 - `${名前}` は、学習モジュールの引数をコンパイル時に置き換えるだけです。章の中に書いても置き換わらず、文字のまま残ります
 - 受講者の入力の値は、規則の照合（`on.args` など）にだけ使われます。世界状態の経路や属性には入りません
 - 拒否・問い返しの文面への差し込み（`{{input_head}}` など）は別の仕組みです。枠は閉じた集合で、世界状態には入りません
-- 差し込みらしい欄（`value_from`・`path_from` など）を状態変化の語に足しても動きません。`on_enter` などでは未知の欄として `E-PARSE` になります。`rules[].outcome.effects` では読み込みを通過し、実行時に警告（`Event::Warning`）となって入力が拒否されます
+- 差し込みらしい欄（`value_from`・`path_from` など）を状態変化の語に足しても動きません。`on_enter` などでも `rules[].outcome.effects` でも、未知の欄として `E-PARSE` になります
 
 ### 理由
 
@@ -98,7 +99,7 @@ rules:
 - 列挙にない値は、`not_in_this_step` で拒否され、世界状態は変わりません
 - 引数の条件を持たない規則を最後に置けば、列挙にない値も受け付けられます。ただし効果は固定値で、入力の値は入りません
 - 具体的な規則から先に書いてください。先の規則が後の規則を隠す（遮蔽）ことは `validate` が見つけません（`docs/pack-authoring.md` の「`validate` が見つけない欠陥」）
-- 規則の `outcome.effects` に未知の欄を書いた場合、読み込み時には止まりません。実行時に入力ごと拒否され、世界状態は変わりません（fail-closed）。誤って差し込みの欄を書かないよう、`on_enter` などに置いた同じ欄が `E-PARSE` になることで確かめてください
+- 規則の `outcome.effects` に未知の欄を書いた場合も、`validate`・`compile` が `E-PARSE` で止めます（#2552）
 
 ## G-4 の時代の回避: 本文の代わりに属性を書き換えて見せる
 

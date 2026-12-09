@@ -249,6 +249,17 @@ pub fn artifact_rows(world: &World, marks: &[Mark]) -> Vec<(String, Option<Chang
     rows.into_iter().map(|(p, m)| (p.to_owned(), m)).collect()
 }
 
+/// 世界状態 `after` に、印 `Removed` の経路の要素を `before` から足した写し。行の印は `artifact_rows` が決め、ここは中身だけを補う。
+fn with_removed(after: &World, before: &World, marks: &[Mark]) -> World {
+    let mut out = after.clone();
+    for m in marks.iter().filter(|m| m.kind == MarkKind::Removed) {
+        if let Some(e) = before.get(&m.path) {
+            out.entry(m.path.clone()).or_insert_with(|| e.clone());
+        }
+    }
+    out
+}
+
 fn consumed_text(model: &HostModel) -> String {
     model.projection().consumed().to_string()
 }
@@ -628,9 +639,12 @@ impl DisplayPart<HostModel> for ArtifactPart {
         } else {
             Vec::new()
         };
+        // 「後」で消した行の題・状態は、「前」と同じ出所の要素から読む（後の世界状態には無い）。
+        let filled = (before.is_none() && marks.iter().any(|m| m.kind == MarkKind::Removed))
+            .then(|| with_removed(world, &model.left_world_before(), marks));
         // 動きを抑える設定で処理中の間は、処理の前の値を描く（`left_world`。EVT-19）。
         let ctx = ProductCtx {
-            world,
+            world: filled.as_ref().unwrap_or(world),
             world_rows: &world_rows,
             selected,
             declared_id: declared_id

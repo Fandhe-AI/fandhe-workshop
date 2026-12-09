@@ -1,14 +1,14 @@
 # CLI の外部仕様
 
 ```text
-CLI の外部仕様の版: 17
-決定日: 2026-11-01
+CLI の外部仕様の版: 18
+決定日: 2026-12-10
 状態: 固定（契約）
 ```
 
 ## 1. 位置づけと版
 
-- 本文書は、作成者向け CLI `fandhe-pack` の外部仕様（バイナリ名・コマンド一覧・引数の形・使い方・終了コード・診断 1 行・項目の書式・最終行・診断の出し先・`compile` の出力・`metrics` の出力・`vocab` の出力・`test` の PASS・FAIL の行・集計）を 1 か所に固定する（TASK-399 1/2・2/2・TASK-407・TASK-402・TASK-408・TASK-409・TASK-403・TASK-404・TASK-406 1/2・2/2・TASK-405 1/2・2/2、AUTHOR-1〜AUTHOR-6・AUTHOR-7・AUTHOR-8・AUTHOR-9・AUTHOR-17）。版 16 で `preview` の関門と診断時の終了を足した（TASK-429 1/3、AUTHOR-22）。版 17 で `preview` の配信と URL の表示を足した（TASK-429 2/3）
+- 本文書は、作成者向け CLI `fandhe-pack` の外部仕様（バイナリ名・コマンド一覧・引数の形・使い方・終了コード・診断 1 行・項目の書式・最終行・診断の出し先・`compile` の出力・`metrics` の出力・`vocab` の出力・`test` の PASS・FAIL の行・集計）を 1 か所に固定する（TASK-399 1/2・2/2・TASK-407・TASK-402・TASK-408・TASK-409・TASK-403・TASK-404・TASK-406 1/2・2/2・TASK-405 1/2・2/2、AUTHOR-1〜AUTHOR-6・AUTHOR-7・AUTHOR-8・AUTHOR-9・AUTHOR-17）。版 16 で `preview` の関門と診断時の終了を足した（TASK-429 1/3、AUTHOR-22）。版 17 で `preview` の配信と URL の表示を足した（TASK-429 2/3）。版 18 で同梱の無いビルドの `preview` に作り方の案内の行を足した（#2561）
 - 後続のタスク（TASK-401〜TASK-410）は、入力に「`docs/cli.md` CLI の外部仕様の版 13」の形で書ける
 - コード側の正は `crates/pack/src/cli_contract.rs` で、本文書との一致は `crates/pack/tests/cli_contract_doc.rs` が機械で照合する
 - 仕様は private のため、本文を転記せず ID（AUTHOR-1〜AUTHOR-3・AUTHOR-9・PACK-2）で参照する
@@ -322,7 +322,7 @@ R-21 の行の次、試験の診断の前に、次の 1 行を書く（AUTHOR-6�
 | 読み込めない | 診断の行と `NG: 診断 N 件（読み込めません）` | 空 | 1 |
 | 読み込めて `validate` か `compile` に診断 | 診断の行と要約つきの `NG:` | 空 | 1 |
 | 診断 0 件・エンジンの配信物を同梱したビルド | 1 行目に `validate` と同じ `OK:` の行、2 行目に `URL: http://127.0.0.1:<port>/preview/`。その後は配信を続ける | 空 | 止めるまで終わらない（Ctrl+C で止める。止めたときの終了状態は契約の 0・1・2 の外） |
-| 診断 0 件・同梱の無いビルド | 空 | `error: fandhe-pack preview: the engine's web files are not bundled in this build` | 2 |
+| 診断 0 件・同梱の無いビルド | 空 | 1 行目に `error: fandhe-pack preview: the engine's web files are not bundled in this build`、2 行目に ``hint: use the distributed fandhe-pack (docs/cli-guide.md 2.1), or build one with `make build-pack-preview` (docs/cli-guide.md 2.3)`` | 2 |
 | 診断 0 件・待ち受けを開けない | 空 | `error: fandhe-pack preview: cannot listen on 127.0.0.1` | 2 |
 | 引数の形の誤り | 空 | `error: …` と使い方 | 2 |
 
@@ -446,3 +446,4 @@ R-21 の行の次、試験の診断の前に、次の 1 行を書く（AUTHOR-6�
 | 15 | 2026-10-28 | `test` が入った Step の実体の行 `試験で入った Step の実体: N/M（入らなかった実体: …）` を R-21 の行の次に書く（失敗にしない・写せない名前は `#n`。12.6 節）（TASK-405 2/2、AUTHOR-6） |
 | 16 | 2026-11-01 | `preview <pack-dir>` を足す（関門の順・診断があれば配らず `validate` と同じ形で 1・診断 0 件は経過措置で 2。12.7 節）（TASK-429 1/3、AUTHOR-22） |
 | 17 | 2026-11-01 | `preview` の診断 0 件で配信を始め、`OK:` の行と `URL: http://127.0.0.1:<port>/preview/` の行を出す（同梱の無いビルド・待ち受けを開けないときは 2。待ち受けは 127.0.0.1 の固定。版 16 の経過措置の 2 を置き換える。12.7 節）（TASK-429 2/3、AUTHOR-22） |
+| 18 | 2026-12-10 | 同梱の無いビルドの `preview` が、誤りの行の次に `hint:` で始まる作り方の案内を 1 行書く（終了コードは 2 のまま。12.7 節）（#2561） |

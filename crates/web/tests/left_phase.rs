@@ -1,7 +1,7 @@
 //! 左の成果物の、操作の前と後の切り替え（#2390。ART-2。docs/testing.md 5.583）。
 //!
 //! 判定の範囲: 切り替えが出る条件、「前」の中身（印が付く前の世界状態・印 0 件・指せる行 0 件）、「後」へ戻る操作と戻らない
-//! 操作、表示だけの履歴。動きを抑える設定で控えている間は `reduced_motion_left.rs` が見る。限界: HTML の文字列を見る。DOM が置き換わらないこと・
+//! 操作、表示だけの履歴、「後」で消した行の題（#2560）。動きを抑える設定で控えている間は `reduced_motion_left.rs` が見る。限界: HTML の文字列を見る。DOM が置き換わらないこと・
 //! キーボード・幅 360px は `tools/browser/left-phase.test.mjs` が見る。
 //! 試験では `unwrap` を使ってよい。
 
@@ -104,6 +104,63 @@ fn 前は印が付く前の行を印なしで出し_指せる行が無い() {
         // 「後」に戻すと、印と指せる行を含めて元と同じになる。
         h.update(HostAction::SelectPhase(Phase::After));
         assert_eq!(rows(&h), after, "{}", kind.as_str());
+    }
+}
+
+/// 経路 `path` の行（`li` 1 つ）の HTML。
+fn row_of(h: &EngineHost, path: &str) -> String {
+    let html = rows(h);
+    let at = html.find(&format!("data-path=\"{path}\"")).unwrap();
+    html[at..].split("</li>").next().unwrap().to_owned()
+}
+
+/// A・B を承認し、B の承認で `work/gone` を消した直後の「後」にする（上の試験と同じ入り直し）。
+fn removed_after(edit: impl Fn(&mut serde_json::Value)) -> EngineHost {
+    let mut h = host_with(edit);
+    approve(&mut h);
+    let here = h.model().session().unwrap().state().run.current.clone();
+    let op = serde_json::json!({"control": {"go_to": here.unwrap().0}});
+    h.update(HostAction::Engine(serde_json::from_value(op).unwrap()));
+    approve(&mut h);
+    h
+}
+
+#[test]
+fn 後で消した行は_前の要素の題で出る() {
+    for kind in ViewKind::ALL {
+        let mut h = removed_after(|_| {});
+        h.update(HostAction::SelectView(kind));
+        assert_eq!(h.model().left_phase(), Some(Phase::After));
+        let row = row_of(&h, "work/gone");
+        assert!(
+            row.contains("data-mark=\"remove\""),
+            "{}: {row}",
+            kind.as_str()
+        );
+        assert!(row.contains(">消える要素<"), "{}: {row}", kind.as_str());
+        assert!(!row.contains(">work/gone<"), "{}: {row}", kind.as_str());
+    }
+}
+
+#[test]
+fn 後で消した題の無い行は_経路で出る() {
+    // `work/gone` の `put` から題を外す。消す前後とも経路で出る。
+    let mut h = removed_after(|v| {
+        let s = serde_json::to_string(v).unwrap();
+        assert_eq!(s.matches(r#"{"title":"消える要素"}"#).count(), 1);
+        let s = s.replace(r#"{"title":"消える要素"}"#, "{}");
+        *v = serde_json::from_str(&s).unwrap();
+    });
+    for kind in ViewKind::ALL {
+        h.update(HostAction::SelectView(kind));
+        let row = row_of(&h, "work/gone");
+        assert!(
+            row.contains("data-mark=\"remove\""),
+            "{}: {row}",
+            kind.as_str()
+        );
+        assert!(row.contains(">work/gone<"), "{}: {row}", kind.as_str());
+        assert!(!row.contains("消える要素"), "{}: {row}", kind.as_str());
     }
 }
 

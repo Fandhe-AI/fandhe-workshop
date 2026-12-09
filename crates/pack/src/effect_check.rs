@@ -62,6 +62,16 @@ pub(crate) fn check_effects(
     out
 }
 
+/// 展開の診断のうち、効果の列の形・語の誤り（[`check_effects`]・[`check_processing`]・規則の
+/// `outcome.effects`）の文面か。`validate` が展開の診断から `compile` と同じ判定を採るのに使う。
+/// `E-REF-FIXTURE` は `validate` の参照の検査が別の文面で出すため、呼び出し側で除く。
+pub(crate) fn is_effect_message(msg: &str) -> bool {
+    ["on_enter[", "on_achieved[", "processing[", "effects["]
+        .iter()
+        .any(|p| msg.starts_with(p))
+        || (msg.starts_with("rules[") && msg.contains("].outcome.effects"))
+}
+
 /// Step の `processing` の各要素を検査し、誤りごとに `(コード, 文面)` を返す。
 ///
 /// 外形の誤りは `E-PARSE`、空の名前は `E-STRUCTURE`。外形が正しければ `effects` を [`check_effects`] に

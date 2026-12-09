@@ -25,7 +25,7 @@
 //! - `wait`（EP-1）の Step も入力を持つ Step として確認を要する
 //!
 //! `answer` の選択肢の `label`（表示名）が空白だけの場合は、contract の `AnswerSpec::check` が `EmptyName` を返し、
-//! `E-STRUCTURE` の固定文になる（2026-10-15、TASK-47 2/2）。選択肢の `on_wrong` が空白だけの場合と、正答の選択肢に書かれた場合も同じ `AnswerSpec::check` が拒否する（TASK-46 1/2）。
+//! `E-STRUCTURE` の固定文になる（2026-10-15、TASK-47 2/2）。選択肢の `on_wrong` が空白だけの場合と、正答の選択肢に書かれた場合も同じ `AnswerSpec::check` が拒否する（TASK-46 1/2）。確かめの問い `question` が空白だけの場合も同じ（D-150）。
 //! 選択肢の `label` の欠け（欄が無い・`null`）は、`validate` だけが `E-STRUCTURE` にする（[`check_answer_labels`]。
 //! PACK-37、2026-10-21 D-67）。`compile` は検査しない（`label` の無い IR の golden・凍結物・古い教材を保つため）。
 //! `on_miss`・`on_wrong` の参照先の解決は `validate` の参照検査（`E-REF-REJECTION`）の担当である。
