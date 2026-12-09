@@ -87,6 +87,18 @@ if (!isTopWindow()) {
     } catch {
       // 届けない。
     }
+    // 左で変わった行を見える範囲へ寄せる（#2556）。合図は live-left（A11Y-8）で、左が変わった操作でだけ新しい文になる。
+    // 寄せるのは描かれている印の付いた最初の行。左は自前のスクロールを持たないのでページが動き、見えていれば動かない（nearest）。
+    // フォーカスと入力欄には触れない。幅 960px 未満で結果のタブが隠れている間は行が描かれず寄せない。動きの抑制では一度に寄せる（A11Y-11）。
+    const liveLeft = document.querySelector('[data-testid="live-left"]');
+    if (liveLeft) {
+      new MutationObserver(() => {
+        if (!liveLeft.textContent) return;
+        const marked = document.querySelectorAll('[data-testid="shell-left"] [data-mark]:not([data-mark=""])');
+        const row = [...marked].find((e) => e.getClientRects().length > 0);
+        row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
+      }).observe(liveLeft, { childList: true, characterData: true, subtree: true });
+    }
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
       window.__fandheTest = hooks;
