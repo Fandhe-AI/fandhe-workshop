@@ -19,9 +19,12 @@
 //     名前「早送りを切り替える」は残し、溝と取っ手（::before・::after）は切で左・入で右に取っ手が来て、入は溝が選択の塗り（--sel）になる。
 //     強制の配色でも取っ手が描かれ（系統色の塗り）、入の溝の枠が 2px・切が 1px で、取っ手の位置とあわせて形で見分けられる
 //   - 安全性の計数（通信・違反・ダイアログ等）が 0 件
+//   - 選択肢の出る Step（CH-0 の先頭）では、幅 1280px・360px で選択肢が入力欄より DOM の順でも見た目でも上にあり、
+//     最初の選択肢からの Tab が残りの選択肢を通ってから入力欄に届く。Step に入ったときのフォーカスが最初の選択肢にあることは
+//     幅 1280px だけで見る（360px は開いた時点で操作のタブが隠れていて動かさないため、最初の選択肢へ手で置く。D-149）
 // 限界: ウィンドウが前面に無いときのフォーカスは確かめない。
 // 範囲外: 停止の動作そのもの（stop-redo.test.mjs）・説明の OS ごとの文言（op-guide.test.mjs）。
-// 範囲外（主の操作の見た目）: 文字と背景の比（contrast.test.mjs の P2 が測る）・選択肢や承認のボタンが出る Step の画面。
+// 範囲外（主の操作の見た目）: 文字と背景の比（contrast.test.mjs の P2 が測る）・選択肢や承認のボタンが出る Step の塗り。
 // 待ちは固定の sleep ではなく、上限つきのポーリング（waitForFunction）で書く。
 //
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）。未設定・不在は skip にせず失敗にする。
@@ -202,6 +205,43 @@ for (const csp of [true, false]) {
       ]);
     });
   });
+
+  // 選択肢の出る Step では、答えのボタンが入力欄より前に来る（D-119。#2517）。
+  for (const width of [1280, 360]) {
+    test(`幅 ${width}px で選択肢は入力欄より上に並び、フォーカスと Tab も選択肢から入力欄へ進む（CSP ${label}）`, async () => {
+      await run(csp, async (page) => {
+        if (width < 960) await page.locator('#pane-tab-ops').click();
+        const CHOICE = '[data-testid="choice-btn"]';
+        await page.waitForFunction((s) => document.querySelector(s)?.getClientRects().length > 0, CHOICE, { timeout: 5000 });
+        const r = await page.evaluate((s) => {
+          const choices = [...document.querySelectorAll(s)];
+          const input = document.querySelector('[data-testid="draft-input"]');
+          return {
+            n: choices.length,
+            domBefore: choices.every((c) => c.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING),
+            lastBottom: choices.at(-1).getBoundingClientRect().bottom,
+            inputTop: input.getBoundingClientRect().top,
+          };
+        }, CHOICE);
+        assert.ok(r.n >= 2, `選択肢が 2 個以上（空振りの防止）: ${JSON.stringify(r)}`);
+        assert.ok(r.domBefore && r.lastBottom <= r.inputTop, JSON.stringify(r));
+        // Step に入ったときのフォーカスは最初の選択肢へ移る。幅 960px 未満は、開いた時点で操作のタブが隠れているので見ない。
+        if (width >= 960) {
+          await page.waitForFunction((s) => document.activeElement === document.querySelector(s), CHOICE, { timeout: 5000 });
+        } else {
+          await page.locator(CHOICE).first().focus();
+        }
+        // 試験の設定だけにある口（keydown-probe。配信物には無い）は数えない。
+        const seen = [];
+        for (let i = 0; i < r.n + 5 && seen.at(-1) !== 'draft-input'; i += 1) {
+          await page.keyboard.press('Tab');
+          const id = await activeId(page);
+          if (id !== 'keydown-probe') seen.push(id);
+        }
+        assert.deepEqual(seen, [...Array(r.n - 1).fill('choice-btn'), 'draft-input']);
+      }, { width, height: 800 }, '?fixture=ch0-3-chapters');
+    });
+  }
 
   // 幅 960px 以上は端末の枠に見せるため、入力の上にログを置く（app.css の order）。DOM の順（入力 → 結果）は変えない。
   for (const width of [1024, 1280]) {

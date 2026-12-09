@@ -81,10 +81,10 @@ async function arm(page, value, listOpen) {
 }
 
 // 先頭から（body にフォーカスがある状態から）key を 2 周ぶん押した結果を返す。start は findCycleProblems の始点（body の 1 つ手前）。
-// 開いた直後のフォーカスの位置から歩く。Step に入るとフォーカスは右の主操作（入力欄、無ければ最初の選択肢、それも無ければ最初の
-// 承認のボタン）へ移り、主操作の無い Step では body のまま（TASK-457。TASK-379 の決定）。glue は描画の後のタイマーで移すので、
+// 開いた直後のフォーカスの位置から歩く。Step に入るとフォーカスは右の主操作（最初の選択肢、無ければ最初の承認のボタン、それも無ければ
+// 入力欄。#2517）へ移り、主操作の無い Step では body のまま（TASK-457。TASK-379 の決定）。glue は描画の後のタイマーで移すので、
 // 移り終わるのを条件の待ちで待ってから歩く。
-const MAIN_OPS = [INPUT, '[data-testid="choice-btn"]', '[data-testid="approval-btn"]'];
+const MAIN_OPS = ['[data-testid="choice-btn"]', '[data-testid="approval-btn"]', INPUT];
 const walkFromTop = async (page, key) => {
   await page.waitForFunction((sels) => {
     const main = sels.map((s) => document.querySelector(s)).find((e) => e);

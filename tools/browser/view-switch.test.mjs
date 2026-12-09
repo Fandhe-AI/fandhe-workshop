@@ -7,8 +7,9 @@
 // 差し替える（全再描画）ため、同一性はその検出になる。
 // - V1: 選択のボタンが宣言の順に出る。押したビューの list だけが見え、他の 6 本は項目 0 件で hidden を持つ（ART-12）
 // - V2: ボタンの実クリックで 3 種を 2 往復しても、保持した要素が同一で、フォーカスが押したボタンに残る（ART-5）
-// - V3: 入力欄にフォーカスを置いたまま、ビューの切り替え・同じ Step の更新・Step の移動をしても、保持した要素が
-//   同一で、フォーカスが入力欄に残る。移動の後は新しい Step の宣言の先頭が選ばれる（ART-5・ART-12）
+// - V3: 入力欄にフォーカスを置いたまま、ビューの切り替え・同じ Step の更新をしても、保持した要素が同一で、フォーカスが
+//   入力欄に残る。Step の移動の後も要素は同一で、フォーカスは移った Step の主操作（選択肢 → 承認のボタン → 入力欄の
+//   先に見つかったもの。D-149）にある。移動の後は新しい Step の宣言の先頭が選ばれる（ART-5・ART-12）
 // - V4: 選択の属性（ボタンの選択状態・list の hidden・data-view・data-testid）が、再描画 101 回の後も
 //   最初の写しと差 0 回である（ART-12）。ログの行は 4,096 件に届かない（上限の試験は TASK-359）
 // - N1: 負の対照。代役の部品（fixture_control）で部品を項目の外に置くと、切り替えで根の子が置き換わる。
@@ -162,9 +163,12 @@ test('V3: 入力欄にフォーカスを置いたまま 切り替え・更新・
   await withViewsPage(async (page) => {
     await page.locator(DRAFT).focus();
     await hold(page);
-    const check = async (label) => {
+    // focus: フォーカスがあるはずの要素。glue は描画の後のタイマーで移すので、移る場面に備えて待つ。
+    const check = async (label, focus = DRAFT) => {
       assert.deepEqual(await changed(page), [], label);
-      assert.equal(await activeIs(page, DRAFT), true, `${label}: フォーカスが入力欄に残る`);
+      await page.waitForFunction((s) => document.activeElement === document.querySelector(s), focus, { timeout: 5000 })
+        .catch(() => {});
+      assert.equal(await activeIs(page, focus), true, `${label}: フォーカスが ${focus} にある`);
     };
     // (i) フォーカスを動かさない click で切り替える。
     for (const kind of [...KINDS, KINDS[0]]) {
@@ -183,12 +187,13 @@ test('V3: 入力欄にフォーカスを置いたまま 切り替え・更新・
     await page.keyboard.press('Enter');
     await waitLogAbove(page, n);
     await check('submit from the draft');
-    // (iv) Step の移動。新しい Step の宣言の先頭が選ばれる。
+    // (iv) Step の移動。新しい Step の宣言の先頭が選ばれる。Step に入ったのでフォーカスは主操作へ移る（D-119・D-149）。
+    // st-2 は選択肢、st-3 は承認のボタン、st-1 は入力欄が主操作。
     await page.evaluate((b) => document.querySelector(`${b}[data-payload="check_list"]`).click(), BTN);
     await waitSelected(page, 'check_list');
     await goTo(page, 'main/st-2');
     await waitStep(page, 'main/st-2');
-    await check('move to st-2');
+    await check('move to st-2', '[data-testid="choice-btn"]');
     assert.deepEqual(await shown(page), ['card_list']);
     // 宣言の集合が変わるため、ボタンも新しい Step の宣言に追従する。dirty の漏れそのものは native の試験
     // （view_select・変異 ART12-3）が固定する。ブラウザの本試験は、その漏れを検出できなかった（手元で確かめた。docs/testing.md 5.97）。
@@ -196,7 +201,7 @@ test('V3: 入力欄にフォーカスを置いたまま 切り替え・更新・
     assert.deepEqual(await payloads(), ['card_list', 'file_tree']);
     await goTo(page, 'main/st-3');
     await waitStep(page, 'main/st-3');
-    await check('move to st-3');
+    await check('move to st-3', '[data-testid="approval-btn"]');
     assert.deepEqual(await shown(page), ['card_list']);
     assert.deepEqual(await payloads(), []);
     await goTo(page, 'main/st-1');

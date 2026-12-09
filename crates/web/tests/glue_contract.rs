@@ -308,8 +308,8 @@ fn violations(src: &str) -> Vec<String> {
 }
 
 #[test]
-fn 契約の版は_8() {
-    assert_eq!(PARTS_CONTRACT_VERSION, 8);
+fn 契約の版は_9() {
+    assert_eq!(PARTS_CONTRACT_VERSION, 9);
 }
 
 #[test]
