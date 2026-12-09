@@ -3,11 +3,12 @@
 // 呼び出し元は `make test-browser`（scripts/test-browser.sh）である。試験の設定（TEST_HOOKS=1）の
 // `?fixture=ch0-3-chapters&start=s-1-1`（入力欄のある Step）を開き、DOM と寸法だけで観察する。
 // 判定の範囲:
-//   F0 幅 1280px・360px で「…」のメニューは閉じていて中が見えず、開くと 復習・履歴・OS の選択・チェックポイントの一覧 が
+//   F0 幅 1280px・360px で「…」のメニューは閉じていて中が見えず、開くと 復習・履歴・最初からやり直す・OS の選択・チェックポイントの一覧 が
 //      この順に画面の幅に収まって並び、「復習」にフォーカスが入る。中の Esc はメニューを閉じて開くボタンへフォーカスを戻すだけで、
 //      エンジンのログを増やさない（停止・取り消しにしない）。外側を押しても閉じる
-//   F1 メニューを開いた直後、履歴（書き出し・読み込み・削除）は閉じた折りたたみ（details）の中にあり、
-//      開閉（summary）だけが見えて 3 操作は見えない。開閉を押すと 3 操作が見え、削除は最後の子で、書き出しと枠の線の形が違う。Enter でも開く
+//   F1 メニューを開いた直後、履歴（書き出し・読み込み）は閉じた折りたたみ（details）の中にあり、開閉（summary）だけが見えて
+//      2 操作は見えない。削除（「最初からやり直す」）は折りたたみの外の直後にあり、閉じたままで見え、書き出しと枠の線の形が違う
+//      （D-148。#2524）。開閉を押すと 2 操作が見える。Enter でも開く
 //   F2 「開いたヒント N / M」は、開くまで出さず、開くと出る（#2365）
 //   F3 幅 360px・高さ 400px（入力欄が最初の画面の外に出る高さ。前提として確かめる）で開いた直後、入力欄にフォーカスがあり、
 //      scrollY が 0 のままで Step の題が画面に収まる。1 文字打つと、ブラウザが欄を画面に入れる
@@ -28,7 +29,8 @@ const BASE = '/fandhe-top-bar-fold/';
 const QUERY = '?fixture=ch0-3-chapters&start=s-1-1';
 const INPUT = '[data-testid="draft-input"]';
 const TITLE = '[data-testid="step-title"]';
-const OPS = ['[data-testid="shell-export"]', '.sh-import-label', '[data-testid="shell-delete"]'];
+const OPS = ['[data-testid="shell-export"]', '.sh-import-label'];
+const RESTART = '[data-testid="shell-delete"]';
 
 let browser;
 
@@ -64,13 +66,13 @@ function assertClean(rec) {
 const shown = (page, sel) => page.locator(sel).evaluate((el) => el.checkVisibility() && el.getClientRects().length > 0);
 
 for (const width of [1280, 360]) {
-  test(`F0 幅 ${width}px: メニューは閉じていて、開くと 4 つが並び、Esc と外側のクリックで閉じる（#2365）`, async () => {
+  test(`F0 幅 ${width}px: メニューは閉じていて、開くと 5 つが並び、Esc と外側のクリックで閉じる（#2365）`, async () => {
     await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
       const { page, context, rec } = await open(srv, { width, height: 800 });
       const engineLog = () => page.evaluate(() => JSON.parse(window.__fandheTest.stateJson()).engine.log.length);
       const focused = (sel) => page.waitForFunction((q) => document.activeElement === document.querySelector(q), sel, { timeout: 5000 });
       await page.click('[data-testid="checkpoint-save"]');
-      const items = ['review-open', 'history-toggle', 'os-select', 'checkpoint-restore'];
+      const items = ['review-open', 'history-toggle', 'shell-delete', 'os-select', 'checkpoint-restore'];
       for (const id of items) assert.equal(await page.locator(`[data-testid="${id}"]`).isVisible(), false, `${id} は閉じている間は見えない`);
 
       await openMenu(page, { keyboard: true });
@@ -94,7 +96,7 @@ for (const width of [1280, 360]) {
     });
   });
 
-  test(`F1 幅 ${width}px: 履歴は閉じた折りたたみで、開くと 3 操作が見え削除が最後になる（#2293）`, async () => {
+  test(`F1 幅 ${width}px: 履歴は閉じた折りたたみで、最初からやり直すは畳みの外に見える（#2293・#2524）`, async () => {
     await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
       const { page, context, rec } = await open(srv, { width, height: 800 });
       await openMenu(page);
@@ -103,15 +105,17 @@ for (const width of [1280, 360]) {
       assert.equal(await page.locator(HISTORY_TOGGLE).innerText(), '履歴');
       assert.equal(await shown(page, HISTORY_TOGGLE), true, '開閉は見える');
       for (const sel of OPS) assert.equal(await shown(page, sel), false, `${sel} は閉じている間は見えない`);
+      assert.equal(await shown(page, RESTART), true, '最初からやり直すは畳みを開かずに見える');
+      assert.equal(await page.locator(RESTART).innerText(), '最初からやり直す');
+      assert.equal(
+        await page.locator(HISTORY_OPS).evaluate((el) => el.nextElementSibling?.querySelector('button')?.getAttribute('data-testid')),
+        'shell-delete',
+        '最初からやり直すは折りたたみの直後',
+      );
 
       await page.locator(HISTORY_TOGGLE).click();
       await page.locator(OPS[0]).waitFor({ state: 'visible' });
       for (const sel of OPS) assert.equal(await shown(page, sel), true, `${sel} は開くと見える`);
-      assert.equal(
-        await page.locator('.sh-history-body').evaluate((el) => el.lastElementChild?.querySelector('button')?.getAttribute('data-testid')),
-        'shell-delete',
-        '削除は最後の子',
-      );
       const border = (sel) => page.locator(sel).evaluate((el) => getComputedStyle(el).borderTopStyle);
       assert.notEqual(await border('.sh-history-delete'), await border(OPS[0]), '削除と書き出しの枠の線の形が違う');
 

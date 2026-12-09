@@ -1,6 +1,7 @@
 //! 枠の履歴の書き出し・読み込みの操作の描画（TASK-531 1/2。SHELL-15）。
 //!
-//! 呼び出し元は `host::EngineHost::view` だけで、「…」のメニュー（`top_menu`）の中に [`history_ops`] を置く。
+//! 呼び出し元は `host::EngineHost::view` だけで、「…」のメニュー（`top_menu`）の中に [`history_ops`] と、その直後に
+//! [`restart_op`] を置く。
 //! tabpanel の外なので、幅 960px 未満でもどちらのタブからも開ける。
 //! 識別子・action の名前・宛先の形は `shell`（版 1）が固定済みで、本モジュールは従う側である。
 //!
@@ -12,14 +13,15 @@
 //! 出せないとき（秘密情報の警告の間・履歴が無い）は、リンクの代わりに固定の短い文（`export-status`）を出す。
 //! リンクと文は同じ keyed list（[`EXPORT_RESULT_FIELD`]。項目は 0 か 1 件）に置き、履歴が変わるとホストが外す。
 //!
-//! 3 つの操作は `details` の折りたたみ（見出し「履歴」。[`HISTORY_TOGGLE_TESTID`]）に入れ、既定は閉じる（#2293）。開いた直後の
+//! 書き出し・読み込みは `details` の折りたたみ（見出し「履歴」。[`HISTORY_TOGGLE_TESTID`]）に入れ、既定は閉じる（#2293）。開いた直後の
 //! 画面で本文より先に同じ重さで並ばないようにするためである。閉じている間は中の操作が描かれず Tab でも止まらないので、
 //! 入力欄からの Shift+Tab は見出しに止まる。開閉は `details` の既定の動作（click・Enter・Space）だけで、ホストは状態を持たない
 //! （`ops`・履歴・保存先に書かない）。静的なノードなので、描き直しで開閉が戻ることもない（FEND-3）。
 //!
-//! 削除のボタン（`shell-delete`。TASK-539 1/2）は書き出し・読み込みの後ろに置き、`static/app.css` の `sh-history-delete` で
-//! 線の種類と位置を変えて、書き出しと同じ見た目で隣に並ばないようにする（#2293）。押すと確認の通知（`shell_notice`）が
-//! 出るだけで、何も消さない。見るだけの記録を開いている間は押しても何も起きないため、`disabled` にして理由の文を添える。
+//! 削除のボタン（`shell-delete`。TASK-539 1/2）は「最初からやり直す」の名で、折りたたみの外の直後に置く（D-148。#2524）。
+//! やり直しの手段として、「…」を開けば畳みを開かずに見える。`static/app.css` の `sh-history-delete` で線の種類を変えて、
+//! ほかの項目と同じ見た目で並ばないようにする（#2293）。押すと確認の通知（`shell_notice`）が出るだけで、何も消さない。
+//! 見るだけの記録を開いている間は押しても何も起きないため、`disabled` にして理由の文を添える。
 //!
 //! 読み込みは、`shell-import` の入れ物（`data-action="import-history"`。契約の要求）の中に `label` と `input[type=file]` を置く。
 //! 入れ物は `display: contents`（`static/app.css`）で箱を持たず、クリックの起点にならない。label・input は上流の
@@ -59,8 +61,8 @@ pub const EXPORT_STATUS_TESTID: &str = "export-status";
 
 /// 書き出しのボタンの文字。
 pub const EXPORT_LABEL: &str = "履歴を書き出す";
-/// 削除のボタンの文字（SHELL-38・D-75。TASK-539 1/2。仮置き。最終の文面は TASK-549・TASK-534 が持つ）。
-pub const DELETE_LABEL: &str = "保存した履歴を削除する";
+/// 削除のボタンの文字（SHELL-38・D-148）。押した結果（最初の Step から始まる）で示し、消えるものは確認の文が示す。
+pub const DELETE_LABEL: &str = "最初からやり直す";
 /// 見るだけの記録を開いている間、削除のボタンが押せない理由の文。
 pub const DELETE_DISABLED_REASON: &str = "見るだけの間は使えません";
 /// 読み込みの label の文字。
@@ -85,9 +87,9 @@ pub enum ExportResult<'a> {
     Status(&'static str),
 }
 
-/// 枠の書き出し・読み込みの操作。`result` は書き出しの結果（無ければ項目 0 件）、`view_only` は見るだけの記録を開いているか。
+/// 枠の書き出し・読み込みの操作。`result` は書き出しの結果（無ければ項目 0 件）。
 #[must_use]
-pub fn history_ops(result: Option<&ExportResult<'_>>, view_only: bool) -> Node {
+pub fn history_ops(result: Option<&ExportResult<'_>>) -> Node {
     let items: Vec<(String, Node)> = result
         .map(|r| match r {
             ExportResult::Link { href, file_name } => (
@@ -122,30 +124,6 @@ pub fn history_ops(result: Option<&ExportResult<'_>>, view_only: bool) -> Node {
             (ACTION_ATTR, ACTION_EXPORT_HISTORY),
         ],
         vec![text(EXPORT_LABEL)],
-    );
-    // 削除の要求。押しても確認の通知を出すだけで何も消さない（確定は通知の「削除する」。`EngineHost::delete_confirm`）。
-    // 書き出し・読み込みの近くに置き、上部には置かない（SHELL-38）。`data-payload` は持たない。
-    let mut delete_attrs = vec![
-        ("type", "button"),
-        ("data-testid", ShellOp::DeleteHistory.testid()),
-        (ACTION_ATTR, ACTION_DELETE_HISTORY),
-    ];
-    if view_only {
-        delete_attrs.push(("disabled", ""));
-    }
-    let mut delete_items = vec![(
-        "delete".to_owned(),
-        el("button", delete_attrs, vec![text(DELETE_LABEL)]),
-    )];
-    if view_only {
-        let reason = el("p", vec![], vec![text(DELETE_DISABLED_REASON)]);
-        delete_items.push(("reason".to_owned(), reason));
-    }
-    let delete = keyed_view_or_notice(
-        "div",
-        vec![("class", "sh-history-delete")],
-        &HISTORY_DELETE_FIELD,
-        delete_items,
     );
     let result_list = keyed_view_or_notice(
         "div",
@@ -185,9 +163,38 @@ pub fn history_ops(result: Option<&ExportResult<'_>>, view_only: bool) -> Node {
             el(
                 "div",
                 vec![("class", "sh-history-body")],
-                vec![export, result_list, import, delete],
+                vec![export, result_list, import],
             ),
         ],
+    )
+}
+
+/// 削除の要求のボタン（「最初からやり直す」）と、押せない理由の文。`view_only` は見るだけの記録を開いているか。
+#[must_use]
+pub fn restart_op(view_only: bool) -> Node {
+    // 削除の要求。押しても確認の通知を出すだけで何も消さない（確定は通知の「削除する」。`EngineHost::delete_confirm`）。
+    // 書き出し・読み込みの直後に置き、上部には置かない（SHELL-38・D-75・D-148）。`data-payload` は持たない。
+    let mut delete_attrs = vec![
+        ("type", "button"),
+        ("data-testid", ShellOp::DeleteHistory.testid()),
+        (ACTION_ATTR, ACTION_DELETE_HISTORY),
+    ];
+    if view_only {
+        delete_attrs.push(("disabled", ""));
+    }
+    let mut delete_items = vec![(
+        "delete".to_owned(),
+        el("button", delete_attrs, vec![text(DELETE_LABEL)]),
+    )];
+    if view_only {
+        let reason = el("p", vec![], vec![text(DELETE_DISABLED_REASON)]);
+        delete_items.push(("reason".to_owned(), reason));
+    }
+    keyed_view_or_notice(
+        "div",
+        vec![("class", "sh-history-delete")],
+        &HISTORY_DELETE_FIELD,
+        delete_items,
     )
 }
 
@@ -239,10 +246,11 @@ mod tests {
 
     #[test]
     fn 結果なしは項目を持たず操作は1つずつ() {
-        let n = history_ops(None, false);
+        let n = history_ops(None);
         let s = dump(&n);
         assert_eq!(s.matches("shell-export").count(), 1, "{s}");
         assert_eq!(s.matches("shell-import").count(), 1, "{s}");
+        assert!(!s.contains("shell-delete"), "削除は畳みの外に置く: {s}");
         assert!(!s.contains(EXPORT_DOWNLOAD_TESTID), "{s}");
         assert!(!s.contains(EXPORT_STATUS_TESTID), "{s}");
         assert!(crate::shell::check_no_undefined(&n).is_ok());
@@ -255,7 +263,7 @@ mod tests {
             href: "blob:x/1",
             file_name: "f.json",
         };
-        let n = history_ops(Some(&r), false);
+        let n = history_ops(Some(&r));
         let s = dump(&n);
         assert!(s.contains("blob:x/1") && s.contains("f.json"), "{s}");
         assert!(s.contains(EXPORT_URL_ATTR), "{s}");
@@ -267,7 +275,7 @@ mod tests {
 
     #[test]
     fn 削除のボタンは_payload_を持たず1つだけ() {
-        let s = dump(&history_ops(None, false));
+        let s = dump(&restart_op(false));
         assert_eq!(s.matches("shell-delete").count(), 1, "{s}");
         assert_eq!(s.matches("\"delete-history\"").count(), 1, "{s}");
         assert!(s.contains(DELETE_LABEL), "{s}");
@@ -277,14 +285,14 @@ mod tests {
     #[test]
     fn 文は固定の文を出す() {
         let r = ExportResult::Status(crate::history_export::EMPTY_STATUS);
-        let s = dump(&history_ops(Some(&r), false));
+        let s = dump(&history_ops(Some(&r)));
         assert!(s.contains(crate::history_export::EMPTY_STATUS), "{s}");
         assert!(!s.contains(EXPORT_DOWNLOAD_TESTID), "{s}");
     }
 
     #[test]
     fn 読み込みの入れ物は_payload_を持たない() {
-        let s = dump(&history_ops(None, false));
+        let s = dump(&history_ops(None));
         assert_eq!(s.matches(&format!("data-{}", "payload")).count(), 0, "{s}");
         assert_eq!(s.matches("import-history").count(), 1, "{s}");
     }

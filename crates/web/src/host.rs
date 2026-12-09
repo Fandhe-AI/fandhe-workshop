@@ -116,7 +116,9 @@ use crate::fast_forward_ops::{
 use crate::hello::{HelloAction, HelloView, HELLO_FIELDS};
 use crate::hint_ops::{hint_section, HintOffer, HINT_OPS_FIELD};
 use crate::history_export::ExportGate;
-use crate::history_ops::{history_ops, ExportResult, EXPORT_RESULT_FIELD, HISTORY_DELETE_FIELD};
+use crate::history_ops::{
+    history_ops, restart_op, ExportResult, EXPORT_RESULT_FIELD, HISTORY_DELETE_FIELD,
+};
 use crate::left_phase;
 use crate::live_region::{LIVE_LEFT_FIELD, LIVE_RESPONSE_FIELD};
 use crate::next_chapter::{chapter_end, next_chapter_list, ChapterEnd, NEXT_CHAPTER_FIELD};
@@ -4287,7 +4289,11 @@ impl Component for EngineHost {
         });
         // 上部の区画の中身は教材名・位置とメニューのボタン。
         let top_children = vec![self.top_place_node(), menu_toggle()];
-        let mut menu = vec![history_ops(shown.as_ref(), self.model.view_only.is_some())];
+        // 「最初からやり直す」は履歴の折りたたみの外の直後に置き、「…」を開けば見えるようにする（D-148。#2524）。
+        let mut menu = vec![
+            history_ops(shown.as_ref()),
+            restart_op(self.model.view_only.is_some()),
+        ];
         menu.extend(self.input.settings_view());
         menu.push(checkpoint_list(&self.checkpoint_offer()));
         #[allow(unused_mut, reason = "試験の設定でだけ raw-trigger を足す")]
