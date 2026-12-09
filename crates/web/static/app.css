@@ -911,10 +911,12 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 .sh-log { display: flex; flex-direction: column-reverse; margin-top: 0.5rem; overflow-y: auto; }
 .sh-log::after { content: "練習用の環境です。実際のファイルは変わりません。"; color: var(--sub); }
 [data-testid="part-log-list"] { margin: 0; padding: 0; color: var(--sub); list-style: none; overflow-wrap: anywhere; }
-[data-testid="part-log-list"] > li { margin-top: 0.5rem; }
-[data-testid="part-log-list"] > li[data-kind="received"] { color: var(--head); }
+/* 自分の入力の行は、入力の種類によらず左の列に「›」を置き、前の行との間を広げる。ほかの行は印の列の分だけ下げ、
+  色の差だけに頼らず印の列と余白で入力と応答を見分ける（#2523）。「›」は読み上げに出さない。 */
+[data-testid="part-log-list"] > li { margin-top: 0.5rem; padding-left: 1.25rem; }
+[data-testid="part-log-list"] > li[data-kind="received"] { margin-top: 1rem; color: var(--head); }
 [data-testid="part-log-list"] > li[data-input="command"] { font-family: var(--mono); }
-[data-testid="part-log-list"] > li[data-input="command"]::before { content: "› " / ""; color: var(--sub); }
+[data-testid="part-log-list"] > li[data-kind="received"]::before { content: "›" / ""; float: left; width: 1.25rem; margin-left: -1.25rem; font-family: var(--mono); font-weight: 900; }
 [data-testid="hello-root"] { padding: 0; border: 0; }
 /* ログの中に操作（秘密情報の警告の選択）が出ている間は、見た目の順を Tab の順に戻す。 */
 [data-testid="shell-right"]:not(:has([data-testid="secret-choice"]:not([hidden]))) > :not([data-testid="part-log"]) { order: 1; }
