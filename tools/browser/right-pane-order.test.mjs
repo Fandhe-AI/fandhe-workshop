@@ -5,6 +5,8 @@
 //   - 幅 1024px・1280px では見た目の縦の順が「結果」→「入力と送信」になり（端末の枠。#2365）、群どうしが重ならない
 //   - 停止と早送りは処理中だけ見え、終わると消える（SHELL-24）。処理中の Tab は送信 → 停止 → 早送りの順に届き、待機中は届かない
 //   - 処理中の停止は、幅 1280px・360px で送信の下に重ならずに出て、送信の左右の場所を動かさない
+//   - 処理中の停止は、幅 1280px でキーの案内が折り返して高くなっても行の上端に残る
+//   - 送信は欄が 1 行でも複数行でも欄の下端にそろう（幅 1280px・360px・320px。#2522）
 //   - 早送りの文言が出て上の行が高くなっても、幅 1280px・360px・320px で早送りがラベルの文字に重ならず、「›」が欄の 1 行目に残る
 //   - 処理が終わって停止・早送りのボタンが消えるとき、そのボタンにフォーカスがあれば入力欄へ移り、別の所にあれば動かない（FEND-20）
 //   - キーの説明が 1 つの一覧に 1 キー 1 項目で載り、「貼り付け」の語が右の区画に 1 か所だけ出る
@@ -98,6 +100,52 @@ for (const width of [1280, 360]) {
       assert.deepEqual([submit.x, submit.width], [before.x, before.width], detail);
       assert.ok(stop.y >= submit.y + submit.height, detail);
       assert.ok(stop.x >= frame.x && stop.x + stop.width <= frame.x + frame.width, detail);
+    }, { width, height: 800 });
+  });
+}
+
+// 停止はキーの案内と同じ行に並ぶ。案内が折り返して高くなっても、停止は行の上端に残り下へ沈まない。
+// 案内の高さは、項目を足して作る（文言の長さに頼らない）。
+test('処理中の停止は、キーの案内が高くなっても行の上端に残る（1280px）', async () => {
+  await run(true, async (page) => {
+    await startLong(page);
+    const measure = () => page.evaluate((sel) => {
+      const guide = document.querySelector('[data-testid="op-guide"]').getBoundingClientRect();
+      const stop = document.querySelector(sel).getBoundingClientRect();
+      return { guideTop: guide.top, guideHeight: guide.height, stopTop: stop.top, stopHeight: stop.height };
+    }, STOP);
+    const low = await measure();
+    await page.evaluate(() => {
+      const guide = document.querySelector('[data-testid="op-guide"]');
+      for (let i = 0; i < 4; i += 1) guide.append(Object.assign(document.createElement('li'), { textContent: `追加の案内 ${i}` }));
+    });
+    const high = await measure();
+    const detail = JSON.stringify({ low, high });
+    assert.ok(high.guideHeight > high.stopHeight + 20, detail);
+    assert.ok(Math.abs(high.stopTop - low.stopTop) < 1, detail);
+    assert.ok(Math.abs(high.stopTop - high.guideTop) < 1, detail);
+  }, { width: 1280, height: 800 });
+});
+
+// 書き終わった位置（欄の下）の近くで押せるよう、送信は欄の下端にそろえる（#2522）。
+for (const width of [1280, 360, 320]) {
+  test(`送信は 1 行でも複数行でも欄の下端にそろう（${width}px）`, async () => {
+    await run(true, async (page) => {
+      if (width < 960) await page.locator('#pane-tab-ops').click();
+      const measure = async (text) => {
+        await page.locator('[data-testid="draft-input"]').fill(text);
+        return page.evaluate(() => {
+          const rect = (id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+          const input = rect('draft-input');
+          const submit = rect('submit-input');
+          return { inputHeight: input.height, submitHeight: submit.height, gap: input.bottom - submit.bottom };
+        });
+      };
+      const one = await measure('a');
+      const many = await measure('a\nb\nc\nd');
+      const detail = JSON.stringify({ one, many });
+      assert.ok(many.inputHeight > one.inputHeight + 20, detail);
+      assert.ok(one.gap >= 0 && Math.abs(many.gap - one.gap) < 1, detail);
     }, { width, height: 800 });
   });
 }
