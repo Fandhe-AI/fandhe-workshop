@@ -199,16 +199,16 @@ for (const csp of [true, false]) {
   test(`O3 誤答の後も自動では「前」に移らず、押した側を保つ（${mode}）`, { timeout: 120000 }, async () => {
     await withPage(csp, async (page) => {
       const phases = () => page.evaluate((s) => [...document.querySelectorAll(s)].map((b) => b.textContent), PHASE);
-      assert.deepEqual(await phases(), ['送信前と比べる'], '誤答の前は「後」');
+      assert.deepEqual(await phases(), ['送信前', '送信後（表示中）'], '誤答の前は「後」');
       await wrong(page);
-      assert.deepEqual(await phases(), ['送信前と比べる'], '誤答の後も「後」のまま');
+      assert.deepEqual(await phases(), ['送信前', '送信後（表示中）'], '誤答の後も「後」のまま');
       // 受講者が押したときだけ「前」になる（対照: 行も変わる）。
-      await page.click(PHASE);
-      await page.waitForFunction((s) => document.querySelector(s).dataset.payload === 'after', PHASE);
+      await page.click(`${PHASE}[data-payload="before"]`);
+      await page.waitForFunction((s) => document.querySelector(`${s}[data-payload="before"]`).dataset.selected === 'true', PHASE);
       assert.deepEqual((await snap(page)).rows, [], '印が付く前は行が無い');
       await choose(page, 'pick-alpha');
       await page.waitForFunction((s) => document.querySelectorAll(s).length === 2, REJECTED, { timeout: 15000 });
-      assert.deepEqual(await phases(), ['送信後に戻る'], '誤答では見ている側を保つ');
+      assert.deepEqual(await phases(), ['送信前（表示中）', '送信後'], '誤答では見ている側を保つ');
       await choose(page, 'pick-beta');
       await page.waitForFunction((s) => document.querySelectorAll(s).length === 0, PHASE, { timeout: 15000 });
     });

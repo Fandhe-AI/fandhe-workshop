@@ -577,8 +577,19 @@ button {
 @media (forced-colors: active) {
   [data-testid="view-select"] [data-selected="true"] { border-width: 2px; }
 }
-/* 操作の前と後の切り替え（#2390）。見た目は素のボタンのままで、行の点と字下げだけを外す。 */
-[data-testid="left-phase"] { margin: 0; padding: 0; list-style: none; }
+/* 操作の前と後の切り替え（#2390・#2521）。2 つを枠でつないだ 1 組にし、見ている側をビューの選択と同じ塗りと太字、
+  塗った丸の印で示す（見ていない側は白抜きの丸）。印は読み上げに出さず（代替の文字を空にする）、名前の「（表示中）」で伝える。
+  強制の配色では塗りが消えるので、丸の印と太い枠で分かる。 */
+[data-testid="left-phase"] { display: inline-flex; margin: 0; padding: 0; list-style: none; }
+[data-testid="left-phase"] button { display: inline-flex; align-items: center; gap: 0.375rem; border-radius: 0; color: var(--sub); font-weight: normal; }
+[data-testid="left-phase"] li:first-child button { border-radius: 6px 0 0 6px; }
+[data-testid="left-phase"] li:last-child button { margin-left: -1px; border-radius: 0 6px 6px 0; }
+[data-testid="left-phase"] button::before { content: "○" / ""; }
+[data-testid="left-phase"] [data-selected="true"] { border-color: var(--sel); background: var(--sel); color: var(--on-sel); font-weight: bold; }
+[data-testid="left-phase"] [data-selected="true"]::before { content: "●" / ""; }
+@media (forced-colors: active) {
+  [data-testid="left-phase"] [data-selected="true"] { border-width: 2px; }
+}
 [data-testid="pane-tab"][aria-selected="true"] { border-width: 2px; }
 [data-testid="pane-tab"] + [data-testid="pane-tab"] { margin-left: 0.5rem; }
 /* 見えていない側に変化があったタブ（SHELL-5）。名前の「（変化あり）」に加え、点線の下線でも示す（色に頼らない）。 */
@@ -1112,6 +1123,7 @@ pre.df-code { white-space: pre-wrap; }
 .sh-key-sep,
 .sh-menu-toggle > span,
 .sh-review-name,
+.sh-phase-now,
 .sh-review thead th:not(:last-child) > span {
   position: absolute;
   width: 1px;

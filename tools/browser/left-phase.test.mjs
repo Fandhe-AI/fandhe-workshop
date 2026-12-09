@@ -4,7 +4,8 @@
 // 承認する（1 行が変わり・1 行が消え・1 行が増え・2 行はそのまま）。
 // - L1: 印が付くまで切り替えは見えない。承認の後は「後」が出て、「前」で印と指せる行が 0 件・行は承認の前と同じになり、
 //   「後」で元に戻る。前後を 2 往復しても、根・入力欄・そのままの行・変わった行の要素が同じまま残る
-// - L2: キーボード（Tab・Enter・Space）だけで切り替えられ、フォーカスがボタンに残り、名前でどちらを見ているかが分かる
+// - L2: キーボード（Tab・Shift+Tab・Enter・Space）だけで切り替えられ、フォーカスが押したボタンに残り、名前でどちらを見ているかが分かる
+// - L6: 切り替えは「送信前」「送信後」の順の 2 つで、見ている側だけが塗り・太字・塗った丸の印になる（#2521）
 // - L3: 幅 360px と 1280px で、前後のどちらも横にはみ出さず、24px 未満の操作対象が 0 件
 // - L4: 7 種のビューのどれでも、一覧に黒丸が無く、左端がビューの選択・切り替えとそろい、木の入れ子の字下げは残る。
 //   名前の位置は前後で動かず、印が消えると印の列の分だけ左へ詰まる（#2426）
@@ -26,8 +27,11 @@ const PACK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../c
 const RAW = '[data-testid="raw-trigger"]';
 const APPROVE = '[data-testid="approval-btn"][data-decision="approve"]';
 const PHASE = '[data-testid="left-phase"]';
-const COMPARE = '送信前と比べる';
-const BACK = '送信後に戻る';
+const BEFORE = '送信前';
+const AFTER = '送信後';
+const NOW = '（表示中）';
+// 見ている側のボタンの名前。読み上げ用の「（表示中）」は見た目から外した要素なので、名前では空白をはさむ。
+const shown = (side) => `${side} ${NOW}`;
 const LIST = '#app [data-testid="view-list"]:not([hidden])';
 let browser;
 let ir;
@@ -46,6 +50,11 @@ after(async () => {
 
 const engine = (page) => page.evaluate(() => JSON.parse(window.__fandheTest.stateJson()).engine);
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+// side の側を押し、名前に「（表示中）」が付くまで待つ。
+const show = async (page, side) => {
+  await button(page, side).click();
+  await button(page, shown(side)).waitFor();
+};
 
 // 成果物の行と印・指せる行の数。
 const rows = (page) => page.evaluate((l) => {
@@ -91,7 +100,7 @@ async function withMarks({ csp = true, width = 1280, edit = (s) => s }, fn) {
       if (width < 960) await page.getByRole('tab', { name: /入力/ }).click();
       await page.click(APPROVE);
       if (width < 960) await page.getByRole('tab', { name: /結果/ }).click();
-      await button(page, COMPARE).waitFor();
+      await button(page, shown(AFTER)).waitFor();
       await fn(page, base);
       const counts = await collectSafety(page, rec);
       assert.deepEqual(nonZero(counts), [], JSON.stringify(counts));
@@ -121,12 +130,10 @@ for (const csp of [true, false]) {
       }, LIST);
       const replaced = () => page.evaluate(() => Object.keys(window.__held).filter((k) => window.__held[k]() !== window.__refs[k]));
       for (let i = 0; i < 2; i += 1) {
-        await button(page, COMPARE).click();
-        await button(page, BACK).waitFor();
+        await show(page, BEFORE);
         assert.deepEqual(await rows(page), { paths: base.paths, marks: [], points: 0 });
         assert.deepEqual(await replaced(), []);
-        await button(page, BACK).click();
-        await button(page, COMPARE).waitFor();
+        await show(page, AFTER);
         assert.deepEqual(await rows(page), after);
         assert.deepEqual(await replaced(), []);
       }
@@ -136,14 +143,32 @@ for (const csp of [true, false]) {
 
 test('L2 キーボードだけで切り替えられ、フォーカスが残る', { timeout: 60000 }, async () => {
   await withMarks({}, async (page) => {
-    // 行の最後の操作対象から Tab で届く。押した後はフォーカスがボタンに残るので、そのまま押せる。
+    // 行の最後の操作対象から Tab で「送信前」に届き、もう 1 回の Tab で「送信後」に届く。押した後もフォーカスは押したボタンに残る。
     await page.locator(`${LIST} [data-action="ui"]`).last().focus();
+    const focused = () => page.evaluate(() => document.activeElement.textContent);
     await page.keyboard.press('Tab');
-    for (const [key, name] of [['Enter', BACK], ['Space', COMPARE]]) {
+    for (const [move, key, side] of [[null, 'Enter', BEFORE], ['Tab', 'Space', AFTER], ['Shift+Tab', 'Enter', BEFORE]]) {
+      if (move) await page.keyboard.press(move);
+      assert.equal(await focused(), side, `${key} の前`);
       await page.keyboard.press(key);
-      await button(page, name).waitFor();
-      assert.equal(await page.evaluate(() => document.activeElement.textContent), name);
+      await button(page, shown(side)).waitFor();
+      assert.equal(await focused(), side + NOW);
     }
+  });
+});
+
+test('L6 切り替えは前・後の順の 2 つで、見ている側だけが塗り・太字・塗った丸になる', { timeout: 60000 }, async () => {
+  await withMarks({}, async (page) => {
+    const look = () => page.locator('[data-testid="left-phase-button"]').evaluateAll((bs) => bs.map((b) => {
+      const s = getComputedStyle(b);
+      return [b.dataset.payload, getComputedStyle(b, '::before').content, s.fontWeight, s.backgroundColor !== 'rgba(0, 0, 0, 0)'];
+    }));
+    // 印の代替の文字は空（"●" / ""）で、名前には出ない。
+    const on = ['"●" / ""', '700', true];
+    const off = ['"○" / ""', '400', false];
+    assert.deepEqual(await look(), [['before', ...off], ['after', ...on]]);
+    await show(page, BEFORE);
+    assert.deepEqual(await look(), [['before', ...on], ['after', ...off]]);
   });
 });
 
@@ -155,8 +180,7 @@ for (const width of [360, 1280]) {
         assert.deepEqual([o.scrollWidth <= o.clientWidth, o.small], [true, []], `${side} ${JSON.stringify(o)}`);
       };
       await check('after');
-      await button(page, COMPARE).click();
-      await button(page, BACK).waitFor();
+      await show(page, BEFORE);
       await check('before');
     });
   });
@@ -196,8 +220,7 @@ test('L4 どのビューも黒丸が無く、左端がビューの選択とそ�
       return out;
     };
     const marked = await measure();
-    await button(page, COMPARE).click();
-    await button(page, BACK).waitFor();
+    await show(page, BEFORE);
     const past = await measure();
     await reenter(page);
     const unmarked = await measure();
@@ -218,15 +241,13 @@ test('L5 深さ 0 の行が後にだけあっても、木の一覧の名前は�
       const root = page.locator(`${LIST} > .d0`);
       assert.equal(await root.count(), 1, `${v}: 対照: 後には深さ 0 の行がある`);
       const marked = await layout(page);
-      await button(page, COMPARE).click();
-      await button(page, BACK).waitFor();
+      await show(page, BEFORE);
       assert.equal(await root.count(), 0, `${v}: 対照: 前には無い`);
       const past = await layout(page);
       // 指せる行の枠と余白（5px）の分は、前後で動く（L4 と同じ）。
       assert.ok(Math.abs(marked.name - past.name) < 6, `${v}: ${marked.name} → ${past.name}`);
       for (const l of [marked, past]) assert.ok(Math.abs(l.list - l.select) < 1, `${v}: 一覧の左端`);
-      await button(page, BACK).click();
-      await button(page, COMPARE).waitFor();
+      await show(page, AFTER);
     }
   });
 });

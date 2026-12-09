@@ -242,7 +242,7 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 - 誤答のときに、比較は自動では表示されません。限界として受け入れています（`docs/known-gaps.md` の PACK-36）
 - `confirm.answer` に比較のビューを結ぶ欄を足すと `E-PARSE` です
 - 新しい語彙の版の宣言は要りません。`pack.vocab: '1.0'` のままで `validate` が通ります
-- 切り替えは、左の画面に変化の印が 1 つ以上ある間だけ出ます（「送信前と比べる」のボタン。押している間は「送信後に戻る」になります）。印が無い場面の誤答では切り替えられません。案内に頼らず、本文や拒否文で変わる箇所を言葉でも書いてください（`docs/known-gaps.md` の ART-19。試験は `tools/browser/wrong-answer-compare.test.mjs`）
+- 切り替えは、左の画面に変化の印が 1 つ以上ある間だけ出ます（「送信前」「送信後」の 2 つのボタン。見ている側が塗りと丸の印で示されます）。印が無い場面の誤答では切り替えられません。案内に頼らず、本文や拒否文で変わる箇所を言葉でも書いてください（`docs/known-gaps.md` の ART-19。試験は `tools/browser/wrong-answer-compare.test.mjs`）
 
 書き方の実例は `crates/pack/tests/data/wrong-answer-compare-pack` です。
 
