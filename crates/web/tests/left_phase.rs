@@ -159,3 +159,48 @@ fn payload_は綴りの完全一致だけを受ける() {
         );
     }
 }
+
+/// 切り替えのボタンの `(payload, data-selected, 「（表示中）」の有無)` を並びの順に返す。
+fn phase_buttons(h: &EngineHost) -> Vec<(String, String, bool)> {
+    render_component_html(h)
+        .split("data-testid=\"left-phase-button\"")
+        .skip(1)
+        .map(|s| {
+            let s = s.split("</button>").next().unwrap();
+            let attr = |n: &str| {
+                s.split(&format!("{n}=\""))
+                    .nth(1)
+                    .unwrap()
+                    .split('"')
+                    .next()
+                    .unwrap()
+                    .to_owned()
+            };
+            (
+                attr("data-payload"),
+                attr("data-selected"),
+                s.contains("（表示中）"),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn 切り替えは前と後の2つで_見せている側だけに印が付く() {
+    let mut h = host_with(|_| {});
+    approve(&mut h);
+    let on = |side: &str| -> Vec<(String, String, bool)> {
+        ["before", "after"]
+            .iter()
+            .map(|p| ((*p).to_owned(), (*p == side).to_string(), *p == side))
+            .collect()
+    };
+    assert_eq!(phase_buttons(&h), on("after"));
+    h.update(HostAction::SelectPhase(Phase::Before));
+    assert_eq!(phase_buttons(&h), on("before"));
+    // 見せている側を押しても変わらない。
+    h.update(HostAction::SelectPhase(Phase::Before));
+    assert_eq!(phase_buttons(&h), on("before"));
+    h.update(HostAction::SelectPhase(Phase::After));
+    assert_eq!(phase_buttons(&h), on("after"));
+}
