@@ -13,10 +13,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::storage::{DeliveryScope, HistoryKey, HistoryStore, StorageError};
 use fandhe_workshop_core::session::SessionState;
 use fandhe_workshop_core::{load_ir, Session};
 use fandhe_workshop_web::engine_parts::standard_registry;
+use fandhe_workshop_web::history_ops::DELETE_LABEL;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction};
 use fandhe_workshop_web::parts::Component;
 use fandhe_workshop_web::save_pending::PendingSave;
@@ -639,12 +641,32 @@ fn 履歴の差し替えで確認の通知も消える() {
 }
 
 #[test]
-fn 削除のボタンは書き出しの入れ物の中にあり1個だけある() {
+fn 最初からやり直すは履歴の折りたたみの外の直後に1個だけある() {
+    // D-148（#2524）。「…」を開けば畳みを開かずに見えるよう、`details` の外に置く。
     let p = probe();
-    let v = view_dump(&p.host);
-    assert_eq!(v.matches("\"shell-delete\"").count(), 1, "{v}");
-    let ops = v.find("history-ops").expect("history-ops");
-    assert!(ops < v.find("\"shell-delete\"").unwrap(), "{v}");
+    let html = render_component_html(&p.host);
+    assert_eq!(
+        html.matches(r#"data-testid="shell-delete""#).count(),
+        1,
+        "{html}"
+    );
+    let ops = html
+        .find(r#"data-testid="history-ops""#)
+        .expect("history-ops");
+    let ops_end = ops + html[ops..].find("</details>").expect("</details>");
+    let delete = html.find(r#"data-testid="shell-delete""#).unwrap();
+    assert!(ops_end < delete, "{html}");
+    let button = html[..delete].rfind('<').unwrap();
+    let between = &html[ops_end + "</details>".len()..button];
+    assert!(
+        !between.contains("<button"),
+        "折りたたみと削除の間にほかの操作が無い: {between}"
+    );
+    let label = &html[delete..];
+    assert!(
+        label[..label.find("</button>").unwrap()].ends_with(DELETE_LABEL),
+        "{label}"
+    );
 }
 
 #[test]
