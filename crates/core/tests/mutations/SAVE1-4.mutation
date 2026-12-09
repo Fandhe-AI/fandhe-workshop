@@ -2,8 +2,8 @@ id: SAVE1-4
 package: fandhe-workshop-core
 test: history_verify
 target: crates/core/src/history_replay.rs
-find:         None => Ok((replayed, filled)),
-replace:         None => Ok((SessionState { drafts: Default::default(), ..replayed }, filled)),
+find:         None => Ok((replayed, filled, labels)),
+replace:         None => Ok((SessionState { drafts: Default::default(), ..replayed }, filled, labels)),
 expect-fail: verified_state_is_the_replayed_state
 expect-fail: scripted_history_round_trips_and_verifies
 expect-fail: property_export_import_verifies_fixed

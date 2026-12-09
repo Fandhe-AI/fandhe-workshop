@@ -1570,6 +1570,7 @@ impl EngineHost {
             |r| r.start().to_owned(),
         );
         let initial = initial.clone();
+        let upto = initial.log.len();
         let Ok(hash) = content_hash(&ir) else {
             self.save_blocked = true;
             return BootKind::NoSession;
@@ -1590,7 +1591,7 @@ impl EngineHost {
         let mut view_only: Option<(LoadReason, Vec<u8>)> = None;
         let mut refused: Option<LoadReason> = None;
         let mut corrupt: Option<LoadReason> = None;
-        let (recorded, kind) = match outcome {
+        let (mut recorded, kind) = match outcome {
             BootOutcome::Fresh(r) => (r, BootKind::Fresh),
             BootOutcome::Restored { session, notes } => {
                 converted = notes.is_some();
@@ -1626,6 +1627,10 @@ impl EngineHost {
             .as_ref()
             .map(StepUid::root)
             .and_then(|root| recorded.session().state().drafts.get(&root).cloned());
+        // 初期状態から作り直した実行環境へ、初期状態のログの分の表示名の控えを戻す（#2537）。
+        if let Some(old) = self.model.session() {
+            recorded.inherit_input_labels(old, upto);
+        }
         self.install_recorded(recorded);
         // 版の違いを変換して復元したときだけ通知を出す（配信する設定で変換して開く経路はここだけ。SHELL-20）。
         self.set_version_notice(converted);
@@ -2571,6 +2576,7 @@ impl EngineHost {
         let Some((opening, caps)) = self.opening_conditions(&ir, &hash) else {
             return ImportOutcome::Unavailable;
         };
+        let upto = initial.log.len();
         match load_session(bytes, ir, &opening, &caps, initial.clone()) {
             Ok(loaded) => {
                 #[cfg(feature = "test-hooks")]
@@ -2584,11 +2590,15 @@ impl EngineHost {
                     ImportOutcome::Open
                 };
                 // 開いた履歴の `ops` の続きに記録する（開いた後に離れても、開いた内容から続きが復元される）。
-                let recorded = RecordedSession::with_recorder(
+                let mut recorded = RecordedSession::with_recorder(
                     loaded.session,
                     OpsRecorder::from_ops(loaded.ops),
                     loaded.start,
                 );
+                // 初期状態のログの分の表示名の控えは、開く前の実行環境から引き継ぐ（#2537）。
+                if let Some(old) = self.model.session() {
+                    recorded.inherit_input_labels(old, upto);
+                }
                 self.install_recorded(recorded);
                 // 変換して開いたときだけ通知を出す。開かなかったときは触れない（SAVE-19）。
                 self.set_version_notice(outcome == ImportOutcome::Converted);

@@ -48,6 +48,7 @@ use crate::input::{CheckpointId, Control, GenerationRule, Input, Op};
 use crate::instance;
 use crate::provider::StateChangeProvider;
 use crate::reload;
+use crate::review_content::{input_label, note_input_label, InputLabels};
 use crate::set_guidance;
 use crate::step_status::StepStatus;
 use crate::stop;
@@ -476,6 +477,8 @@ pub enum BeginAtRefusal {
 pub struct Session {
     ir: Ir,
     state: SessionState,
+    /// 受付の表示名の控え（[`Session::input_label`]）。状態の外に置き、直列化・写しとの照合に入れない。
+    input_labels: InputLabels,
 }
 
 impl Session {
@@ -484,6 +487,7 @@ impl Session {
         Session {
             ir,
             state: SessionState::default(),
+            input_labels: InputLabels::new(),
         }
     }
 
@@ -515,7 +519,7 @@ impl Session {
             run,
             ..SessionState::default()
         };
-        Session { ir, state }
+        Session::from_state(ir, state)
     }
 
     /// 開始点 `start_id` に `Control::Begin` と同じ規則で入った状態で作る（製品の起動。#2164）。
@@ -552,8 +556,18 @@ impl Session {
     }
 
     /// 既存の状態から作る。IR との照合はしない（保存復元の担当が行う）。
+    /// 受付の表示名の控えは空で、ログの既存の受付は表示名を引かない（[`Session::input_label`]）。
     pub fn from_state(ir: Ir, state: SessionState) -> Self {
-        Session { ir, state }
+        Self::from_replayed(ir, state, InputLabels::new())
+    }
+
+    /// 履歴を適用し直した状態と、その適用し直しで控えた受付の表示名から作る（保存復元の担当）。
+    pub(crate) fn from_replayed(ir: Ir, state: SessionState, input_labels: InputLabels) -> Self {
+        Session {
+            ir,
+            state,
+            input_labels,
+        }
     }
 
     /// 教材。
@@ -591,13 +605,34 @@ impl Session {
         &self.state.log
     }
 
-    /// 操作を適用し、今回足されたイベントを返す。
+    /// 操作を適用し、今回足されたイベントを返す。受付の表示名は適用の前の実行の位置で引いて控える。
     pub fn apply(&mut self, op: Op) -> &[Event] {
         let before = self.state.log.len();
+        let label = input_label(&self.ir, &self.state.run, &op);
         let state = std::mem::take(&mut self.state);
         let (state, _events) = apply(&self.ir, state, op);
         self.state = state;
-        self.state.log.get(before..).unwrap_or_default()
+        let added = self.state.log.get(before..).unwrap_or_default();
+        note_input_label(&mut self.input_labels, before, added, label);
+        added
+    }
+
+    /// ログの位置 `event` の受付で選んだ選択肢・「直す」の対象の表示名（#2515）。
+    ///
+    /// 操作の適用と、履歴の読み込みの適用し直しで控える。宣言に無い・控えが無い（[`Session::from_state`] で
+    /// 作った状態のログ・表示だけで開いた履歴）ときは `None` で、呼び出し側は ID に倒す。
+    pub fn input_label(&self, event: u32) -> Option<&str> {
+        self.input_labels.get(&event).map(String::as_str)
+    }
+
+    /// `from` の控えのうちログの位置が `upto` 未満のものを、控えの無い位置へ写す。
+    ///
+    /// - 前提: このログの先頭 `upto` 件は `from` のログの先頭と同じ（同じ初期状態から始めた）
+    pub(crate) fn inherit_input_labels(&mut self, from: &Session, upto: usize) {
+        let upto = u32::try_from(upto).unwrap_or(u32::MAX);
+        for (k, v) in from.input_labels.range(..upto) {
+            self.input_labels.entry(*k).or_insert_with(|| v.clone());
+        }
     }
 
     /// 再読み込みし、今回足されたイベントを返す（[`reload()`]）。

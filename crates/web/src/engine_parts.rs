@@ -394,6 +394,8 @@ impl DisplayPart<HostModel> for LogPart {
             let text = labels
                 .get(&row.event)
                 .copied()
+                // 選択肢・「直す」の対象の受付の行は、ID でなく宣言の表示名で出す（#2515）。
+                .or_else(|| model.session().and_then(|s| s.input_label(row.event)))
                 .or_else(|| model.judged_text(row.event));
             let line = line_from_event(events.get(row.event as usize)?, text)?;
             let node = line_node(row.at.generation.0, &line)?;

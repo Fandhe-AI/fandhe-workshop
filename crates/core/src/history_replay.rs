@@ -50,6 +50,7 @@ use crate::event::Event;
 use crate::history_envelope::{record_draft, record_submit, SessionEnvelope};
 use crate::input::{Input, Op};
 use crate::ops_record::{OpsRecorder, SessionOp};
+use crate::review_content::{input_label, note_input_label, InputLabels};
 use crate::session::{apply, reload, SessionState};
 
 /// 適用し直せなかった理由。位置（`ops` の添字）だけを持ち、利用者由来の文字列は持たない。
@@ -98,6 +99,25 @@ pub fn replay(
     ops: &[SessionOp],
 ) -> Result<SessionState, ReplayError> {
     replay_with(ir, initial, ops, |_, _| (), |(), _| ())
+}
+
+/// [`replay`] と同じ規則で適用し直し、受付の表示名の控え（[`crate::session::Session::input_label`]）も返す。
+///
+/// 読み込みの適用し直しの中で控え、表示名のために 2 回目の適用し直しをしない（#2515）。
+pub(crate) fn replay_labeled(
+    ir: &Ir,
+    initial: SessionState,
+    ops: &[SessionOp],
+) -> Result<(SessionState, InputLabels), ReplayError> {
+    let mut labels = InputLabels::new();
+    let state = replay_with(
+        ir,
+        initial,
+        ops,
+        |state, op| (input_label(ir, &state.run, op), state.log.len()),
+        |(label, base), events| note_input_label(&mut labels, base, events, label),
+    )?;
+    Ok((state, labels))
 }
 
 /// [`replay`] と同じ規則で適用し直しながら、`apply` を通す操作の前後に hook を呼ぶ。
@@ -284,17 +304,27 @@ pub fn verify_envelope_upgrading(
     initial: SessionState,
     envelope: &SessionEnvelope,
 ) -> Result<(SessionState, Option<Vec<SessionOp>>), VerifyError> {
+    verify_envelope_labeled(ir, initial, envelope).map(|(state, ops, _)| (state, ops))
+}
+
+/// [`verify_envelope_upgrading`] と同じ照合で、適用し直しで控えた受付の表示名も返す（読み込みの経路が使う）。
+pub(crate) fn verify_envelope_labeled(
+    ir: &Ir,
+    initial: SessionState,
+    envelope: &SessionEnvelope,
+) -> Result<(SessionState, Option<Vec<SessionOp>>, InputLabels), VerifyError> {
     if legacy_started(envelope) {
         return Err(VerifyError::LegacyStarted);
     }
     let legacy = lacks_started(envelope.history_format);
-    let (mut replayed, filled) = if legacy {
-        let (state, ops) =
-            replay_legacy(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
-        (state, Some(ops))
+    let (mut replayed, filled, labels) = if legacy {
+        let (state, ops, labels) =
+            replay_legacy_labeled(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
+        (state, Some(ops), labels)
     } else {
-        let state = replay(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
-        (state, None)
+        let (state, labels) =
+            replay_labeled(ir, initial, &envelope.ops).map_err(VerifyError::Replay)?;
+        (state, None, labels)
     };
     // 版 1 の写しの `started` はすべて 0（`legacy_started` を通った）。適用し直した状態の回をその場で 0 にして比べ、
     // 比べた後に戻す（写しも状態も複製しない）。
@@ -314,7 +344,7 @@ pub fn verify_envelope_upgrading(
         None => first_difference(&replayed, &envelope.snapshot),
     };
     match difference {
-        None => Ok((replayed, filled)),
+        None => Ok((replayed, filled, labels)),
         Some(field) => Err(VerifyError::Mismatch { field }),
     }
 }
@@ -333,6 +363,16 @@ pub fn replay_legacy(
     initial: SessionState,
     ops: &[SessionOp],
 ) -> Result<(SessionState, Vec<SessionOp>), ReplayError> {
+    replay_legacy_labeled(ir, initial, ops).map(|(state, ops, _)| (state, ops))
+}
+
+/// [`replay_legacy`] に、[`replay_labeled`] と同じ受付の表示名の控えを足したもの。
+fn replay_legacy_labeled(
+    ir: &Ir,
+    initial: SessionState,
+    ops: &[SessionOp],
+) -> Result<(SessionState, Vec<SessionOp>, InputLabels), ReplayError> {
+    let mut labels = InputLabels::new();
     let mut filled = Vec::new();
     let fill = |state: &SessionState, op: Op| {
         let op = match op {
@@ -345,7 +385,14 @@ pub fn replay_legacy(
         filled.push(op.clone());
         op
     };
-    let state = replay_core(ir, initial, ops, fill, |_, _| (), |(), _| ())?;
+    let state = replay_core(
+        ir,
+        initial,
+        ops,
+        fill,
+        |state, op| (input_label(ir, &state.run, op), state.log.len()),
+        |(label, base), events| note_input_label(&mut labels, base, events, label),
+    )?;
     // `rewrite` は `Engine` の要素ごとに 1 回ずつ呼ばれるので、同じ順に差し戻す。
     let mut filled = filled.into_iter();
     let upgraded = ops
@@ -355,7 +402,7 @@ pub fn replay_legacy(
             _ => op.clone(),
         })
         .collect();
-    Ok((state, upgraded))
+    Ok((state, upgraded, labels))
 }
 
 /// 版 1 の包みに 0 でない `started`（`ops` の進行の宛先、写しと各チェックポイントの `run.busy`・`entry.run.busy`）があるか。

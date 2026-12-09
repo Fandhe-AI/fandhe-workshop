@@ -2,8 +2,8 @@ id: EVT8-11
 package: fandhe-workshop-core
 test: history_legacy
 target: crates/core/src/history_open.rs
-find:             Ok(saved) => (opened(saved.snapshot), Some(saved.ops)),
-replace:             Ok(saved) => (opened(saved.snapshot), None),
+find:             Ok(saved) => (opened(saved.snapshot), Some(saved.ops), labels),
+replace:             Ok(saved) => (opened(saved.snapshot), None, labels),
 expect-fail: legacy_history_verifies_through_the_public_apis
 expect-fail: legacy_history_opens_with_started_filled
 note: 版 1 を変換して開いたとき、`started` を埋めた `ops` を捨てる（開いた後の記録が元の `ops` に続き、次の読み込みで開かない。#2217）

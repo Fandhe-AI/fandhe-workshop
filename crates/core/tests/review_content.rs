@@ -1,6 +1,7 @@
 //! 履歴から復習の Step ごとの中身を導出する `review_content` の試験（REVIEW-13、#1096）。
 //!
-//! - 判定の範囲: 出す Step と並び、入力の順と表示名、左の変化の前と後、確認の結果とヒントの段
+//! - 判定の範囲: 出す Step と並び、入力の順と表示名、左の変化の前と後、確認の結果とヒントの段、
+//!   操作の適用で控えるログの受付ごとの表示名（`Session::input_label`）
 //! - 限界: 教材は `min-3step.json` の st-2・st-3 に確認を差し込んだもの。停止・復帰の後の変化は `projection_derive.rs`、
 //!   確認の数え方は `lo_observe.rs` が確かめる
 //! - 範囲外: 画面・文言
@@ -12,19 +13,25 @@ use fandhe_workshop_contract::ir::{Ir, Step};
 use fandhe_workshop_core::addr::{Generation, StepUid};
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_replay::replay;
-use fandhe_workshop_core::input::{Control, Decision, Input, Op};
+use fandhe_workshop_core::input::{CheckpointId, Control, Decision, Input, Op};
 use fandhe_workshop_core::lo_first_answer::{classify, FirstAnswerOutcome};
-use fandhe_workshop_core::load_ir;
 use fandhe_workshop_core::ops_record::SessionOp;
 use fandhe_workshop_core::review_content::{recorded_review, review_content, ReviewStep};
 use fandhe_workshop_core::session::{RunState, SessionState, Slice};
 use fandhe_workshop_core::step_status::StepStatus;
+use fandhe_workshop_core::{load_ir, Session};
 use serde_json::{json, Value};
 
 /// st-1 は処理の段を外す。st-2 は受付と確認が同じ ID を別の表示名で使う。st-3 は確認なし。
 fn ir() -> Ir {
+    patched("engine-event-consistency/test-data/min-3step.json")
+}
+
+/// [`ir`] と同じ差し込みをした `testdata/` の IR。
+fn patched(path: &str) -> Ir {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/engine-event-consistency/test-data/min-3step.json");
+        .join("../../testdata")
+        .join(path);
     let mut ir = load_ir(&std::fs::read(p).expect("read testdata")).expect("load ir");
     for n in &mut ir.nodes {
         let patch = match n.uid.as_str() {
@@ -223,4 +230,69 @@ fn recorded_review_matches_replay_without_labels_and_checks() {
     }
     assert_eq!(recorded_review(&end.log), expected);
     assert!(recorded_review(&[]).is_empty());
+}
+
+/// `start` から `ops` を 1 件ずつ適用した実行環境の、ログの受付ごとの表示名（`Session::input_label`）。
+fn applied_labels(ir: Ir, start: &str, ops: Vec<Op>) -> (Vec<Event>, Vec<Option<String>>) {
+    let mut s = Session::from_state(ir, entered(start));
+    for op in ops {
+        s.apply(op);
+    }
+    let got = s
+        .log()
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| matches!(e, Event::InputReceived { .. }))
+        .map(|(i, _)| {
+            s.input_label(u32::try_from(i).expect("u32"))
+                .map(str::to_owned)
+        })
+        .collect();
+    (s.log().to_vec(), got)
+}
+
+/// 受付の表示名（#2515）: st-2 の `opt-memo` は受付で「メモ」、確認待ちで「メモが増えた」。復帰は保存の時点の
+/// 段階（受付の前）に戻し、宣言に無い ID は表示名を持たない（呼び出し側が ID に倒す）。
+#[test]
+fn applied_input_labels_follow_confirming_state_and_restore() {
+    let ops = vec![
+        Op::Control(Control::Save),
+        choice("opt-memo"),
+        choice("opt-memo"),
+        Op::Control(Control::Restore(CheckpointId(1))),
+        choice("opt-memo"),
+        choice("opt-none"),
+    ];
+    let (_, got) = applied_labels(ir(), "main/st-2", ops);
+    assert_eq!(
+        got,
+        [
+            Some("メモ".to_owned()),
+            Some("メモが増えた".to_owned()),
+            Some("メモ".to_owned()),
+            None
+        ]
+    );
+}
+
+/// 確認への正答の後の遷移が上限で止まり、操作の前（確認待ち）へ戻った後の再回答は、確認の表示名で引く（#2515）。
+/// st-2 の次を自分へ入り続ける `main/u-self` にした IR で、正答が上限に達する。
+#[test]
+fn applied_input_labels_after_limit_rewind_keep_confirming() {
+    let mut ir =
+        patched("untrusted-input-safety/test-data-addendum-3/cycle-ir/cycle-enter-self.json");
+    for n in &mut ir.nodes {
+        if n.uid == "main/st-2" {
+            n.step.next[0].to = "main/u-self".into();
+        }
+    }
+    let ops = vec![choice("opt-memo"), choice("opt-memo"), choice("opt-memo")];
+    let (log, got) = applied_labels(ir, "main/st-2", ops);
+    assert!(
+        log.iter()
+            .any(|e| matches!(e, Event::TransitionLimitReached { .. })),
+        "上限に達していない: {log:?}"
+    );
+    let got: Vec<_> = got.into_iter().flatten().collect();
+    assert_eq!(got, ["メモ", "メモが増えた", "メモが増えた"]);
 }

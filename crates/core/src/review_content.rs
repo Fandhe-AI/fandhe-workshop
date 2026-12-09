@@ -1,10 +1,13 @@
 //! 受講の履歴から、復習に出す Step ごとの入力・左の変化・確認の結果を導出する（REVIEW-13、#1096）。
 //!
 //! 呼び出し元は web の復習の画面。文言・並べ方・開き方は決めず、値だけを返す。
+//! 右のログの受付の表示名（[`crate::session::Session::input_label`]）も同じ引き方で、`Session` の適用と履歴の適用し直しが控える（#2515）。
 //! 適用し直しは [`replay_with`]、左の変化は [`Projection::review`]、確認の数え方は `derive_records` に任せる。
 //!
 //! 返す文字列は教材と履歴に由来する未信頼の値で、HTML へのエスケープは web の責務である。
 //! 契約の版（`CONTRACT_VERSION`）の対象外。
+
+use std::collections::BTreeMap;
 
 use fandhe_workshop_contract::confirm_spec::answer_spec_of;
 use fandhe_workshop_contract::ir::{Ir, Step};
@@ -14,11 +17,11 @@ use crate::addr::StepUid;
 use crate::event::Event;
 use crate::history_replay::{replay_with, ReplayError};
 use crate::input::{Input, Op};
-use crate::lo_observe::{answer_phase, check_method, observe_op};
+use crate::lo_observe::{answer_phase, answer_step, check_method, observe_op};
 use crate::ops_record::SessionOp;
 use crate::projection::{Projection, ReviewChange};
 use crate::select_judge::{choice_options, revise_candidates};
-use crate::session::SessionState;
+use crate::session::{RunState, SessionState};
 
 /// 受講者が触れた Step 1 つの復習の中身。
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +70,46 @@ fn label_of(step: &Step, confirming: bool, input: &Input) -> Option<String> {
     }
 }
 
+/// 受付の表示名の控え（キーはログの位置）。読み口は [`crate::session::Session::input_label`]。
+pub(crate) type InputLabels = BTreeMap<u32, String>;
+
+/// 実行の位置 `before` で送る `op` の、選択肢・「直す」の対象の表示名（#2515）。宣言に無ければ `None`。
+///
+/// 確認待ちか（[`answer_phase`] と同じ条件）で、受付と確認の表示名を引き分ける。
+/// 適用し直しの hook でも全件に呼ぶため、表示名の無い操作は Step を引く前に `None` を返す。
+pub(crate) fn input_label(ir: &Ir, before: &RunState, op: &Op) -> Option<String> {
+    let Op::Input(
+        input @ (Input::Choice(_)
+        | Input::Approval {
+            target: Some(_), ..
+        }),
+    ) = op
+    else {
+        return None;
+    };
+    let uid = before.current.as_ref()?;
+    let node = ir.nodes.iter().find(|n| n.uid == uid.0)?;
+    label_of(&node.step, answer_step(ir, before, input).is_some(), input)
+}
+
+/// 適用で足された `events`（ログの位置 `base` から）の最初の受付に、`label` を控える。
+pub(crate) fn note_input_label(
+    labels: &mut InputLabels,
+    base: usize,
+    events: &[Event],
+    label: Option<String>,
+) {
+    let Some(label) = label else {
+        return;
+    };
+    let at = events
+        .iter()
+        .position(|e| matches!(e, Event::InputReceived { .. }));
+    if let Some(Ok(key)) = at.map(|i| u32::try_from(base + i)) {
+        labels.insert(key, label);
+    }
+}
+
 /// `step` の項目。無ければ末尾に足す（並びは最初に触れた順）。
 fn item<'a>(out: &'a mut Vec<ReviewStep>, step: &StepUid) -> Option<&'a mut ReviewStep> {
     let i = out.iter().position(|s| s.step == *step).unwrap_or_else(|| {
@@ -101,14 +144,7 @@ pub fn review_content(
         ops,
         |state, op| {
             let phase = answer_phase(ir, state, op);
-            let label = match (op, &state.run.current) {
-                (Op::Input(input), Some(uid)) => ir
-                    .nodes
-                    .iter()
-                    .find(|n| n.uid == uid.0)
-                    .and_then(|n| label_of(&n.step, phase.is_some(), input)),
-                _ => None,
-            };
+            let label = input_label(ir, &state.run, op);
             (phase, label, state.log.len())
         },
         |(phase, mut label, start), events| {

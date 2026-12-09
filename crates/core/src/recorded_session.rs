@@ -138,6 +138,14 @@ impl RecordedSession {
         drive(self, limit)
     }
 
+    /// `from` の受付の表示名の控えのうち、ログの位置が `upto` 未満のものを引き継ぐ（[`Session::input_label`]）。
+    ///
+    /// 初期状態にログがあるとき、復元・破棄で初期状態から作り直した実行環境へ、その分の控えを戻すための口。
+    /// - 前提: このログの先頭 `upto` 件は `from` のログの先頭と同じ（同じ初期状態から始めた）
+    pub fn inherit_input_labels(&mut self, from: &Session, upto: usize) {
+        self.session.inherit_input_labels(from, upto);
+    }
+
     /// 書き出しに未送信の下書きが入るか（SAVE-18・D-111。TASK-329）。包みを組み立てず、参照のまま規則に当てる。
     /// 入力欄が空でも、`ops` に送信していない空でない下書きが残っていれば真（打った後に消した下書きを含む）。
     ///

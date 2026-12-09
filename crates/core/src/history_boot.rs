@@ -62,7 +62,7 @@ pub fn boot_session(
     let Some(bytes) = saved else {
         return BootOutcome::Fresh(fresh(ir, initial));
     };
-    let (opened, resumed, upgraded) =
+    let (opened, resumed, upgraded, labels) =
         load_history_with_envelope(bytes, &ir, opening, caps, initial.clone());
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
@@ -89,7 +89,7 @@ pub fn boot_session(
     // 版 1 を変換して開いたときだけ、断ったときの新しい実行環境のために IR を残す（変換しない履歴では写さない）。
     let fallback = upgraded.then(|| ir.clone());
     let mut session = RecordedSession::with_recorder(
-        Session::from_state(ir, state),
+        Session::from_replayed(ir, state, labels),
         OpsRecorder::from_ops(ops),
         start,
     );

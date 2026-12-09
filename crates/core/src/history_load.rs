@@ -1,7 +1,7 @@
 //! 履歴ファイルを読む経路の段 1〜8（大きさ・深さ・JSON・版の欄・型・版の判定・適用し直し・写しとの照合）の入口（TASK-331 1/3〜3/3、SAVE-19・SAVE-20）。
 //!
 //! 呼び出し元は、web の復元（TASK-176・TASK-178）・ファイル選択（TASK-531）・ホストの読み込み（[`load_session`]、TASK-330 2/2）である。
-//! 段 7・8（開始点・適用し直しと写しとの照合）は [`load_history`] が最後に呼ぶ [`open_history_upgrading`] の中にあり、
+//! 段 7・8（開始点・適用し直しと写しとの照合）は [`load_history`] が最後に呼ぶ [`open_history_upgrading`](crate::history_open::open_history_upgrading) の中にあり、
 //! 条件は複製しない。試験は `tests/history_load.rs`、所要時間の記録は `docs/testing.md` の 5.65 にある。
 //! `reload` を含む履歴は、再読み込みの意味の実装（TASK-320）まで適用し直せず `replay_mismatch` になる。
 //! 順序の正は contract の `HISTORY_LOAD_ORDER`。段 1・2 は [`crate::load_gate::check_limits`] を呼び、比較を複製しない。
@@ -20,8 +20,8 @@
 //!   そう期待しているためである。`check_versions_present` は VER-1 の範囲（`versions` の表だけ）のまま変えない。
 //! - 段 5（型）: [`parse_history_envelope`]。値から包みへの変換の失敗は `malformed`（`history_format` の型違い・`versions` の中の欄の
 //!   欠落や未知の欄を含む）、`ops` が [`MAX_HISTORY_OPS`] を超えれば `too_many_ops`。`history_format_newer`・`other_pack` は
-//!   [`open_history_upgrading`] の冒頭にあり、条件を複製しない。
-//! - 段 6（版の判定）: [`open_history_upgrading`] にある 7 種（`bad_version` から `content_major`）をそのまま使う。
+//!   [`open_history_upgrading`](crate::history_open::open_history_upgrading) の冒頭にあり、条件を複製しない。
+//! - 段 6（版の判定）: [`open_history_upgrading`](crate::history_open::open_history_upgrading) にある 7 種（`bad_version` から `content_major`）をそのまま使う。
 //!
 //! 意図して固定しないもの: 受講者向けの文面、IR の経路の UTF-8 の扱い
 //! （`load_gate` では不正な UTF-8 は解釈の段の失敗のまま）。
@@ -40,11 +40,12 @@ use serde_json::Value;
 
 use crate::addr::reading_legacy;
 use crate::history_envelope::SessionEnvelope;
-use crate::history_open::{open_history_upgrading, save_envelope, Opened, OpeningCaps};
+use crate::history_open::{open_history_labeled, save_envelope, Opened, OpeningCaps};
 use crate::history_replay::lacks_started;
 use crate::load_gate::check_limits;
 use crate::ops_record::SessionOp;
 use crate::recorded_session::RecordedSession;
+use crate::review_content::InputLabels;
 use crate::session::{Session, SessionState};
 use crate::version_record::check_versions_present;
 
@@ -130,13 +131,13 @@ pub fn parse_history_envelope(value: Value) -> Result<SessionEnvelope, LoadReaso
     Ok(env)
 }
 
-/// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history_upgrading`] へ渡す入口。
+/// 履歴ファイルのバイト列を段 1〜8 で判定し、最後に [`open_history_upgrading`](crate::history_open::open_history_upgrading) へ渡す入口。
 ///
 /// 段 1〜5 前半で断ったものは `Opened::Refused` にする（`version-expectations.md` の 1〜7 がすべて「開かない」のため）。
 /// 戻り値を `Opened` に揃えるのは、呼び出し元が 1 つの型で扱えるようにするためである。
 /// 純関数で、保存領域にも画面にも触れない。段 7・8 も同じ呼び出しで通る。
 ///
-/// 2 つ目は [`open_history_upgrading`] と同じく、版 1 を変換して開いたときの `started` を埋めた `ops`（それ以外は `None`）。
+/// 2 つ目は [`open_history_upgrading`](crate::history_open::open_history_upgrading) と同じく、版 1 を変換して開いたときの `started` を埋めた `ops`（それ以外は `None`）。
 /// `Some` なら、開いた後の記録はファイルの `ops` ではなくこの列の続きに書く。埋めた `ops` を捨てて元の `ops` に続けると
 /// 次の読み込みで開かなくなるため、`ops` を返さない入口は置かない（契約の版 9。#2217）。
 pub fn load_history(
@@ -146,7 +147,8 @@ pub fn load_history(
     caps: &OpeningCaps,
     initial: SessionState,
 ) -> (Opened, Option<Vec<SessionOp>>) {
-    let (opened, resumed, upgraded) = load_history_with_envelope(bytes, ir, opening, caps, initial);
+    let (opened, resumed, upgraded, _) =
+        load_history_with_envelope(bytes, ir, opening, caps, initial);
     (opened, resumed.filter(|_| upgraded).map(|(_, ops)| ops))
 }
 
@@ -156,25 +158,26 @@ pub fn load_history(
 /// 包みの写しは返さない（状態は `Opened` にあり、呼び出し元は使わない。版 1 の大きな状態を複製しないため。#2239）。
 /// 判定の条件はここに 1 か所だけ置き、複製しない。段 1〜5 で断ったときは `None`。
 /// 3 つ目は版 1 の包みを変換して開いたか（起動の経路が、再読み込みを足した後の大きさを確かめ直すため。#2217）。
+/// 4 つ目は段 8 の適用し直しで控えた受付の表示名（[`Session::input_label`]。開かないときは空）。
 pub(crate) fn load_history_with_envelope(
     bytes: &[u8],
     ir: &Ir,
     opening: &HistoryVersions,
     caps: &OpeningCaps,
     initial: SessionState,
-) -> (Opened, Option<(String, Vec<SessionOp>)>, bool) {
+) -> (Opened, Option<(String, Vec<SessionOp>)>, bool, InputLabels) {
     match parse_history_json(bytes).and_then(parse_history_envelope) {
         Ok(env) => {
-            let (opened, upgraded) = open_history_upgrading(ir, opening, caps, initial, &env);
+            let (opened, upgraded, labels) = open_history_labeled(ir, opening, caps, initial, &env);
             // 版 1 を変換して開いた包みは、`started` を埋めた `ops` の続きに記録する。
             // 書き出すと版 2 の履歴になる（#2217）。
-            // 変換後の保存の上限は [`open_history_upgrading`] が測り済みで、超えるものは開いていない。
+            // 変換後の保存の上限は [`open_history_upgrading`](crate::history_open::open_history_upgrading) が測り済みで、超えるものは開いていない。
             if let (Some(ops), Some(_)) = (upgraded, opened.state()) {
-                return (opened, Some((env.start, ops)), true);
+                return (opened, Some((env.start, ops)), true, labels);
             }
-            (opened, Some((env.start, env.ops)), false)
+            (opened, Some((env.start, env.ops)), false, labels)
         }
-        Err(code) => (Opened::Refused { code }, None, false),
+        Err(code) => (Opened::Refused { code }, None, false, InputLabels::new()),
     }
 }
 
@@ -223,7 +226,8 @@ pub fn load_session(
     caps: &OpeningCaps,
     initial: SessionState,
 ) -> Result<LoadedSession, Verdict<LoadReason>> {
-    let (opened, resumed, _) = load_history_with_envelope(bytes, &ir, opening, caps, initial);
+    let (opened, resumed, _, labels) =
+        load_history_with_envelope(bytes, &ir, opening, caps, initial);
     let (state, notes) = match opened {
         Opened::Open { state } => (state, None),
         Opened::Converted { state, notes } => (state, Some(notes)),
@@ -236,7 +240,7 @@ pub fn load_session(
         });
     };
     Ok(LoadedSession {
-        session: Session::from_state(ir, state),
+        session: Session::from_replayed(ir, state, labels),
         notes,
         ops,
         start,
