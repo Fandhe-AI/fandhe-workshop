@@ -303,6 +303,10 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                 ),
             ));
         }
+        // 完了の表示は `do` と同じ場所（題の下・「解説」の前）に置き、「次へ」を操作の領域の近くに見せる（#2516）。
+        if t.done {
+            items.push((format!("done:{}", t.uid), done_node()));
+        }
         if let Some((found, doc)) = t.body {
             let mut body = crate::doc_view::render_doc(doc);
             drop_same_title(&mut body, t.title);
@@ -323,10 +327,6 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                     fold(el("div", attrs, body), t.do_text.is_none()),
                 ));
             }
-        }
-        // 「次へ」は「解説」の右に見せるので、その後ろに置く。
-        if t.done {
-            items.push((format!("done:{}", t.uid), done_node()));
         }
     }
     keyed_view_or_notice("section", attrs, &STEP_BODY_FIELD, items)

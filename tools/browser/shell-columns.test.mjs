@@ -8,9 +8,10 @@
 // 「ここまでを保存」が枠の右上に入り、見えている文字と操作が互いに重ならない。幅 960px・1280px と、文字を 200% にした 1280px で見る。
 // 幅 960px 未満（900px・360px・320px と、文字を 200% にした 360px）では、題 → ヒント → 入力と結果のタブ → 端末の枠の順に 1 列に並び、
 // 押す所が 44px 以上で、Tab の順が見た目の上から下への順と同じことを見る。
+// どの幅でも、いまやることの文字が題の 1.5 倍以上の大きさで、題より細くないことを見る（#2516）。
 // 長い行（空白が無く、折り返す位置の無い 300 文字）を、題・選択肢・ログ・左の 7 種のビューの行に足しても、ページとログが横にはみ出さないことも見る。
 // 足すのは表示した後の DOM の文字で、教材のデータからは作らない。文書の本文の pre と表は doc-body-limits の担当。
-// 確かめが承認の Step の確認待ちで、幅 320px・360px の状態の語と「ここまでを保存」が重ならず、幅 320px の題が 1 文字だけ次の行に落ちないことも見る（#2366）。
+// 確かめが承認の Step の確認待ちで、幅 320px・360px の状態の語と「ここまでを保存」が重ならず、幅 320px のいまやることが 1 文字だけ次の行に落ちないことも見る（#2366・#2516）。
 // 限界: 部品の重なりは CH-1 を開いた直後と、承認の確認待ちの状態の語だけ。処理中・完了の画面は見ない。文字の 200% は html の font-size で作る。
 //
 // 入力: 環境変数 FANDHE_WEB_DIR（tools/build-web.sh が出力した配信設定のディレクトリ）と FANDHE_WEB_TEST_DIR（TEST_HOOKS=1。題のある教材を
@@ -127,9 +128,14 @@ for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2], [900, 1], [360, 1]
             .filter((e) => e.getClientRects().length > 0 && e.dataset.testid !== 'keydown-probe')
             .map((e) => ({ name: e.dataset.testid ?? e.tagName, tab: e.tabIndex >= 0, ...e.getBoundingClientRect().toJSON() })),
           scrollWidth: document.documentElement.scrollWidth,
+          size: Object.fromEntries(['step-title', 'step-do'].map((t) => [t, getComputedStyle(document.querySelector(`[data-testid="${t}"]`))])
+            .map(([t, cs]) => [t, { px: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) }])),
         };
       });
       const detail = JSON.stringify(m);
+      // いまやることが主役で、題より大きく、細くない（#2516）。
+      const { 'step-title': t, 'step-do': d } = m.size;
+      assert.ok(d.px >= t.px * 1.5 && d.weight >= t.weight, `いまやることが題より目立つ: ${JSON.stringify(m.size)}`);
       const p = m.parts;
       const hits = Object.entries(p).flatMap(([a, x], i, all) => all.slice(i + 1)
         .filter(([, y]) => Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.5)
@@ -153,13 +159,14 @@ for (const [width, scale] of [[1280, 1], [960, 1], [1280, 2], [900, 1], [360, 1]
   });
 }
 
-test('狭い幅で、確認待ちの語が「ここまでを保存」と重ならず、題が 1 文字だけ次の行に落ちない（#2366）', async () => {
+test('狭い幅で、確認待ちの語が「ここまでを保存」と重ならず、いまやることが 1 文字だけ次の行に落ちない（#2366・#2516）', async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width: 320, height: 800 } });
     await page.goto(`${srv.url}?fixture=ch0-3-chapters&start=s-2-1`);
     await waitMounted(page);
     const lines = await page.evaluate(() => {
-      const text = document.querySelector('[data-testid="step-title"]').firstChild;
+      // 大きな文字で出すのは、いまやること（#2516）。題は小さな見出しで 1 行に収まる。
+      const text = document.querySelector('[data-testid="step-do"] > span:last-child').firstChild;
       const range = document.createRange();
       const tops = [...text.data].map((_, i) => {
         range.setStart(text, i);
@@ -168,7 +175,7 @@ test('狭い幅で、確認待ちの語が「ここまでを保存」と重な�
       });
       return [...new Set(tops)].map((top) => tops.filter((t) => t === top).length);
     });
-    assert.ok(lines.length > 1 && lines.at(-1) > 1, `題の行ごとの文字数: ${lines}`);
+    assert.ok(lines.length > 1 && lines.at(-1) > 1, `いまやることの行ごとの文字数: ${lines}`);
 
     await page.goto(`${srv.url}?fixture=ch0-3-reapprove&start=s-2-6`);
     await waitMounted(page);

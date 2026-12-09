@@ -871,10 +871,11 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 /* 日本語は文節で折り返す（読めないブラウザでは文字で折り返す）。 */
 :is([data-testid="step-text"], [data-testid="part-log"]) { word-break: auto-phrase; }
 
-/* 題といまやること。 */
+/* 題といまやること。題は小さな見出しにし、いまやること（達成の後は「完了」）を左の太い線の印つきの大きな文字で主役にする（#2516）。 */
 [data-testid="step-text"] { max-width: none; margin: 1.25rem 0 0; }
-.sh-step .sh-step-title { margin: 0; font-size: clamp(2.0625rem, 4vw, 3.25rem); line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
-[data-testid="step-do"] { margin: 0.5rem 0 0; color: var(--ink); font-size: 0.9375rem; font-weight: normal; }
+.sh-step .sh-step-title { margin: 0; color: var(--sub); font: bold 0.9375rem/1.5 var(--sans); letter-spacing: 0; }
+[data-testid="step-do"],
+[data-testid="step-done"] > p { margin: 0.5rem 0 0; padding-left: 0.875rem; border-left: 0.3125rem solid var(--accent); color: var(--head); font: 900 clamp(1.625rem, 3.25vw, 2.5rem)/1.25 var(--head-font); letter-spacing: -0.01em; text-wrap: balance; }
 .sh-step .sh-do-label { font-size: 0; }
 [data-testid="step-more"] { margin-top: 1rem; }
 [data-testid="step-more"] > summary { min-height: 2.75rem; line-height: 2.75rem; list-style: none; }
@@ -883,13 +884,10 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 [data-testid="step-body"] { columns: 3 18rem; column-gap: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 [data-testid="step-body"] > * { break-inside: avoid; }
 [data-testid="step-body"] > :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
-/* 達成の後は「完了」を題の大きさで先に見せ、Step の題はその下の一言にする。「次へ」はヒントのあった場所に出す。 */
-[data-testid="step-text"]:has([data-testid="step-done"]) { display: grid; grid-template-columns: 1fr auto; }
-[data-testid="step-text"]:has([data-testid="step-done"]) > :not([data-testid="step-more"]:not([open])) { grid-column: 1 / -1; }
-[data-testid="step-done"] { display: contents; }
-[data-testid="step-done"] > p { order: -1; grid-column: 1 / -1; font: 900 clamp(2.0625rem, 4vw, 3.25rem)/1.2 var(--head-font); letter-spacing: -0.01em; }
-[data-testid="step-text"]:has([data-testid="step-done"]) .sh-step-title { margin-top: 0.5rem; color: var(--ink); font: 0.9375rem/1.65 var(--sans); letter-spacing: 0; }
-[data-testid="next-step"] { grid-column: 2; align-self: end; min-height: 2.75rem; margin-top: 1rem; }
+/* 達成の後は「完了」のすぐ右に「次へ」を並べ、結果と端末の枠のすぐ上に出す。 */
+[data-testid="step-done"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 0.75rem 1.25rem; margin: 0.5rem 0 0; }
+[data-testid="step-done"] > p { margin: 0; }
+[data-testid="next-step"] { min-height: 3rem; padding-inline: 1.5rem; }
 
 .sh-chapter-end:not(:empty) { margin-top: 1.25rem; }
 .sh-chapter-end button { min-height: 2.75rem; padding-inline: 1.25rem; }
@@ -983,7 +981,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   [data-testid="fast-forward-toggle"]::after { top: 0.875rem; }
 }
 
-/* 題の右に場所があれば、ヒントと「次へ」を題の行の右端に置く。 */
+/* 題の右に場所があれば、ヒントを題の行の右端に置く。 */
 @media (min-width: 40em) {
   [data-testid="workshop-root"]:not(:has(> .sh-review > *)) {
     column-gap: 0.875rem;
@@ -1002,13 +1000,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
     }
   }
   [data-testid="step-text"] { margin-top: 2rem; }
-  [data-testid="step-do"] { margin-top: 0.75rem; font-size: 1.0625rem; }
   .sh-step .sh-step-title, [data-testid="step-do"] { padding-right: 8rem; }
-  [data-testid="step-text"]:has([data-testid="step-done"]) { display: flex; flex-direction: column; }
-  [data-testid="step-done"] { display: flex; order: -1; align-items: flex-start; margin: 0; }
-  [data-testid="step-done"] > p { flex: 1; }
-  [data-testid="step-text"]:has([data-testid="step-done"]) .sh-step-title { margin-top: 0.75rem; font-size: 1.0625rem; }
-  [data-testid="next-step"] { align-self: auto; min-height: 3rem; margin: 0; padding-inline: 1.5rem; }
 }
 
 /* 幅 960px 以上では、左に結果、右に端末の枠を並べる。 */
