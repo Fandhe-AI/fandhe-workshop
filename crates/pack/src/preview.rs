@@ -63,6 +63,14 @@ pub const EMBEDDED_WEB: Option<&[Asset]> = Some(&[
 #[cfg(not(feature = "embed-web"))]
 pub const EMBEDDED_WEB: Option<&[Asset]> = None;
 
+/// 同梱の無いビルドで `preview` が誤りの行の次に書く案内（#2561）。ソースからの既定のビルドは同梱を持たないため、
+/// 作成者が次にすること（配布物を使う・同梱つきのビルドを作る）を 1 行で示す。ビルドの前提（wasm-bindgen CLI の版など）は
+/// 長くなるので文書に任せ、ここでは文書の節を指す。
+pub const NOT_BUNDLED_HINT: &str = concat!(
+    "hint: use the distributed fandhe-pack (docs/cli-guide.md 2.1), ",
+    "or build one with `make build-pack-preview` (docs/cli-guide.md 2.3)",
+);
+
 /// 関門の結果。
 #[derive(Debug)]
 pub enum Gate {

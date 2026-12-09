@@ -300,10 +300,12 @@ fn run_preview<O: Write, E: Write>(dir: &Path, out: &mut O, err: &mut E) -> io::
         // 診断 0 件。同梱があるビルドだけが、127.0.0.1 の待ち受けを開いて URL を出し、止められるまで配る。
         Gate::Ready { ir, summary } => {
             let Some(assets) = preview::EMBEDDED_WEB else {
+                // 次にすることを案内する（#2561）。手順の正は docs/cli-guide.md の 2.3 節。
                 writeln!(
                     err,
                     "error: fandhe-pack preview: the engine's web files are not bundled in this build"
                 )?;
+                writeln!(err, "{}", preview::NOT_BUNDLED_HINT)?;
                 return Ok(EXIT_USAGE);
             };
             let listener = match preview_serve::bind_loopback() {
