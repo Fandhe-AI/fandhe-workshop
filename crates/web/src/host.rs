@@ -3375,14 +3375,8 @@ impl EngineHost {
         }
     }
 
-    /// 本文の表示を決める値（現在の uid と案内レベル）。
-    fn step_text_key(
-        &self,
-    ) -> Option<(
-        String,
-        fandhe_workshop_contract::guidance::GuidanceLevel,
-        Option<String>,
-    )> {
+    /// 本文の表示を決める値（現在の uid・案内レベル・達成の知らせ・`answer` の確認待ちか）。
+    fn step_text_key(&self) -> Option<crate::step_body::StepTextKey> {
         self.model
             .session()
             .and_then(crate::step_body::step_text_key)

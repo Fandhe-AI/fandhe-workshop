@@ -262,6 +262,73 @@ fn 本文は解説に畳まれ_do_の無い_step_だけ最初から開く() {
     assert!(open(&v));
 }
 
+/// `answer` の確認待ちの「いまやること」と「解説」（#2513）。
+///
+/// - 判定の範囲: 入力段・確認待ち（受付の直後・誤答の後）・次の Step に入った後の `do` の文字と「解説」の開閉、確認待ちに入るときの dirty
+/// - 範囲外: 問いの文そのもの（形式に欄が無い。#2514）、ブラウザでの見え方（`tools/browser/step-body.test.mjs` の担当）
+#[test]
+fn answer_の確認待ちでは_do_を問いの案内に替えて解説を開く() {
+    use fandhe_workshop_core::input::{Input, Op};
+    use fandhe_workshop_web::step_body::{ANSWER_DO, ANSWER_DO_BODY};
+
+    const READ: &str = "main/st-0-2a";
+    let choose = |h: &mut EngineHost, id: &str| {
+        h.update(HostAction::Engine(Op::Input(Input::Choice(id.into()))));
+    };
+    let do_of = |h: &EngineHost| text_of(only(&h.view(), "step-do").expect("do が出る"));
+    let opened = |h: &EngineHost| {
+        let view = h.view();
+        attr(only(&view, "step-more").expect("解説"), "open").is_some()
+    };
+    let ir_do = |v: &Value, uid: &str| {
+        let n = v["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["uid"] == uid)
+            .unwrap();
+        format!("いまやること{}", n["step"]["do"].as_str().unwrap())
+    };
+
+    let mut v = ir_json();
+    set_node(&mut v, READ, |n| n["body_doc"] = doc("カードは何枚ですか"));
+    set_node(&mut v, "main/st-0-2b", |n| n["body_doc"] = doc("本文"));
+    let mut h = host(load(&v), READ, GuidanceLevel::A);
+    assert_eq!(do_of(&h), ir_do(&v, READ), "入力段は IR の do");
+    assert!(!opened(&h), "入力段の解説は畳む");
+
+    let _ = h.dirty_fields();
+    choose(&mut h, "opt-read-a");
+    assert!(
+        h.dirty_fields().contains(&STEP_BODY_FIELD.name),
+        "確認待ちに入ると描き直す"
+    );
+    assert_eq!(do_of(&h), format!("いまやること{ANSWER_DO_BODY}"));
+    assert!(opened(&h), "確認待ちは解説を開く");
+
+    choose(&mut h, "ans-a-ng");
+    assert_eq!(
+        do_of(&h),
+        format!("いまやること{ANSWER_DO_BODY}"),
+        "誤答の後も確認待ち"
+    );
+
+    choose(&mut h, "ans-a-ok");
+    assert_eq!(
+        do_of(&h),
+        ir_do(&v, "main/st-0-2b"),
+        "次の Step は IR の do"
+    );
+    assert!(!opened(&h));
+
+    // 本文の無い Step では「解説」に触れない文にする。
+    let v = ir_json();
+    let mut h = host(load(&v), READ, GuidanceLevel::A);
+    choose(&mut h, "opt-read-a");
+    assert_eq!(do_of(&h), format!("いまやること{ANSWER_DO}"));
+    assert!(only(&h.view(), "step-more").is_none());
+}
+
 #[test]
 fn 題と_do_の中の記号は文字のまま出る() {
     let mut v = ir_json();
