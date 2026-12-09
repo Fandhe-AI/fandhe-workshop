@@ -7,8 +7,9 @@
 //      枠の通知は、Chrome 以外の UA で開いたときの案内（browser-notice）を 1 件出して測る
 //   どちらも、見えている文字のすべてが AA（通常 4.5:1、大きな文字 3:1）を満たし、組（文字色と合成後の背景色）が PAIRS（色の組の一覧）に載っていること、
 //   画面に `<style>` 要素と `style` 属性が 0 件であることを確かめる
-//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）に押せる印「›」（`::after`）があり、印の色と行の背景の比が
-//      3:1 以上（1.4.11）であること（#2290）。面を持つカードは枠が見えず、ほかの行は 4 辺の枠も実線 1px 以上・外側と内側の背景との比
+//   P3 P2 と同じ通しの各時点で、見えている指せる行（`[data-action="ui"]`）に押せる印（`::after` を clip-path で描いた ↵ の形）があり、
+//      印の色と行の背景の比が 3:1 以上（1.4.11）であること（#2290）。印は生成され（content が none・normal でなく）、幅・高さが
+//      0 より大きいこと。印は文字の「›」ではなく、入力欄の前の記号（`draft-label` の `::after`）とも同じでないこと（#2518）。面を持つカードは枠が見えず、ほかの行は 4 辺の枠も実線 1px 以上・外側と内側の背景との比
 //      3:1 以上であること。文字ではないので PAIRS には載せない
 //   C1 計算器の自己確認。既知の色の組（4.5:1・3:1 の境目、半透明の背景の合成、大きな文字の線引き）を計算し、期待の比と合否になる
 // 計算: 背景は要素から html までの `background-color` を、白の上へ順に重ねる（body が不透明の地を持つため、下の色は結果に出ない）。文字色の alpha も合成する。
@@ -290,6 +291,7 @@ function measureRows() {
     return chain.reduce((bg, a) => over(parse(getComputedStyle(a).backgroundColor) ?? { r: 0, g: 0, b: 0, a: 0 }, bg), { r: 255, g: 255, b: 255, a: 1 });
   };
   const out = [];
+  const label = document.querySelector('[data-testid="draft-label"]');
   for (const el of document.querySelectorAll('[data-action="ui"]')) {
     if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const cs = getComputedStyle(el);
@@ -303,19 +305,22 @@ function measureRows() {
       return { side, width, style, shown: c?.a !== 0, outer: line ? ratio(line, outer) : 0, inner: line ? ratio(line, inner) : 0 };
     });
     const after = getComputedStyle(el, '::after');
-    const ink = parse(after.color);
+    const ink = parse(after.backgroundColor);
     out.push({
       row: el.getAttribute('data-row'),
       card: el.getAttribute('data-kind') === 'card',
       sides,
       mark: after.content,
+      shape: after.clipPath,
+      size: [parseFloat(after.width) || 0, parseFloat(after.height) || 0],
+      prompt: label ? getComputedStyle(label, '::after').content : null,
       markRatio: ink ? ratio(over(ink, inner), inner) : 0,
     });
   }
   return out;
 }
 
-test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、背景との比 3:1 以上の押せる印を持つ（#2290）', { timeout: 300000 }, async () => {
+test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行が、背景との比 3:1 以上の、入力欄の記号と違う押せる印を持つ（#2290・#2518）', { timeout: 300000 }, async () => {
   const rows = [];
   await withPage({ query: '?fixture=ch0-3-chapters' }, async (page) => {
     const L = ledger();
@@ -328,12 +333,17 @@ test('P3 製品の画面で CH-0〜CH-3 の 20 Step の各時点の指せる行�
   assert.ok(rows.length > 0, '指せる行が 1 つ以上現れる（空振りの防止）');
   assert.ok(rows.some((r) => r.card) && rows.some((r) => !r.card), 'カードとほかの行の両方が現れる（空振りの防止）');
   const fails = [];
-  for (const { at, row, card, sides, mark, markRatio } of rows) {
+  assert.ok(rows.some((r) => r.prompt !== null), '入力欄の記号が 1 つ以上の時点で現れる（空振りの防止）');
+  for (const { at, row, card, sides, mark, shape, size, prompt, markRatio } of rows) {
     for (const s of sides) {
       if (card) { if (s.shown) fails.push(`${at} ${row} ${s.side}: card border is visible`); }
       else if (s.style !== 'solid' || s.width < 1 || s.outer < 3 || s.inner < 3) fails.push(`${at} ${row} ${s.side}: ${s.style} ${s.width}px outer=${s.outer} inner=${s.inner}`);
     }
-    if (!mark.includes('›') || markRatio < 3) fails.push(`${at} ${row}: mark ${mark} ratio=${markRatio}`);
+    // content が none・normal だと疑似要素が生成されず、clip-path と塗りの計算値だけが残る。寸法 0 も描かれない。
+    if (mark === 'none' || mark === 'normal' || mark.includes('›') || !shape.startsWith('polygon(') || !(size[0] > 0 && size[1] > 0) || markRatio < 3) {
+      fails.push(`${at} ${row}: mark ${mark} ${shape} ${size.join('x')} ratio=${markRatio}`);
+    }
+    if (prompt !== null && (prompt === mark || !prompt.includes('›'))) fails.push(`${at} ${row}: prompt ${prompt} vs mark ${mark}`);
   }
   const min = Math.min(...rows.map((r) => r.markRatio), ...rows.filter((r) => !r.card).flatMap((r) => r.sides.flatMap((s) => [s.outer, s.inner])));
   console.log(`# diagnostic: 指せる行 ${rows.length} 件（時点ごとの延べ）・印と枠の比の最小 ${min}`);
