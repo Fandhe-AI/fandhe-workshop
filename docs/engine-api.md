@@ -240,3 +240,6 @@
 - 2026-12-03: エンジンが読める語彙の上限 `history_open::VOCAB_MAX` を 1.9 から 1.10 に上げ、
   IR の `PackInfo` に任意の欄 `round_starts`・`lo_titles`（空は書き出さない）を足した（#1102・REVIEW-11）。
   core の型・署名・直列化・世代の表は変わらず、core は欄を読まないため、文書の版・`CONTRACT_VERSION` は据え置いた。語彙 1.10 の履歴は開き、1.11 の履歴は `vocab_newer` で開かない
+- 2026-12-09: エンジンが読める語彙の上限 `history_open::VOCAB_MAX` を 1.10 から 1.11 に上げ、contract の `AnswerSpec` に任意の欄
+  `question`（確かめの問いの文）を足した（`CONFIRM_SPEC_CONTRACT_VERSION` は 4。#2514・PACK-54・D-150）。IR の `confirm` は未型付けの値のままで、
+  core の型・署名・直列化・世代の表は変わらないため、文書の版・`CONTRACT_VERSION` は据え置いた。語彙 1.11 の履歴は開き、1.12 の履歴は `vocab_newer` で開かない

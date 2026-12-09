@@ -1,0 +1,8 @@
+id: D150P-2
+package: fandhe-workshop-pack
+test: confirm_question
+target: crates/pack/src/vocab_check.rs
+find:     (QUESTION, uses_answer_question),
+replace:     // (QUESTION) の検査を外した
+expect-fail: question_below_vocab_1_11_is_mismatch
+note: `pack.vocab` が 1.11 未満でも `confirm.question` を通す（語彙の軸で履歴の理由を特定できない）
