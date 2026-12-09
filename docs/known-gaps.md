@@ -453,7 +453,8 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 - R-21 の数は、開始点の切り替え（`Control::Begin`）の拒否を数えない（文面の ID だけで次の行動を持たないため）。R-22・R-21 の行は TASK-405 1/2 で足した
 
-第 3 教材（`task-breakdown`）には、これに当たる照合が無い。状態の遷移の正しさは文面との突き合わせが人手になる（`set_attr` の値は `test` が見ない）。
+第 3 教材（`task-breakdown`）には、これに当たる照合が無い。状態の遷移の正しさは文面との突き合わせが人手になる。
+入力の後の行の有無と属性の値は、模範解答の入力に `world:` を書けば `test` が確かめる（#2562。`docs/schema-format-b.md` の 8 節）。
 
 第 2 教材は、代わりに `tests/row-asserts.json` と `scripts/check-second-pack.sh` で行の変化を照合している（`docs/testing.md` 5.442）。
 

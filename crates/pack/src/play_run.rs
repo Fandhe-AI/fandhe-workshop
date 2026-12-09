@@ -40,8 +40,9 @@ use fandhe_workshop_contract::confirm_spec::{achievement, Achievement, ConfirmKi
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::{Judgment, RejectCategory};
 use fandhe_workshop_contract::profile::read_profile;
-use fandhe_workshop_core::addr::{StepUid, TickAddr};
+use fandhe_workshop_core::addr::{Root, StepUid, TickAddr};
 use fandhe_workshop_core::chapter_end::chapter_end_in;
+use fandhe_workshop_core::condition::eval_condition;
 use fandhe_workshop_core::effect::NoConditions;
 use fandhe_workshop_core::event::{ControlKind, Event, RefuseReason};
 use fandhe_workshop_core::history_replay::submit_input;
@@ -55,7 +56,7 @@ use crate::diag::{DiagCode, Diagnostic};
 use crate::play_expect::ResultExpect;
 use crate::play_script::{
     self, ApprovalWord, End, ErrorInput, Expect, PlayOp, Playthrough, Script, ScriptStep,
-    Unsupported,
+    Unsupported, WorldCheckKind,
 };
 use crate::source::{self, LoadedPack};
 use crate::validate;
@@ -148,6 +149,17 @@ pub enum Failure {
         expected: String,
         /// 観測した結果。
         observed: Observed,
+    },
+    /// 入力の結果は期待どおりだったが、その後の世界状態の確かめ（`world:`）が外れた。経路・値は持たない。
+    World {
+        /// 何番目の segment か（1 始まり。誤入力の `pre` は 0）。
+        segment: usize,
+        /// 何番目の入力か（1 始まり）。
+        step: usize,
+        /// 外れた確かめの種類。
+        kind: WorldCheckKind,
+        /// 種類の列の中の位置（1 始まり）。
+        nth: usize,
     },
     /// 終わりの条件を満たさなかった。実体 ID は持たず、条件の種類だけを持つ。
     EndNotReached {
@@ -244,6 +256,27 @@ impl CaseResult {
                     (s, n) => Some(format!("区間 {s} の入力 {n}")),
                 };
                 Some((expected.clone(), observed.word(), note))
+            }
+            Failure::World {
+                segment,
+                step,
+                kind,
+                nth,
+            } => {
+                let (e, o, key) = match kind {
+                    WorldCheckKind::Has => ("world_has", "world_lacks", "has"),
+                    WorldCheckKind::Lacks => ("world_lacks", "world_has", "lacks"),
+                    WorldCheckKind::Attr => ("world_attr", "world_attr_differs", "attrs"),
+                };
+                let at = match *segment {
+                    0 => format!("事前の入力 {step}"),
+                    s => format!("区間 {s} の入力 {step}"),
+                };
+                Some((
+                    e.to_string(),
+                    o.to_string(),
+                    Some(format!("{at}・{key} の {nth} 件目")),
+                ))
             }
             Failure::EndNotReached { complete } => {
                 let (e, o) = if *complete {
@@ -717,6 +750,21 @@ fn run_steps(
                     Expect::Result(r) => expect_word(&r),
                 },
                 observed,
+            });
+        }
+        // 世界状態の経路は根を持たないので、`world_has`・`world_attr` の評価は根に依らない。
+        let run = &session.state().run;
+        let root = Root(String::new());
+        if let Some(c) = s
+            .world
+            .iter()
+            .find(|c| eval_condition(&c.cond, run, &root, None, &ir.instances) != Some(true))
+        {
+            return Err(Failure::World {
+                segment,
+                step: n + 1,
+                kind: c.kind,
+                nth: c.nth,
             });
         }
     }
