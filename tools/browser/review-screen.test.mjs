@@ -150,7 +150,7 @@ const controls = (page) => page.evaluate(() => [...document.querySelectorAll('a,
 // `n` 番目の Step の「左の変化」の一覧。見出しと、行ごとの「経路 状態」。
 const leftChanges = (page, n) => page.locator(STEP).nth(n).locator('dd:has(> div > ul)').evaluateAll((els) => els.map((el) => [
   el.querySelector('small').textContent,
-  ...[...el.querySelectorAll('li[data-path]')].map((li) => `${li.dataset.path} ${li.querySelector('[data-scope="marker"]').textContent.replace(/^\W+/, '')}`),
+  ...[...el.querySelectorAll('li[data-path]')].map((li) => `${li.dataset.path} ${li.querySelector('[data-scope="marker"]').textContent.replace(/^[^\p{L}\p{N}]+/u, '')}`),
 ]));
 
 // 上部と章の終わりの両方の入口から復習を開き、`sent` が書いたとおりの文字で出ることと、増える操作・実行・通信が無いことを確かめる。
@@ -162,7 +162,7 @@ async function assertReview(page, rec, eg, sent, label) {
     await page.locator(STEP).first().waitFor();
     const lines = await page.$$eval(`${STEP} dd`, (els) => els.map((el) => (el.childElementCount === 0 ? el.textContent : null)));
     assert.deepEqual(sent.map((c) => c.id).filter((_, i) => !lines.includes(sent[i].text)), [], `${at}: 文字のまま出ない件`);
-    assert.deepEqual(await leftChanges(page, 1), [['前', 'cards/help-1 shown'], ['後', 'cards/help-1 done', 'cards/help-2 shown']], `${at}: 前と後`);
+    assert.deepEqual(await leftChanges(page, 1), [['前', 'cards/help-1 オープン'], ['後', 'cards/help-1 done', 'cards/help-2 オープン']], `${at}: 前と後`);
     const marks = page.locator(STEP).nth(2).locator('li[data-path="cards/help-1"] > [data-testid="mark-text"]');
     assert.deepEqual(await marks.evaluateAll((els) => els.map((el) => [el.textContent, el.checkVisibility()])), [['', false], ['【変更】', true]], `${at}: 前の行に印の分の空きが無い`);
     assert.deepEqual((await controls(page)).filter((c) => !before.includes(c)), ['button 教材に戻る'], `${at}: 増えた操作`);
@@ -493,7 +493,7 @@ const PAIRS = [
     ['main/st-2-2', '表示名で選ぶ', ['確認しました', 'readme が増えた'], 'flower']],
   [['main/st-0-2b', '2 つ目の確認', ['読みました', 'どちらも同じ場所'], 'flower'],
     ['main/st-2-3', '計画を承認する', ['はい', 'docs/plan'], 'flower']],
-  [['main/st-1-1', '/help を送る', ['/hepl', '/help', 'cards/help-1'], 'flower'],
+  [['main/st-1-1', '/help を送る', ['/hepl', '/help', 'コマンドの一覧'], 'flower'],
     ['main/st-2-1', '名前つきのコマンド', ['/new-idea ideas', 'docs/readme'], 'flower']],
   [['main/st-1-6', '選択肢を選ぶ', ['正しい選択肢', '選んだ内容が左に出た'], 'flower'],
     ['main/st-2-7', '左の行を指す', ['tasks/t-2', 'tasks/t-1', 't-2 が対象', 't-1 が対象'], 'circle']],

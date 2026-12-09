@@ -34,8 +34,24 @@ export function putPaths(ir) {
   return out;
 }
 
+// 全 `put.attrs` から `title` を外す（その場で書き換える。clone の上で呼ぶ）。題があるとカードのラベルと受付の行が
+// 経路でなくなり、judgeRows・judgeReceived の「文字＝経路」で判定できないため。
+export function dropTitles(ir) {
+  const walk = (v) => {
+    if (Array.isArray(v)) {
+      v.forEach(walk);
+    } else if (v && typeof v === 'object') {
+      if (v.put?.attrs && typeof v.put.attrs === 'object') delete v.put.attrs.title;
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(ir);
+  return ir;
+}
+
 // 全 `put.attrs` の値と全 `set_attr.value` を P にする（その場で書き換える。clone の上で呼ぶ）。数を返す。
 function setAttrValues(ir, P) {
+  dropTitles(ir);
   const counts = { attrs: 0, setAttr: 0 };
   const walk = (v) => {
     if (Array.isArray(v)) {

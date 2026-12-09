@@ -450,7 +450,7 @@ const OBSERVE = () => {
       if (hits(r, ROW_SEL)) {
         const parts = [r.oldValue ?? '', ...nodes(r).map((n) => (n.nodeType === 1 ? n.outerHTML : (n.textContent ?? ''))), r.target.textContent ?? ''];
         if (r.type === 'attributes') parts.push(r.target.getAttribute(r.attributeName) ?? '');
-        if (parts.some((x) => x.includes('building'))) o.mid += 1;
+        if (parts.some((x) => x.includes('下書き'))) o.mid += 1;
         o.left.push(cur);
       }
       if (hits(r, LIVE_SEL)) o.live += 1;
@@ -544,7 +544,7 @@ test('C1・C2: reduce は入でも通常の進み方で段階の表示 0 件・�
   const on = await runSt15('reduce', true);
   for (const [r, at, want] of [[off, 'C1', 'off'], [on, 'C2', 'on']]) {
     assert.equal(r.o.stage, 0, `${at}: 段階の行・progress が足された`);
-    assert.equal(r.o.mid, 0, `${at}: 左に途中の値 building が出た`);
+    assert.equal(r.o.mid, 0, `${at}: 左に途中の値 下書き が出た`);
     assert.deepEqual(r.o.left, ['idle'], `${at}: 左の描画は処理中でなくなった時点の 1 回`);
     assertNormalPace(r, at);
     assertReducedShown(r.o, want === 'on', at);
