@@ -182,7 +182,7 @@ pub fn item_rows(
         let after = read_cell(path, world.get(path));
         let (before, after) = match mark {
             Some(ChangeMark::Add) => (None, Some(after)),
-            // 無くなった行の中身。受講中の画面では世界状態から消えているため経路だけになる（復習は前の要素を渡す）。
+            // 無くなった行の中身。左の成果物・復習とも、消した経路に前の要素を足した世界状態を渡す。
             Some(ChangeMark::Remove) => (Some(after), None),
             Some(ChangeMark::Change) => {
                 // 前の値は世界状態から取り出せないため、後と必ず違う値にして `Change` を導く。
