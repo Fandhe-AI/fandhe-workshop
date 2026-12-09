@@ -18,7 +18,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{copy_dir, testdata, Tmp, WORKSHOP};
+use common::{copy_dir, testdata, without_chapter_titles, Tmp, WORKSHOP};
 use fandhe_workshop_contract::ir::{to_canonical_json, Ir};
 use fandhe_workshop_core::ir_load::{load_ir, IrLoadError};
 use fandhe_workshop_pack::compile::compile_dir;
@@ -153,7 +153,7 @@ fn ext9_premise_frozen_set_does_not_use_new_items() {
 fn ext9_golden_packs_are_byte_identical_across_ep13() {
     for (name, dir) in golden_packs() {
         let got = compile_dir(&dir).unwrap_or_else(|_| panic!("{name} must compile"));
-        assert_identical(name, &got, &frozen_golden(name));
+        assert_identical(name, &without_chapter_titles(&got), &frozen_golden(name));
     }
 }
 
@@ -161,7 +161,11 @@ fn ext9_golden_packs_are_byte_identical_across_ep13() {
 fn ext9_other_packs_are_byte_identical_across_ep13() {
     for (name, dir) in other_packs() {
         let got = compile_dir(&dir).unwrap_or_else(|_| panic!("{name} must compile"));
-        assert_identical(name, &got, &frozen("ir_before_ep13", name));
+        assert_identical(
+            name,
+            &without_chapter_titles(&got),
+            &frozen("ir_before_ep13", name),
+        );
     }
 }
 
@@ -174,7 +178,7 @@ fn ext9_pack_without_trees_stays_v1_and_identical_across_ep13() {
     assert!(to_canonical_json(&ir).expect("serialize") == got);
     assert_identical(
         "no-tree-pack",
-        &got,
+        &without_chapter_titles(&got),
         &frozen("ir_before_ep13", "no-tree-pack-choice"),
     );
 }

@@ -256,6 +256,13 @@ pub fn compile(pack: &LoadedPack) -> Result<Ir, Vec<Diagnostic>> {
         caller: None,
     }];
     instances.extend(child_instances);
+    // 題が空白だけの章は載せない（画面は ID を出す）。
+    let chapter_titles = pack
+        .scopes
+        .iter()
+        .filter(|s| s.kind == ScopeKind::Chapter && !s.src.title.trim().is_empty())
+        .map(|s| (s.src.id.clone(), s.src.title.clone()))
+        .collect();
     let mut ir = Ir {
         format_version: w.pack.ir_format,
         pack: w.pack.clone(),
@@ -271,6 +278,7 @@ pub fn compile(pack: &LoadedPack) -> Result<Ir, Vec<Diagnostic>> {
         nodes,
         starts,
         fixture_docs,
+        chapter_titles,
     };
     // 出力の版は、使った項目に足りる最小の版にする。2 つの版は常に同じ値である。
     let format = ir.required_ir_format();

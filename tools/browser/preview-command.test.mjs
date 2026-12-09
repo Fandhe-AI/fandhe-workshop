@@ -35,7 +35,7 @@ import {
 } from './harness.mjs';
 import { ledger, mouseDriver, journey, install } from './ch0-3-journey.mjs';
 import {
-  STEPS, FIRST_STEPS, CHAPTER_ENDS, ORDER, domObserver03, inspectFirstStep,
+  STEPS, FIRST_STEPS, CHAPTER_ENDS, ORDER, domObserver03, inspectFirstStep, chapterNameOf,
 } from './author-preview.mjs';
 import {
   copyPack, rewriteSentence, sentenceOf, startPreview, runPreviewToExit,
@@ -145,7 +145,7 @@ test('B: preview の URL を開き、DOM だけの観察で 20 Step を最後ま
         .map((li) => ({ step: li.dataset.step, achieved: li.dataset.achieved, skipped: li.dataset.skipped })));
       L.check(scene, '復習の行で 20 Step がすべて達成', review.length === STEPS.length && ORDER.every((u) => review.some((r) => r.step === u && r.achieved === 'true')));
       L.check(scene, '復習の行で省略が 0 件', review.every((r) => r.skipped === 'false'));
-      L.check(scene, '最後の位置の表示が ch-3', ((await page.textContent(POSITION)) ?? '').includes('ch-3'));
+      L.check(scene, '最後の位置の表示が ch-3 の名前', ((await page.textContent(POSITION)) ?? '').startsWith(`${chapterNameOf(JSON.parse(want), 'ch-3')}\u3000`));
       const ir = rec.requests.filter((r) => new URL(r.url).pathname.endsWith('/ir/main.json'));
       L.check(scene, 'ir/main.json が 200 で 1 回取得', ir.length === 1 && ir[0].status === 200);
       const marks = await page.evaluate(() => window.__run);

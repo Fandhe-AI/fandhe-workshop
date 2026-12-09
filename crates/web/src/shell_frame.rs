@@ -298,7 +298,7 @@ pub const REVIEW_OPEN_LABEL: &str = "復習";
 /// 復習画面から戻るボタンの文言。
 pub const REVIEW_CLOSE_LABEL: &str = "教材に戻る";
 
-/// 位置の文字。章の ID と「Step M / K」を全角空白 1 つで区切る（D-72 の例 `CH-1　Step 3 / 6`）。Step の ID は出さない。
+/// 位置の文字。章の名前（上部は章の題。D-151）と「Step M / K」を全角空白 1 つで区切る（D-72 の例 `CH-1　Step 3 / 6`）。Step の ID は出さない。
 pub fn position_label(chapter: &str, p: StepPosition) -> String {
     format!("{chapter}\u{3000}Step {} / {}", p.m(), p.k())
 }

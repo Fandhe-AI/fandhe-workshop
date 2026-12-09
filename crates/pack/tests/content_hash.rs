@@ -29,7 +29,10 @@ fn compiled_ir_hash_matches_golden_and_fixed_expectation() {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data/ir_before_ep13/fixture-pack-choice.ir.json");
     let from_golden: Ir = serde_json::from_slice(&std::fs::read(golden).unwrap()).unwrap();
-    let h = content_hash(&compiled(&fixture_pack())).unwrap();
+    // 章の題（D-151）は凍結物の後に足した欄のため除く。
+    let mut ir = compiled(&fixture_pack());
+    ir.chapter_titles.clear();
+    let h = content_hash(&ir).unwrap();
     assert_eq!(h, content_hash(&from_golden).unwrap());
     assert_eq!(h.as_str(), FIXTURE_PACK_HASH);
 }

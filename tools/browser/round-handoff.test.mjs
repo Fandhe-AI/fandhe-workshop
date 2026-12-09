@@ -39,6 +39,7 @@ import {
   NEXT, NEXT_STEP, RAW, T, rowSel, ledger, mouseDriver, install, engine, waitCount,
 } from './ch0-3-journey.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
+import { chapterNameOf } from './author-preview.mjs';
 
 const BASE = '/fandhe-round-handoff/';
 const POSITION = '[data-testid="shell-position"]';
@@ -97,7 +98,16 @@ const isSection = (s) => s.op?.input?.ui?.path?.includes('#') === true;
 const firstSection = () => plan.findIndex(isSection);
 const createTreeAt = () => plan.findIndex((s) => s.op?.input?.command?.startsWith('/create-issue-tree'));
 
-const chapterOf = async (page) => ((await page.locator(POSITION).textContent()) ?? '').trim().split(/\s+/)[0];
+// 上部の位置の章の名前（D-151。題が無ければ ID）を、IR の章の ID に読み戻す。読み戻せないときは空文字。
+const chapterOf = async (page) => {
+  const name = /^(.*)\u3000Step \d+ \/ \d+$/s.exec(((await page.locator(POSITION).textContent()) ?? '').trim())?.[1];
+  const parsed = JSON.parse(ir);
+  return [...new Set(parsed.nodes.map((n) => n.unit))].find((u) => chapterNameOf(parsed, u) === name) ?? '';
+};
+// 章 ID の位置の表示が出るまで待つ（文字は章の名前で始まる）。
+const waitChapter = (page, unit) => page.waitForFunction(
+  ([p, name]) => document.querySelector(p)?.textContent?.trim().startsWith(`${name}\u3000`), [POSITION, chapterNameOf(JSON.parse(ir), unit)], { timeout: T },
+);
 const positionTextOf = async (page) => ((await page.locator(POSITION).textContent()) ?? '').trim();
 
 async function exportByUi(page) {
@@ -239,7 +249,7 @@ for (const csp of [true, false]) {
         // 押す（確認なし。仮置き）。
         await d.nextChapter();
         await waitCount(page, NEXT, 0);
-        await page.waitForFunction((p) => document.querySelector(p)?.textContent?.trim().startsWith('ch-round2'), POSITION, { timeout: T });
+        await waitChapter(page, 'ch-round2');
         L.check(scene, '押した後に次の章へ進むが 0 個', (await page.locator(NEXT).count()) === 0);
         L.check(scene, '位置の章が ch-round2 に変わる', (await chapterOf(page)) === 'ch-round2');
         L.check(scene, '位置の表示が変わった', (await positionTextOf(page)) !== posBefore);
@@ -375,7 +385,7 @@ test('C: DOM の目印が stateJson と一致し、2 周目の根が open で 1 
 
     await d.nextChapter();
     await waitCount(page, NEXT, 0);
-    await page.waitForFunction((p) => document.querySelector(p)?.textContent?.trim().startsWith('ch-round2'), POSITION, { timeout: T });
+    await waitChapter(page, 'ch-round2');
     e = await stateOf();
     L.check(scene, '押した後: stateJson の現在の Step が 2 周目の根', expect.r2_roots.some((r) => e.current.startsWith(`${r}/`)));
     L.check(scene, '押した後: DOM の章が ch-round2', (await chapterOf(page)) === 'ch-round2');

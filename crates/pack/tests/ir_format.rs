@@ -12,13 +12,14 @@
 //! D-51・PACK-27 で決まった変換の内容の変更で、欄の追加ではないため `ir_format` は上げていない。再生成の手順は、`cargo build --locked -p fandhe-workshop-pack` の後に、
 //! `target/debug/fandhe-pack compile <パックのディレクトリ>` の標準出力を golden のファイルに保存する。
 //! 一時ディレクトリは `CARGO_TARGET_TMPDIR` の下に作る。
+//! 章の題（`chapter_titles`。D-151）は golden の後に足した `ir_format` を上げない欄のため、比べる前に除く。
 
 mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{minimal, testdata, Tmp, WORKSHOP};
+use common::{minimal, testdata, without_chapter_titles, Tmp, WORKSHOP};
 use fandhe_workshop_contract::ir::{to_canonical_json, Ir};
 use fandhe_workshop_pack::compile::compile_dir;
 
@@ -69,7 +70,9 @@ fn first_diff(a: &[u8], b: &[u8]) -> usize {
 #[test]
 fn ir2_golden_bytes_match() {
     for (name, dir) in packs() {
-        let got = compile_dir(&dir).unwrap_or_else(|_| panic!("{name} must compile"));
+        let got = without_chapter_titles(
+            &compile_dir(&dir).unwrap_or_else(|_| panic!("{name} must compile")),
+        );
         let want = golden(name);
         assert!(
             got == want,
@@ -91,6 +94,7 @@ fn ir2_without_trees_matches_frozen_v1_golden() {
         ir.format_version = 1;
         ir.pack.ir_format = 1;
         ir.fixture_docs.clear();
+        ir.chapter_titles.clear();
         for n in &mut ir.nodes {
             n.body_doc = None;
             n.body_levels_doc.clear();
