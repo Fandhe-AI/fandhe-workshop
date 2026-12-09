@@ -9,6 +9,7 @@
 // - ML4: 検出器の負の対照（データ）。appdemo:login-contrast では (a)・(b) とも文言が 1 件以上。(b) は passwordFields() も 1。(a) の欄は本物の input でないので 0 のまま（観察）
 // - ML5: 検出器の負の対照（DOM）。(b) の一覧に type=password を 1 件足すと 1 件になり、外すと 0 に戻る
 // - ML6: 外部へのリクエスト・ページのエラー・ダイアログがどれも 0 件
+// - ML7: 指せる行の中の欄（input・label）とボタンの上を押しても、その行を指せる。欄は読み取り専用の type=text のまま（#2559）
 // 限界: 「進む」は代役の部品では指した行の記録までで、phase は試験が切り替える。製品での受付は 5.283 に頼る。
 // 入力: 環境変数 FANDHE_WEB_TEST_DIR（TEST_HOOKS=1 の tools/build-web.sh の出力）。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
@@ -198,5 +199,36 @@ test('ML5: 一覧に type=password を足すと検出され、外すと 0 件に
     assert.equal((await listCounts(page)).pw, 1);
     await page.evaluate(() => document.getElementById('ml5-injected').remove());
     await zero(page, '注入を外した後');
+  });
+});
+
+// ML7: glue は押した要素から data-action の持ち主（li）までに input・label・button があると押下を捨てる。
+// 模擬ログインの欄（login/who）は表示だけなので、欄とボタンの行も指せる見本のデータ（appdemo:sample）を使う。
+// 押下は座標で行う。中身を押下の対象から外すと、locator.click は「他の要素が受ける」で待つため。
+test('ML7: 指せる行は、欄・ラベル・ボタンの上を押しても指せる', async () => {
+  await withFixturePage(async (page, rec) => {
+    await setup(page, 'b', 'appdemo:sample');
+    await dispatch(page, 'fixture_phase', 'before');
+    for (const [row, part] of [['a-field', 'input'], ['a-field', 'label'], ['a-add', 'button']]) {
+      const p = await page.evaluate(([sel, key, tag]) => {
+        const li = [...document.querySelectorAll(`${sel} > li`)].find((x) => x.getAttribute('data-key') === `k${key}`);
+        const el = li?.hasAttribute('data-action') ? li.querySelector(tag) : null;
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, [LIST, row, part]);
+      assert.ok(p, `${row} ${part}`);
+      const s0 = await fixtureState(page);
+      await page.mouse.click(p.x, p.y);
+      const s1 = await fixtureState(page);
+      assert.deepEqual(s1.pointed, { view: 'fixture-app_demo', row }, `${row} ${part}`);
+      assert.equal(s1.point_count, s0.point_count + 1, `${row} ${part}`);
+    }
+    const c = await listCounts(page);
+    assert.deepEqual(c.inputs, [{ type: 'text', ro: true }], '欄は読み取り専用の type=text のまま');
+    assert.equal(await page.evaluate(passwordFields), 0);
+    const counts = await collectSafety(page, rec);
+    assert.deepEqual(nonZero(counts), [], JSON.stringify({ counts, rec }));
   });
 });
