@@ -17,7 +17,7 @@
 //! 到達性（`E-UNREACHABLE`）・行き止まり（`E-DEAD-END`）は `reach` が受け持つ（TASK-55 1/2）。
 //! モジュール呼び出しの巡回（`E-MODULE-CYCLE`）と、引数の置換後に判明する確認の欠落（`E-NO-CONFIRM`）は、
 //! 宛先も `confirm` の中身も置換後でないと決まらないため、`compile` と同じ `expand::Expander` を走らせて
-//! その 2 コードと、展開の打ち切り（`E-LIMIT`）だけを採る（TASK-55 2/2）。展開由来の他の診断（`E-REF-MODULE`・`E-DUP-ID`・`E-PARSE` など）は、
+//! その 2 コードと、展開の打ち切り（`E-LIMIT`）と、効果の列の誤り（`effect_check::is_effect_message`）を採る（TASK-55 2/2）。展開由来の他の診断（`E-REF-MODULE`・`E-DUP-ID`・`E-PARSE` など）は、
 //! 既存の検査と文面の違う二重報告になるか本タスクの範囲外のため採らない。呼ばれないモジュールは展開されず、
 //! その中の巡回は `compile` と同じく報告しない。`E-PROFILE-*` は TASK-46、網羅は TASK-56 の持ち分である。
 //!
@@ -145,6 +145,16 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
     for scope in pack.scopes.iter().filter(|s| s.kind == ScopeKind::Chapter) {
         for st in &scope.src.starts {
             if start_ids.insert(st.id.clone()) {
+                // 章の開始点の効果は `compile` が展開の外で検査する（`compile.rs`）。同じ関数で見る。
+                for (code, msg) in crate::effect_check::check_effects(
+                    &st.effects,
+                    "effects",
+                    &pack.workshop.fixtures,
+                    false,
+                ) {
+                    ex.diags
+                        .push(diag(&scope.file, &format!("start:{}", st.id), code, msg));
+                }
                 let mut s = st.clone();
                 s.node = format!("main/{}", st.node);
                 starts.push(s);
@@ -185,7 +195,11 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
                     | DiagCode::LeftTargetRow
                     | DiagCode::RefElement
                     | DiagCode::GuidanceLeak
-            ) || (d.code() == DiagCode::Structure
+            )
+                // 効果の列の形・語の誤り（#2552）。捨てると `compile`・`test` で初めて止まる教材を通す。
+                || (d.code() != DiagCode::RefFixture
+                    && crate::effect_check::is_effect_message(d.message()))
+                || (d.code() == DiagCode::Structure
                 && (d.message() == ANSWER_LABEL_REQUIRED
                     || crate::guidance::is_do_levels_expanded_message(d.message())
                     // 宣言した型・範囲に合わない引数（PACK-51）。捨てると `compile` で止まる教材を通す。

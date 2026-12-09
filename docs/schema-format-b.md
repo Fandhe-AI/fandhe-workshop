@@ -2,8 +2,8 @@
 
 教材パックの構造定義（`workshop.yaml`・`chapter.yaml`・`module.yaml`・`tests/playthrough.yaml`）に、どの欄を、どの型で、必須か省略できるかを書いた文書です。教材の作成者が、エンジンのソースを読まずに形式 B の教材パックを書けるようにするために置いています（AUTHOR-12）。
 
-- 文書の版: 3
-- 確認した日: 2026-11-03（版 3 の変更は `views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
+- 文書の版: 4
+- 確認した日: 2026-12-10（版 4 の変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
 - 仕様は private のため、本文を転記せず ID（PACK-2〜PACK-5・PACK-25・AUTHOR-12・AUTHOR-13・AUTHOR-15・D-64）で参照します
 
 ## 1. 位置づけと読む順
@@ -181,10 +181,8 @@
 | 欄 | 検査される範囲 |
 |---|---|
 | `input`・`confirm`・`processing[]` | 未知の欄・未知の `kind`・型の違いは `E-PARSE`、意味の制約の違反は `E-STRUCTURE`、参照先の不在は `E-REF-*` です。`processing[].effects` は状態変化の語彙検査（`effect_check.rs`）を通ります |
-| `rules[]` | 読み込みの段階では型を付けず、そのまま保持します。展開（`expand.rs`）が検査するのは `when` の条件だけです。`on`・`outcome` の欄の書き違いは、読み込みでは検出されない場合があります |
-| `rules[].outcome.effects` | `effect_check.rs` の語彙検査に渡りません。不正な欄（例: 未知の欄）がコンパイルを通過し、実行時の警告（`Event::Warning`）になる場合があります（H-3。`docs/known-gaps.md`） |
-
-`rules[]` の `outcome.effects` を書いたら、教材テストの模範解答と誤入力で、実際の動きを確かめてください。
+| `rules[]` | 読み込みの段階では型を付けず、そのまま保持します。展開（`expand.rs`）が検査するのは `when` の条件と `outcome.effects` だけです。`on`・`outcome` のほかの欄の書き違いは、読み込みでは検出されない場合があります |
+| `rules[].outcome.effects` | `on_enter`・`on_achieved`・`starts[].effects` と同じく、`effect_check.rs` の語彙検査を通ります。列でない値・未知の欄・型の違い（例: `remove: { path: … }`）は、`validate`・`compile` とも `E-PARSE` です |
 
 ## 7. 条件と状態変化
 
