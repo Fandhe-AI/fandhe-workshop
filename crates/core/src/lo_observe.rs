@@ -46,7 +46,7 @@ use crate::history_replay::{replay_with, ReplayError};
 use crate::input::{Decision, Input, Op};
 use crate::instance::status_of;
 use crate::ops_record::SessionOp;
-use crate::session::SessionState;
+use crate::session::{RunState, SessionState};
 use crate::step_status::StepStatus;
 
 /// 操作の前の状態から読んだ、回答の段階の印。外からは [`answer_phase`] でしか作れない（偽の段階を渡せない）。
@@ -90,20 +90,20 @@ pub fn answer_phase(ir: &Ir, before: &SessionState, op: &Op) -> Option<AnswerPha
     let Op::Input(input) = op else {
         return None;
     };
-    if before.run.busy.is_some() {
+    answer_step(ir, &before.run, input).map(|step| AnswerPhase { step })
+}
+
+/// [`answer_phase`] の 2・3 を実行の位置 `run` で見る。満たせば現在の Step の実体 ID。
+pub(crate) fn answer_step(ir: &Ir, run: &RunState, input: &Input) -> Option<String> {
+    if run.busy.is_some() {
         return None;
     }
-    let uid = before.run.current.as_ref()?;
-    if status_of(ir, &before.run, uid) != StepStatus::Accepted {
+    let uid = run.current.as_ref()?;
+    if status_of(ir, run, uid) != StepStatus::Accepted {
         return None;
     }
     let node = ir.nodes.iter().find(|n| n.uid == uid.0)?;
-    if !fits_method(&node.step, input) {
-        return None;
-    }
-    Some(AnswerPhase {
-        step: uid.0.clone(),
-    })
+    fits_method(&node.step, input).then(|| uid.0.clone())
 }
 
 /// 操作の後に呼ぶ。戻りのイベントから、ヒントと回答の観測を作る。

@@ -17,7 +17,7 @@
 //! 済ませた文面（`host::HostModel::judged_text`）を呼び出し側が渡す。ここでは文面を作らず、渡されなければ
 //! 行にしない（fail-closed）。
 //! 画面操作の受付の行（`Input::Ui`）の文言は `選んだ行: {題}`（#2287）。題はイベント列から [`ui_labels`] が引き、
-//! ビューの ID と経路は出さない。
+//! ビューの ID と経路は出さない。選択肢と「直す」の対象も ID でなく表示名を出す（呼び出し側が渡す）。
 //! 承認の操作の行の文言は `承認の操作: {語}（対象: {対象}）`（対象なしは括弧なし。TASK-447 2/2）。
 //! 応答の行（`response`）は、自然文の受付の注記（`free_text_unjudged`。EXT-3・TASK-185 2/2）だけを結線する。
 //! 内容の良し悪しは判定せず、自己確認の観点の文面と次の行動を出す。文面は拒否と同じく呼び出し側が渡し、渡されなければ
@@ -204,7 +204,8 @@ impl LogLine {
 ///
 /// `text` は、そのイベントの拒否の理由・問い返しの問いとして core が充填した文面（`HostModel::judged_text`）。
 /// 拒否・問い返しの `Judged` は `text` が空白だけでないときだけ行にする（理由・問いの無い行を出さない）。
-/// 画面操作の受付（`Input::Ui`）では、`text` は押した行の題（[`ui_labels`]）で、無ければ経路に倒す。他のイベントは読まない。
+/// 受付（`InputReceived`）では、`text` は表示名で、無ければ内部の値に倒す。画面操作（`Input::Ui`）は押した行の題
+/// （[`ui_labels`]）、選択肢と「直す」の対象は宣言の表示名（`host::HostModel::input_name`）。他の受付は読まない。
 ///
 /// `Event` は `non_exhaustive` のため、足された種類は `None` に倒す（行を黙って捏造しない）。
 pub fn line_from_event(event: &Event, text: Option<&str>) -> Option<LogLine> {
@@ -243,21 +244,23 @@ pub fn line_from_event(event: &Event, text: Option<&str>) -> Option<LogLine> {
         Event::InputReceived { input, .. } => {
             let method = InputMethod::from_input(input)?;
             Some(match input {
+                // 選択肢・「直す」の対象は ID でなく表示名を出す（#2515）。引けなければ ID に倒す。
                 Input::Approval { decision, target } => LogLine::Approval {
                     decision: *decision,
-                    target: target.clone(),
+                    target: target.as_ref().map(|t| shown_or(text, t)),
                 },
-                Input::Command(s) | Input::Text(s) | Input::Choice(s) => LogLine::Received {
+                Input::Choice(id) => LogLine::Received {
+                    method,
+                    body: shown_or(text, id),
+                },
+                Input::Command(s) | Input::Text(s) => LogLine::Received {
                     method,
                     body: s.clone(),
                 },
                 // 内部の ID（ビューと経路）は出さず、押した時点の行の題を出す（#2287）。
                 Input::Ui { path, .. } => LogLine::Received {
                     method,
-                    body: text
-                        .filter(|t| !t.trim().is_empty())
-                        .unwrap_or(path)
-                        .to_owned(),
+                    body: shown_or(text, path),
                 },
                 _ => return None,
             })
@@ -277,6 +280,13 @@ pub fn line_from_event(event: &Event, text: Option<&str>) -> Option<LogLine> {
         e if is_checkpoint_limit(e) => Some(LogLine::CheckpointLimit),
         _ => None,
     }
+}
+
+/// 表示名が空白だけでなければそれを、無ければ `fallback`（内部の ID・経路）を返す。
+fn shown_or(text: Option<&str>, fallback: &str) -> String {
+    text.filter(|t| !t.trim().is_empty())
+        .unwrap_or(fallback)
+        .to_owned()
 }
 
 /// 保存の数の上限で断った（または自動保存を見送った）イベントか。ほかの `Refused` は行にしない。

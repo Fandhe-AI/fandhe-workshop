@@ -751,3 +751,33 @@ fn typed_legacy_envelope_with_nonzero_started_is_refused() {
         assert_eq!(err.load_reason(), Some(LoadReason::Malformed), "place {i}");
     }
 }
+
+/// 受付の表示名の控え（#2515・#2537）: 版 1 を変換して開いても、読み込み・起動の適用し直しが控え、
+/// 版 2 で開いたときと同じになる。
+#[test]
+fn opened_history_keeps_input_labels() {
+    let (_, _, value) = upgraded();
+    let labels = |s: &fandhe_workshop_core::Session| -> Vec<Option<String>> {
+        s.log()
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| matches!(e, Event::InputReceived { .. }))
+            .map(|(i, _)| {
+                s.input_label(u32::try_from(i).expect("u32"))
+                    .map(str::to_owned)
+            })
+            .collect()
+    };
+    let v1 = load(&legacy_bytes(value.clone(), 1)).expect("legacy history opens");
+    // 試料の受付 7 件のうち、選択肢の宣言がある Step の `opt-memo` だけが表示名を持つ。
+    assert_eq!(
+        labels(&v1.session).iter().flatten().collect::<Vec<_>>(),
+        ["メモ"]
+    );
+    let v2 = load(&serde_json::to_vec(&value).expect("v2")).expect("current format opens");
+    assert_eq!(labels(&v1.session), labels(&v2.session));
+    let BootOutcome::Restored { session, .. } = boot(&legacy_bytes(value, 1)) else {
+        panic!("must restore");
+    };
+    assert_eq!(labels(session.session()), labels(&v1.session));
+}

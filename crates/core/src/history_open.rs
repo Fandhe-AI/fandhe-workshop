@@ -65,8 +65,9 @@ use fandhe_workshop_contract::load_reason::LoadReason;
 use crate::history_envelope::{build_envelope, BuildError, SessionEnvelope};
 use crate::history_export::export_bytes;
 use crate::history_limit::check_save;
-use crate::history_replay::{legacy_started, verify_envelope_upgrading};
+use crate::history_replay::{legacy_started, verify_envelope_labeled};
 use crate::ops_record::SessionOp;
+use crate::review_content::InputLabels;
 use crate::session::SessionState;
 
 /// エンジンが読める語彙の版の上限（正）。
@@ -164,7 +165,7 @@ impl Opened {
 /// 戻りの `ops` が `Some` なら、開いた後の記録は包みの `ops` ではなくこの列の続きに書く（書き出すと版 2 の履歴になる）。
 /// 埋めた `ops` を捨てて元の `ops` に続けると次の読み込みで開かなくなるため、`ops` を返さない入口は置かない（契約の版 9）。
 /// 呼び出し元は読み込みの経路（`history_load`）と、型つきの包みを開く利用者。
-/// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。照合は [`verify_envelope_upgrading`] と共有する。
+/// 変換は段 8 で 1 回だけ適用し直して行い、段 5〜7 で断る包みは適用し直さない。照合は [`verify_envelope_upgrading`](crate::history_replay::verify_envelope_upgrading) と共有する。
 ///
 /// 変換して開くときは、変換した版 2 を開いた後の保存と同じ包み（`save_envelope`）で測り、保存の上限を超えれば
 /// 版 1 の包みが上限の内でも開かずに断る（`too_large`・`too_many_ops`。上限を超える版 2 は保存も読み込み直しもできず、
@@ -176,6 +177,18 @@ pub fn open_history_upgrading(
     initial: SessionState,
     history: &SessionEnvelope,
 ) -> (Opened, Option<Vec<SessionOp>>) {
+    let (opened, ops, _) = open_history_labeled(ir, opening, caps, initial, history);
+    (opened, ops)
+}
+
+/// [`open_history_upgrading`] と同じ判定で、段 8 の適用し直しで控えた受付の表示名も返す（開かないときは空）。
+pub(crate) fn open_history_labeled(
+    ir: &Ir,
+    opening: &HistoryVersions,
+    caps: &OpeningCaps,
+    initial: SessionState,
+    history: &SessionEnvelope,
+) -> (Opened, Option<Vec<SessionOp>>, InputLabels) {
     let opened = |state| match ConversionNotes::new(history.versions.diff(opening)) {
         None => Opened::Open { state },
         Some(notes) => Opened::Converted { state, notes },
@@ -188,19 +201,20 @@ pub fn open_history_upgrading(
                 code: LoadReason::Malformed,
             },
             None,
+            InputLabels::new(),
         );
     }
     if let Some(early) = open_before_replay(ir, opening, caps, history) {
-        return (early, None);
+        return (early, None, InputLabels::new());
     }
     // 段 8。適用し直した結果が写しと一致したときだけ開く。版 1 は `started` を埋めながら適用し直す。
-    match verify_envelope_upgrading(ir, initial, history) {
-        Ok((state, None)) => (opened(state), None),
-        Ok((state, Some(ops))) => match save_envelope(ir, &history.start, ops, state) {
-            Ok(saved) => (opened(saved.snapshot), Some(saved.ops)),
-            Err(code) => (Opened::Refused { code }, None),
+    match verify_envelope_labeled(ir, initial, history) {
+        Ok((state, None, labels)) => (opened(state), None, labels),
+        Ok((state, Some(ops), labels)) => match save_envelope(ir, &history.start, ops, state) {
+            Ok(saved) => (opened(saved.snapshot), Some(saved.ops), labels),
+            Err(code) => (Opened::Refused { code }, None, InputLabels::new()),
         },
-        Err(_) => (mismatch(opening, history), None),
+        Err(_) => (mismatch(opening, history), None, InputLabels::new()),
     }
 }
 

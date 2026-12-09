@@ -198,6 +198,9 @@
 | 8 | 2026-10-31 | `RefuseReason::CheckpointLimit`（チェックポイントの保存の数が上限 200 件に達した拒否。手動の保存の拒否と章の終わりの自動保存の見送りの両方を `Event::Refused { op: Save }` で表す。SAVE-31）と、次の行動 `RefuseNextAction::ContinueWithExistingCheckpoints` を追加。上限は contract の `MAX_CHECKPOINTS`（`LIMITS_CONTRACT_VERSION` 3）。専用の `Event` は足さない（理由・次の行動・右のログの 1 行を 1 つの経路にし、`projection`・web の `match` を増やさないため）。`Event::Refused` の形は変えない。`CONTRACT_VERSION` を 7 から 8 へ | TASK-339 2/2 |
 | 9 | 2026-11-23 | `TickAddr::started`・`Busy::started`（どの回の処理か）を追加し、EVT-8 の照合を 4 要素にした。同じ世代で同じ Step の処理を始め直したとき、前の回の進行を `Stale` で無視する。旧データは serde の既定（0）で読み、履歴の形式の版 1 は `history_open::open_history_upgrading` の段 8 が変換する（`docs/history-format.md` の 7 節）。開く入口 `history_open::open_history` と照合の `history_replay::verify_envelope` を消し、埋めた `ops` も返す `open_history_upgrading`・`verify_envelope_upgrading` の 1 つずつにした（埋めた `ops` を捨てて元の `ops` に続けると、次の読み込みで開かなくなるため）。バイト列の入口 `history_load::load_history` も埋めた `ops` を返す（`(Opened, Option<Vec<SessionOp>>)`）。`CONTRACT_VERSION` を 8 から 9 へ | #2217 |
 
+- 2026-12-09: ログの受付の位置から選択肢・「直す」の対象の表示名を返す読み取りの口 `Session::input_label` と、
+  初期状態から作り直した実行環境へ初期状態の分の控えを写す `RecordedSession::inherit_input_labels` を足した（#2515・#2537）。
+  控えは状態の外に置き、履歴の形・写しとの照合は変えない。既存の型・表・署名は変えないため、文書の版・`CONTRACT_VERSION` は据え置いた
 - 2026-12-03: 変化の印が付く前の世界状態を返す読み取りの口 `Projection::world_before` を足した（ART-2・#2390）。
   既存の型・表・署名は変えないため、文書の版・`CONTRACT_VERSION` は据え置いた
 - 2026-11-24: 処理を持つ `wait` の Step を、着地で処理中にし最後の進行で受付にした（EP-1・EVT-20、#2205）。照合の記録に EP-1・EVT-20 の行を足し、EVT-9・EVT-11・JUDGE-3 の行に `wait` の Step の扱いを書き足した。型・表・署名は変えないため、文書の版・`CONTRACT_VERSION` は据え置いた
