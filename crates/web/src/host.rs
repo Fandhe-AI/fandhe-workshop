@@ -3547,13 +3547,19 @@ impl EngineHost {
         }
     }
 
-    /// 選択肢・承認のボタンが 1 つでも出ているか（`offers::OffersPart` と同じ条件）。
-    fn shows_answer_buttons(&self) -> bool {
-        self.model.live_session().is_some_and(|s| {
-            !crate::offers::answer_offers(s).is_empty()
-                || !crate::offers::input_choice_offers(s).is_empty()
-                || !crate::offers::approval_offers(s).is_empty()
-        })
+    /// 出ている選択肢・承認のボタンの段（`offers::OffersPart` と同じ条件）。入力段は `Some(true)`、確認段は
+    /// `Some(false)`、ボタンが無ければ `None`。段が変わるとボタンは作り直される（keyed list のキーが段で分かれる）。
+    fn answer_buttons_stage(&self) -> Option<bool> {
+        let s = self.model.live_session()?;
+        if !crate::offers::answer_offers(s).is_empty() {
+            return Some(false);
+        }
+        if !crate::offers::input_choice_offers(s).is_empty() {
+            return Some(true);
+        }
+        crate::offers::approval_offers(s)
+            .first()
+            .map(|o| o.input_stage)
     }
 
     /// 右のエリア（操作）の列。「答えのボタン」「入力と送信」「結果」の順に並べる（#2295・#2517）。
@@ -3837,8 +3843,8 @@ impl Component for EngineHost {
         let ff_before = self.fast_forward_offer();
         // 処理が終わったか（停止と早送りが見えなくなるか）も前後で比べる。
         let busy_before = self.is_busy();
-        // 選択肢・承認のボタンが出ているかも前後で比べる（新しく出たら主操作へフォーカスを移す。D-119・#2517）。
-        let answers_before = self.shows_answer_buttons();
+        // 選択肢・承認のボタンの段も前後で比べる（新しく出たら主操作へフォーカスを移す。D-149）。
+        let answers_before = self.answer_buttons_stage();
         // Step の題・do・本文も前後で比べる（TASK-525）。
         let step_before = (self.step_text_key(), self.model.done.clone());
         // 本文の「例」のボタンが使えるかも前後で比べる（TERM-37）。
@@ -4236,8 +4242,10 @@ impl Component for EngineHost {
         self.mark_insert_change(insert_before);
         // Step に入ったら、右の主操作へフォーカスを移させる。幅 960px 未満で操作タブが選ばれていなければ、通知せず
         // タブも切り替えない（spec の FEND-20・D-119）。
-        // 同じ Step の中で選択肢・承認のボタンが新しく出たとき（受付の後の確かめなど）も、主操作が変わったので同じく移させる。
-        let answers_appeared = !answers_before && self.shows_answer_buttons();
+        // 同じ Step の中で選択肢・承認のボタンが新しく出たとき（無い→出た、入力段→確認段）も同じく移させる。
+        // 誤答で同じ段のボタンが残るときは移さない（D-149 の 3）。
+        let answers_now = self.answer_buttons_stage();
+        let answers_appeared = answers_now.is_some() && answers_now != answers_before;
         if (self.step_entered || answers_appeared) && (self.wide || self.pane == PaneTab::Ops) {
             if let Some(f) = self.step_focus_request.as_ref() {
                 f();

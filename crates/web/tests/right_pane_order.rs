@@ -278,3 +278,50 @@ fn 選択肢が新しく出た_update_で主操作へ移す通知が_1_回だけ
         assert_eq!(n.get(), want, "誤答の後に届いた: {wide} {pane:?}");
     }
 }
+
+/// 処理の無い承認の Step（入力欄なしの教材の `st-3`）で、入力段のボタンから確認段のボタンへ 1 回の `update` で移る。
+/// ボタンは作り直されて元のフォーカスが失われるので、新しく出たとみなして 1 回だけ通知する（D-149 の 3）。
+#[test]
+fn 入力段のボタンから確認段のボタンへ移る_update_で主操作へ移す通知が_1_回届く() {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/input_field_hidden/ir.json");
+    let sample: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(testdata().join("contract/event-sequence.json")).unwrap(),
+    )
+    .unwrap();
+    let state: SessionState = serde_json::from_value(sample["initial"].clone()).unwrap();
+    let ir = load_ir(&std::fs::read(p).unwrap()).unwrap();
+    let mut host =
+        EngineHost::with_session(Session::from_state(ir, state), standard_registry()).unwrap();
+    host.update(HostAction::SetWide(true));
+    let ui = || {
+        HostAction::Engine(Op::Input(Input::Ui {
+            view: "v-files".into(),
+            path: "notes/draft".into(),
+        }))
+    };
+    for a in [
+        EngineHost::decode_action("choose", "opt-a").unwrap(),
+        ui(),
+        ui(),
+        EngineHost::decode_action("choose", "opt-right").unwrap(),
+    ] {
+        host.update(a);
+        loop {
+            // 達成の後は「次へ」で次の Step へ進める。
+            host.update(HostAction::NextStep);
+            let Some(addr) = host.next_tick() else { break };
+            host.update(HostAction::Engine(Op::Tick(addr)));
+        }
+    }
+    let current = |h: &EngineHost| {
+        let s = h.model().session().unwrap().state();
+        s.run.current.as_ref().unwrap().0.clone()
+    };
+    assert_eq!(current(&host), "main/st-3");
+    let n = Rc::new(Cell::new(0));
+    let count = Rc::clone(&n);
+    host.set_step_focus_request(Box::new(move || count.set(count.get() + 1)));
+    host.update(EngineHost::decode_action("decide", "approve").unwrap());
+    assert_eq!(current(&host), "main/st-3", "同じ Step の確認段に留まる");
+    assert_eq!(n.get(), 1);
+}

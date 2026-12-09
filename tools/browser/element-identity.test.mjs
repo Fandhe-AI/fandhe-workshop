@@ -8,7 +8,9 @@
 // 確かめること（試験の設定の画面で、入力の受付・進行・保存・確認の順に操作する）:
 //   (1) `#app` の子の取り除き（root の全置換）が 0 回。MutationObserver の計数と、根の要素の同一性の 2 つの信号で見る
 //   (2) 参照を保持した 18 要素（リストの親 6 本を含む）が、操作の後も `===` かつ `isConnected` である
-//   (3) 入力欄のフォーカスが保たれる（入力欄にフォーカスした後は、フォーカスを動かす操作をしない）
+//   (3) 入力欄のフォーカスが保たれる（入力欄にフォーカスした後は、フォーカスを動かす操作をしない）。ただし D-149 が主操作へ
+//       移すと定める 2 か所（同じ Step で選択肢が新しく出たとき・承認の Step に入ったとき）では、移った先が主操作であることを見る。
+//       移る前（入力・進行・保存・打鍵）は入力欄にあり、移った後の保存でも主操作から動かない
 //   (4) 入力欄の入力途中の値が保たれる
 //   (5) 空振りでない。送信・進行・保存・確認が実際に起きている
 // 負の対照 B-7n（TASK-348 3/3）: 試験用の口の全再描画（`rerender`）を起こすと、参照を保持した 6 要素が 1 つも残らず、
@@ -128,6 +130,11 @@ function installSwapCounter(page) {
   });
 }
 
+// フォーカスが sel の最初の要素へ移るまで待つ（glue は描画の後のタイマーで移す）。
+function waitFocus(page, sel) {
+  return page.waitForFunction((s) => document.activeElement === document.querySelector(s), sel, { timeout: 5000 });
+}
+
 // 読むときは未配送の記録も数える（コールバックが非同期のため）。
 function readSwaps(page) {
   return page.evaluate(() => {
@@ -159,14 +166,19 @@ test('B-7: 入力・進行・保存・確認の間 root が置き換わらず �
       await sendRaw(page, { control: 'save' });
       await page.keyboard.type('/make-no');
       const typed = await engine(page);
+      assert.equal(await page.evaluate(() => document.activeElement === window.__pinned.draft), true, '入力・進行・保存の間は入力欄');
 
       // 確認の操作。受け付けられたことは engine のログの増加で確かめる。
       await sendRaw(page, { input: { ui: { view: 'v-files', path: 'notes/draft' } } });
       await waitUntil(page, 'ui op logged', (e) => e.logLen > typed.logLen);
       const afterUi = await engine(page);
+      // 確認の操作で同じ Step に選択肢が新しく出たので、主操作の最初の選択肢へ移る（D-149 の 3）。
+      await waitFocus(page, '[data-testid="choice-btn"]');
       await sendRaw(page, { input: { choice: 'opt-memo' } });
       await waitUntil(page, 'choice logged', (e) => e.logLen > afterUi.logLen);
       const afterChoice = await engine(page);
+      // 正答で承認の Step に入ったので、主操作の最初の承認のボタンへ移る（D-149 の 1）。
+      await waitFocus(page, '[data-testid="approval-btn"]');
       await sendRaw(page, { control: 'save' });
       await waitUntil(page, 'second save logged', (e) => e.logLen > afterChoice.logLen);
 
@@ -175,9 +187,9 @@ test('B-7: 入力・進行・保存・確認の間 root が置き換わらず �
       assert.deepEqual(await changedRefs(page, PINNED), [], '同一でなくなった要素');
       // (3)(4)
       assert.equal(
-        await page.evaluate(() => document.activeElement === window.__pinned.draft),
+        await page.evaluate(() => document.activeElement === document.querySelector('[data-testid="approval-btn"]')),
         true,
-        '入力欄のフォーカスが保たれている',
+        '保存の後も主操作のフォーカスが保たれている',
       );
       assert.equal(await page.evaluate(() => window.__pinned.draft.value), '/make-no');
       assert.equal(await page.evaluate(() => window.__fandheTest.draft()), '/make-no');
