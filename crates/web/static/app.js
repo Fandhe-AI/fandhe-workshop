@@ -88,16 +88,32 @@ if (!isTopWindow()) {
       // 届けない。
     }
     // 左で変わった行を見える範囲へ寄せる（#2556）。合図は live-left（A11Y-8）で、左が変わった操作でだけ新しい文になる。
-    // 寄せるのは描かれている印の付いた最初の行。左は自前のスクロールを持たないのでページが動き、見えていれば動かない（nearest）。
-    // フォーカスと入力欄には触れない。幅 960px 未満で結果のタブが隠れている間は行が描かれず寄せない。動きの抑制では一度に寄せる（A11Y-11）。
-    const liveLeft = document.querySelector('[data-testid="live-left"]');
+    // 印は章の中で残るため、寄せるのは前の通知から印か中身が変わった行（今回の操作で変わった行）のうち、描かれている最初の行。
+    // 左は自前のスクロールを持たないのでページが動き、見えていれば動かない（nearest）。フォーカスと入力欄には触れない。
+    // 幅 960px 未満で結果のタブが隠れている間は行が描かれず寄せない。動きの抑制では一度に寄せる（A11Y-11）。
+    const app = document.getElementById("app");
+    const liveLeft = app?.querySelector('[data-testid="live-left"]');
     if (liveLeft) {
-      new MutationObserver(() => {
-        if (!liveLeft.textContent) return;
-        const marked = document.querySelectorAll('[data-testid="shell-left"] [data-mark]:not([data-mark=""])');
-        const row = [...marked].find((e) => e.getClientRects().length > 0);
-        row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
-      }).observe(liveLeft, { childList: true, characterData: true, subtree: true });
+      // 印の付いた行 → その文字（印の文字と中身）。行の要素は keyed list で保たれる（FEND-3）。
+      const SHELL_LEFT = '[data-testid="shell-left"]';
+      const marks = () =>
+        new Map([...app.querySelectorAll(`${SHELL_LEFT} [data-mark]:not([data-mark=""])`)].map((e) => [e, e.textContent]));
+      let seen = marks();
+      const changed = new Set();
+      new MutationObserver((records) => {
+        // 右のログなど左と通知の外だけの変化では数え直さない（処理中の進行のたびに行を読まない）。
+        const left = app.querySelector(SHELL_LEFT);
+        if (!records.some((r) => liveLeft.contains(r.target) || left?.contains(r.target))) return;
+        const now = marks();
+        for (const [e, t] of now) if (seen.get(e) !== t) changed.add(e);
+        seen = now;
+        if (!records.some((r) => liveLeft.contains(r.target))) return;
+        if (liveLeft.textContent) {
+          const row = [...now.keys()].find((e) => changed.has(e) && e.getClientRects().length > 0);
+          row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
+        }
+        changed.clear();
+      }).observe(app, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["data-mark"] });
     }
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
