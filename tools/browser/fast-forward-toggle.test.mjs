@@ -310,11 +310,11 @@ for (const csp of [true, false]) {
     await openScene(csp, async (page) => {
       await enterPinned(page);
       assert.equal(await page.locator(TOGGLE).count(), 0);
-      // Step に入るとフォーカスは右の主操作（入力欄、無ければ最初の選択肢）へ移る（TASK-457。TASK-379 の決定）。glue は描画の後のタイマーで移す。
+      // Step に入るとフォーカスは右の主操作（最初の選択肢、無ければ入力欄）へ移る（D-119。#2517）。glue は描画の後のタイマーで移す。
       await page.waitForFunction((sels) => {
         const main = sels.map((s) => document.querySelector(s)).find((e) => e);
         return !!main && document.activeElement === main;
-      }, ['[data-testid="draft-input"]', '[data-testid="choice-btn"]'], { timeout: 15000 });
+      }, ['[data-testid="choice-btn"]', '[data-testid="draft-input"]'], { timeout: 15000 });
       const before = await page.locator(PROGRESS).count();
       await sendRaw(page, CHOICE);
       await page.waitForFunction(([p, n]) => document.querySelectorAll(p).length >= n, [PROGRESS, before + 1], { timeout: 15000 });

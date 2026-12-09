@@ -282,7 +282,7 @@ fn on_pane_focus_request() {
     schedule_focus(&[SELECTED_TAB_SELECTOR], false);
 }
 
-/// ホストが通知する「Step に入った」を受け、描画の後に右の主操作へフォーカスを移す（`EngineHost::set_step_focus_request`
+/// ホストが通知する「Step に入った」「選択肢・承認のボタンが新しく出た」を受け、描画の後に右の主操作へフォーカスを移す（`EngineHost::set_step_focus_request`
 /// の通知先と、マウントの直後。TASK-457。spec の FEND-20・D-119）。主操作は [`MAIN_OP_SELECTORS`] の先に見つかったもの。
 /// 幅 960px 未満で操作タブが選ばれていなければ、ホストは通知しない（glue はタブを切り替えない）。
 /// 画面は動かさない（`preventScroll`。#2294）。幅 360px では主操作が題・やることより下にあり、動かすと題が画面の外になる。
@@ -429,11 +429,12 @@ const BUSY_FOCUS_SELECTOR: &str =
     "[data-testid=\"stop-btn\"]:focus, [data-testid=\"fast-forward-toggle\"]:focus";
 const SUBMIT_SELECTOR: &str = "[data-testid=\"submit-input\"]";
 /// Step に入ったときにフォーカスを置く右の主操作。先に見つかったものを使う（[`on_step_focus_request`]）。
+/// 答えに使うボタン（選択肢・承認）は入力欄より前に置き、画面の並びと同じにする（D-119。#2517）。
 const MAIN_OP_SELECTORS: [&str; 4] = [
     "[data-testid=\"next-step\"]",
-    DRAFT_SELECTOR,
     "[data-testid=\"choice-btn\"]",
     "[data-testid=\"approval-btn\"]",
+    DRAFT_SELECTOR,
 ];
 
 /// root 配下の要素を引く。要素の取得の呼び出し箇所をここ 1 つに保つ（`glue_contract` が箇所数を固定する）。

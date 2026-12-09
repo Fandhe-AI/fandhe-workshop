@@ -60,9 +60,9 @@ const focusedId = (page) => page.evaluate(() => document.activeElement?.id ?? nu
 // フォーカスの予約（glue の setTimeout(0)）の後に置いたタイマーを待つ。予約より後に積まれるので、戻った時点で予約は済んでいる。
 const afterFocusTimer = (page) => page.evaluate(() => new Promise((r) => { setTimeout(r, 0); }));
 
-// フォーカスが右の主操作（下書きの欄・最初の選択肢・最初の承認の順に、先に見つかったもの）にあるか。
+// フォーカスが右の主操作（最初の選択肢・最初の承認・下書きの欄の順に、先に見つかったもの。#2517）にあるか。
 const focusOnMainOp = (page) => page.evaluate(() => {
-  const main = ['[data-testid="draft-input"]', '[data-testid="choice-btn"]', '[data-testid="approval-btn"]']
+  const main = ['[data-testid="choice-btn"]', '[data-testid="approval-btn"]', '[data-testid="draft-input"]']
     .map((s) => document.querySelector(s)).find((e) => e);
   return Boolean(main) && document.activeElement === main;
 });

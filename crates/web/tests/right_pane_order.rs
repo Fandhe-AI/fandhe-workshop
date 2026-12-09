@@ -1,5 +1,6 @@
-//! 右の区画の並び（#2295）と停止の見た目（#2297）の試験。右の区画が「入力と送信」→「結果（状態とログ）」の
-//! 2 群の順に並ぶこと、キーの説明が 1 つの一覧に 1 キー 1 項目で載ること、停止と早送りを処理中だけ見せる CSS の前提
+//! 右の区画の並び（#2295・#2517）と停止の見た目（#2297）の試験。右の区画が「答えのボタン」→「入力と送信」→
+//! 「結果（状態とログ）」の順に並ぶこと、選択肢が新しく出たときの主操作へのフォーカスの通知、
+//! キーの説明が 1 つの一覧に 1 キー 1 項目で載ること、停止と早送りを処理中だけ見せる CSS の前提
 //! （停止の `data-state` と、早送りの区画が停止の直後にあること）、処理が終わる通知の回数を確かめる。
 //! 焦点の順は DOM の順に従うため、描いた木（`Node`）の data-testid の出現順が Tab の順でもある。
 //! 判定の範囲: 描いた木の順と属性。見た目（CSS）と実際の Tab の移動は `tools/browser/right-pane-order.test.mjs`。
@@ -210,5 +211,70 @@ fn 処理が終わる通知は_処理中から待機中になった_update_で_1
         assert_eq!(n.get(), want, "{wide} {pane:?}");
         host.update(HostAction::ToggleFastForward);
         assert_eq!(n.get(), want, "待機中に届いた: {wide} {pane:?}");
+    }
+}
+
+/// 受付の後に答えの選択肢で確かめる Step（`min-3step` の先頭を書き換えたもの）。始めた直後は選択肢が無い。
+fn answer_host() -> EngineHost {
+    let p = testdata().join("engine-event-consistency/test-data/min-3step.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    v["nodes"][0]["step"]["confirm"] = serde_json::json!({
+        "kind": "answer",
+        "options": [
+            { "id": "opt-wrong", "correct": false, "label": "誤った案" },
+            { "id": "opt-right", "correct": true, "label": "正しい案" }
+        ],
+        "on_wrong": "rj-decline"
+    });
+    let sample: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(testdata().join("contract/event-sequence.json")).unwrap(),
+    )
+    .unwrap();
+    let state: SessionState = serde_json::from_value(sample["initial"].clone()).unwrap();
+    let ir = load_ir(&serde_json::to_vec(&v).unwrap()).unwrap();
+    EngineHost::with_session(Session::from_state(ir, state), standard_registry()).unwrap()
+}
+
+/// 処理を最後まで進め、答えの選択肢が出た状態にする。
+fn run_to_answers(host: &mut EngineHost) {
+    start(host);
+    for index in 0..5 {
+        tick(host, index);
+    }
+}
+
+#[test]
+fn 選択肢は入力欄より前に並ぶ() {
+    let mut host = answer_host();
+    run_to_answers(&mut host);
+    let view = host.view();
+    let mut ids = Vec::new();
+    testids(find(&view, "shell-right").unwrap(), &mut ids);
+    // 答えに使うボタンが先、入力と送信、結果の順（D-119。#2517）。
+    let order = ["choice-btn", "draft-input", "submit-input", "log-list"];
+    let at: Vec<usize> = order.iter().map(|id| pos(&ids, id)).collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "{ids:?}");
+}
+
+#[test]
+fn 選択肢が新しく出た_update_で主操作へ移す通知が_1_回だけ届く() {
+    for (wide, pane, want) in [
+        (true, PaneTab::Ops, 1),
+        (true, PaneTab::Artifacts, 1),
+        (false, PaneTab::Ops, 1),
+        // 操作の領域がタブで隠れている間は動かさない。
+        (false, PaneTab::Artifacts, 0),
+    ] {
+        let mut host = answer_host();
+        let n = Rc::new(Cell::new(0));
+        let count = Rc::clone(&n);
+        host.set_step_focus_request(Box::new(move || count.set(count.get() + 1)));
+        host.update(HostAction::SetWide(wide));
+        host.update(HostAction::SelectPane(pane));
+        run_to_answers(&mut host);
+        assert_eq!(n.get(), want, "{wide} {pane:?}");
+        // 誤答の後も選択肢は出たままなので、もう一度は届かない。
+        host.update(EngineHost::decode_action("choose", "opt-wrong").unwrap());
+        assert_eq!(n.get(), want, "誤答の後に届いた: {wide} {pane:?}");
     }
 }

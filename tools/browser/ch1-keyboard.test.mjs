@@ -8,7 +8,7 @@
 //   U1  試験用 IR の CH-1 の 6 Step の入力方式・確認の種類・宛先が、本ファイルの表（CH1）と一致する（判定にブラウザは使わない。ただし before が dist と Chromium を要するため前提は共通。操作の順序のずれの検出）。
 //   K1  `?fixture=ch0-3-chapters&start=s-1-1` を CH-1 の先頭から st-1-6 の達成まで通す（CSP あり・なし）。ページ内のマウスのイベント 0・
 //       ドライバ側の監視 0・許さないキー 0・raw-trigger の click 0。確認のキーは Enter（左の行・選択肢）と Space（左の行・選択肢）の両方を使う。
-//       各 Step に入った時点のフォーカスが右の主操作（入力欄、無ければ最初の選択肢）にあり、Tab の総数が 42 回以下
+//       各 Step に入った時点のフォーカスが右の主操作（最初の選択肢、無ければ最初の承認のボタン、それも無ければ入力欄。D-119・#2517）にあり、Tab の総数が 42 回以下
 //       （TASK-457。TASK-379 の決定。#980 の 2026-11-21。2026-11-12 の 84 回の半分）。Step ごとの内訳を記録する。
 //   N1  確認のキーを押さないと達成にならない（時間が経っても受付のまま）。
 //   N2  実クリックは、ドライバ側とページ内の 2 つの計数に出て、終わりの判定が失敗する。
@@ -69,12 +69,12 @@ const tabsPerStep = (tabs) => Object.fromEntries(CH1.map((r, i) => {
   return [name, tabs[name] - tabs[prev]];
 }));
 
-// Step に入った時点のフォーカスが右の主操作（入力欄、無ければ最初の選択肢、それも無ければ最初の承認のボタン）にあるかを待って返す
+// Step に入った時点のフォーカスが右の主操作（最初の選択肢、無ければ最初の承認のボタン、それも無ければ入力欄。#2517）にあるかを待って返す
 // （TASK-379 の決定。glue は描画の後のタイマーで移すので、時間の上限つきで待つ）。
 const focusOnMainOp = (page) => page.waitForFunction((sels) => {
   const main = sels.map((s) => document.querySelector(s)).find((e) => e);
   return !!main && document.activeElement === main;
-}, [DRAFT, CHOICE, APPROVAL], { timeout: 5000 }).then(() => true, () => false);
+}, [CHOICE, APPROVAL, DRAFT], { timeout: 5000 }).then(() => true, () => false);
 
 let browser;
 
@@ -169,7 +169,7 @@ const regionOf = (page) => page.evaluate((sels) => {
   if (a === sels.map((s) => document.querySelector(s)).find((e) => e)) return 'main';
   if (a.closest('#pane-ops')) return 'aux';
   return a.closest('#pane-artifacts') ? 'left' : 'top';
-}, [DRAFT, CHOICE, APPROVAL]);
+}, [CHOICE, APPROVAL, DRAFT]);
 
 // R1（TASK-457。spec の D-119。docs/testing.md 5.550）: 幅 960px 以上（1280px と、2 列の行指定の無い 1100px）で、Step に入った
 // 時点の主操作から実際に Tab を押し、主操作に戻るまでに移ったフォーカスの所属の並び（続けて同じ所属は 1 つにまとめる）を丸ごと比べる。
