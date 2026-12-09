@@ -17,6 +17,9 @@
 //!   本文だけが手がかりなので最初から開く。
 //! - 達成の後に止まる Step では、「いまやること」の場所に完了の表示と「次へ」を出す（`step_done`）。止まらない Step
 //!   （読むだけの Step）を達成して次に入った直後だけは、題の前に「Step M を達成しました」を出す（#2291）。
+//! - 確認が `answer` の Step の確認待ち（選択肢のボタンが出ている間。`offers::answer_offers`）は、入力段の `do` を出し続けると
+//!   ボタンとずれるため、「いまやること」を固定の文（[`ANSWER_DO_BODY`]・[`ANSWER_DO`]）に替え、「解説」を開く（#2513）。
+//!   問いの文を書く欄は形式に無く、問いは本文に書く約束である（`docs/pack-authoring.md`。欄を足すかは #2514）。
 //! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
 //!   D-127）。payload は例の番号だけで、入れる文字は押下の時点の本文から引く（[`example_text`]）。下書きがある間は
 //!   `disabled` にせず（押した直後にフォーカスを失わないため）、親の [`INSERT_STATE_ATTR`] と CSS で押せない見た目と理由を出す。
@@ -71,6 +74,10 @@ pub const EXAMPLE_CLASS: &str = "sh-example";
 pub const INSERT_STATE_ATTR: &str = "data-insert-state";
 /// `do` の前に付ける固定の見出し。
 pub const DO_LABEL: &str = "いまやること";
+/// `answer` の確認待ちで、本文（「解説」）がある Step の「いまやること」。
+pub const ANSWER_DO_BODY: &str = "「解説」の問いを読み、選択肢から答えを 1 つ選びます";
+/// `answer` の確認待ちで、本文の無い Step の「いまやること」。
+pub const ANSWER_DO: &str = "確かめの問いに、選択肢から答えを 1 つ選びます";
 
 /// 親の区画の CSS クラス。`static/app.css` の同名のクラスと一致させる。
 pub const STEP_CLASS: &str = "sh-step";
@@ -100,6 +107,8 @@ pub struct StepText<'a> {
     pub title: &'a str,
     /// 水準に応じた `do`。
     pub do_text: Option<&'a str>,
+    /// `answer` の確認待ちか。`do` の代わりに固定の文を出し、「解説」を開く。
+    pub answering: bool,
     /// 水準に応じた本文の木と、実際に見つかった版の水準。
     pub body: Option<(GuidanceLevel, &'a Doc)>,
 }
@@ -118,6 +127,7 @@ pub fn step_text<'a>(s: &'a Session, done: Option<&'a StepUid>) -> Option<StepTe
         achieved: achieved_notice(s).filter(|_| done.is_none()),
         title: node.step.title.as_str(),
         do_text: step_do_at(&node.step, level),
+        answering: done.is_none() && !crate::offers::answer_offers(s).is_empty(),
         body: select_body(node, level).map(|b| (b.level, b.doc)),
     })
 }
@@ -148,14 +158,22 @@ pub fn achieved_notice(s: &Session) -> Option<String> {
     }
 }
 
-/// 表示を決める値（現在の節点の uid・案内レベル・達成の知らせ）。前後で比べて dirty を積むのに使う。
+/// 表示を決める値（現在の節点の uid・案内レベル・達成の知らせ・`answer` の確認待ちか）。前後で比べて dirty を積むのに使う。
 /// 完了の表示の出し入れは呼び出し側が見る。
 /// 表示はこれらと IR だけで決まり、IR の差し替えは `install_recorded` が全体を dirty にする。
-pub fn step_text_key(s: &Session) -> Option<(String, GuidanceLevel, Option<String>)> {
+pub fn step_text_key(s: &Session) -> Option<StepTextKey> {
     let state = s.state();
     let uid = state.run.current.as_ref()?;
-    Some((uid.0.clone(), state.run.guidance_level, achieved_notice(s)))
+    Some((
+        uid.0.clone(),
+        state.run.guidance_level,
+        achieved_notice(s),
+        !crate::offers::answer_offers(s).is_empty(),
+    ))
 }
+
+/// [`step_text_key`] の値。
+pub type StepTextKey = (String, GuidanceLevel, Option<String>, bool);
 
 /// 描いたコードブロックが「例」なら、入力欄に入れる文字を返す。末尾の改行は落とす。空白だけのものは例にしない。
 fn example_of(n: &Node) -> Option<String> {
@@ -286,9 +304,33 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
                 vec![text(t.title)],
             ),
         ));
-        if let Some(d) = t.do_text.filter(|_| !t.done) {
+        // 本文は先に描く。描いて空なら「解説」は出ないので、確認待ちの案内も本文なしの文にする。
+        let body = t.body.and_then(|(found, doc)| {
+            let mut body = crate::doc_view::render_doc(doc);
+            drop_same_title(&mut body, t.title);
+            if let Some(ready) = insert {
+                let mut examples = Vec::new();
+                place_insert_buttons(&mut body, &mut examples);
+                if !examples.is_empty() {
+                    attrs.push((INSERT_STATE_ATTR, if ready { "ready" } else { "blocked" }));
+                }
+            }
+            (!body.is_empty()).then_some((found, body))
+        });
+        // 確認待ちの間は項目のキーを変え、`do` と「解説」を作り直す（開いた状態で出すため）。
+        let phase = if t.answering { ":answer" } else { "" };
+        let answer_do = match body {
+            Some(_) => ANSWER_DO_BODY,
+            None => ANSWER_DO,
+        };
+        let do_text = if t.answering {
+            Some(answer_do)
+        } else {
+            t.do_text
+        };
+        if let Some(d) = do_text.filter(|_| !t.done) {
             items.push((
-                format!("do:{}:{lv}", t.uid),
+                format!("do:{}:{lv}{phase}", t.uid),
                 el(
                     "p",
                     vec![("data-testid", STEP_DO_TESTID)],
@@ -307,26 +349,15 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
         if t.done {
             items.push((format!("done:{}", t.uid), done_node()));
         }
-        if let Some((found, doc)) = t.body {
-            let mut body = crate::doc_view::render_doc(doc);
-            drop_same_title(&mut body, t.title);
-            if let Some(ready) = insert {
-                let mut examples = Vec::new();
-                place_insert_buttons(&mut body, &mut examples);
-                if !examples.is_empty() {
-                    attrs.push((INSERT_STATE_ATTR, if ready { "ready" } else { "blocked" }));
-                }
-            }
-            if !body.is_empty() {
-                let attrs = vec![
-                    ("data-testid", STEP_BODY_TESTID),
-                    (BODY_LEVEL_ATTR, found.as_str()),
-                ];
-                items.push((
-                    format!("body:{}:{lv}", t.uid),
-                    fold(el("div", attrs, body), t.do_text.is_none()),
-                ));
-            }
+        if let Some((found, body)) = body {
+            let attrs = vec![
+                ("data-testid", STEP_BODY_TESTID),
+                (BODY_LEVEL_ATTR, found.as_str()),
+            ];
+            items.push((
+                format!("body:{}:{lv}{phase}", t.uid),
+                fold(el("div", attrs, body), t.do_text.is_none() || t.answering),
+            ));
         }
     }
     keyed_view_or_notice("section", attrs, &STEP_BODY_FIELD, items)
@@ -359,6 +390,7 @@ mod tests {
             achieved: None,
             title: "<b>題</b>",
             do_text: None,
+            answering: false,
             body: None,
             done: false,
         };
@@ -368,5 +400,53 @@ mod tests {
         assert!(matches!(&kids(h)[0], Node::Text(s) if s == "<b>題</b>"));
         assert_eq!(crate::shell::check_no_undefined(&n), Ok(()));
         assert_eq!(crate::a11y::check_no_undefined(&n), Ok(()));
+    }
+
+    /// 描くと空になる本文（空の木・題と同じ見出しだけ）では「解説」が出ないので、確認待ちの案内は本文なしの文にする。
+    #[test]
+    fn answering_with_body_rendered_empty_uses_no_body_guide() {
+        use fandhe_workshop_contract::doc::{Block, Inline, TREE_VERSION};
+        let empty = Doc {
+            version: TREE_VERSION,
+            blocks: vec![],
+        };
+        let same_title = Doc {
+            version: TREE_VERSION,
+            blocks: vec![Block::Heading {
+                level: 2,
+                children: vec![Inline::Text {
+                    text: "題".to_owned(),
+                }],
+            }],
+        };
+        let question = Doc {
+            version: TREE_VERSION,
+            blocks: vec![Block::Paragraph {
+                children: vec![Inline::Text {
+                    text: "問い".to_owned(),
+                }],
+            }],
+        };
+        let shown = |doc: &Doc| {
+            let t = StepText {
+                uid: "main/s",
+                level: GuidanceLevel::A,
+                achieved: None,
+                title: "題",
+                do_text: Some("入力の段の do"),
+                answering: true,
+                body: Some((GuidanceLevel::A, doc)),
+                done: false,
+            };
+            let html = fandhe_frontend_core::render(&step_text_list(Some(&t), Some(true)));
+            (
+                html.contains(ANSWER_DO_BODY),
+                html.contains(ANSWER_DO),
+                html.contains(STEP_BODY_TESTID),
+            )
+        };
+        assert_eq!(shown(&empty), (false, true, false));
+        assert_eq!(shown(&same_title), (false, true, false));
+        assert_eq!(shown(&question), (true, false, true));
     }
 }

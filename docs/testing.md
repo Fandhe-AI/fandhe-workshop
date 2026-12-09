@@ -16477,3 +16477,30 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 対照: 入力段から確認段へ移る native の 1 件は、段を見ずに有無だけで比べていた実装（148b06e）で落ちる（通知 0 回。2026-12-09）
 - 限界: 幅 960px 未満で開いた直後のフォーカスは見ない（操作タブが隠れているため）。人の確認とスクリーンリーダーでの確認は
   していない。`make test-browser` の全体は未検証
+
+### 5.599 `answer` の確認待ちの「いまやること」と解説（#2513。SHELL-7）
+
+記録日: 2026-12-09。
+
+- 目的: `answer` の確認待ち（受付済み）に入ったとき、「いまやること」が入力の段の `do` のまま残らず、問いの置き場所
+  （「解説」）を示す文に替わり、「解説」が開いて問いが見えることを確かめる。
+- 決定: 問いの文を書く欄は形式に無い（`AnswerSpec` は `options`・`on_wrong` だけ）。問いは本文に書く
+  （`docs/pack-authoring.md`）。画面は確認待ちの間、`do` を固定の文（本文あり: `ANSWER_DO_BODY`、本文なし: `ANSWER_DO`）に
+  替え、本文の折りたたみを開く。確認待ちに入る・抜けるで `step_body` を dirty に積む。欄を足すかは #2514
+- 試験: `crates/web/tests/step_body_host.rs` の `answer_の確認待ちでは_do_を問いの案内に替えて解説を開く`（入力待ちは IR の
+  `do` で閉じる・確認待ちで dirty と固定の文と開いた解説・誤答の後も同じ・正答の後は次の Step の `do` で閉じる・本文なしの
+  文）。base（修正前）では「確認待ちに入ると描き直す」の判定で失敗することを確かめた。試験用教材 `ch0_3_pack` の
+  `answer` の Step 7 つの本文に問いを足した
+- 本文が描くと空になる Step（空の木・題と同じ見出しだけ）は「解説」が出ないため、本文なしの文にする。案内の文は
+  描いた本文で選ぶ。試験は `step_body.rs` の `answering_with_body_rendered_empty_uses_no_body_guide`（IR の本文の有無で選ぶ
+  実装では失敗することを確かめた）
+- `tools/browser/structure-xss.test.mjs` の B（`s-1-4`）は、確認待ちの観察点 `answers` で `do` を判定から外した。確認待ちの
+  「いまやること」は固定の文で IR の `do` を読まないため、注入した値が画面に届く経路が無い。`do` の注入は同じ Step の
+  入力待ち（`open`）と `st-0-2a` で文字として出ることを確かめ、計数（実行・通信・危険な要素）は `answers` でも見る
+- 実行の結果（2026-12-09）: `cargo test -p fandhe-workshop-web`・`make lint`・`make check-deps`・`make check` が通過。
+  ブラウザは `step-body`・`step-done`・`author-preview`・`reduced-motion-lo3`・`shell-journey`・`read-only-step`・
+  `wrong-answer-compare`・`data-payload-tamper-delivery-csp`・`choice-labels` が通過（72 件）。`make test-browser` 全体は
+  未実施。`make check-dom-reads` は手元の macOS の awk が未変更の `crates/web/src/live_region.rs` で止まり未確認（CI で見る）。
+  `make test` は未変更の `crates/core/tests/ops_limit.rs` の 1 秒の計時が手元で超えて失敗した
+- 限界: 手書きの IR（`ch0_3/ir.json`）は ir_format 1 で本文を持たないため、その画面では本文なしの文が出る。
+  試験と実装の作成者が同じ AI で、人の確認は得ていない
