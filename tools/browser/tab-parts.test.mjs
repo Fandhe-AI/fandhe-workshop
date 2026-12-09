@@ -119,6 +119,11 @@ async function openScene(srv, name, { ime = false } = {}) {
       return btns.length > 0 && !btns.some((b) => b.hasAttribute('data-revise-target'));
     }, null, { timeout: T });
   }
+  if (sc.prep) {
+    // 段が変わったボタンの先頭へ主操作のフォーカスが移る（D-149 の 3。set_timeout の後）。移り終えてから欄へ置く。
+    const first = sc.prep === 'choose' ? '[data-testid="choice-btn"]' : '[data-testid="approval-btn"]';
+    await page.waitForFunction((sel) => document.activeElement === document.querySelector(sel), first, { timeout: T });
+  }
   for (const id of sc.require) assert.ok((await count(page, id)) >= 1, `scene ${name}: ${id} must be present`);
   await installTabProbe(page);
   return opened;
