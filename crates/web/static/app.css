@@ -673,7 +673,8 @@ button {
 [data-testid="hello-root"] > [data-testid="shell-fast-forward"] { justify-self: end; align-self: start; margin-block: 0.25rem; }
 [data-testid="hello-root"] > :is([data-testid="draft-input"], [data-testid="submit-input"]) { grid-row: 2; }
 [data-testid="hello-root"] > [data-testid="draft-input"] { grid-column: 1; }
-[data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: end; min-height: 2.75rem; }
+[data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: start; min-height: 2.75rem; }
+[data-testid="hello-root"] > [data-testid="submit-input"] { align-self: end; }
 [data-testid="hello-root"] > ul:not([data-testid="op-guide"]) { grid-row: 3; }
 [data-testid="hello-root"] > ul:not([data-testid="op-guide"], :empty) { margin-top: 0.5rem; }
 [data-testid="input-notice"] { grid-row: 4; }
