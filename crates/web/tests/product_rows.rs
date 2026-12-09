@@ -153,6 +153,41 @@ fn journey_marks_match_artifact_rows() {
     assert!(total.0 > 0 && total.2 > 0, "{total:?}");
 }
 
+/// 試験の設定の教材（ch0_3）のカードが、題を経路で、状態を語彙外の印「◇」で出さない（#2519）。
+/// 判定の範囲: 通しの各時点で左がカードのビューのとき。限界: 文字の読みやすさは見ない。
+#[test]
+fn ch0_3_cards_show_title_and_vocab_state() {
+    const CARD_STATES: [&str; 4] = ["draft", "open", "merged", "closed"];
+    let check = |h: &EngineHost, at: &str| {
+        let m = h.model();
+        if m.selected_view() != ViewKind::CardList {
+            return 0;
+        }
+        let html = artifact_section(h);
+        assert!(!html.contains("◇"), "{at}: 語彙外の印が出た\n{html}");
+        let mut cards = 0;
+        for (path, _) in artifact_rows(m.world(), m.projection().marks()) {
+            let cell = read_cell(&path, m.world().get(&path));
+            assert_ne!(cell.label, path, "{at}: {path} の題が経路のまま");
+            assert!(
+                CARD_STATES.contains(&cell.state.as_str()),
+                "{at}: {path} の状態 {}",
+                cell.state
+            );
+            cards += 1;
+        }
+        cards
+    };
+    let mut h = ch0_3_journey::page();
+    let mut seen = check(&h, "開始");
+    for (i, (mv, _, _, _)) in ch0_3_journey::journey().into_iter().enumerate() {
+        mv.apply(&mut h);
+        ch0_3_journey::settle(&mut h);
+        seen += check(&h, &format!("{} 手目の後", i + 1));
+    }
+    assert!(seen > 0, "カードを 1 枚も見ていない");
+}
+
 #[test]
 fn read_cell_rules() {
     assert_eq!(path_depth("a"), 0);

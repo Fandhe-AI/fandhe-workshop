@@ -185,7 +185,8 @@
                   "put": {
                     "path": "cards/notice",
                     "attrs": {
-                      "state": "shown"
+                      "title": "お知らせ",
+                      "state": "open"
                     }
                   }
                 }
@@ -269,7 +270,8 @@
                   "put": {
                     "path": "cards/repo-a",
                     "attrs": {
-                      "state": "shown"
+                      "title": "読むカード A",
+                      "state": "open"
                     }
                   }
                 },
@@ -277,7 +279,8 @@
                   "put": {
                     "path": "cards/repo-b",
                     "attrs": {
-                      "state": "shown"
+                      "title": "読むカード B",
+                      "state": "open"
                     }
                   }
                 }
@@ -465,7 +468,8 @@
                   "put": {
                     "path": "cards/help-1",
                     "attrs": {
-                      "state": "shown"
+                      "title": "コマンドの一覧",
+                      "state": "open"
                     }
                   }
                 }
@@ -525,7 +529,8 @@
                   "put": {
                     "path": "cards/help-2",
                     "attrs": {
-                      "state": "shown"
+                      "title": "補完して出した一覧",
+                      "state": "open"
                     }
                   }
                 }
@@ -579,7 +584,8 @@
                   "put": {
                     "path": "cards/memo",
                     "attrs": {
-                      "state": "shown"
+                      "title": "2 行のメモ",
+                      "state": "draft"
                     }
                   }
                 }
@@ -653,7 +659,8 @@
                   "put": {
                     "path": "cards/idea",
                     "attrs": {
-                      "state": "shown"
+                      "title": "新しいアイデア",
+                      "state": "draft"
                     }
                   }
                 },
@@ -756,7 +763,8 @@
                 "put": {
                   "path": "cards/sample",
                   "attrs": {
-                    "state": "building"
+                    "title": "sample のカード",
+                    "state": "draft"
                   }
                 }
               }
@@ -773,7 +781,7 @@
                 "set_attr": {
                   "path": "cards/sample",
                   "attr": "state",
-                  "value": "saved"
+                  "value": "open"
                 }
               }
             ]
@@ -824,7 +832,8 @@
                   "put": {
                     "path": "cards/choice",
                     "attrs": {
-                      "state": "right"
+                      "title": "選んだ答え",
+                      "state": "open"
                     }
                   }
                 }
@@ -843,7 +852,8 @@
                   "put": {
                     "path": "cards/choice",
                     "attrs": {
-                      "state": "wrong"
+                      "title": "選んだ答え",
+                      "state": "closed"
                     }
                   }
                 }

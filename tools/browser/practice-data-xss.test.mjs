@@ -11,7 +11,7 @@
 // 試験 B: 左の成果物の行（`put` のパス）のカードのラベルが P の文字と等しく子の要素が 0 個で、行の形が (b) の閉じた形であること、その行を指した受付がログに文字として出ること、
 //   全区分の計数（実行・通信・CSP 違反・危険な要素・ページ内エラー）が 0 で、通信は配信物の構成要素と ir/main.json 1 件だけであること。
 //   開始地点 2 × 50 件 = 100 回が CSP あり・なしのそれぞれで 100 回すべて合格すること（C で集計）。外部通信は除外しない。
-// 限界: 元の IR（ch0_3）の `put.attrs` の鍵は `state` だけである。カードの (b) は `state` が語彙の外の空でない値のとき、その値を
+// 限界: 変種は元の IR（ch0_3）の `put.attrs` から `title` を外すので、鍵は `state` だけになる（ラベルは経路のまま）。カードの (b) は `state` が語彙の外の空でない値のとき、その値を
 //   状態のバッジに語彙の外の記号 `◇` と空白 1 個に続く文字ノードとして出す（D-101・A11Y-22。`docs/views.md` の 4 節）。B は期待の文字
 //   「◇ P」をバッジの全文と完全一致で照合し、F は属性の値だけの変種でも「◇ P」がバッジに文字として出ること、要素の属性には P が出ない
 //   ことを確かめる（ファイルツリーは `state` を出さない）。
@@ -36,7 +36,7 @@ import { irFetchCheck } from './l1-l2-runner.mjs';
 import { DRAFT, CHOICE, REJECTED, CLARIFIED, choiceSel, waitCount, mouseDriver } from './ch0-3-journey.mjs';
 import { e3Payloads } from './xss-cases.mjs';
 import {
-  loadBaseIr, withStarts, e3Variant, attrOnlyVariant, putPaths, observeRows, judgeRows, judgeReceived, textHas, STARTS, PACK_ID,
+  loadBaseIr, withStarts, e3Variant, attrOnlyVariant, dropTitles, putPaths, observeRows, judgeRows, judgeReceived, textHas, STARTS, PACK_ID,
 } from './e3-ir.mjs';
 
 const BASE = '/fandhe-practice-data-xss/';
@@ -334,7 +334,7 @@ test('D2: 対照。変種を作らない IR では、同じ操作の列と判定
   const P = cases.find((x) => x.id === 'XSS-01').payload;
   const { pathMap } = e3Variant(baseIr, P);
   await withDeliveryCopy(async (copy) => {
-    const plain = JSON.parse(JSON.stringify(baseIr));
+    const plain = dropTitles(JSON.parse(JSON.stringify(baseIr)));
     plain.pack = { ...plain.pack, id: PACK_ID };
     fs.writeFileSync(path.join(copy, 'ir', 'main.json'), JSON.stringify(plain), 'utf8');
     for (const start of STARTS.map((s) => s.id)) {
