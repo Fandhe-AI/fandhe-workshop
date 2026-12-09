@@ -959,7 +959,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   [data-testid="fast-forward-toggle"]::after { top: 0.875rem; }
 }
 
-/* 題の右に場所があれば、ヒントと「次へ」を題の行の右端に置く。 */
+/* 題の右に場所があれば、ヒントを題の行の右端に置く。 */
 @media (min-width: 40em) {
   [data-testid="workshop-root"]:not(:has(> .sh-review > *)) {
     column-gap: 0.875rem;
