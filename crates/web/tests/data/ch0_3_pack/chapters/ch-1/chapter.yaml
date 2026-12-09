@@ -86,6 +86,7 @@ steps:
             - {"set_flag": "cancelled"}
     confirm:
       kind: "answer"
+      question: "名前を付けずに /new-idea を送ったとき、何が起きましたか。"
       options:
         - {"id": "asked-back", "correct": true, "label": "聞き返された"}
         - {"id": "rejected", "correct": false, "label": "拒否された"}
@@ -149,6 +150,7 @@ steps:
           effects: [{"put": {"path": "cards/choice", "attrs": {"state": "wrong"}}}]
     confirm:
       kind: "answer"
+      question: "選択肢を選んだ後、左はどうなりましたか。"
       options:
         - {"id": "ans-restored", "correct": true, "label": "選んだ内容が左に出た"}
         - {"id": "ans-reset", "correct": false, "label": "何も変わらなかった"}

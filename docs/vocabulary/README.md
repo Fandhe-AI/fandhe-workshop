@@ -59,7 +59,7 @@
 - `pack.fast_forward`（v1.9、SHELL-25）: 教材の欄で、`true` なら、教材を開いたときの早送りを入で始めます。省略と `false` は切です。受講者が切り替えた入・切は保存せず、読み込み直すとこの初期値に戻ります（SESS-3）。拡張点の番号は持たず、`vocab` コマンドは数えません。書き方は `docs/pack-authoring.md` にあります
 - `pack.round_starts`・`pack.lo_titles`（v1.10、REVIEW-11）: 次の周が始まる章の印と、学習目標の短い名前です。どちらも省略できます。
   拡張点の番号は持たず、`vocab` コマンドは数えません。書き方は `docs/pack-authoring.md` にあります
-- `confirm.question`（v1.11、PACK-54）: 確認 `answer` の確かめの問いの文です。
+- `confirm.question`（v1.11、PACK-54）: 確認 `answer` の確かめの問いの文です。確認待ちの間、画面の「いまやること」の位置に出ます。
   省略できます。拡張点の番号は持たず、`vocab` コマンドは数えません。書き方は `docs/pack-authoring.md` にあります
 - `pack.vocab` 自体は宣言の欄で、語には数えません（PACK-31）
 

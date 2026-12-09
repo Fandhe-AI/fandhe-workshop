@@ -1,0 +1,8 @@
+id: D150W-1
+package: fandhe-workshop-web
+test: step_body_host
+target: crates/web/src/step_body.rs
+find:             (Some(q), _) => q,
+replace:             (Some(_), _) => ANSWER_DO_BODY,
+expect-fail: d150_answer_の確認待ちでは問いの文を出す
+note: 確認待ちの「いまやること」に問いの文を出さず、固定の文のままにする（D-150）

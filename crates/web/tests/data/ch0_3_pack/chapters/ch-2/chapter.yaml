@@ -46,6 +46,7 @@ steps:
         outcome: {"kind": "accept"}
     confirm:
       kind: "answer"
+      question: "選んだ後、左のファイルの一覧はどうなりましたか。"
       options:
         - {"id": "ans-readme", "correct": true, "label": "readme が増えた"}
         - {"id": "ans-nothing", "correct": false, "label": "何も増えなかった"}
@@ -154,6 +155,7 @@ steps:
         outcome: {"kind": "reject", "rejection": "rj-wrong-row"}
     confirm:
       kind: "answer"
+      question: "指した行は、どのタスクですか。"
       options:
         - {"id": "ans-t1", "correct": true, "label": "t-1 が対象"}
         - {"id": "ans-t2", "correct": false, "label": "t-2 が対象"}

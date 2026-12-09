@@ -16534,3 +16534,26 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 速さ: 開く判定の適用し直しの中で控え、表示名のための 2 回目の適用し直しはしない。`tools/browser/ops-limit.test.mjs` の
   19,990 件の再読み込みの計測は PR #2531 の本文に記す
 - 試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+### 5.601 `answer` の確かめの問いの文を確認待ちの「いまやること」に出す（#2514。PACK-54・SHELL-7。spec の D-150）
+
+記録日: 2026-12-09。
+
+- 目的: 確認 `answer` に書いた問いの文 `confirm.question`（語彙 v1.11）が、確認待ちの間だけ「いまやること」に出て、
+  5.599 の固定の文に替わることを確かめる。問いを省いた教材では 5.599 の固定の文のまま出ることも確かめる
+- 決定: `ir_format` は上げない（D-150。D-51 の例外）。語彙 1.11 より前のエンジンは問いを書いた IR を読めるが、
+  その Step の確認待ちで選択肢が出ずに止まる。既知の限界として `docs/known-gaps.md` の PACK-54 に記録した
+- 試験（native）: `crates/web/tests/step_body_host.rs` の `d150_answer_の確認待ちでは問いの文を出す`（入力待ちは問いを
+  出さない・確認待ちで問いと開いた解説・誤答の後も問い・正答の後は出さない・`<b>` が要素にならず文字のノードとして出る）。base（修正前）の
+  `crates/web/src/step_body.rs` では失敗することを確かめた。`step_body.rs` の単体試験 `d150_question_replaces_the_fixed_guide`、
+  `crates/pack/tests/confirm_question.rs`、`crates/contract/tests/confirm_spec_contract.rs` の `d150_`
+- 変異: `D150P-1`・`D150P-2`（pack）、`D150W-1`（web。問いの文を固定の文に戻す）を `scripts/check-mutations.sh` で
+  検出することを確かめた
+- 試験用教材 `ch0_3_pack` の `answer` の Step 7 つは、本文に書いていた「確かめの問い: …」を `confirm.question` へ移した。
+  手書きの IR（`ch0_3/ir.json`）は確認の種類だけを比べる（P4）ため変えていない
+- 実行の結果（2026-12-09）: `make test`・`make lint`・`make check-deps`・`make check` が通過。ブラウザは
+  `FANDHE_BROWSER_CHANNEL=chrome` で `author-preview`・`step-body`・`keyboard-playthrough`・
+  `data-payload-tamper-delivery-csp` が通過（41 件）。`make test-browser` 全体は未実施（CI で見る）
+- 範囲外: 問いの文への注入（`structure-xss`）は足していない。文字として出ることは native の 2 つの試験で見る。
+  古いエンジンで止まることを再現する試験は無い
+- 限界: 試験と実装の作成者が同じ AI で、人の確認は得ていない
