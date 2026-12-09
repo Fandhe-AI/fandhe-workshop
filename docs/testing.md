@@ -16557,3 +16557,25 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 範囲外: 問いの文への注入（`structure-xss`）は足していない。文字として出ることは native の 2 つの試験で見る。
   古いエンジンで止まることを再現する試験は無い
 - 限界: 試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+### 5.602 アプリのデモの指せる行を、欄・ラベル・ボタンの上の押下でも指す（#2559。ART-11）
+
+記録日: 2026-12-10。
+
+アプリのデモ (b) の指せる行（`li[data-action]`）の中の欄（読み取り専用の `input`）・ラベル・ボタンの上を押しても、
+その行を指すようにした。5.112 の判断 5（内側の対話要素の上の押下は届かない）を、アプリのデモについて改める。
+
+- 原因: glue（`fandhe-frontend-wasm-full` 0.46.0 の `events.rs` の `foreign_action_boundary_between`）は、押した要素から
+  `data-action` の持ち主までの間に `input`・`label`・`button` があると押下を捨てる。欄の行は `li` > `field::root` >
+  `label` + `input` なので、押せるのは `li` の余白だけだった
+- 直し方: `crates/web/static/app.css` で、アプリのデモの指せる行の中の `input`・`label`・`button` に `pointer-events: none` を
+  付け、押下の対象を `li` にする。glue は変えない。Tab での焦点・Enter・Space の道（`point-keys.test.mjs`）は変わらない
+- 判定の範囲: `tools/browser/app-demo-login.test.mjs` の ML7。見本のデータ（`appdemo:sample`）の (b) で、欄の行 `a-field` の
+  `input`・`label` の中心と、ボタンの行 `a-add` の `button` の中心を座標で押すと、その行が指した行になり件数が 1 増える。
+  欄は読み取り専用の `type=text` のままで、パスワードの欄は 0 件（ART-24）
+- 対照（2026-12-10）: 直す前の main（c4433e29）で ML7 は 3 か所とも失敗する（指した行が無いまま）
+- 観察（2026-12-10。試験に入れない）: 製品の画面（`?fixture=artifact-redraw-shaped-app_demo-9`）でアプリのビューを選び、
+  指せる行の `input`・`label`・`button` の中心を `elementFromPoint` で引くと、同じ行の `div`（`field::root`）か `li` が返る
+- 限界: 指した行の受付は代役の部品の画面で見る。製品の画面の受付は、同じ glue を通る PC1・5.283 に頼る。
+  指せない行（表示だけの行）の中身は対象の外で、今のまま押下を受ける
+- 試験と実装の作成者が同じ AI で、人の確認は得ていない

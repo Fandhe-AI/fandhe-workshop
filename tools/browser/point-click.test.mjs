@@ -7,8 +7,8 @@
 // - PC2: 同じ組合せで、表示だけの行（先頭の行。出ているとき）をクリックしても何も受け付けない
 // - PC3: アプリのデモ (a)・(b) で名札のデータに差し替えると、screen/top だけが指せる行になる。クリックで受け付けられ、
 //   screen/left・screen/right は 4 属性を持たず、クリックしても何も受け付けない
-// - PC4: 観察。アプリのデモ (b) の内側のボタンの上のクリックは、上流が行の action として届けない（独立した対話要素の境界）。
-//   この観察は期待として固定せず、結果を記録する
+// - PC4: 観察。アプリのデモ (b) の内側のボタンの上のクリック。上流は独立した対話要素の境界で行の action を届けないが、
+//   指せる行の中身は app.css で押下の対象から外すため、行を指す（#2559）。期待は app-demo-login.test.mjs の ML7 が固定する
 // - PC5: 外部へのリクエスト・ページのエラー・ダイアログがどれも 0 件
 // 入力: 環境変数 FANDHE_WEB_TEST_DIR（TEST_HOOKS=1 の tools/build-web.sh の出力）。未設定・不在は失敗にする。
 // Enter・Space の結線は point-keys.test.mjs（TASK-358 1/2）、製品の画面の行への結線は keyboard-confirm.test.mjs（TASK-358 2/2。仮置きの規則）、7 種のビューの本体の結線は TASK-470・TASK-347 の後続の担当。
@@ -256,7 +256,7 @@ test('PC4: アプリのデモ (b) の内側のボタンの上のクリックの�
     const s0 = await fixtureState(page);
     await mouseClick(page, p);
     const s1 = await fixtureState(page);
-    // 期待としては固定しない。上流は、点が独立した対話要素の上なら行の action を届けない。観察の結果を出力に残す。
+    // 期待としては固定しない（ML7 が固定する）。観察の結果を出力に残す。
     console.log(`PC4 observation: point_count ${s0.point_count} -> ${s1.point_count} (inner button click)`);
     const counts = await collectSafety(page, rec);
     assert.deepEqual(nonZero(counts), [], JSON.stringify({ counts, rec }));
