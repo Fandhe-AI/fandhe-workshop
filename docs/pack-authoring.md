@@ -191,7 +191,7 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 | `kind` | 欄 | 意味の制約 |
 |---|---|---|
 | `point_at` | `targets`（各要素は `view`・`path`）、`on_miss`（任意） | `targets` は 1 件以上で、どれも空でない |
-| `answer` | `options`（各要素は `id`・`correct`・`label`、任意で `on_wrong`）、`on_wrong` | 1 件以上で、`id` は空でなく重複しない。`correct: true` が 1 件以上。`on_wrong` は空でない。`label` は必須で空白だけにできない（欠けは `validate` が `E-STRUCTURE` にする）。選択肢の `on_wrong` は書くなら空でなく、`correct: true` の選択肢に書けない |
+| `answer` | `options`（各要素は `id`・`correct`・`label`、任意で `on_wrong`）、`on_wrong`、`question`（任意） | 1 件以上で、`id` は空でなく重複しない。`correct: true` が 1 件以上。`on_wrong` は空でない。`label` は必須で空白だけにできない（欠けは `validate` が `E-STRUCTURE` にする）。選択肢の `on_wrong` は書くなら空でなく、`correct: true` の選択肢に書けない。`question` は書くなら空白だけにできない |
 | `approve` | なし | 欄を足すと `E-PARSE` |
 | `none` | `reason` | `reason` が前後の空白を除いて空でないこと。無い・空・空白だけは `E-NO-CONFIRM` |
 
@@ -203,10 +203,23 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 - `label` は語彙 1.3 の語です。`pack.vocab` を宣言する教材が `answer` を使うなら、1.3 以上を宣言するか、宣言を省略してください。1.3 より前を宣言すると、`label` を書かなければ `E-STRUCTURE`、書けば `E-VOCAB-MISMATCH` になり、どちらでも通りません
 - 履歴に残る値は選択肢の ID で、表示名ではありません。`label` を後で直しても、記録した履歴の再生は変わりません
 - 確認の `options[].label` は、入力方式 `choice` の `options[].label`（必須）とは別の欄です。表示名の解決は 1 つの Step の確認の選択肢の中だけで行い、入力方式 `choice` の `label` へは落ちません
-- `answer` の問いの文を書く欄はありません。問いは Step の本文（`body`）に書きます。受付の後の確認待ちの間、
-  画面は「いまやること」を「「解説」の問いを読み、選択肢から答えを 1 つ選びます」に替え、「解説」を開いて本文を見せます
-  （本文が無い Step では「確かめの問いに、選択肢から答えを 1 つ選びます」）。本文に問いが無いと、受講者は選択肢だけを
-  見て答えることになります（#2513。問いの欄を足すかは #2514）
+- `answer` の問いの文は `question`（語彙 1.11。PACK-54・D-150）に書きます。受付の後の確認待ちの間、画面は「いまやること」を
+  この文に替え、「解説」を開いて本文を見せます。省略でき、空白だけの文は `E-STRUCTURE` です。書く教材は `pack.vocab` に `1.11` 以上を
+  宣言するか、宣言を省略してください
+- `question` を省くと、確認待ちの「いまやること」は固定の案内「「解説」の問いを読み、選択肢から答えを 1 つ選びます」になります
+  （本文が無い Step では「確かめの問いに、選択肢から答えを 1 つ選びます」）。このときは問いを本文に書いてください。
+  本文にも問いが無いと、受講者は選択肢だけを見て答えることになります（#2513）
+
+    ```yaml
+    confirm:
+      kind: answer
+      question: 左の一覧で、いま変わった行はどれですか
+      on_wrong: rj-wrong
+      options:
+        - {id: added, label: 足した行, correct: true}
+        - {id: kept, label: 前からある行, correct: false}
+    ```
+
 - `on_miss`・`on_wrong`（Step・選択肢とも）の参照先が `rejections` に無ければ `validate` が `E-REF-REJECTION` にします。`targets[].view` は `E-REF-VIEW` です
 
 ## 複数の対象を 1 つずつ分類する確認（Step を分ける）
@@ -230,10 +243,10 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 
 - 入力方式 `choice` に選択肢を 1 つだけ置きます（例: 表示名「読みました」）
 - その選択肢の受付の規則（`rules[].on.option` と `outcome: {kind: accept}`）を書きます
-- 確認は `answer` で書き、問いは本文に書きます（前の節の `answer` の問い）
+- 確認は `answer` で書き、問いは `question` に書きます（前の節の `answer` の問い。`question` を書くなら、`pack.vocab` は 1.11 以上を宣言するか省略します）
 - 受講者の操作が 1 回増えます（1 択を選び、続けて回答します）。限界として受け入れています（TERM-30。`docs/known-gaps.md` の PACK-35）
 - 入力も `use` も無い終端でない Step は、`confirm` の有無によらず `E-STRUCTURE` です（PACK-19、D-69）。受付が起きず、先へ進めないためです
-- 新しい語彙の版の宣言は要りません。`pack.vocab: '1.0'` のままで `validate` が通ります
+- `question` を書かなければ、新しい語彙の版の宣言は要りません。`pack.vocab: '1.0'` のままで `validate` が通ります
 
 書き方の実例は `crates/pack/tests/data/read-only-step-pack` です。
 

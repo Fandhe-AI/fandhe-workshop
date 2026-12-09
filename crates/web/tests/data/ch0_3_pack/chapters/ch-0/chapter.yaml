@@ -57,6 +57,7 @@ steps:
             - {"put": {"path": "cards/repo-b", "attrs": {"state": "shown"}}}
     confirm:
       kind: "answer"
+      question: "追加されたカードは何枚ですか。"
       options:
         - {"id": "ans-a-ok", "correct": true, "label": "カードは 2 枚"}
         - {"id": "ans-a-ng", "correct": false, "label": "カードは 5 枚"}
@@ -78,6 +79,7 @@ steps:
         outcome: {"kind": "accept"}
     confirm:
       kind: "answer"
+      question: "2 つの記録は、同じ場所にありますか、別々の場所にありますか。"
       options:
         - {"id": "ans-b-ok", "correct": true, "label": "どちらも同じ場所"}
         - {"id": "ans-b-ng", "correct": false, "label": "別々の場所"}
@@ -99,6 +101,7 @@ steps:
         outcome: {"kind": "accept"}
     confirm:
       kind: "answer"
+      question: "次の Step へ進めますか。"
       options:
         - {"id": "ans-c-ok", "correct": true, "label": "次へ進める"}
         - {"id": "ans-c-ng", "correct": false, "label": "まだ進めない"}
