@@ -842,10 +842,13 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   /* 「解説」を閉じている間は、ヒントをその右に並べる。 */
   &:has([data-testid="step-more"]:not([open])) [data-testid="hint-open"] { grid-row: 3; margin: 0; }
   :is([data-testid="hint-status"], [data-testid="hint-stage"]) { order: 7; grid-column: 1 / -1; margin: 0.75rem 0 0; }
+  [data-testid="hint-status"] { justify-self: end; }
   [data-testid="hint-status"][data-hint-opened="0"] { display: none; }
 }
 [data-testid="workshop-root"]:has([data-testid="next-step"]) :is([data-testid="hint-open"], [data-testid="hint-status"], [data-testid="hint-stage"]) { display: none; }
-[data-testid="hint-stage"] > :first-child { margin-right: 1em; color: var(--sub); }
+/* 開いた段は、左の太い線と面で地から浮かせ、段の番号を太字にする。 */
+[data-testid="hint-stage"] { padding: 0.75rem 1rem; border-left: 4px solid var(--head); background: var(--surface); color: var(--ink); }
+[data-testid="hint-stage"] > :first-child { display: block; margin-bottom: 0.25rem; color: var(--head); font-weight: bold; }
 
 /* 日本語は文節で折り返す（読めないブラウザでは文字で折り返す）。 */
 :is([data-testid="step-text"], [data-testid="part-log"]) { word-break: auto-phrase; }
@@ -971,6 +974,13 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
     .sh-position::before { display: inline-block; }
     .sh-menu-toggle { margin: 0; }
     [data-testid="hint-open"], &:has([data-testid="step-more"]:not([open])) [data-testid="hint-open"] { grid-area: 3 / 3; align-self: start; min-height: 3rem; margin: 2rem 0 0; padding-inline: 1.5rem; }
+    /* 段を開いたら、ボタンと段を題の右の列に縦に積み、押した場所のすぐ下に出す。題と本文は左の 2 列に収める。 */
+    &:not(:has([data-testid="next-step"])):has(.sh-hint [data-testid="hint-stage"]) {
+      .sh-hint > div { display: flex; flex-direction: column; grid-area: 3 / 3; width: min(20rem, 32vw); }
+      :is([data-testid="hint-open"], [data-testid="hint-status"]) { align-self: end; }
+      > [data-testid="step-text"] { grid-column: 1 / 3; }
+      :is(.sh-step .sh-step-title, [data-testid="step-do"]) { padding-right: 0; }
+    }
   }
   [data-testid="step-text"] { margin-top: 2rem; }
   [data-testid="step-do"] { margin-top: 0.75rem; font-size: 1.0625rem; }

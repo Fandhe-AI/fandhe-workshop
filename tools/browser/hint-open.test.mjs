@@ -9,6 +9,8 @@
 //   場面 C  Step を進めると前の Step の段が消え、ヒントの無い Step ではボタンも 0 件。ヒントのある次の Step では段が 0 件から始まる
 //   場面 D  幅 360px・959px でも区画が見え、横スクロールが無い
 //   場面 F  配信する設定（IR なし）では区画の項目が 0 件
+//   場面 I  幅 1280px・360px で、開いた段が押したボタンのすぐ下・右端をそろえた位置に、左の線と地と違う面で出て、題・本文と
+//           重ならない。押してもボタンの位置が動かない（#2520）。目の動きは測れないため、ボタンと段の矩形の距離で代える
 //   場面 G  試験の設定で、出せる段（1 段）をすべて開いた後に押しても段が増えず、状態の使用回数が 1 のまま、操作の記録が押下ごとに増え、
 //           書き出しの snapshot の使用回数と ops の open_hint の件数（押した回数。拒否を含む）が一致し、再読み込みの後も増えない
 //   場面 H  配信する設定（3 段＋水準 C の 4 つ目の IR）で、1 回ずつ押すと 1・2・3 段、上限を超えて押しても 3 段のまま、4 つ目の文面が
@@ -169,6 +171,34 @@ test('幅 360px と 959px で区画が見え、横スクロールが無い', { t
       }, [OPEN, STAGE]);
       L.check(`D${width}`, 'ボタンと段が見える', m.visible);
       L.check(`D${width}`, '横スクロールが無い', m.scroll);
+    });
+  }
+});
+
+test('I: 開いた段が押したボタンのすぐ下に印つきで出る', { timeout: 300000 }, async () => {
+  for (const width of [1280, 360]) {
+    await openScene(true, { width, height: 800 }, QUERY, async (page, L) => {
+      const rect = (sel) => page.evaluate((s) => {
+        const r = document.querySelector(s).getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }, sel);
+      const before = await rect(OPEN);
+      await page.click(OPEN);
+      await page.waitForSelector(STAGE);
+      const btn = await rect(OPEN);
+      const stage = await rect(STAGE);
+      const body = await rect('[data-testid="step-text"]');
+      const look = await page.evaluate((s) => {
+        const e = getComputedStyle(document.querySelector(s));
+        return { bar: parseFloat(e.borderLeftWidth), bg: e.backgroundColor, page: getComputedStyle(document.body).backgroundColor };
+      }, STAGE);
+      const near = stage.top >= btn.bottom && stage.top - btn.bottom <= 64;
+      L.check(`I${width}`, '押してもボタンの位置が動かない', JSON.stringify(before) === JSON.stringify(btn));
+      L.check(`I${width}`, '段がボタンの下 64px 以内に出る', near);
+      L.check(`I${width}`, '段の右端がボタンの右端とそろい、左端がボタンの左端から 320px 以内', Math.abs(stage.right - btn.right) <= 1 && btn.left - stage.left <= 320);
+      L.check(`I${width}`, '段が画面の中に収まる', stage.bottom <= 800);
+      L.check(`I${width}`, '段が題・本文と重ならない', stage.top >= body.bottom || stage.left >= body.right);
+      L.check(`I${width}`, '段に左の線（3px 以上）と地と違う面がある', look.bar >= 3 && look.bg !== look.page && look.bg !== 'rgba(0, 0, 0, 0)');
     });
   }
 });

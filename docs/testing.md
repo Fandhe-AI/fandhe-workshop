@@ -10963,6 +10963,12 @@ IR の読み込み口（`load_ir`）で、1 つの配列・連想配列は 100,0
 - 実装: `crates/web/src/hint_ops.rs`（導出・描画。`hint_ops` の field は keyed list）と `host.rs` の結線（`HostAction::OpenHint`。押下は今の提示にボタンがあるときだけ `Control::OpenHint` を送る。表示だけのモードではボタンを出さず、開いた段は残す）。文面は `ir.hints.<ID>.text` が文字列のときだけ読み、文字ノードにだけ入れる。読めないときは固定の文を出す。ヒントの ID は DOM に出さない。
 - 試験: native `crates/web/tests/hint_ops_host.rs`（7 件）と `hint_ops` の単体 3 件。ブラウザ `tools/browser/hint-open.test.mjs`（A 開く・文面の一致・ボタンの要素の同一性・区画の位置、B キーボード、C Step の移動で段が消える、D 幅 360px・959px、F 配信する設定で 0 件。8 件、CSP あり・なし）。`data-payload-tamper` の閉じた一覧に `open-hint`（分類 D）を足した。
 - 変異注入（`scripts/check-mutations.sh crates/web/tests/mutations/SHELL14-1.mutation` ほか 2 件）: SHELL14-1 は未開の段まで出す、SHELL14-2 は payload の検査を外す、SHELL14-3 は提示にボタンが無くても core へ送る。いずれも DETECTED（2026-10-30）。
+- 配置（#2520。2026-12-09）: 幅 40em 以上で段を開くと、ボタン・状態の文字・段を題の右の列（`min(20rem, 32vw)`）に縦に積み、題と本文を左の 2 列に収める。
+  狭い幅は従来どおりボタンの下に段が続き、状態の文字をボタンと同じ右端に寄せる。段は左の 4px の線と `--surface` の面で地から浮かせ、番号を太字にする（`app.css` だけの変更）。
+  `hint-open.test.mjs` の場面 I（幅 1280px・360px）が、
+  押してもボタンが動かない・段がボタンの下 64px 以内・右端がボタンとそろい左端がボタンの左端から 320px 以内・画面に収まる・題と本文に重ならない・左の線 3px 以上と地と違う面を確かめる。
+  base の `app.css` では 1280px で 3 項目が落ちることを確かめた。目の動きは測れないため矩形の距離で代える。段を 2 つ以上開いた幅 360px では、
+  最後の段が画面の下にはみ出しうる（スクロールで寄せない）。
 - 範囲外: 開いた回数が手元の履歴にだけ残ること・通信 0 件・上限を超える操作で新しい段が出ないことは 5.393（TASK-530 2/2）。案内レベルの切り替えの部品、開いたときの読み上げ、修飾キーの差し込みは扱わない。
 - 限界: `text` は語彙の語ではなく、画面が寛容に読む欄である（語彙として定めるかは spec 側の判断）。マークアップの形の文面の文字ノード化は native の単体試験で固定し、ブラウザでの注入は未実施。`data-payload-tamper` の配信する設定・IR ありの 2 件は author 用のビルドが無く未検証。`make test-browser` の全体と `scripts/expected-test-counts.txt` の更新は未実施。試験と実装の作成者は同じ AI で、人の確認は得ていない。
 
