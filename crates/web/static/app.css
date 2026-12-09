@@ -595,9 +595,10 @@ button {
 /* 印の列は、印の付いた行があるとき（前後の切り替えが出ている間）だけ空ける。「前」でも空けたままにし、切り替えで名前を動かさない。 */
 [data-testid="shell-left"]:not(:has([data-testid="left-phase"] > li)) [data-testid="view-list"] > li[data-mark=""] > :is(.mk-glyph, .mk-text) { display: none; }
 [data-testid="view-list"] > li { padding: 0.2rem 0; }
-/* 指せる行（押すと確かめになる行）。文字だけでは押せると分からず、タッチにはホバーも無いため、右端の「›」と枠で
-  押せることを示す（#2290。面を持つカードは「›」だけ）。背景との比 3:1（WCAG 1.4.11）は contrast.test.mjs の P3 が測る。
-  「›」は読み上げに出さない（代替の文字を空にする）。 */
+/* 指せる行（押すと確かめになる行）。文字だけでは押せると分からず、タッチにはホバーも無いため、右端の決定の印（↵ の形）と枠で
+  押せることを示す（#2290。面を持つカードは印だけ）。「›」は開閉の印に見え、入力欄の前の記号とも重なるため使わない（#2518）。
+  印は clip-path で描き、強制の配色でも文字の色で塗るよう forced-color-adjust を外す。読み上げには出さない。
+  背景との比 3:1（WCAG 1.4.11）は contrast.test.mjs の P3 が測る。 */
 :where([data-action="ui"]) { border: 1px solid var(--edge); }
 /* 余白は view-list の行の規則（padding: 0.2rem 0）より詳細度を上げて上書きする。左右の margin はインデント（.d1 など）に任せる。 */
 [data-testid="view-list"] [data-action="ui"] {
@@ -608,13 +609,16 @@ button {
   border-radius: 6px;
 }
 [data-testid="view-list"] [data-action="ui"]::after {
-  content: "›" / "";
+  content: "" / "";
   position: absolute;
   top: 50%;
   right: 0.25rem;
+  width: 0.625rem;
+  height: 0.525rem;
   transform: translateY(-50%);
-  font-size: 1.125em;
-  line-height: 1;
+  background: currentColor;
+  clip-path: polygon(80% 0, 100% 0, 100% 74%, 34% 74%, 34% 100%, 0 63%, 34% 26%, 34% 52%, 80% 52%);
+  forced-color-adjust: none;
 }
 
 /* Step の本文の見出しは題より小さくし、入力欄までの縦の長さを詰める。 */
@@ -676,6 +680,10 @@ button {
 [data-testid="hello-root"] > :is([data-testid="submit-input"], [data-testid="stop-btn"]) { grid-column: 2; align-self: start; min-height: 2.75rem; }
 [data-testid="hello-root"] > ul:not([data-testid="op-guide"]) { grid-row: 3; }
 [data-testid="hello-root"] > ul:not([data-testid="op-guide"], :empty) { margin-top: 0.5rem; }
+/* 候補の一覧は Tab で補う先を見せるだけで、押しても何も起きない（TERM-42）。ボタンの枠と指のカーソルを外し、
+  欄の文字の頭に字下げをそろえた等幅の補いの文字にする（#2518）。 */
+[data-testid="candidate-list"] { padding: 0; list-style: none; }
+[data-testid="candidate-btn"] { padding: 0 0 0 calc(2rem + 1px); border-color: transparent; color: var(--sub); font: 0.875rem/1.6 var(--mono); cursor: default; }
 [data-testid="input-notice"] { grid-row: 4; }
 [data-testid="hello-root"] > [data-testid="stop-btn"] { grid-row: 5; margin-top: 0.5rem; }
 [data-testid="hello-root"] > [data-testid="op-guide"] { grid-row: 6; margin-top: 0.75rem; }
@@ -1013,7 +1021,7 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 [data-view="document"] > li[data-kind="item"] { flex-wrap: wrap; }
 .dr-title, .dr-state { max-width: 100%; overflow-wrap: anywhere; }
 .dr-detail { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
-/* 指せる行（#2290）は枠と右端の「›」の分だけ中が狭く、幅 960px の左の領域では 8rem の下限だと補足が次の行へ落ちる
+/* 指せる行（#2290）は枠と右端の印の分だけ中が狭く、幅 960px の左の領域では 8rem の下限だと補足が次の行へ落ちる
   （2026-12-04 の測定で、行の中は 378px）。指せる行に限って下限を 2rem 下げる。 */
 [data-view="document"] > li[data-action="ui"] > .dr-detail { flex-basis: 6rem; }
 
@@ -1057,9 +1065,9 @@ pre.df-code { white-space: pre-wrap; }
 [data-view="card_list"] [data-testid="card-detail"] { margin: 0.25rem 0 0; }
 
 /* カードを地より明るい面の、箱にする（#2277）。ラベルと補足は小さな補いの文字、状態は文字の前に点を置く。
-  面の色は :where で詳細度を 0 にし、変化の印（data-mark）の背景を上書きしない。枠は出さず、押せることは右端の「›」で
+  面の色は :where で詳細度を 0 にし、変化の印（data-mark）の背景を上書きしない。枠は出さず、押せることは右端の印で
   示す（#2365）。透明の枠は、強制の配色（forced-colors）で枠が見えるように残す。
-  余白は指せる行の規則（view-list の data-action="ui"）より詳細度を上げて上書きし、右端の「›」の分を空ける。
+  余白は指せる行の規則（view-list の data-action="ui"）より詳細度を上げて上書きし、右端の印の分を空ける。
   状態の点は飾りで、意味は「記号 文字」（◇ 未着手 など）が持つ（色だけで示さない）。強制の配色では点を出さない。 */
 :where([data-view="card_list"] > li[data-kind="card"]) { border: 1px solid transparent; background: var(--card); }
 [data-view="card_list"] > li[data-kind="card"] {

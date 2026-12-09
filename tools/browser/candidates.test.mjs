@@ -13,6 +13,8 @@
 // 変換中の Tab は何もしない（K-07。実 IME での確認は人が行う）。配送と書き戻しは set_timeout(0) を 2 段通るため、
 // 値は waitForFunction で待つ。
 //
+// 見た目（#2518）: 候補は押しても何も起きないため、指のカーソル・見える枠・塗りを持たない（押せるボタンの見た目にしない）。
+//
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）と FANDHE_WEB_DIR（配信設定）。未設定・不在は skip にせず失敗にする。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -218,6 +220,24 @@ for (const csp of [true, false]) {
       await page.waitForTimeout(100);
       assert.equal(await page.inputValue(INPUT), '/he');
       assert.equal(await completeCount(page), 0);
+      assertClean(rec);
+      await context.close();
+    });
+  });
+
+  test(`候補は指のカーソル・見える枠・塗りを持たず、押せるボタンの見た目にしない（#2518。CSP ${cspLabel}）`, async () => {
+    await run(async (srv) => {
+      const { page, context, rec } = await open(srv);
+      await page.fill(INPUT, '/');
+      const looks = await page.locator(BTNS).evaluateAll((els) => els.map((el) => {
+        const cs = getComputedStyle(el);
+        const clear = (c) => c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
+        const edge = ['top', 'right', 'bottom', 'left'].some((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0
+          && cs.getPropertyValue(`border-${side}-style`) !== 'none' && !clear(cs.getPropertyValue(`border-${side}-color`)));
+        return { text: el.textContent, cursor: cs.cursor, edge, fill: !clear(cs.backgroundColor) };
+      }));
+      assert.equal(looks.length, 3, JSON.stringify(looks));
+      for (const l of looks) assert.deepEqual({ cursor: l.cursor, edge: l.edge, fill: l.fill }, { cursor: 'default', edge: false, fill: false }, l.text);
       assertClean(rec);
       await context.close();
     });
