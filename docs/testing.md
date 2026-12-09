@@ -12750,6 +12750,10 @@ CI は既存ジョブ `rust-test` に step `make check-second-pack (TASK-102)` �
 `fandhe-pack compile docs/second-pack-repro/pack -o docs/second-pack-repro/pack/tests/ir.json` で基準を書き直し、`baseline.txt` の該当値を更新し、ずれを日付つきの所見としてこの節に追記する。
 作者の出力そのものの記録は 5.451 の値（41,733 bytes）で、本節の時点（2026-11-04）の `tests/ir.json` は 41,733 bytes・SHA-256 `bbeb3e132a66459f21503c62643f90be1c8c5577573bd4067d83af832c392b2d` で、書き直しは行っていない。
 
+所見（2026-12-10。#2554）: IR に章の題の欄 `chapter_titles` が増え（5.603）、`ir-match` が崩れた。手順どおり `tests/ir.json` を
+compile し直した（41,803 bytes・SHA-256 `a60b72479b3c7e70ea040833025d2405323d52ef4b07fa72b7acbb80d96a6d21`）。差は末尾の
+`"chapter_titles": {"c-review": "レビューの頼み方"}` だけ。`baseline.txt` に IR 由来の値は無く、更新は無い。
+
 CI 上の実測: 未記入。PR の run で `.claude/rules/github-actions.md` の表とあわせて埋める。マージ後の `main` の run での再確認も残る。
 
 限界: `check-engine-zero-diff`・`clean-room` は CI 未組み込みのまま。
@@ -16596,6 +16600,9 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - compile が題を書くこと: 凍結した基準の IR（`crates/pack/tests/data/golden/` ほか）は書き換えず、バイト一致の試験は
   compile の出力から `chapter_titles` を外して比べる。外す関数 `common::without_chapter_titles` は題が 1 件以上あることを
   確かめる。core の試験データの写し 2 件は compile の出力で作り直した
+- 教材の基準の IR: 第 2 教材 `review-request` と作者の写し（5.464）の `tests/ir.json` は compile の出力そのものを基準にする
+  （`ir-match`）ため、compile し直した。差は末尾の `chapter_titles` だけ。第 2 教材の `baseline.txt` の `ir.bytes` を
+  39844 から 39916 に直した
 - ブラウザの試験: 位置の表示を章の ID と比べていた `preview-command`・`round-handoff`・`author-preview` は、IR の題から出す
   名前と比べる（`author-preview.mjs` の `chapterNameOf`）。`shell-position` の IR は題を持たないため、章の ID のまま出る
 - 実行の結果（2026-12-10。macOS・aarch64-apple-darwin）: `make test`・`make lint`・`make check-deps`・`make check` が通過。
