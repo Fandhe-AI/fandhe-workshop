@@ -14,7 +14,11 @@
 //! - 流して判定すること（[`crate::play_run`]）
 //! - `cmd:`・`text:` を分けること（[`crate::play_run`] が画面と同じ関数で行う。TASK-406）
 //! - `text_checks`・`guidance_checks`・`asserts` の判定（後続。ここでは定義があることだけを [`Unsupported`] に積む）
+//!
+//! 入力の後の世界状態の確かめ（`world:`。#2562）は、条件の語 `world_has`・`world_attr` の読み方
+//! （[`Condition::from_value`]）で読み、実行系が core の条件の評価で判定する。
 
+use fandhe_workshop_contract::condition::Condition;
 use serde_json::{Map, Value};
 
 use crate::diag::{DiagCode, Diagnostic};
@@ -72,6 +76,28 @@ pub enum Expect {
     Progress,
 }
 
+/// 世界状態の確かめの種類（`world:` の欄の名前）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorldCheckKind {
+    /// `has`: 経路の行がある。
+    Has,
+    /// `lacks`: 経路の行が無い。
+    Lacks,
+    /// `attrs`: 行の属性が値と等しい（`world_attr` と同じ形 `{path, attr, eq}`）。
+    Attr,
+}
+
+/// 入力の後に確かめる世界状態 1 件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorldCheck {
+    /// 種類。
+    pub kind: WorldCheckKind,
+    /// 種類の列の中の位置（1 始まり）。外れたときの注記に使う。
+    pub nth: usize,
+    /// 評価する条件（`lacks` は `world_has` の否定）。
+    pub cond: Condition,
+}
+
 /// 入力と期待の組。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptStep {
@@ -79,6 +105,8 @@ pub struct ScriptStep {
     pub op: PlayOp,
     /// 期待。
     pub expect: Expect,
+    /// 期待が合った後に確かめる世界状態（`world:`。省略で空）。
+    pub world: Vec<WorldCheck>,
 }
 
 /// 模範解答の終わりの条件。
@@ -165,7 +193,8 @@ fn id_of(index: usize, v: &Value) -> String {
 fn read_op(obj: &Map<String, Value>) -> Result<PlayOp, &'static str> {
     const INPUT_KEYS: [&str; 7] = ["cmd", "text", "choice", "ui", "approval", "cancel", "tick"];
     for k in obj.keys() {
-        if !INPUT_KEYS.contains(&k.as_str()) && k != "expect" && k != "target" {
+        if !INPUT_KEYS.contains(&k.as_str()) && !["expect", "target", "world"].contains(&k.as_str())
+        {
             return Err("input has an unknown key");
         }
     }
@@ -235,11 +264,51 @@ fn read_step_expect(obj: &Map<String, Value>) -> Result<Expect, &'static str> {
     }
 }
 
+/// `world: { has: [<path>], lacks: [<path>], attrs: [{path, attr, eq}] }` を読む。欄はどれも省略できる。
+fn read_world(v: Option<&Value>) -> Result<Vec<WorldCheck>, &'static str> {
+    let Some(v) = v else {
+        return Ok(Vec::new());
+    };
+    let obj = v.as_object().ok_or("world must be a table")?;
+    if obj
+        .keys()
+        .any(|k| !["has", "lacks", "attrs"].contains(&k.as_str()))
+    {
+        return Err("world has an unknown key");
+    }
+    let mut out = Vec::new();
+    for (key, kind, word) in [
+        ("has", WorldCheckKind::Has, "world_has"),
+        ("lacks", WorldCheckKind::Lacks, "world_has"),
+        ("attrs", WorldCheckKind::Attr, "world_attr"),
+    ] {
+        let Some(list) = obj.get(key) else { continue };
+        let list = list
+            .as_array()
+            .ok_or("world has, lacks and attrs must be lists")?;
+        for (n, item) in list.iter().enumerate() {
+            let one = Value::Object(Map::from_iter([(word.to_string(), item.clone())]));
+            let c = Condition::from_value(&one).map_err(|_| "world check is not readable")?;
+            let cond = match kind {
+                WorldCheckKind::Lacks => Condition::Not(Box::new(c)),
+                _ => c,
+            };
+            out.push(WorldCheck {
+                kind,
+                nth: n + 1,
+                cond,
+            });
+        }
+    }
+    Ok(out)
+}
+
 fn read_step(v: &Value) -> Result<ScriptStep, &'static str> {
     let obj = v.as_object().ok_or("step must be a table")?;
     Ok(ScriptStep {
         op: read_op(obj)?,
         expect: read_step_expect(obj)?,
+        world: read_world(obj.get("world"))?,
     })
 }
 
@@ -313,6 +382,9 @@ fn read_error_input(
         .get("input")
         .and_then(Value::as_object)
         .ok_or("error_input: input must be a table")?;
+    if obj.contains_key("world") {
+        return Err("error_input: world is only for playthrough and pre steps".to_string());
+    }
     let op = read_op(obj).map_err(|m| format!("error_input: {m}"))?;
     Ok(expect.map(|expect| ErrorInput {
         id: id_of(index, v),
@@ -469,6 +541,48 @@ mod tests {
         );
         assert!(e("bogus").is_err());
         assert!(e("rejected").is_err());
+    }
+
+    #[test]
+    fn reads_world_checks_in_key_order() {
+        let w = read_world(Some(&json!({
+            "attrs": [{"path": "a", "attr": "k", "eq": "v"}],
+            "lacks": ["b"],
+            "has": ["a", "c"],
+        })))
+        .expect("reads");
+        let kinds: Vec<_> = w.iter().map(|c| (c.kind, c.nth)).collect();
+        assert_eq!(
+            kinds,
+            [
+                (WorldCheckKind::Has, 1),
+                (WorldCheckKind::Has, 2),
+                (WorldCheckKind::Lacks, 1),
+                (WorldCheckKind::Attr, 1)
+            ]
+        );
+        assert_eq!(
+            w[2].cond,
+            Condition::Not(Box::new(Condition::WorldHas("b".into())))
+        );
+        assert_eq!(read_world(None), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn rejects_malformed_world_checks() {
+        for v in [
+            json!("a"),
+            json!({"has": "a"}),
+            json!({"has": [""]}),
+            json!({"has": [1]}),
+            json!({"seen": ["a"]}),
+            json!({"attrs": [{"path": "a", "attr": "k"}]}),
+            json!({"attrs": [{"path": "a", "attr": "k", "eq": "v", "x": 1}]}),
+        ] {
+            assert!(read_world(Some(&v)).is_err(), "{v}");
+        }
+        let world_on_input = json!({"start": "s", "input": {"cmd": "/x", "world": {}}});
+        assert!(read_error_input(0, &world_on_input, None).is_err());
     }
 
     #[test]
