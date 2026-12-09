@@ -48,7 +48,7 @@
 # axe-360（同じ 46 の時点を幅 360px で、各時点に「入力」「結果」の両ペインを検査する。隠れたペインを見落とさない自己確認つき。A11Y-2。TASK-367 2/2。docs/testing.md 5.559）も含む。
 # wrong-answer-compare（誤答の拒否文が前後の切り替えを案内し、拒否の後に比較のビューも「前」の表示も自動では開かず、選び直せることの固定。ART-19。TASK-488。docs/testing.md 5.429）も含む。
 # left-phase（左の成果物の操作の前と後の切り替え。ART-2。#2390。docs/testing.md 5.583）も含む。
-# left-scroll（左で今回の操作で変わった行のうち最初の行が範囲の外なら寄せ、フォーカスを動かさず、動きの抑制では一度に寄せる。ART-17・A11Y-11。#2556。docs/testing.md 5.603）も含む。
+# left-scroll（左で今回の操作で変わった行のうち最初の行が範囲の外なら寄せ（送信前・送信後の切り替えの後も）、フォーカスを動かさず、動きの抑制では一度に寄せる。ART-17・A11Y-11。#2556。docs/testing.md 5.603）も含む。
 # 前提バイナリ: fandhe-pack の debug ビルドはこのスクリプトが行い（scripts/build-pack-bin.sh。位置は cargo の出力から解決するため
 # CARGO_TARGET_DIR に追従する）、FANDHE_PACK_BIN で node:test へ渡す（pack-bin。BUILD-16。TASK-91）。
 # 前提: `npm ci` と `npx playwright install chromium` の済み。導入はここでは試みない。

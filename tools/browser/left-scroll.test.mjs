@@ -8,6 +8,7 @@
 // - S2: 寄せる呼び出しは 1 回で、動きの抑制（reduce）では behavior が instant、寄せる間のスクロールの位置が 1 つの値だけ
 //   （途中の値が無い）。no-preference の対照では smooth
 // - S3: 幅 360px で操作のタブが選ばれている（左が隠れている）間は、左の変化の通知が来た時点でページが動かない
+// - S4: S1 の前に送信前・送信後を切り替えても、承認の後に NEW が範囲の中に入る（切り替えで描き直した行を寄せ先に数えない）
 // - 各試験で安全性の計数とページ内エラーが 0 件
 // 限界: headless では smooth でも途中の位置が出ないことがあるため、no-preference は渡した behavior だけを見る。
 // S3 は通知の MutationObserver の時点で比べる。寄せる処理の observer は試験の observer より先に作られて同じ時点に動き、
@@ -119,6 +120,19 @@ test('S1 幅 1280px で古い印の行が見えていても、今回変わった
       draft: document.querySelector(d).value,
     }), DRAFT);
     assert.deepEqual(after, { inLeft: false, draft: 'そのまま' });
+  });
+});
+
+test('S4 送信前・送信後を切り替えた後の操作でも、今回変わった行へ寄せる', { timeout: 60000 }, async () => {
+  await atStepB({ width: 1280, height: SHORT, reduced: true }, async (page) => {
+    // 切り替えは左の中身を描き直すが左の変化の通知は出さない。押すときにページを動かさないよう要素の click で押す。
+    for (const side of ['before', 'after']) {
+      const sel = `[data-testid="left-phase-button"][data-payload="${side}"]`;
+      await page.evaluate((s) => document.querySelector(s).click(), sel);
+      await page.waitForFunction((s) => document.querySelector(s)?.dataset.selected === 'true', sel);
+    }
+    await approveFromOld(page);
+    assert.equal(await rowInView(page, NEW), true, 'NEW が範囲の中');
   });
 });
 

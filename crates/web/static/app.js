@@ -94,26 +94,28 @@ if (!isTopWindow()) {
     const app = document.getElementById("app");
     const liveLeft = app?.querySelector('[data-testid="live-left"]');
     if (liveLeft) {
-      // 印の付いた行 → その文字（印の文字と中身）。行の要素は keyed list で保たれる（FEND-3）。
+      // 印の付いた行と、その文字（印の文字と中身）の組。行の要素は keyed list で保たれる（FEND-3）。
+      // ponytail: 前後の組を線形に突き合わせる（印の数 × 印の数）。印の行が数千になって遅ければ要素の索引に替える。
       const SHELL_LEFT = '[data-testid="shell-left"]';
-      const marks = () =>
-        new Map([...app.querySelectorAll(`${SHELL_LEFT} [data-mark]:not([data-mark=""])`)].map((e) => [e, e.textContent]));
+      const BEFORE_SHOWN = '[data-testid="left-phase-button"][data-payload="before"][data-selected="true"]';
+      const marks = () => [...app.querySelectorAll(`${SHELL_LEFT} [data-mark]:not([data-mark=""])`)].map((e) => [e, e.textContent]);
+      // 比べる元は「後」を見せている時点の組。通知の無い左の変化（送信前の表示・履歴の差し替えなど）は寄せず、元だけ取り直す。
+      // 「前」を見せている間は元を残す。操作で「後」へ戻る更新と通知は同じ描画で来るので、今回変わった行だけが差に残る。
       let seen = marks();
-      const changed = new Set();
       new MutationObserver((records) => {
         // 右のログなど左と通知の外だけの変化では数え直さない（処理中の進行のたびに行を読まない）。
         const left = app.querySelector(SHELL_LEFT);
         if (!records.some((r) => liveLeft.contains(r.target) || left?.contains(r.target))) return;
+        const notice = records.some((r) => liveLeft.contains(r.target));
+        if (!notice && app.querySelector(BEFORE_SHOWN)) return;
         const now = marks();
-        for (const [e, t] of now) if (seen.get(e) !== t) changed.add(e);
-        seen = now;
-        if (!records.some((r) => liveLeft.contains(r.target))) return;
-        if (liveLeft.textContent) {
-          const row = [...now.keys()].find((e) => changed.has(e) && e.getClientRects().length > 0);
+        if (notice && liveLeft.textContent) {
+          const fresh = ([e, t]) => !seen.some(([s, u]) => s === e && u === t);
+          const row = now.find((p) => fresh(p) && p[0].getClientRects().length > 0)?.[0];
           row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
         }
-        changed.clear();
-      }).observe(app, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["data-mark"] });
+        seen = now;
+      }).observe(app, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["data-mark", "data-selected"] });
     }
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
