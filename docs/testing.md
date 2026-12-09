@@ -16491,6 +16491,12 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   `do` で閉じる・確認待ちで dirty と固定の文と開いた解説・誤答の後も同じ・正答の後は次の Step の `do` で閉じる・本文なしの
   文）。base（修正前）では「確認待ちに入ると描き直す」の判定で失敗することを確かめた。試験用教材 `ch0_3_pack` の
   `answer` の Step 7 つの本文に問いを足した
+- 本文が描くと空になる Step（空の木・題と同じ見出しだけ）は「解説」が出ないため、本文なしの文にする。案内の文は
+  描いた本文で選ぶ。試験は `step_body.rs` の `answering_with_body_rendered_empty_uses_no_body_guide`（IR の本文の有無で選ぶ
+  実装では失敗することを確かめた）
+- `tools/browser/structure-xss.test.mjs` の B（`s-1-4`）は、確認待ちの観察点 `answers` で `do` を判定から外した。確認待ちの
+  「いまやること」は固定の文で IR の `do` を読まないため、注入した値が画面に届く経路が無い。`do` の注入は同じ Step の
+  入力待ち（`open`）と `st-0-2a` で文字として出ることを確かめ、計数（実行・通信・危険な要素）は `answers` でも見る
 - 実行の結果（2026-12-09）: `cargo test -p fandhe-workshop-web`・`make lint`・`make check-deps`・`make check` が通過。
   ブラウザは `step-body`・`step-done`・`author-preview`・`reduced-motion-lo3`・`shell-journey`・`read-only-step`・
   `wrong-answer-compare`・`data-payload-tamper-delivery-csp`・`choice-labels` が通過（72 件）。`make test-browser` 全体は

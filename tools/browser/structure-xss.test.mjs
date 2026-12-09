@@ -155,7 +155,8 @@ async function drive14(page, snap) {
   await snap('rej1', { line: 'rejected' });
   await d.esc();
   await waitChoices(page, 2);
-  await snap('answers', { title: true, do: true, choices: 2 });
+  // 確認待ちの「いまやること」は固定の案内で IR の do を出さない（#2513）。do の P は同じ Step の open で確かめる。
+  await snap('answers', { title: true, choices: 2 });
   await d.choose('rejected');
   await waitCount(page, REJECTED, 2);
   await snap('rej2', { line: 'rejected' });
