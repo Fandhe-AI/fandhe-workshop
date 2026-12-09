@@ -2,7 +2,8 @@
 //
 // - 判定の範囲: 達成した Step の題のまま「次へ」が出てフォーカスが入ること（360px の「結果」のタブでは、見えるだけで動かさない。
 //   spec の D-119）、表示の間の操作でログが増えないこと、復習の間は教材の画面ごと隠れ、閉じると残っていること、「次へ」の後の題と
-//   フォーカス、再読み込みで消えて次の Step から始まること
+//   フォーカス、再読み込みで消えて次の Step から始まること、「次へ」が「完了」と同じ行のすぐ右にあり、題の下・結果と端末の枠
+//   （360px はタブ）のすぐ上にあること（#2516）
 // - 限界: Chromium だけ
 // - 範囲外: 出す場面と出さない場面・保存と復帰と読み込み（crates/web/tests/step_done_host.rs）
 //
@@ -31,6 +32,21 @@ after(async () => {
   if (browser) await browser.close();
 });
 
+// 「次へ」の置き場（#2516）。操作した場所（結果の行・端末の枠）の近くに出す。間の上限 48px は、行の余白とタブの上の空きの和より大きい値。
+async function placement(page, narrow) {
+  const r = await page.evaluate((n) => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect().toJSON();
+    return {
+      title: box('[data-testid="step-title"]'), done: box('[data-testid="step-done"] > p'), next: box('[data-testid="next-step"]'),
+      panes: box(n ? '[data-testid="pane-tabs"]' : '.sh-panes'),
+    };
+  }, narrow);
+  const detail = JSON.stringify(r);
+  assert.ok(Math.min(r.next.bottom, r.done.bottom) - Math.max(r.next.top, r.done.top) > 0, `「完了」と同じ行: ${detail}`);
+  assert.ok(r.next.left >= r.done.right && r.next.left - r.done.right <= 32, `「完了」のすぐ右: ${detail}`);
+  assert.ok(r.title.bottom <= r.next.top && r.next.bottom <= r.panes.top && r.panes.top - r.next.bottom <= 48, `題の下・操作の領域のすぐ上: ${detail}`);
+}
+
 const focused = (page, sel) => page.waitForFunction((s) => document.activeElement?.matches(s), sel, { timeout: T });
 
 async function scene(page, narrow) {
@@ -51,6 +67,7 @@ async function scene(page, narrow) {
     await focused(page, NEXT_STEP);
   }
   assert.equal(await page.textContent(TITLE), first, '題は達成した Step のまま');
+  await placement(page, narrow);
 
   // 受け付けない操作の後に状態を読み、ログが同じことで確かめる。
   const { logLen } = await engine(page);
