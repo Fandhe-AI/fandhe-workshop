@@ -102,6 +102,12 @@ fn targets_outside_the_root_stop_regardless_of_left_pane() {
         both(&pack("1.12", ", root: src/", &ui("v2", "board/c"))),
         (vec![], vec![])
     );
+    // 章では引数を差し込まないので、`${` はただの文字。保留せず、文字のまま `root` と比べる。
+    for a in [ui("v1", "'board/${x}'"), point("v1", "'board/${x}'")] {
+        let (v, c) = both(&pack("1.12", ", root: src/", &a));
+        assert!(c.len() == 1 && c[0].starts_with(&want), "{a}: {c:?}");
+        assert_eq!(v, c, "{a}");
+    }
 }
 
 #[test]

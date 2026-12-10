@@ -48,12 +48,21 @@ pub fn check_view_roots(workshop_file: &str, w: &WorkshopSrc) -> Vec<Diagnostic>
 
 /// 展開の前の全スコープの全 Step で、宛先の経路が宛先のビューの `root` の下にあるかを検査する。
 ///
-/// モジュールの引数（`${`）を含む宛先は展開の前に決まらないため飛ばし、[`check_root_targets_expanded`] が見る。
+/// `${...}` が意味を持つのはモジュールの定義だけ（展開のときに引数が差し込まれる）。モジュールで `${` を含む宛先は
+/// 展開の前に決まらないため飛ばし、[`check_root_targets_expanded`] が見る。章は差し込みをしないので `${` はただの
+/// 文字で、画面と同じく文字のまま `root` と比べる。
 pub fn check_root_targets(pack: &LoadedPack) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for scope in &pack.scopes {
+        let before_expansion = scope.kind == ScopeKind::Module;
         for step in &scope.src.steps {
-            check_step(&mut out, &pack.workshop, &scope.file, step, true);
+            check_step(
+                &mut out,
+                &pack.workshop,
+                &scope.file,
+                step,
+                before_expansion,
+            );
         }
     }
     out

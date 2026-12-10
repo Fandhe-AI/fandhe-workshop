@@ -67,7 +67,7 @@
 | `E-LEFT-TARGET-VIEW` | 宛先のビューが、その Step の画面に出ない | PACK-22 | 語彙 v1.3 |
 | `E-LEFT-TARGET-ROW` | 宛先の経路が行にならない（静的な近似で、必要条件だけを調べる） | PACK-22 | 語彙 v1.3 |
 | `E-VIEW-KIND-UNKNOWN` | `workshop.views.<ID>.kind` が 7 種の綴り（`file_tree`・`document`・`diff`・`task_tree`・`card_list`・`check_list`・`app_demo`）のどれでもない。大文字小文字を区別した完全一致。欠け・文字列でない値は `E-PARSE`。診断はビューの ID だけを示し、値は写さない。`validate` と `compile` の両方が検出する | ART-1・AUTHOR-2・EXT-8 | 実装にだけ |
-| `E-VIEW-ROOT-TARGET` | 入力 `ui_action` の `target`・確認 `point_at` の `target` の経路が、宛先のビューの `workshop.views.<ID>.root` の下に無い。`pack.left_pane` の設定によらず検査し、モジュールの展開の前と後の両方で調べる。`root` を持たないビューは調べない。引数（`${...}`）を含む経路は展開の前には調べず、展開の後に調べる（差し込んだ値に残った `${` も文字のまま調べる）。診断は Step の ID と、`/` を含まない経路・ビューの ID だけを示す。`validate` と `compile` の両方が検出する | PACK-55 | 実装にだけ |
+| `E-VIEW-ROOT-TARGET` | 入力 `ui_action` の `target`・確認 `point_at` の `target` の経路が、宛先のビューの `workshop.views.<ID>.root` の下に無い。`pack.left_pane` の設定によらず検査し、モジュールの展開の前と後の両方で調べる。`root` を持たないビューは調べない。モジュールの定義で引数（`${...}`）を含む経路は展開の前には調べず、展開の後に調べる（差し込んだ値に残った `${` も文字のまま調べる）。章は引数を差し込まないので、`${` を含む経路も文字のまま調べる。診断は Step の ID と、`/` を含まない経路・ビューの ID だけを示す。`validate` と `compile` の両方が検出する | PACK-55 | 実装にだけ |
 
 `E-NO-CONFIRM` と `E-EMPTY-NEXT-ACTION` は `fandhe-pack test` でも出る（TASK-405 1/2、AUTHOR-5）。`E-NO-CONFIRM` は、確認の操作なしで達成になった件（R-22）で、項目は `playthrough:<ID>`・`error_input:<ID>`。`E-EMPTY-NEXT-ACTION` は、差し込みの後の「次の行動」が空になった件（R-21）で、項目は同じ。行は書き換えず、件数は 36 件のまま。
 

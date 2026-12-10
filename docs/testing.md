@@ -16874,7 +16874,8 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
     ビューごとに `E-PARSE` 1 件で、診断に値を写さない（`validate`・`compile`）
   - `targets_outside_the_root_stop_regardless_of_left_pane`: 入力 `ui_action` と確認 `point_at` の宛先が `root` の外
     （`sr/` に対する `src/x` など、接頭辞の文字列としての一致だけでは通らない形を含む）なら `E-VIEW-ROOT-TARGET`。
-    `pack.left_pane` が既定でも既定でなくても出る。`root` を持たないビューへの宛先は通る
+    `pack.left_pane` が既定でも既定でなくても出る。`root` を持たないビューへの宛先は通る。章の宛先は `${` を含んでも
+    保留せず、文字のまま調べる（`board/${x}`）
   - `root_needs_vocab_1_12`: `pack.vocab` が 1.11 のまま `root` を使うと `E-VOCAB-MISMATCH`（語 `views.root`）。
     `root` を使わなければ 1.11 で通る
   - `module_targets_are_checked_after_expansion_once`: モジュールの引数で組む宛先は展開の後の実体で調べ、
@@ -16884,10 +16885,12 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
     `crates/core/tests/history_open.rs`
 - 範囲外
   - 規則 `rules[].on.ui` の `target` は調べない（PACK-55 の範囲は `ui_action` と `point_at` だけ）
-  - 引数（`${...}`）を含む経路は展開の前には調べない。展開の後の実体で調べ、置換が 1 回だけで残った `${` も飛ばさない
+  - モジュールの定義で引数（`${...}`）を含む経路は展開の前には調べない。展開の後の実体で調べ、置換が 1 回だけで残った
+    `${` も飛ばさない。章は差し込みをしないので保留しない
   - 画面が `root` で行を絞る動作は本節で見ない（#2584 で足した `crates/web/tests/`）
 - base で落ちることの確かめ: `view_root.rs` の `is_under` の判定を外した写しで、
-  `targets_outside_the_root_stop_regardless_of_left_pane` と `module_targets_are_checked_after_expansion_once` が落ちた
+  `targets_outside_the_root_stop_regardless_of_left_pane` と `module_targets_are_checked_after_expansion_once` が落ちた。
+  章の `${` を含む宛先の場面は、全スコープを保留していた `3e16be91` の実装で落ちた（2026-12-10）
 - 限界
   - 語彙 1.12 より前のエンジンで `root` を書いた教材を開いた場合は再現していない（`docs/known-gaps.md` の PACK-55）
   - 試験と実装の作成者が同じ AI で、人の確認は得ていない
