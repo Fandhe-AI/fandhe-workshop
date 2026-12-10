@@ -224,6 +224,20 @@ fn evt19_a_reload_during_processing_keeps_the_left_before_processing() {
     assert_eq!(shown_card(&r).as_deref(), Some("saved"));
 }
 
+/// 寄せ先の行（#2556）は `live-left` と同じく控えの間は変えず、外した更新で控えた位置からの変化で作る。
+#[test]
+fn evt19_reduce_sets_the_left_focus_once_when_processing_ends() {
+    let mut h = host_with(ir_more_paths(), true);
+    h.update(make_card());
+    while busy(&h) {
+        assert!(h.model().left_focus().is_empty(), "控えの間は変えない");
+        tick(&mut h);
+    }
+    let got: Vec<&str> = h.model().left_focus().iter().map(String::as_str).collect();
+    assert_eq!(got, ["cards/extra", "cards/other", "cards/sample"]);
+    assert!(!live_left(&h).is_empty());
+}
+
 /// 保存したチェックポイントのうち最後のもの。
 fn last_checkpoint(h: &EngineHost) -> CheckpointId {
     *h.model()

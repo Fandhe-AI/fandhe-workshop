@@ -49,7 +49,7 @@
 )]
 
 use core::fmt;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::key_route::field_state;
 use crate::shell_notice::RefusedNotice;
@@ -176,6 +176,10 @@ pub struct HostModel {
     /// 左の成果物で操作の前を見せるか（#2390。`select-phase`）。表示の状態で、履歴（`ops`）には記録しない。
     /// 左の中身が変わる操作と Step の移動で `step_engine` が「後」へ戻す。読み方は [`HostModel::left_phase`] が決める。
     show_before: bool,
+    /// 左で今回の操作で変わった行の経路（#2556）。`ArtifactPart` が「後」のこの行に [`left_phase::LEFT_FOCUS_ATTR`] を付ける。
+    /// 表示の状態で、`ops`・履歴・保存先には書かない。`live_left` を書き換えるときだけ同時に書き換え、
+    /// 「属性が DOM にある ⇔ `live-left` が非空」を保つ（app.js はこの属性の行へ寄せる。状態を持たない）。
+    left_focus: BTreeSet<String>,
     /// 直近の保存の失敗の種類（SAVE-10・SAVE-11）。`shell-notice` の `save-failed` 項目の元で、履歴（`ops`）には記録しない表示の状態。
     /// 保存に成功すると `None` に戻る。同期の保存の結果（`EngineHost::save_after_change`）と、非同期の保存の失敗の probe
     /// （`EngineHost::refresh_save_failure`）から決まる。
@@ -255,6 +259,11 @@ impl HostModel {
                 Phase::After
             },
         )
+    }
+
+    /// 左で今回の操作で変わった行の経路（[`Self::left_marks`] の部分集合。`live-left` が空なら空）。
+    pub fn left_focus(&self) -> &BTreeSet<String> {
+        &self.left_focus
     }
 
     /// 左の成果物の折り畳みに使うログの長さ（[`Self::left_world`] と同じ時点）。
@@ -1179,6 +1188,7 @@ impl EngineHost {
                 view_choice: None,
                 done: None,
                 show_before: false,
+                left_focus: BTreeSet::new(),
                 save_failure: None,
                 export_hint: None,
                 secret_warning: Vec::new(),
@@ -1371,6 +1381,7 @@ impl EngineHost {
                 view_choice: None,
                 done: None,
                 show_before: false,
+                left_focus: BTreeSet::new(),
                 save_failure: None,
                 export_hint: None,
                 secret_warning: Vec::new(),
@@ -2755,6 +2766,7 @@ impl EngineHost {
             self.dirty.push(LIVE_LEFT_FIELD.name);
         }
         self.live_left_key = (None, String::new());
+        self.model.left_focus.clear();
         if self.live_response != (0, String::new()) {
             self.live_response = (0, String::new());
             self.dirty.push(LIVE_RESPONSE_FIELD.name);
@@ -3077,15 +3089,27 @@ impl EngineHost {
         {
             let key = (left.step, left.text);
             if key != self.live_left_key || (interval_end && !key.1.is_empty()) {
-                if key.1.is_empty() {
+                // 寄せ先の行は文と同じ更新で決め直す（空の文なら空）。区間の中で打ち消された経路は印で外れる。
+                let focus = if key.1.is_empty() {
                     self.live_left = String::new();
+                    BTreeSet::new()
                 } else {
                     self.live_left_seq = self.live_left_seq.saturating_add(1);
                     self.live_left = crate::live_region::left_numbered(self.live_left_seq, &key.1);
-                }
+                    crate::live_region::left_focus(&log[left_from..], self.model.left_marks())
+                };
                 self.live_left_key = key;
                 if !self.dirty.contains(&LIVE_LEFT_FIELD.name) {
                     self.dirty.push(LIVE_LEFT_FIELD.name);
+                }
+                if focus != self.model.left_focus {
+                    self.model.left_focus = focus;
+                    let kind = self.model.selected_view();
+                    for name in dirty_list_fields(Some(kind), Some(kind), true) {
+                        if !self.dirty.contains(&name) {
+                            self.dirty.push(name);
+                        }
+                    }
                 }
             }
         }

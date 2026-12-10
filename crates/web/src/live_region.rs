@@ -10,12 +10,14 @@
 //! 変わったとき「「<題>」: 左の画面が N 件変わりました」を知らせる。件数の文で、変化の中身は含めない。
 //! 変化の有無は契約 `a11y::live_left_should_update` に任せる。
 
+use std::collections::BTreeSet;
+
 use fandhe_frontend_core::{bind_text, Node};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::NextAction;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::{Cause, Event};
-use fandhe_workshop_core::projection::ReviewItem;
+use fandhe_workshop_core::projection::{Mark, ReviewItem};
 
 use crate::a11y::{
     counts_for_live_response, live_left_should_update, LiveRegion, LIVE_REGION_ATTRS,
@@ -165,6 +167,23 @@ pub fn left_summary(events: &[Event], review: &[ReviewItem], ir: &Ir) -> Option<
 /// [`left_summary`] と同じ対象の Step で、件数を `count` にした文（動きを抑える設定で、控えた左を外す更新。EVT-19）。
 pub fn left_summary_counted(events: &[Event], count: usize, ir: &Ir) -> Option<LeftSummary> {
     summarize(events, ir, |_| count)
+}
+
+/// 区間 `events` で入力が変えた経路のうち、今 `marks` に印がある経路（左の寄せ先。#2556）。
+///
+/// 区間の中で打ち消された変更・操作の前の Step の印は外れる。[`left_summary`] の件数と同じ区間を渡す。
+pub fn left_focus(events: &[Event], marks: &[Mark]) -> BTreeSet<String> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Changed {
+                path,
+                cause: Cause::Input,
+                ..
+            } if marks.iter().any(|m| &m.path == path) => Some(path.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// 2 つの要約の共通部分。対象の Step を決め、節点を 1 回だけ探して、件数を `count` で求めた文を作る。

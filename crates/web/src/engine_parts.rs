@@ -51,7 +51,7 @@ use crate::document_view;
 use crate::export_notice::{export_notice_text, EXPORT_NOTICE_FIELD};
 use crate::file_tree_view;
 use crate::host::HostModel;
-use crate::left_phase::{phase_list, LEFT_PHASE_FIELD};
+use crate::left_phase::{phase_list, LEFT_FOCUS_ATTR, LEFT_PHASE_FIELD};
 use crate::limit_notice::limit_notice;
 pub use crate::list_policy::LIST_ERROR_ATTR;
 use crate::list_policy::{
@@ -663,9 +663,18 @@ impl DisplayPart<HostModel> for ArtifactPart {
             pinned_paths: &pinned_paths,
         };
         let ProductItems {
-            rows,
+            mut rows,
             list_attrs: mut selected_attrs,
         } = view_items(&ctx);
+        // 今回の操作で変わった行に寄せ先の印を付ける（#2556）。「前」の行には付けない。
+        if before.is_none() {
+            let focus = model.left_focus();
+            for (path, _, node, _) in &mut rows {
+                if let (true, Node::Element { attrs, .. }) = (focus.contains(path.as_str()), node) {
+                    attrs.push((LEFT_FOCUS_ATTR.to_owned(), String::new()));
+                }
+            }
+        }
         // 「前」に無い深さ 0 の行が「後」にあることを、字下げを決める app.css に伝える（#2430）。
         if before.is_some()
             && model
