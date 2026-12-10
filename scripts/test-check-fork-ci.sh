@@ -251,17 +251,17 @@ ycase "self-hosted runner in deploy.yml is rejected (A6)" 1 A6 deploy "${A6_DEPL
 # 置き換え後の値は変数で渡す（bash 3.2 は置き換え文字列の \\ や引用符を扱いにくい）
 # shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える
 A6_LIGHT_EXPR='${{ github.repository == '"'Fandhe-AI/fandhe-workshop'"' && '"'gha-light-public'"' || '"'ubuntu-latest'"' }}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える（展開させない）
 A6_LIGHT_EXPR_SPACED='${{github.repository=='"'Fandhe-AI/fandhe-workshop'"'&&'"'gha-light-public'"'||'"'ubuntu-latest'"'}}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える（展開させない）
 A6_LIGHT_EXPR_OTHER_REPO='${{ github.repository == '"'someone/else'"' && '"'gha-light-public'"' || '"'ubuntu-latest'"' }}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える（展開させない）
 A6_LIGHT_EXPR_OTHER_VALUE='${{ github.repository == '"'Fandhe-AI/fandhe-workshop'"' && '"'gha-light-public'"' || '"'self-hosted'"' }}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える（展開させない）
 A6_LIGHT_EXPR_SWAPPED='${{ github.repository == '"'Fandhe-AI/fandhe-workshop'"' && '"'ubuntu-latest'"' || '"'gha-light-public'"' }}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える（展開させない）
 A6_LIGHT_EXPR_PRIVATE='${{ github.repository == '"'Fandhe-AI/fandhe-workshop'"' && '"'gha-light'"' || '"'ubuntu-latest'"' }}'
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える（展開させない）
 A6_LIGHT_EXPR_NOFALLBACK='${{ github.repository == '"'Fandhe-AI/fandhe-workshop'"' && '"'gha-light-public'"' }}'
 A6_LIGHT='gha-light-public'
 A6_LIGHT_QUOTED="'gha-light-public'"
