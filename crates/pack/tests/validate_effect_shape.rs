@@ -171,3 +171,20 @@ fn issue2572_literal_fixture_in_module_is_reported_once() {
     assert_eq!(d[0].code(), DiagCode::RefFixture, "{d:?}");
     assert_eq!(d[0].message(), "undefined fixture: gone", "{d:?}");
 }
+
+/// 同じ Step に文字の未知の参照と引数で決まる未知の参照があれば、両方を報告する。
+#[test]
+fn issue2572_literal_and_argument_fixtures_in_one_step() {
+    let outcome = "{kind: accept, effects: [{put: {path: y, fixture: gone}}]}";
+    let t = module_pack(&format!(", on_enter: [{ARG_FIXTURE}]"), outcome, "gone2");
+    let d = validate_dir(&t.0);
+    assert_eq!(
+        msgs(&d),
+        [
+            "undefined fixture: gone",
+            "on_enter[0]: fixture is undefined"
+        ],
+        "{d:?}"
+    );
+    assert!(d.iter().all(|x| x.code() == DiagCode::RefFixture), "{d:?}");
+}

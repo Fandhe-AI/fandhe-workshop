@@ -106,17 +106,9 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
     out.extend(crate::secret_check::check_secret_shapes(pack));
     // 練習データの【架空】の印の欠け（AUTHOR-18・D-81。TASK-420 2/2）。`validate` だけの検査で、`compile` は行わない。
     out.extend(crate::fictional_mark::check_fictional_marks(pack));
-    // 効果の列の未知の練習データは、参照の検査（置換前の文字）と展開（置換後）の両方が見る。参照の検査が
-    // 同じ項目で報告していれば展開の側を捨てる。残るのは引数（`${...}`）で決まる参照だけ（#2572）。
-    let ref_sites: BTreeSet<(String, String)> = out
-        .iter()
-        .filter(|d| is_ref_fixture(d, false))
-        .map(|d| (d.file().to_string(), d.item().to_string()))
-        .collect();
-    out.retain(|d| {
-        !is_ref_fixture(d, true)
-            || !ref_sites.contains(&(d.file().to_string(), d.item().to_string()))
-    });
+    // 効果の列の未知の練習データは、参照の検査（置換前の文字）と展開（置換後）の両方が見る。展開の側は
+    // モジュールの引数（`${...}`）で決まる参照だけを残す（#2572）。
+    out.retain(|d| !is_ref_fixture(d, true) || fixture_from_argument(pack, d));
     // 展開の前と後の検査が同じ Step を重ねて報告しうる `E-SLOT-NEEDS-DO`・`E-LEFT-TARGET-*`・`E-REF-ELEMENT` は、
     // 同じ内容のものを 1 件にする（`compile` と同じ。`E-REF-ELEMENT` は `validate` だけの検査）。
     let mut seen = BTreeSet::new();
@@ -138,6 +130,41 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
 fn is_ref_fixture(d: &Diagnostic, from_effects: bool) -> bool {
     d.code() == DiagCode::RefFixture
         && crate::effect_check::is_effect_message(d.message()) == from_effects
+}
+
+/// 展開の効果の列の `E-REF-FIXTURE` の元の項目が、モジュールの `fixture` に `${` を含むか。
+/// 含まない参照は `check_refs` が置換前の文字で報告済み。項目を辿れなければ残す（fail-closed）。
+fn fixture_from_argument(pack: &LoadedPack, d: &Diagnostic) -> bool {
+    let Some(scope) = pack.scopes.iter().find(|s| s.file == d.file()) else {
+        return true;
+    };
+    if scope.kind == ScopeKind::Chapter {
+        return false;
+    }
+    let item = d.item();
+    let raw = if let Some(id) = item.strip_prefix("step:") {
+        let s = scope.src.steps.iter().find(|s| s.id == id);
+        s.and_then(|s| serde_json::to_value(s).ok())
+    } else if let Some(id) = item.strip_prefix("start:") {
+        let s = scope.src.starts.iter().find(|s| s.id == id);
+        s.and_then(|s| serde_json::to_value(s).ok())
+    } else {
+        None
+    };
+    // 文面の頭 `rules[2].outcome.effects[0]` を JSON Pointer `/rules/2/outcome/effects/0` にする。
+    let Some((path, _)) = d.message().split_once(": ") else {
+        return true;
+    };
+    let ptr: String = path
+        .split(['.', '['])
+        .map(|seg| format!("/{}", seg.trim_end_matches(']')))
+        .collect();
+    let fixture = raw.as_ref().and_then(|r| r.pointer(&ptr)).and_then(|e| {
+        ["put", "replace"]
+            .iter()
+            .find_map(|k| e.get(k)?.get("fixture"))
+    });
+    fixture.is_none_or(|f| f.to_string().contains("${"))
 }
 
 /// モジュールの展開を `compile` と同じ順で走らせ、展開の後でだけ見える診断を返す。返すのは `E-MODULE-CYCLE`・`E-NO-CONFIRM`・
