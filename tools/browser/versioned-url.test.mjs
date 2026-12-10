@@ -15,8 +15,8 @@
 //     保存した履歴の教材の版は 1.0.0 のまま。再読み込みで続けた位置に戻る。続けた後に /repo/ を開いても表示だけで、値は変わらない。
 //   D 負の対照 /repo-v1/ では履歴が見えず最初の Step から始まり、保存先は変わらない（先頭区間が違うと鍵が分かれる）。
 //   E 旧版が残っていない配信（#1115）: A の後に /repo/v1/ を配信元から消す。/repo/ の復習画面はリンクと「残っていないと
-//     開けない」案内を出し、押すまで /repo/v1/ を取得しない。押すと 404 で、戻った /repo/ は表示だけのまま、操作・再読み込みで
-//     保存先の値が変わらない。
+//     開けない」案内を出し、押すまで /repo/v1/ を取得しない。押すと 404 で、戻った /repo/ は表示だけのまま、入力・選択肢の
+//     クリック・停止（Esc）と再読み込みで保存先の鍵と値が変わらない。保存のボタンは出ない。
 //   全場面で配信元以外への通信・CSP 違反・ページのエラー・dialog が 0 件。
 //
 // 確かめないこと（限界。docs/testing.md 5.379）:
@@ -43,6 +43,7 @@ const NOTICE = '[data-testid="view-only-notice"]';
 const OLD_LINK = '[data-testid="review-screen"] [data-testid="review-old-version"]';
 const DRAFT = '[data-testid="draft-input"]';
 const CHOICE = '[data-testid="choice-btn"]';
+const CK_SAVE = '[data-testid="checkpoint-save"]';
 const OLD = '1.0.0';
 const NEW = '2.0.0';
 const AT_A = 'main/st-0-2a';
@@ -161,7 +162,10 @@ async function progressOnOld(page, srv) {
   return { key, digestA };
 }
 
-// 表示だけの画面で教材の画面に戻し、入力と選択肢のクリックを送る（受け付けられれば保存先が変わる操作）。
+// 表示だけの画面で教材の画面に戻し、入力・選択肢のクリック・保存・停止を試す（受け付けられれば保存先が変わる操作）。
+// 配信する設定には試験用の口が無いため画面の操作で送る（view-only-storage の 4 種と同じ区分）。
+// - 保存: 表示だけでは保存のボタンを描かない（checkpoint_section の can_save が偽）。0 件で、送る手段が無いことを確かめる
+// - 停止: 入力欄で Esc
 async function tryOperations(page) {
   await page.locator('[data-testid="review-toggle"]').click();
   if (await page.locator(DRAFT).count() > 0) {
@@ -170,6 +174,9 @@ async function tryOperations(page) {
   }
   const choices = page.locator(CHOICE);
   if (await choices.count() > 0) await choices.first().click({ timeout: 2000 }).catch(() => {});
+  assert.equal(await page.locator(CK_SAVE).count(), 0, 'view only offers no save button');
+  if (await page.locator(DRAFT).count() > 0) await page.press(DRAFT, 'Escape');
+  else await page.keyboard.press('Escape');
 }
 
 for (const csp of [true, false]) {
