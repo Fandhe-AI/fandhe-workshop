@@ -156,6 +156,22 @@ fn 保存した履歴に_begin_が残り_新しいホストで同じ位置に復
     assert_eq!(fresh.state().run.slices, h.state().run.slices);
 }
 
+/// 2 周目の開始でも欄の下書きを空にし、再読み込みの後と食い違わない（D-154。MOD-4 の新しい根には下書きが無い）。
+/// 下書きの値は失敗の文に出さない。
+#[test]
+fn 二周目の開始で欄が空になり_再読み込みの後も空のまま() {
+    let (ir, mut h) = finished_round1();
+    h.0.update(EngineHost::decode_action("draft", "1 周目の書きかけ").unwrap());
+    press(&mut h, "s-r2");
+    assert!(h.0.draft().is_empty(), "押下の後の欄が空でない");
+    assert_eq!(h.0.model().session().unwrap().current_draft(), Some(""));
+    let text = h.0.history_to_save().expect("保存する履歴がある");
+    let mut fresh = fresh_host(&ir);
+    fresh.0.boot(Some(text.as_bytes()));
+    assert_eq!(fresh.state().run.current, h.state().run.current);
+    assert!(fresh.0.draft().is_empty(), "再読み込みの後の欄が空でない");
+}
+
 #[test]
 fn 一周目の途中と提示と違う開始点の押下は何も変えない() {
     let ir = ir();

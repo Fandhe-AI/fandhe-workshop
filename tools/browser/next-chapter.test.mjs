@@ -10,6 +10,8 @@
 //   - 各章の終わりのボタンが、スクロールしない最初の画面（1024x768）に収まる（#2365）
 //   - キーボードだけ: CH-0 から CH-1 の途中（`main/st-1-4`）まで `page.keyboard` だけで境目を越える。信頼されたマウスのイベントは 0 件
 //   - 再読み込み: 章を越えて `main/st-1-4` まで進んだ後に再読み込みしても、同じ Step に戻りボタンは 0 件（移動は ops から再現する）
+//   - 下書き（D-154）: CH-0 の完了後に欄へ書いた未送信の下書きが、押した後に欄・状態とも空になり、再読み込みの後も空のまま。
+//     書き出しの案内（`exportIncludesUnsentDraft`）は押す前後・再読み込みの後とも真（SAVE-18）
 //   - 安全の計数・配信元の外への通信・エンジンの警告と無視が 0 件
 //
 // 確かめないこと:
@@ -26,7 +28,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero,
 } from './harness.mjs';
 import {
-  NEXT, engine, ledger, mouseDriver, keyboardDriver, journey, install,
+  NEXT, DRAFT, T, at, engine, ledger, mouseDriver, keyboardDriver, journey, install,
 } from './ch0-3-journey.mjs';
 
 const BASE = '/fandhe-next-chapter/';
@@ -127,6 +129,44 @@ for (const csp of [true, false]) {
       L.check(scene, '同じ Step に戻る', e.current === 'main/st-1-4');
       L.check(scene, 'CH-0 の達成が残る', e.stateWithoutLog.run.slices.main?.status?.['main/st-0-2c'] === 'achieved');
       L.check(scene, 'ボタンが 0 件', (await page.locator(NEXT).count()) === 0);
+    });
+  });
+
+  test(`次の章へ進むと欄の下書きが空になり再読み込みの後も空のまま（${mode}）`, { timeout: 300000 }, async () => {
+    await scenario(csp, 'clear-draft', async (page, rec, L) => {
+      const scene = '下書き';
+      // 欄の書き戻しは `setTimeout(0)` の後なので、状態の下書きと欄が揃うまで待ってから読む（期限切れでもそのまま読む）。
+      const draftState = async () => ({
+        field: await page.waitForFunction((sel) => document.querySelector(sel)?.value === window.__fandheTest.draft(), DRAFT, { timeout: T })
+          .then(() => page.inputValue(DRAFT), () => page.inputValue(DRAFT)),
+        state: await page.evaluate(() => window.__fandheTest.draft()),
+        notice: (await engine(page)).exportIncludesUnsentDraft,
+      });
+      // CH-0 の完了後、押す前に欄へ未送信の下書きを書く（内容は出力しない）。
+      const beforeNext = async (last) => {
+        await at(page, last, 'achieved');
+        await page.locator(NEXT).first().waitFor({ state: 'attached', timeout: T });
+        await page.fill(DRAFT, '前の章の未送信の下書き');
+        await page.waitForFunction(() => window.__fandheTest.draft() !== '', null, { timeout: T });
+        const d = await draftState();
+        L.check(scene, '押す前に欄と状態に下書きがあり案内が真', d.field !== '' && d.state === d.field && d.notice === true);
+      };
+      // 次の章の先頭に入ったら確かめ、再読み込みし、通しはそこで止める。
+      const STOP = Symbol('stop');
+      const onStep = async (uid, status) => {
+        if (uid !== 'main/st-1-1' || status !== 'entered') return;
+        let d = await draftState();
+        L.check(scene, '押した後に欄と状態が空で案内は真', d.field === '' && d.state === '' && d.notice === true);
+        await page.reload();
+        await waitMounted(page);
+        const e = await engine(page);
+        d = await draftState();
+        L.check(scene, '再読み込みの後も同じ Step', e.current === 'main/st-1-1');
+        L.check(scene, '再読み込みの後も欄と状態が空で案内は真', d.field === '' && d.state === '' && d.notice === true);
+        throw STOP;
+      };
+      await journey(page, mouseDriver(page), scene, L, null, { chaptered: true, beforeNext, onStep })
+        .then(() => L.check(scene, '次の章の先頭で止まる', false), (err) => { if (err !== STOP) throw err; });
     });
   });
 }

@@ -16643,3 +16643,27 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - 旧版が無いときの縮退と案内は #1115 の範囲で、リンク先が無くても今はリンクを出す
   - 本番の配信先（公開サイト #924・教材 repo の TASK-125）では未実施。写しは同じ配信元に置いた合成のもの
   - 試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+### 5.605 「次の章へ進む」で入力欄の下書きを空にする（#2557。SHELL-10・SAVE-18・MOD-4。spec の D-154）
+
+記録日: 2026-12-10。
+
+- 目的: 「次の章へ進む」（2 周目の開始を含む）を押すと、入力欄の下書きが空になり、再読み込みの後も空のままであることを
+  確かめる。前の章の下書きは `ops` に残り、書き出しの案内（SAVE-18）は真のまま。形は利用者が決めた（D-154）
+- 実装: `crates/web/src/host.rs` の `NextChapter` で、`Begin` が受け付けられた（Step が変わった）ときだけ欄を空にする。
+  記録は `update` の末尾の `record_draft_change` が `Draft("")` として残す。core の `Begin` は変えない（変えると旧い履歴が
+  `replay_mismatch` になる）
+- 2 周目の食い違い: 修正の前は、2 周目の開始（新しい根への `Begin`）で欄に 1 周目の下書きが残り、再読み込みすると空になった
+  （下書きは根ごとに持つ。MOD-4）。native と自動ブラウザの両方で再現した
+- 判定の範囲
+  - native `crates/web/tests/next_chapter.rs` の `次の章へ進むと欄が空になり_空の下書きが記録され_再読み込みの後も空で案内は真のまま`
+    と `一致しない押下では欄の下書きを変えず記録も増やさない`
+  - native `crates/web/tests/round_begin_host.rs` の `二周目の開始で欄が空になり_再読み込みの後も空のまま`
+  - 自動ブラウザ `tools/browser/next-chapter.test.mjs` の下書きの場面（試験の設定・CSP あり・なし）と
+    `tools/browser/round-handoff.test.mjs` の E（配信する設定・CSP あり・なし）
+  - 修正の前の `host.rs` では、native の 2 件（押下の後の欄が空でない）とブラウザの 2 本（押した後の欄が空でない）が
+    失敗することを確かめた。`next-chapter` は再読み込みの後も前の章の下書きが残り、`round-handoff` の E は再読み込みの後だけ空になる
+- 実行の結果（2026-12-10。macOS・aarch64-apple-darwin）: ブラウザは `FANDHE_BROWSER_CHANNEL=chrome` で `next-chapter`・
+  `round-handoff` が通過。`make test-browser` 全体は未実施（CI で見る）
+- 範囲外: 同じ章の中の下書きの保持（SAVE-23）は変えない。範囲外の押下（開始点が一致しない）は欄を変えない
+- 限界: 試験と実装の作成者が同じ AI で、人の確認は得ていない

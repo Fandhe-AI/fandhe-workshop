@@ -3730,6 +3730,23 @@ impl EngineHost {
             .is_some_and(|s| s.state().run.busy.is_some())
     }
 
+    /// 今の Step（未読込・開始前は `None`）。操作の前後で比べ、移動が受け付けられたかを見る。
+    fn current_step(&self) -> Option<StepUid> {
+        self.model
+            .session()
+            .and_then(|s| s.state().run.current.clone())
+    }
+
+    /// 入力欄を空にし、dirty を積み、`<textarea>` への書き戻しを頼む。記録は `update` の末尾の `record_draft_change` が行う。
+    fn clear_draft_field(&mut self) {
+        self.draft_select_pending = false;
+        self.input.clear_draft();
+        self.extend_input_dirty();
+        if let Some(f) = self.draft_sync_request.as_ref() {
+            f();
+        }
+    }
+
     /// 入力欄の dirty を、既に積んだ分と重複させずに足す。
     fn extend_input_dirty(&mut self) {
         for f in self.input.dirty_fields() {
@@ -3772,16 +3789,7 @@ impl EngineHost {
         // apply_engine は dirty を積むので、入力欄の分はその後に足す。
         self.dirty.extend_from_slice(self.input.dirty_fields());
         if clear {
-            self.input.clear_draft();
-            let from = self.input.dirty_fields();
-            for f in from {
-                if !self.dirty.contains(f) {
-                    self.dirty.push(f);
-                }
-            }
-            if let Some(f) = self.draft_sync_request.as_ref() {
-                f();
-            }
+            self.clear_draft_field();
         } else if select {
             self.draft_select_pending = true;
             if let Some(f) = self.draft_select_request.as_ref() {
@@ -4026,7 +4034,13 @@ impl Component for EngineHost {
                     .session()
                     .and_then(|s| crate::next_chapter::press_target(s.ir(), s.state(), &id));
                 if let Some(start_id) = target {
+                    let before = self.current_step();
                     self.apply_engine(Op::Control(Control::Begin(start_id)));
+                    // 入れたら欄を空にする（D-154）。core の `Begin` は下書きに触れず、末尾の `record_draft_change` が
+                    // 開始の後に `Draft("")` として記録する。前の章の下書きは `ops` に残り、書き出しの案内の対象のまま（SAVE-18）。
+                    if self.current_step() != before {
+                        self.clear_draft_field();
+                    }
                 }
             }
             // 保存は今の提示に保存のボタンがあるときだけ、復帰は今の提示の ID と完全一致したときだけ core へ送る（fail-closed）。
