@@ -195,7 +195,20 @@ fn 状態の語彙は完全一致で読み_語彙の外は不明になる() {
     assert_eq!(WireState::parse(""), WireState::Normal);
     assert_eq!(WireState::parse("active"), WireState::Active);
     assert_eq!(WireState::parse("disabled"), WireState::Disabled);
-    assert_eq!(WireState::ALL.len(), 4);
+    assert_eq!(WireState::parse("done"), WireState::Done);
+    assert_eq!(WireState::parse("Done"), WireState::Unknown);
+    assert_eq!(WireState::ALL.len(), 5);
+    let done = one(RowKind::Button, state_cell("B", "done"));
+    assert!(done.contains(">B（完了）<"), "{done}");
+    let text_row = one(
+        RowKind::Text,
+        Cell {
+            label: "L".into(),
+            detail: "D".into(),
+            ..Cell::default()
+        },
+    );
+    assert!(text_row.contains(">L\u{3000}D<"), "{text_row}");
     let html = one(RowKind::Tab, state_cell("T", "ACTIVE"));
     assert!(html.contains(">T（不明）<"), "{html}");
     assert!(!html.contains("fw-wire-primary"), "{html}");

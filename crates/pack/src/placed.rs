@@ -43,15 +43,8 @@ impl<'a> Placed<'a> {
     }
 
     pub(crate) fn add_step(&mut self, step: &'a Step) {
-        self.add_effects(&step.on_enter);
-        self.add_effects(&step.on_achieved);
-        for proc in &step.processing {
-            self.add_effects(elements(get(proc, "effects")));
-        }
-        for rule in &step.rules {
-            if let Some(outcome) = get(rule, "outcome") {
-                self.add_effects(elements(get(outcome, "effects")));
-            }
+        for list in step_effect_lists(step) {
+            self.add_effects(list);
         }
     }
 
@@ -75,6 +68,20 @@ impl<'a> Placed<'a> {
     pub(crate) fn contains(&self, target: &str) -> bool {
         self.exact.contains(target) || self.patterns.iter().any(|p| matches_pattern(p, target))
     }
+}
+
+/// Step の効果の列（`on_enter`・`on_achieved`・`processing[].effects`・`rules[].outcome.effects`）をこの順に返す。
+pub(crate) fn step_effect_lists(step: &Step) -> Vec<&[Value]> {
+    let mut lists: Vec<&[Value]> = vec![&step.on_enter, &step.on_achieved];
+    for proc in &step.processing {
+        lists.push(elements(get(proc, "effects")));
+    }
+    for rule in &step.rules {
+        if let Some(outcome) = get(rule, "outcome") {
+            lists.push(elements(get(outcome, "effects")));
+        }
+    }
+    lists
 }
 
 /// `${...}` を空文字列を含む任意の文字列とみなした照合。`${` が無ければ完全一致。

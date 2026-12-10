@@ -196,7 +196,7 @@ fn 無効と選択の属性は出さず_role_と_aria_と_svg_と見出しは前
 }
 
 #[test]
-fn 状態の文字は選択中と無効と不明() {
+fn 状態の文字は選択中と無効と完了と不明() {
     let (_, hb, _) = list(Phase::Before);
     assert!(hb[1].contains(">メモ（選択中）<"), "{}", hb[1]);
     assert!(hb[2].contains(">設定<"), "{}", hb[2]);
@@ -205,6 +205,26 @@ fn 状態の文字は選択中と無効と不明() {
     assert!(ha[4].contains(">追加<"), "{}", ha[4]);
     let html = one(RowKind::Tab, state_cell("T", "ACTIVE"));
     assert!(html.contains(">T（不明）<"), "{html}");
+    for kind in [RowKind::Tab, RowKind::Button] {
+        let done = one(kind, state_cell("T", "done"));
+        assert!(done.contains(">T（完了）<"), "{done}");
+    }
+}
+
+#[test]
+fn 文字の行は補足をラベルに続け形を変えない() {
+    let with = one(
+        RowKind::Text,
+        Cell {
+            label: "L".into(),
+            detail: "D".into(),
+            ..Cell::default()
+        },
+    );
+    assert!(with.contains("<p>L\u{3000}D</p>"), "{with}");
+    let without = one(RowKind::Text, state_cell("L", ""));
+    assert!(without.contains("<p>L</p>"), "{without}");
+    assert_eq!(shape(&with), shape(&without));
 }
 
 #[test]

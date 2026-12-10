@@ -25,7 +25,7 @@
 //! 外枠は `marked_item(.., Variant::A, ..)` の `li` と内側の `div`（印の宿主）で、中身は行の種類（[`RowKind`]）ごとに
 //! `wireframe_ui` の部品を 1 つ置く。種類は項目ごとに固定なので、前後で形は変わらない。
 //!
-//! - 見出し・文字: `text`。タブ: `tag`。欄: `rich_text` の中に `input`。ボタン: `button`。項目: `card_basic`
+//! - 見出し・文字: `text`（文字の行は補足をラベルの後に続ける）。タブ: `tag`。欄: `rich_text` の中に `input`。ボタン: `button`。項目: `card_basic`
 //! - 上記以外の種類（このビューの語彙の外）は、ラベルを文字として出すだけにする（fail-closed）
 //! - タブの横並びは、行ごとの項目（`li`）のまま `static/app.css` の 1 規則で補う。領域ごとの配置（ART-23）は扱わない
 //! - `card_basic` の `secondary` は常に `Some`、`leading`・`trailing` は `None` に固定する
@@ -38,7 +38,7 @@
 //! 項目の根は `marked_item("li", Variant::B, ..)` で、印の宿主は項目自身である。子は行の種類ごとに 1 要素（項目は 2 要素）で、
 //! 種類は項目ごとに固定なので前後で形は変わらない。
 //!
-//! - 見出し: `p`。タブ: `span`（[`APP_DEMO_TAB_TESTID`]）。ボタン: `button`（`type=button`）
+//! - 見出し: `p`。文字: `p`（補足をラベルの後に全角空白で続ける）。タブ: `span`（[`APP_DEMO_TAB_TESTID`]）。ボタン: `button`（`type=button`）
 //! - 欄: `headless-ui` の `field::root` > `field::label` + `field::input`（読み取り専用。`value` は空でも必ず出す）
 //! - 項目: ラベルの `span` と補足の `span`（[`APP_DEMO_ITEM_LABEL_TESTID`]・[`APP_DEMO_ITEM_DETAIL_TESTID`]）
 //! - 上記以外の種類は、ラベルを `p` の文字として出すだけにする（fail-closed）
@@ -95,8 +95,8 @@ pub const APP_DEMO_FIELD_ID_PREFIX: &str = "app-demo-field-";
 
 /// 部品の状態の閉じた語彙。
 ///
-/// この語彙は spec に定めが無く、試験データと PoC-8 の試作由来の仮置きである。一覧の外の値は既知の状態へ寄せず
-/// [`WireState::Unknown`] にする（fail-closed）。
+/// この語彙は spec に定めが無い仮置きで、教材で要った語から選ぶ（`done` は手順の完了。タスクツリーと同じ語）。
+/// 一覧の外の値は既知の状態へ寄せず [`WireState::Unknown`] にする（fail-closed）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WireState {
     /// 通常（空の値）。
@@ -105,16 +105,19 @@ pub enum WireState {
     Active,
     /// 無効（`disabled`）。
     Disabled,
+    /// 完了（`done`）。
+    Done,
     /// 語彙の外。
     Unknown,
 }
 
 impl WireState {
     /// 語彙の全件。
-    pub const ALL: [WireState; 4] = [
+    pub const ALL: [WireState; 5] = [
         WireState::Normal,
         WireState::Active,
         WireState::Disabled,
+        WireState::Done,
         WireState::Unknown,
     ];
 
@@ -125,6 +128,7 @@ impl WireState {
             "" => WireState::Normal,
             "active" => WireState::Active,
             "disabled" => WireState::Disabled,
+            "done" => WireState::Done,
             _ => WireState::Unknown,
         }
     }
@@ -136,6 +140,7 @@ impl WireState {
             WireState::Normal => "",
             WireState::Active => "（選択中）",
             WireState::Disabled => "（無効）",
+            WireState::Done => "（完了）",
             WireState::Unknown => "（不明）",
         }
     }
@@ -144,6 +149,15 @@ impl WireState {
 /// ラベルに状態の文字を連結する。
 fn with_state(label: &str, state: WireState) -> String {
     format!("{label}{}", state.text())
+}
+
+/// 文字の行の文字。補足があればラベルの後に全角空白で続ける（要素を足さず、子の数を変えない）。
+fn text_line(cell: &Cell) -> String {
+    if cell.detail.is_empty() {
+        cell.label.clone()
+    } else {
+        format!("{}\u{3000}{}", cell.label, cell.detail)
+    }
 }
 
 /// 行の種類ごとの部品 1 つ。`Active`・`Disabled` は常に `false` で、形を変えない。
@@ -186,8 +200,8 @@ fn part(kind: RowKind, cell: &Cell) -> Node {
             None,
             Size::Md,
         ),
-        RowKind::Text
-        | RowKind::Dir
+        RowKind::Text => wire_text(text_line(cell).as_str(), Size::Md, Bold(false)),
+        RowKind::Dir
         | RowKind::File
         | RowKind::Hunk
         | RowKind::Line
@@ -298,8 +312,8 @@ fn content_b(kind: RowKind, cell: &Cell, index: usize) -> Vec<Node> {
                 vec![text(cell.detail.as_str())],
             ),
         ],
-        RowKind::Text
-        | RowKind::Dir
+        RowKind::Text => vec![el("p", vec![], vec![text(text_line(cell).as_str())])],
+        RowKind::Dir
         | RowKind::File
         | RowKind::Hunk
         | RowKind::Line
