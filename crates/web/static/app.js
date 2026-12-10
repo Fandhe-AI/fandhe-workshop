@@ -87,6 +87,22 @@ if (!isTopWindow()) {
     } catch {
       // 届けない。
     }
+    // アプリのデモの指せる行の欄（読み取り専用の input）の上の押下を、その行を指す操作として届ける（#2574。5.602）。
+    // glue は押した要素から data-action の持ち主（li）までに input があると押下を捨てる。欄は値をマウスで選んでコピーできるよう
+    // 押下の対象に残し（app.css）、押した位置から離した位置までほぼ動かない 1 回目の click だけ、行の click() を呼ぶ。
+    // ドラッグ（4px を超える移動）・ダブルクリック以降（detail が 2 以上）・位置の無い合成の click（detail が 0）は行を指さない。
+    // 選択の有無では判定しない（選択の中を押すと、選択が解けるのは click の後になる）。
+    // 行の click() は押下の対象が li になり、glue の通常の道（readonly の判定を含む）で受ける。
+    let pressAt = null;
+    document.addEventListener("pointerdown", (ev) => {
+      pressAt = { x: ev.clientX, y: ev.clientY };
+    }, true);
+    document.addEventListener("click", (ev) => {
+      const field = ev.target;
+      if (!(field instanceof HTMLInputElement) || ev.detail !== 1 || !pressAt) return;
+      if (Math.abs(ev.clientX - pressAt.x) + Math.abs(ev.clientY - pressAt.y) > 4) return;
+      field.closest('[data-view="app_demo"] > li[data-action]')?.click();
+    });
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
       window.__fandheTest = hooks;
