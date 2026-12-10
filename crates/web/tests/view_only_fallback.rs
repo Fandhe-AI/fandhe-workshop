@@ -5,13 +5,16 @@
 //! (1) 理由のコードと理由の文（`view_only_notice::view_only_reason_text`。たどり直すと記録と一致しないため続きから進めないこと）が通知に出る、(2) 操作が状態・ログ・下書き・保存の値を変えない、(3) 書き出しが読み込んだバイト列と一致する、ことを固定する。
 //! `engine_major` は開く側のエンジンの版の上書き（test-hooks）が要り、`make test` では流れないため扱わない。
 //! core の `version_histories.rs` とブラウザの `view-only-fallback.test.mjs` が覆う。
+//! (4) 旧版が残らない理由（D-52）なので、区間のある配信でも旧版のリンクを出さず、続きを開ける版が無いと案内する（#1115）。
 //! 失敗の文には理由コード・真偽・件数だけを出す。試験では `unwrap` を使ってよい。
 
 use std::path::PathBuf;
 
 use fandhe_frontend_interactive::{Component, DirtyTracked};
 use fandhe_frontend_wasm_client::BoundValue;
+use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::load_reason::LoadReason;
+use fandhe_workshop_contract::storage::DeliveryScope;
 use fandhe_workshop_core::history_envelope::build_envelope;
 use fandhe_workshop_core::history_export::export_bytes;
 use fandhe_workshop_core::history_load::{parse_history_envelope, parse_history_json};
@@ -21,6 +24,7 @@ use fandhe_workshop_core::{load_ir, Session, SessionState};
 use fandhe_workshop_web::engine_parts::standard_registry;
 use fandhe_workshop_web::history_export::ExportGate;
 use fandhe_workshop_web::host::{BootKind, EngineHost, HostAction, ImportOutcome};
+use fandhe_workshop_web::review_screen::{NO_OLD_VERSION_NOTE, OLD_VERSION_TESTID};
 use fandhe_workshop_web::view_only_notice::view_only_reason_text;
 
 fn testdata() -> PathBuf {
@@ -191,6 +195,21 @@ fn 起動時の復元で表示だけになると_理由ごとに保存の値は�
         assert!(h.history_to_save().is_none(), "{name}");
         assert_frozen(&mut h);
         assert_eq!(h.export_live(), ExportGate::Ready(bytes), "{name}");
+    }
+}
+
+#[test]
+fn 旧版が残らない理由では_区間のある配信でもリンクを出さず_続けられないと案内する() {
+    for (name, mut h, bytes, _) in cases() {
+        h.set_delivery_scope(DeliveryScope::from_pathname("/site/"));
+        assert_eq!(h.boot(Some(&bytes)), BootKind::NotOpened, "{name}");
+        let html = render_component_html(&h);
+        assert!(html.contains(r#"data-mode="view_only""#), "{name}");
+        assert!(
+            !html.contains(&format!(r#"data-testid="{OLD_VERSION_TESTID}""#)),
+            "{name}: 旧版のリンクが出た"
+        );
+        assert!(html.contains(NO_OLD_VERSION_NOTE), "{name}: 案内が無い");
     }
 }
 

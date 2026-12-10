@@ -13,6 +13,9 @@
 //   - 5 件のそれぞれ: ほかの版を探す要求（配信元の `.json`・`ir/` の下・旧版らしいパスへの取得）が読み込みの前後で 0 件増える
 //   - 外部への要求・CSP 違反・ページのエラー・dialog・popup が 0 件
 //   - 陽性の対照: V-0（開く履歴）では同じ操作が状態を変える（比較が変化を検出できる）
+//   - 5 件のそれぞれ（#1115・REVIEW-8）: 復習画面の旧版のリンクは content_major の 2 件（V-iii-1・V-iii-2）だけに出て、
+//     その先（/<区間>/v1/）はこの配信元に無い（404）。リンクには旧版が無いときの案内が、ほかの 3 件には続きを開ける版が
+//     無いという案内が添う。旧版が無くても表示だけのまま操作が何も変えないことは上の判定が覆う
 // 既存の view-only（通知・起動時の復元）・view-only-storage（保存先のバイト一致）・version-histories（15 件の判定）との分担:
 // 本試験は 5 件の ID と全理由コードでの操作なしと「別の版を探さない」を担う。
 // 限界: 起動時の復元は、再読み込みで教材の上書き（loadIr）が消えるため view-only が担う content_major だけをブラウザで確かめる。
@@ -36,6 +39,12 @@ const INPUT = '[data-testid="draft-input"]';
 const SUBMIT = '[data-testid="submit-input"]';
 const OPERATION = '/make-note second-note';
 const EXPECTED_IDS = ['V-ii-1', 'V-iii-1', 'V-iii-2', 'V-iv-4', 'V-v-3'];
+// 旧版のリンクが出る行（D-52 で旧版が残りうるのは content_major だけ）と、案内の文（crates/web/src/review_screen.rs と同じ）。
+const LINKED_IDS = ['V-iii-1', 'V-iii-2'];
+const OLD_LINK = '[data-testid="review-screen"] a[data-testid="review-old-version"]';
+const VERSION_NOTE = '[data-testid="review-screen"] [data-testid="review-version-note"]';
+const MISSING_NOTE = 'その版が残っていないときは開けず、この記録は見るだけになります。';
+const NO_OLD_NOTE = 'この記録の続きを開ける版はありません。';
 const TABLE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'testdata', 'version-histories', 'expectations.json');
 
 let browser;
@@ -157,6 +166,10 @@ async function openRow(srv, row) {
   }, null, { timeout: 15000 });
   await settle(page);
   const e = await engine(page);
+  const oldHref = await page.locator(OLD_LINK).getAttribute('href', { timeout: 1000 }).catch(() => null);
+  const versionNote = await page.locator(VERSION_NOTE).textContent({ timeout: 1000 }).catch(() => null);
+  // リンク先の有無は node から問う（ページから取ると「ほかの版を探す要求」に数えてしまう）。
+  const oldStatus = oldHref == null ? null : (await fetch(new URL(oldHref, srv.origin))).status;
   // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
   if (e.viewOnly != null) await page.locator('[data-testid="review-toggle"]').click();
   const ops = await runOperations(page);
@@ -169,6 +182,9 @@ async function openRow(srv, row) {
     noticeText: (await page.locator(NOTICE).textContent()) ?? '',
     noticeHasCode: false,
     lookups: requests.filter(looksLikeVersionLookup).length,
+    oldHref,
+    oldStatus,
+    versionNote,
     ...ops,
   };
   if (out.noticeCount === 1) {
@@ -202,6 +218,13 @@ for (const csp of [true, false]) {
         assert.equal(r.unchanged, true, `${id}: operations changed nothing`);
         assert.equal(r.inputsEmpty, true, `${id}: input stays empty`);
         assert.equal(r.lookups, 0, `${id}: no other version was looked up`);
+        const linked = LINKED_IDS.includes(id);
+        assert.equal(r.oldHref != null, linked, `${id}: old-version link only for content_major`);
+        if (linked) {
+          assert.ok(r.oldHref.startsWith(`${BASE}v1/?start=`), `${id}: link points to the v1 copy`);
+          assert.equal(r.oldStatus, 404, `${id}: the v1 copy is absent on this origin`);
+        }
+        assert.equal(r.versionNote, linked ? MISSING_NOTE : NO_OLD_NOTE, `${id}: version note`);
       }
     }));
   });

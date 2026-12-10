@@ -14,10 +14,13 @@
 //     （その版の IR で表示している証拠）。続きを 1 手進めると保存先の値が変わり、
 //     保存した履歴の教材の版は 1.0.0 のまま。再読み込みで続けた位置に戻る。続けた後に /repo/ を開いても表示だけで、値は変わらない。
 //   D 負の対照 /repo-v1/ では履歴が見えず最初の Step から始まり、保存先は変わらない（先頭区間が違うと鍵が分かれる）。
+//   E 旧版が残っていない配信（#1115）: A の後に /repo/v1/ を配信元から消す。/repo/ の復習画面はリンクと「残っていないと
+//     開けない」案内を出し、押すまで /repo/v1/ を取得しない。押すと 404 で、戻った /repo/ は表示だけのまま、操作・再読み込みで
+//     保存先の値が変わらない。
 //   全場面で配信元以外への通信・CSP 違反・ページのエラー・dialog が 0 件。
 //
 // 確かめないこと（限界。docs/testing.md 5.379）:
-//   - 旧版が残っていないときの表示のみへの落とし方・15 件のうち 5 件の扱い（TASK-178 2/2）。旧版が無いときのリンクの縮退と案内（#1115）。
+//   - 15 件のうち表示だけの 5 件の扱いとリンク・案内の出し分け（view-only-fallback）。
 //   - 本物の配信構成（教材 repo の TASK-125）。ここでは写しを合成して並べるだけ。
 //   - 根への配信（先頭区間が無く、/v1/ が別の区間になって鍵が分かれる）。
 // 失敗の文には ID・件数・真偽だけを出す（履歴の中身・本文を出さない）。
@@ -46,6 +49,9 @@ const AT_A = 'main/st-0-2a';
 const AFTER_A = 'main/st-0-2b';
 const FIRST = 'main/st-0-1';
 const NEW_TITLE_MARK = '版が新しくなった確認';
+const VERSION_NOTE = '[data-testid="review-screen"] [data-testid="review-version-note"]';
+// crates/web/src/review_screen.rs の OLD_VERSION_MISSING_NOTE と同じ文。
+const MISSING_NOTE = 'その版が残っていないときは開けず、この記録は見るだけになります。';
 
 let browser;
 let authorDir;
@@ -94,7 +100,7 @@ async function withSite(csp, fn) {
     } finally {
       fs.rmSync(latest, { recursive: true, force: true });
     }
-    return await withServer({ dir: root, base: '/' }, fn);
+    return await withServer({ dir: root, base: '/' }, (srv) => fn(srv, root));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -135,6 +141,37 @@ const shows = (page, uid) => page.waitForFunction(([t, sel]) => document.querySe
   && document.querySelector('[data-testid="run-status"]')?.getAttribute('data-state') === 'idle',
 [TITLES[uid], '[data-testid="step-title"]'], { timeout: T });
 
+// A: 新しい文脈で旧版の URL を開き、実クリックで数手進める。保存先にできた履歴の鍵と値の SHA-256 を返す。
+async function progressOnOld(page, srv) {
+  await open(page, srv, '/repo/v1/');
+  assert.equal(await page.evaluate(() => typeof window.__fandheTest), 'undefined', 'delivery build has no test hooks');
+  await observe.at(page, FIRST, 'entered');
+  assert.deepEqual(await historyKeys(page), [], 'new context has no saved history');
+  await page.click(choiceSel('opt-right'), { timeout: T });
+  await observe.at(page, FIRST, 'accepted');
+  await page.click('[data-testid="part-artifact-view"] [data-row="cards/notice"]', { timeout: T });
+  await arrive(page, mouseDriver(page), () => observe.at(page, AT_A, 'entered'));
+  await page.waitForFunction((p) => Object.keys(localStorage).some((k) => k.startsWith(p)), HISTORY_PREFIX, { timeout: T });
+  const keys = await historyKeys(page);
+  assert.equal(keys.length, 1, 'one history key after the old URL');
+  const key = keys[0];
+  const digestA = await digestOf(page, key);
+  assert.equal(typeof digestA, 'string', 'saved value exists');
+  assert.equal(await savedContentVersion(page, key), OLD, 'saved content version is the old one');
+  return { key, digestA };
+}
+
+// 表示だけの画面で教材の画面に戻し、入力と選択肢のクリックを送る（受け付けられれば保存先が変わる操作）。
+async function tryOperations(page) {
+  await page.locator('[data-testid="review-toggle"]').click();
+  if (await page.locator(DRAFT).count() > 0) {
+    await page.fill(DRAFT, '/help');
+    await page.press(DRAFT, 'Enter').catch(() => {});
+  }
+  const choices = page.locator(CHOICE);
+  if (await choices.count() > 0) await choices.first().click({ timeout: 2000 }).catch(() => {});
+}
+
 for (const csp of [true, false]) {
   const label = csp ? 'あり' : 'なし';
 
@@ -143,34 +180,14 @@ for (const csp of [true, false]) {
       const { page, context, rec } = await openPage(browser, { origin: srv.origin });
       try {
         // A: 旧版の URL で数手進める。
-        await open(page, srv, '/repo/v1/');
-        assert.equal(await page.evaluate(() => typeof window.__fandheTest), 'undefined', 'delivery build has no test hooks');
-        await observe.at(page, FIRST, 'entered');
-        assert.deepEqual(await historyKeys(page), [], 'new context has no saved history');
-        await page.click(choiceSel('opt-right'), { timeout: T });
-        await observe.at(page, FIRST, 'accepted');
-        await page.click('[data-testid="part-artifact-view"] [data-row="cards/notice"]', { timeout: T });
-        await arrive(page, mouseDriver(page), () => observe.at(page, AT_A, 'entered'));
-        await page.waitForFunction((p) => Object.keys(localStorage).some((k) => k.startsWith(p)), HISTORY_PREFIX, { timeout: T });
-        const keys = await historyKeys(page);
-        assert.equal(keys.length, 1, 'one history key after the old URL');
-        const key = keys[0];
-        const digestA = await digestOf(page, key);
-        assert.equal(typeof digestA, 'string', 'saved value exists');
-        assert.equal(await savedContentVersion(page, key), OLD, 'saved content version is the old one');
+        const { key, digestA } = await progressOnOld(page, srv);
 
         // B: 最新版の URL。表示だけで、何を送っても保存先は変わらない。
         await open(page, srv, '/repo/');
         const notice = await page.locator(NOTICE).innerText();
         assert.ok(notice.includes('content_major'), 'view-only notice with content_major');
         // 表示だけで開くと復習画面が出る（#1111）。教材の画面に戻してから操作を送る。
-        await page.locator('[data-testid="review-toggle"]').click();
-        if (await page.locator(DRAFT).count() > 0) {
-          await page.fill(DRAFT, '/help');
-          await page.press(DRAFT, 'Enter').catch(() => {});
-        }
-        const choices = page.locator(CHOICE);
-        if (await choices.count() > 0) await choices.first().click({ timeout: 2000 }).catch(() => {});
+        await tryOperations(page);
         assert.equal(await digestOf(page, key), digestA, 'latest URL does not write the saved value');
         await page.reload();
         await waitMounted(page);
@@ -230,6 +247,53 @@ for (const csp of [true, false]) {
         assert.equal(TITLES[FIRST].length > 0, true);
         assert.equal(await digestOf(page, key), digestL, 'the other first segment does not touch the saved value');
         assert.deepEqual(await historyKeys(page), [key], 'an unoperated other segment writes nothing');
+
+        assert.equal(rec.external.length, 0, 'external requests');
+        assert.equal(rec.csp.length, 0, 'csp violations');
+        assert.equal(rec.pageErrors.length, 0, 'page errors');
+        assert.equal(rec.dialogs.length, 0, 'dialogs');
+        assert.equal(rec.crashed, false, 'crashed');
+      } finally {
+        await context.close();
+      }
+    });
+  });
+
+  test(`旧版が残っていない配信では、リンクの案内が出て、押しても戻っても表示だけのまま（CSP ${label}）`, { timeout: 300000 }, async () => {
+    await withSite(csp, async (srv, root) => {
+      const { page, context, rec } = await openPage(browser, { origin: srv.origin });
+      try {
+        const { key, digestA } = await progressOnOld(page, srv);
+        // E: 旧版の写しを残さなかった配信にする。
+        fs.rmSync(path.join(root, 'repo', 'v1'), { recursive: true, force: true });
+        const v1Requests = [];
+        page.on('request', (r) => {
+          if (new URL(r.url()).pathname.startsWith('/repo/v1/')) v1Requests.push(r.url());
+        });
+        await open(page, srv, '/repo/');
+        assert.ok((await page.locator(NOTICE).innerText()).includes('content_major'), 'view-only notice with content_major');
+        const link = page.locator(OLD_LINK);
+        await link.waitFor({ state: 'visible', timeout: T });
+        assert.equal(await link.getAttribute('href'), oldHref, 'review still links to the old URL');
+        assert.equal(await page.locator(VERSION_NOTE).innerText(), MISSING_NOTE, 'note on a missing old version');
+        assert.equal(v1Requests.length, 0, 'the old URL is not fetched before the click');
+
+        const [res] = await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/repo/v1/', { timeout: T }),
+          link.click(),
+        ]);
+        assert.equal(res.status(), 404, 'the old URL is absent');
+        await page.goBack();
+        await waitMounted(page);
+        assert.equal(new URL(page.url()).pathname, '/repo/', 'back on the latest URL');
+        assert.ok((await page.locator(NOTICE).innerText()).includes('content_major'), 'still view only after going back');
+        await page.locator(VERSION_NOTE).waitFor({ state: 'visible', timeout: T });
+        await tryOperations(page);
+        await page.reload();
+        await waitMounted(page);
+        assert.ok((await page.locator(NOTICE).innerText()).includes('content_major'), 'still view only after reload');
+        assert.deepEqual(await historyKeys(page), [key], 'no key is added');
+        assert.equal(await digestOf(page, key), digestA, 'the saved value stays as A');
 
         assert.equal(rec.external.length, 0, 'external requests');
         assert.equal(rec.csp.length, 0, 'csp violations');

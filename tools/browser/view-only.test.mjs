@@ -108,7 +108,11 @@ async function assertReviewThenBack(page, label, { oldLink }) {
   // 記録の主版が開く版より古いときだけ、旧版の URL へのリンクが付く（REVIEW-8。試験の本体は versioned-url）。
   const link = notice.locator('a[data-testid="review-old-version"]');
   const text = '前の版の教材で作った記録です。見るだけで、続きはできません。';
-  assert.equal(await notice.textContent(), oldLink ? `${text} 記録を作った版の教材で続きを開く` : text, `${label}: notice text`);
+  // 旧版の有無の案内は、リンクがあれば「無いときは開けない」、無ければ「続きを開ける版が無い」（#1115）。
+  const expected = oldLink
+    ? `${text} 記録を作った版の教材で続きを開く その版が残っていないときは開けず、この記録は見るだけになります。`
+    : `${text} この記録の続きを開ける版はありません。`;
+  assert.equal(await notice.textContent(), expected, `${label}: notice text`);
   assert.equal(await link.count(), oldLink ? 1 : 0, `${label}: old version link`);
   if (oldLink) assert.match(await link.getAttribute('href'), /^\/fandhe-view-only\/v\d+\/\?start=s-1$/, `${label}: old version href`);
   assert.equal(await page.locator(INPUT).isVisible(), false, `${label}: the workshop screen is hidden`);
