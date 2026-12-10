@@ -139,7 +139,7 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 
 - PR タイトル・ブランチ名・Issue 本文など利用者が決められる値を、`run:` へ `${{ }}` で直接展開する: **P0**
 - `pull_request_target` の導入、fork PR のコードが self-hosted runner で動く経路の追加: **P0**
-- self-hosted runner の新規利用（`ai-review.yml` が呼ぶ reusable workflow の review ジョブ〔provider: codex・antigravity・local LLM〕は組織承認済みの既存の例外。別枠で、AI レビューの `preflight`・`post_feedback`・`ai-review-gate` を wrapper の `post-feedback-runner`・`gate-runner` に限って `gha-light-public` にすることも許可済み〔オーナー判断: 2026-12-09。GitHub ホステッドの同時実行の枠を空けるため。条件は `.claude/rules/github-actions.md` の「runner 方針」〕）: **P1**
+- self-hosted runner の新規利用（`ai-review.yml` が呼ぶ reusable workflow の review ジョブ〔provider: codex・antigravity・local LLM〕は組織承認済みの既存の例外。別枠で、AI レビューの `preflight`・`post_feedback`・`ai-review-gate` を wrapper の `post-feedback-runner`・`gate-runner` に限って `gha-light-public` にすること〔2026-12-09〕と、軽量の job の `runs-on: gha-light-public`〔2026-12-10。単独のラベルのみ〕も許可済み〔オーナー判断。GitHub ホステッドの同時実行の枠を空けるため。条件は `.claude/rules/github-actions.md` の「runner 方針」〕）: **P1**
 - `permissions` の過剰な付与、ワークフローのトップレベル `permissions` の削除、`actions/checkout` の
   `persist-credentials: false` の削除: **P1**
 - サードパーティ action のコミット SHA 固定の解除、ツール導入の版固定・SHA256 検証の削除: **P1**。Rust の toolchain
@@ -307,7 +307,8 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - 2026-12-08（#2509）: PR の CI は ubuntu だけにし、macOS・Windows は main への push でだけ実行する（public repo で macOS の
   待ちによりマージできない PR が多数出たため）。`test-hooks-macos` は PR では起動せず、`ci-complete` は `pull_request` のときだけ
   その skipped を許容する。PR で macOS 固有の検証が 0 になることは受容する。`ci.yml` の main への push の実行は取り消さない
-- 2026-12-09（#2542）: AI レビューの `preflight`・`post_feedback`・`ai-review-gate` は、wrapper の `post-feedback-runner`・`gate-runner` に限って `gha-light-public`（資格情報を持たない public 専用の軽量なセルフホストランナー）にしてよい。ai-review の review ジョブの provider 専用 runner の例外とは別枠で、範囲を広げない（GitHub ホステッドの同時実行の枠を空けるため）。条件は `.claude/rules/github-actions.md` の「runner 方針」
+- 2026-12-09（#2542）: AI レビューの `preflight`・`post_feedback`・`ai-review-gate` は、wrapper の `post-feedback-runner`・`gate-runner` に限って `gha-light-public`（資格情報を持たない public 専用の軽量なセルフホストランナー）にしてよい。ai-review の review ジョブの provider 専用 runner の例外とは別枠で、その範囲を広げない（GitHub ホステッドの同時実行の枠を空けるため）。条件は `.claude/rules/github-actions.md` の「runner 方針」
+- 2026-12-10: 軽量の job（条件は Fandhe-AI/actions の `docs/runner-policy.md` §3）は `runs-on: gha-light-public` にしてよい。上の AI レビューの gate などの別枠を、軽量の job の `runs-on` にも広げたもので、review ジョブの provider 専用 runner の例外とは別枠のまま。単独のラベルだけで、`self-hosted` と配列は不可。`ci.yml` に限って `scripts/check-fork-ci.sh` の A6 が許す。条件は `.claude/rules/github-actions.md` の「runner 方針」
 
 ## Fandhe-AI/actions の参照方式（`@latest`）
 

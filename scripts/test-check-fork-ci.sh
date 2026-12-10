@@ -246,6 +246,27 @@ A6_EXPR='${{ vars.RUNNER }}'
 ycase "runner group is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_GROUP}}"
 ycase "runner from an expression is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_EXPR}}"
 ycase "self-hosted runner in deploy.yml is rejected (A6)" 1 A6 deploy "${A6_DEPLOY/ubuntu-latest/self-hosted}"
+# 軽量の job 用の public 専用ランナー（gha-light-public）は ci.yml の単独のラベルだけ許す（2026-12-10 承認）。
+# 置き換え後の値は変数で渡す（bash 3.2 は置き換え文字列の \ や引用符を扱いにくい）
+A6_LIGHT='gha-light-public'
+A6_LIGHT_QUOTED="'gha-light-public'"
+A6_LIGHT_LIST='[gha-light-public]'
+A6_LIGHT_PAIR='[self-hosted, gha-light-public]'
+A6_LIGHT_PRIVATE='gha-light'
+A6_LIGHT_UPPER='Gha-Light-Public'
+A6_LIGHT_GROUP='{group: light-public, labels: gha-light-public}'
+A6_RELEASE="$(release_doc - - - -)"
+A6_MUTATIONS="$(mutations_doc - - - -)"
+ycase "single gha-light-public in ci.yml is accepted (A6)" 0 - ci "${A6_CI/ubuntu-latest/${A6_LIGHT}}"
+ycase "quoted gha-light-public in ci.yml is accepted (A6)" 0 - ci "${A6_CI/ubuntu-latest/${A6_LIGHT_QUOTED}}"
+ycase "gha-light-public in a one-item list is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_LIGHT_LIST}}"
+ycase "self-hosted with gha-light-public is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_LIGHT_PAIR}}"
+ycase "the private gha-light label is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_LIGHT_PRIVATE}}"
+ycase "gha-light-public in another letter case is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_LIGHT_UPPER}}"
+ycase "gha-light-public with a runner group is rejected (A6)" 1 A6 ci "${A6_CI/ubuntu-latest/${A6_LIGHT_GROUP}}"
+ycase "gha-light-public in deploy.yml is rejected (A6)" 1 A6 deploy "${A6_DEPLOY/ubuntu-latest/${A6_LIGHT}}"
+ycase "gha-light-public in release.yml is rejected (A6)" 1 A6 release "${A6_RELEASE/macos-latest/${A6_LIGHT}}"
+ycase "gha-light-public in mutations.yml is rejected (A6)" 1 A6 mutations "${A6_MUTATIONS/ubuntu-latest/${A6_LIGHT}}"
 ycase "step env git_ in lower case is rejected (A5)" 1 A5 ci "$(ci_doc - "" "" $'      - run: echo a\n        env:\n          git_dir: x')"
 ycase "env that is not a mapping is rejected (A5)" 1 A5 ci "$(ci_doc - "" "    env: \${{ fromJSON(x) }}" "")"
 ycase "cp --recursive is not mistaken for a submodule (no A5)" 0 - ci "$(ci_doc - "" "" $'      - run: cp --recursive a b')"

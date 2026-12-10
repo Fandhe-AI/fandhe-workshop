@@ -26,7 +26,7 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
 
 ## runner 方針
 
-- 本リポジトリは **public**。runner は GitHub-hosted（`ubuntu-latest`）を使う（組織方針: Fandhe-AI/actions の `docs/runner-policy.md`）
+- 本リポジトリは **public**。runner は原則 GitHub-hosted（`ubuntu-latest`）を使う。軽量の job だけは、下の別枠の許可で `gha-light-public` を使える（組織方針: Fandhe-AI/actions の `docs/runner-policy.md`）
 - OS 要件による例外: `ci.yml` の `test-hooks-macos` は macOS（BSD 系コマンド・bash 3.2 の挙動検証が目的）で `macos-latest` を使う（main への push でだけ動く）。`release.yml` の `build-pack-macos-arm64` も `macos-latest` を使う（Apple シリコン用の実行ファイルを作るのが目的。`uname -m` が `arm64` でなければ失敗する）
 - 例外（組織承認済み。codex は 2026-08-07、antigravity は 2026-12-05、local LLM は 2026-12-06）: `ai-review.yml` が呼ぶ
   reusable workflow（`ai-review-multi.yml`）の review ジョブ（provider: codex・antigravity・local LLM）は、
@@ -34,14 +34,18 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
   ラベルは provider 名、local LLM は `llm`）。fork PR は reusable workflow 側が fail-closed で拒否する前提で受容している。
   適用条件・例外が及ばない範囲は Fandhe-AI/actions の `ai-review/docs/runner-exception.md` に従い、ここへ書き写さない。
   provider 専用 runner の例外は review ジョブに閉じる。
-- 別枠の限定的な許可（ユーザー承認済み 2026-12-09。上の review ジョブの例外とは別で、その範囲を広げない）: AI レビューの
-  `preflight`・`post_feedback`・集約の `ai-review-gate` は、既定の `ubuntu-latest` のままでも、light-public（ラベル `gha-light-public`。
-  資格情報を持たない public 専用の軽量なセルフホストランナー）でもよい。wrapper（`ai-review.yml`）に書く値は
-  `post-feedback-runner`（preflight と post_feedback）と `gate-runner`（gate）の `ubuntu-latest` または `gha-light-public` だけで、
-  `runs-on`・`runner`・`runner-label`・`runner-json` など他の runner 宣言は従来どおり GitHub ホステッドだけ。
-  条件は Fandhe-AI/actions の `docs/runner-policy.md` §3（本 org の public リポジトリでの任意の指定）に従い、ここへ書き写さない
-- public リポジトリで self-hosted を新規に使わない（上の 2 つの許可を除く）。fork PR 経由で任意コードが実行されるリスクがある。
-  やむを得ない場合は fork PR の拒否を実装し、理由をワークフローのコメントに残す
+- 別枠の限定的な許可（上の review ジョブの例外とは別で、その範囲を広げない）。light-public（ラベル `gha-light-public`。
+  資格情報を持たない public 専用の軽量なセルフホストランナー）を、次の 2 つに限って使える。条件は Fandhe-AI/actions の
+  `docs/runner-policy.md` §3（本 org の public リポジトリでの `gha-light-public`）に従い、ここへ書き写さない
+  - AI レビューの `preflight`・`post_feedback`・集約の `ai-review-gate`（ユーザー承認済み 2026-12-09）: wrapper（`ai-review.yml`）に書く値は
+    `post-feedback-runner`（preflight と post_feedback）と `gate-runner`（gate）の `ubuntu-latest` または `gha-light-public` だけで、
+    `runs-on`・`runner`・`runner-label`・`runner-json` など他の runner 宣言は従来どおり GitHub ホステッドだけ
+  - 軽量の job（ユーザー承認済み 2026-12-10）: `ci.yml` と `main-red-notify.yml` の、§3 の条件を満たす job は `runs-on: gha-light-public` と
+    単独のラベルで書いてよい（`self-hosted` や `[self-hosted, gha-light-public]` のような配列は割り当たらず、不可）。
+    cargo・ブラウザ・docker・apt を使うビルドや試験の本体、配信・release・タグの付け替えを行う job は対象外。`scripts/check-fork-ci.sh` の A6 は `ci.yml` に限って単独の `gha-light-public` を許す
+    （`deploy.yml`・`release.yml`・`clean-room.yml`・`mutations.yml` は従来どおり GitHub ホステッドの標準ラベルだけ）
+- public リポジトリで self-hosted を新規に使わない（上の許可を除く。`self-hosted` ラベルなど他のセルフホストのラベルは不可）。
+  fork PR 経由で任意コードが実行されるリスクがある。やむを得ない場合は fork PR の拒否を実装し、理由をワークフローのコメントに残す
 
 ## Rust の toolchain
 

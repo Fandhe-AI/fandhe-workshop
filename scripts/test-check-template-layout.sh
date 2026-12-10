@@ -106,6 +106,13 @@ fresh; edit "${WF}/ci.yml" $'permissions:\n  contents: read' $'permissions:\n  c
 expect "ci.yml has write permission" 1 ":C1" --template "${T}"
 fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: self-hosted"
 expect "ci.yml runs on a self-hosted runner" 1 ":A6" --template "${T}"
+# 軽量の job 用の public 専用ランナー（gha-light-public）は、ci.yml の単独のラベルだけ許す（2026-12-10 承認）
+fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: gha-light-public"
+expect "ci.yml runs on the single gha-light-public label" 0 "" --template "${T}"
+fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: [self-hosted, gha-light-public]"
+expect "ci.yml runs on a self-hosted label list with gha-light-public" 1 ":A6" --template "${T}"
+fresh; edit "${WF}/deploy.yml" "runs-on: ubuntu-latest" "runs-on: gha-light-public"
+expect "deploy.yml runs on gha-light-public" 1 ":A6" --template "${T}"
 # 道具の版（T）と雛形の外への参照（X）
 fresh; rm "${T}/rust-toolchain.toml"
 expect "rust-toolchain.toml is missing" 1 ":L1" --template "${T}"

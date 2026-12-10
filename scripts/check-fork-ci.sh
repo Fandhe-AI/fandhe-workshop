@@ -21,7 +21,9 @@
 #     A5 .gitmodules の全 submodule が `update = none`。ci.yml が submodule を取得しない
 #        （checkout の submodules が false 以外・run に submodule の語・env の GIT_ キーを拒否する）
 #     A6 ci.yml と C2〜C6 のファイルの全ジョブの runs-on が GitHub の標準の runner のラベル 1 つ（ubuntu・macos・
-#        windows の latest か版。-arm・-intel は可）。self-hosted・larger runner・グループ・ラベルの列・式は拒否する
+#        windows の latest か版。-arm・-intel は可）。self-hosted・larger runner・グループ・ラベルの列・式は拒否する。
+#        ただし ci.yml に限り、単独の `gha-light-public`（軽量の job 用の public 専用ランナー。2026-12-10 承認。
+#        条件は Fandhe-AI/actions の docs/runner-policy.md §3）も許す。配列・`self-hosted` との併記・式は拒否のまま
 #   B ci.yml からの secret の参照が 0 件
 #     B1 scripts/check-workflow-secrets.sh を呼ぶ（検査を二重に書かない）
 #     B2 トークン・PAT・git-fetch-with-cli の語、許可外の CARGO_ の env キーを拒否する
@@ -318,9 +320,13 @@ end
 # A6 runs-on が無いジョブは見ない（reusable workflow は B3・C4 が別に扱う）
 # 有料の larger runner（-large・-xlarge・-8core など）と任意の名前の自前 runner は通さない
 RUNNER_RE = /\A(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-(?:arm|intel))?\z/
-def check_runner(jv)
+# 軽量の job 用の public 専用ランナーのラベル。ci.yml（allow_light = true）でだけ、単独のスカラーとして許す
+LIGHT_PUBLIC_LABEL = "gha-light-public"
+def check_runner(jv, allow_light = false)
   ro = mget(jv, "runs-on")
-  add(mkey(jv, "runs-on"), "A6", "runs-on must be one GitHub-hosted runner label (ubuntu-*/macos-*/windows-*)") if ro && str(ro) !~ RUNNER_RE
+  return unless ro
+  return if allow_light && ro.is_a?(N::Scalar) && ro.value == LIGHT_PUBLIC_LABEL
+  add(mkey(jv, "runs-on"), "A6", "runs-on must be one GitHub-hosted runner label (ubuntu-*/macos-*/windows-*)#{allow_light ? " or the single label #{LIGHT_PUBLIC_LABEL}" : ""}") if str(ro) !~ RUNNER_RE
 end
 
 # permissions は、空のマッピングか、全ての値が read / none のマッピングだけを許す
@@ -352,7 +358,7 @@ def check_ci(root, owners)
       add(jp, "C1", "job permissions must be read-only (read / none)") if jp && !perm_ok?(jp)
       add(mkey(jv, "environment"), "C1", "environment is not allowed in ci.yml") if mget(jv, "environment")
       add(mkey(jv, "uses"), "B3", "reusable workflow is not allowed in ci.yml") if mget(jv, "uses")
-      check_runner(jv)
+      check_runner(jv, true)
     end
   else
     add(root, "C3", "jobs must be a mapping")
