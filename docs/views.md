@@ -2,9 +2,9 @@
 
 画面の左エリアは、教材の世界状態（ファイル・文書・カードなど）が操作に応じて変わる様子を見せます。この文書は、教材の作成者が、ビューを宣言し、左エリアの見え方を絞り、画面上の要素を「指す」入力の宛先を書くために知っておくことをまとめます（AUTHOR-12）。
 
-- 文書の版: 10
+- 文書の版: 11
 - 確認した日: 2026-12-10
-- 仕様は private のため、本文を転記せず ID（ART-2・ART-3・ART-5・ART-11・ART-12・PACK-22・PACK-38・PACK-48・D-49・D-50・D-51・D-64・D-100・D-101・D-108）で参照します
+- 仕様は private のため、本文を転記せず ID（ART-2・ART-3・ART-5・ART-11・ART-12・PACK-22・PACK-38・PACK-48・PACK-55・D-49・D-50・D-51・D-64・D-100・D-101・D-108・D-153）で参照します
 - 書き方の詳細は `docs/pack-authoring.md`（「左エリア」「文書のビューの本文」）が正です。この文書は、ビューの種類と、画面の実装の進み具合を加えて整理します
 
 ## 1. 先に知っておくこと（2026-11-05 時点の実装の状態）
@@ -52,6 +52,26 @@ views:
   v-cards: { kind: card_list }
   v-doc: { kind: document, body: shown }
 ```
+
+### 2.1 ビューの経路の接頭辞 `root`（PACK-55）
+
+`views.<ID>.root` に経路の接頭辞を書くと、そのビューは世界状態のうち `root` の下の行だけを左の成果物と復習画面に出します（D-153）。省略すると絞りません。種類の違うビューを並べ、章ごとに関係の無い行を混ぜないために使います。
+
+```yaml
+views:
+  v-files: { kind: file_tree, root: src/ }
+  v-cards: { kind: card_list, root: cards/ }
+```
+
+- 値は空でない文字列で、`/` で始めず、`/` で終えます。`src/` は `src/a` を含み、`src` と `srcx/a` は含みません。
+  外れた値は `validate`・`compile` が `E-PARSE` で止めます（ビューの ID を示し、値は写しません）
+- `root` を使う教材は `pack.vocab` に 1.12 以上を宣言します。足りないと `validate` が `E-VOCAB-MISMATCH` で止めます
+- 「指す」入力の宛先（6 節）の経路が、宛先のビューの `root` の下に無いと `E-VIEW-ROOT-TARGET` です。
+  `pack.left_pane` の設定によらず、モジュールの展開の前と後の両方で調べます。
+  モジュールの定義で引数（`${...}`）を含む経路は展開の後の実体で調べます（差し込んだ値に残った `${` も文字のまま調べます）。
+  章は引数を差し込まないので、`${` を含む経路も文字のまま調べます。規則 `rules[].on.ui` の `target` は調べません
+- 画面が引くのは、Step が宣言したその種類のビューの `root` です。宣言が無ければ `views` を ID の辞書順に見たその種類の最初のビューです（`crates/web/src/view_select.rs` の `view_root`）
+- 語彙 1.12 より前のエンジンは `root` を読まず、すべての行を出します（`docs/known-gaps.md` の PACK-55）
 
 ## 3. 文書のビューの本文（EP-13）
 
@@ -137,6 +157,7 @@ input:
 | `crates/web/tests/left_pane_view.rs`・`tools/browser/left-pane.test.mjs` | 6 通りの設定でのボタン・選択の親・行の件数、宣言外の選択の無視、Step の移動での先頭への復帰、読めない設定の既定への倒し |
 | `crates/web/tests/view_select.rs` | `views` を宣言しない Step の既定のビューが `view_tabs` の値ごとに規則どおりであること（PACK-48） |
 | `crates/pack/tests/view_body.rs` | `body: shown` の宣言・不正な値・語彙の版の不一致 |
+| `crates/pack/tests/view_root.rs` | `root` の値の検査（`E-PARSE`）・宛先の検査（`E-VIEW-ROOT-TARGET`）・語彙の版の不一致・IR への受け渡し |
 | `crates/web/tests/artifact_view_contract.rs` | 7 種の綴り・束縛点・指せる行の属性の契約 |
 | `crates/web/tests/artifact_view_sample.rs` | 7 本のリストを 1 部品に置く形 |
 | `crates/web/tests/product_rows.rs`・`document_element_rows.rs`・`task_tree_product.rs`・`card_list_product.rs`・`file_tree_product.rs`・`diff_product.rs`・`check_list_product.rs`・`app_demo_product.rs` | 製品の画面の 7 種の行（期待 HTML は `tests/data/product_view_html/*.html`）。語彙の外の値の表示（空は固定の「不明」、空でない値は文字のまま）、経路の行への退避、パスワードの欄が出ないこと（`app_demo_product.rs`） |

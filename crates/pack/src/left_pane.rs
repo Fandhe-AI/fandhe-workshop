@@ -224,28 +224,35 @@ fn shown_views<'a>(w: &'a WorkshopSrc, step: &'a Step, tabs: ViewTabs) -> BTreeS
     ids.into_iter().collect()
 }
 
-/// Step の宛先（`view`, `path`）を集める。`input`（`ui_action`）・`confirm`（`point_at`）・`rules[].on.ui`
-/// の順。どちらかが文字列でない宛先は飛ばす（構造の検査の持ち分）。
+/// Step の宛先（`view`, `path`）を集める。[`pointing_targets`] に `rules[].on.ui` を続けた順。
 fn step_targets(step: &Step) -> Vec<(&str, &str)> {
-    fn push<'a>(out: &mut Vec<(&'a str, &'a str)>, t: &'a Value) {
-        let view = get(t, "view").and_then(Value::as_str);
-        let path = get(t, "path").and_then(Value::as_str);
-        if let (Some(v), Some(p)) = (view, path) {
-            out.push((v, p));
+    let mut out = pointing_targets(step);
+    for rule in &step.rules {
+        if let Some(ui) = get(rule, "on").and_then(|on| get(on, "ui")) {
+            push_target(&mut out, ui);
         }
     }
+    out
+}
+
+/// 指す入力の宛先（`view`, `path`）。`input`（`ui_action`）・`confirm`（`point_at`）の `targets[]` の順。
+/// どちらかが文字列でない宛先は飛ばす（構造の検査の持ち分）。`view_root` も使う。
+pub(crate) fn pointing_targets(step: &Step) -> Vec<(&str, &str)> {
     let mut out = Vec::new();
     for (holder, kind) in [(&step.input, "ui_action"), (&step.confirm, "point_at")] {
         if let Some(h) = holder.as_ref().filter(|h| kind_is(h, kind)) {
             for t in elements(get(h, "targets")) {
-                push(&mut out, t);
+                push_target(&mut out, t);
             }
         }
     }
-    for rule in &step.rules {
-        if let Some(ui) = get(rule, "on").and_then(|on| get(on, "ui")) {
-            push(&mut out, ui);
-        }
-    }
     out
+}
+
+fn push_target<'a>(out: &mut Vec<(&'a str, &'a str)>, t: &'a Value) {
+    let view = get(t, "view").and_then(Value::as_str);
+    let path = get(t, "path").and_then(Value::as_str);
+    if let (Some(v), Some(p)) = (view, path) {
+        out.push((v, p));
+    }
 }

@@ -93,6 +93,11 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
         &pack.workshop_file,
         &pack.workshop,
     ));
+    out.extend(crate::view_root::check_view_roots(
+        &pack.workshop_file,
+        &pack.workshop,
+    ));
+    out.extend(crate::view_root::check_root_targets(pack));
     let (left_pane, left_parse) =
         crate::left_pane::check_left_pane(&pack.workshop_file, &pack.workshop);
     if left_parse.is_empty() {
@@ -110,7 +115,7 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
     // 効果の列の未知の練習データは、参照の検査（置換前の文字）と展開（置換後）の両方が見る。展開の側は
     // モジュールの引数（`${...}`）で決まる参照だけを残す（#2572）。
     out.retain(|d| !is_ref_fixture(d, true) || fixture_from_argument(pack, d));
-    // 展開の前と後の検査が同じ Step を重ねて報告しうる `E-SLOT-NEEDS-DO`・`E-LEFT-TARGET-*`・`E-REF-ELEMENT` は、
+    // 展開の前と後の検査が同じ Step を重ねて報告しうる `E-SLOT-NEEDS-DO`・`E-LEFT-TARGET-*`・`E-VIEW-ROOT-TARGET`・`E-REF-ELEMENT` は、
     // 同じ内容のものを 1 件にする（`compile` と同じ。`E-REF-ELEMENT` は `validate` だけの検査）。
     let mut seen = BTreeSet::new();
     out.retain(|d| {
@@ -119,6 +124,7 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
             DiagCode::SlotNeedsDo
                 | DiagCode::LeftTargetView
                 | DiagCode::LeftTargetRow
+                | DiagCode::ViewRootTarget
                 | DiagCode::RefElement
                 | DiagCode::GuidanceLeak
         ) || (d.code() == DiagCode::Structure && d.message() == ANSWER_LABEL_REQUIRED))
@@ -220,6 +226,11 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
         let left = crate::left_pane::check_left_expanded(pack, left_pane, &ex.nodes, &starts);
         ex.diags.extend(left);
     }
+    // 引数に依存するビューの `root` の外の宛先も、展開の後の Step で検査する（PACK-55）。
+    ex.diags
+        .extend(crate::view_root::check_root_targets_expanded(
+            pack, &ex.nodes,
+        ));
     // 引数に依存する `remove`・`set_attr` の経路も、展開の後の Step で検査する（`validate` だけの検査）。
     let missing = crate::element_check::check_missing_elements_expanded(pack, &ex.nodes, &starts);
     ex.diags.extend(missing);
@@ -238,6 +249,7 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
                     | DiagCode::EmptyNextAction
                     | DiagCode::LeftTargetView
                     | DiagCode::LeftTargetRow
+                    | DiagCode::ViewRootTarget
                     | DiagCode::RefElement
                     | DiagCode::GuidanceLeak
             )
