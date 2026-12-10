@@ -24,6 +24,9 @@ pub const LEFT_PHASE_FIELD: PartField = PartField {
     kind: FieldKind::KeyedList,
 };
 
+/// 「後」の左で、今回の操作で変わった行の `li` に付ける属性（値は空。#2556）。app.js が寄せ先に使う。
+pub const LEFT_FOCUS_ATTR: &str = "data-left-focus";
+
 /// 切り替えの一覧の `data-testid`。
 pub const LEFT_PHASE_TESTID: &str = "left-phase";
 
