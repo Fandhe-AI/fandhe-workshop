@@ -13,10 +13,12 @@
 // - S7: b に入った時点で再読み込み（離れる直前の書き出しで保存し、保存先から起動）。直後は属性 0 件、承認で TARGET が範囲に入る
 // - S8: チェックポイントの復帰の後は通知が空で属性 0 件（印も消える）・寄せる呼び出し 0 回、その後の承認で TARGET が範囲に入る
 // - S9: 各場面の観察の時点で、属性の行がある ⇒ live-left が非空、「前」では 0 件、属性の行は data-mark が非空
+// - S10: 教材 root_scroll_pack（v-files の root が notes/）で、root の外の行だけを変える b を承認する。live-left は非空、
+//   属性 0 件、scrollY が不変で寄せる呼び出し 0 回
 // - 各場面で安全性の計数とページ内エラーが 0 件
 // 限界: headless では smooth でも途中の位置が出ないことがあるため、no-preference は渡した behavior だけを見る。
 // reduce では通知の observer の中で同期に寄せるので、通知の文が変わった時点で位置が決まっている。
-// 範囲外: ビューの root の外の行（#2600）・畳みで要約された行・960px 未満で結果のタブへ切り替えたときの寄せ。
+// 範囲外: 畳みで要約された行・960px 未満で結果のタブへ切り替えたときの寄せ。
 // 入力: FANDHE_WEB_DIR（配信設定）・FANDHE_PACK_BIN。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +32,7 @@ import {
   openMenu, closeMenu, openHistory,
 } from './harness.mjs';
 
-const PACK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../crates/web/tests/data/product_view_pack');
+const DATA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../crates/web/tests/data');
 const APPROVE = '[data-testid="approval-btn"][data-decision="approve"]';
 const LEFT = '[data-testid="shell-left"]';
 const FOCUS = `${LEFT} [data-left-focus]`;
@@ -41,25 +43,33 @@ const OLD = 'notes/draft';
 const SHORT = 360;
 let browser;
 let web;
+let rootWeb;
 
-before(async () => {
-  assert.ok(process.env.FANDHE_WEB_DIR, 'FANDHE_WEB_DIR is required');
-  const r = spawnSync(packBinFromEnv(), ['compile', PACK], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(r.status, 0, `compile exit ${r.status}`);
-  web = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-left-scroll-'));
-  fs.cpSync(process.env.FANDHE_WEB_DIR, web, { recursive: true });
-  const index = path.join(web, 'index.html');
+// 教材を compile し、配信する設定の写しに IR を同梱したディレクトリを返す。
+function bundle(name) {
+  const r = spawnSync(packBinFromEnv(), ['compile', path.join(DATA, name)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(r.status, 0, `compile ${name} exit ${r.status}`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-left-scroll-'));
+  fs.cpSync(process.env.FANDHE_WEB_DIR, dir, { recursive: true });
+  const index = path.join(dir, 'index.html');
   const html = fs.readFileSync(index, 'utf8');
   assert.ok(!/name\s*=\s*["']?fandhe-ir/i.test(html), 'delivery index has no fandhe-ir meta');
   fs.writeFileSync(index, html.replace('</head>', '<meta name="fandhe-ir" content="1"></head>'));
-  fs.mkdirSync(path.join(web, 'ir'), { recursive: true });
-  fs.writeFileSync(path.join(web, 'ir', 'main.json'), r.stdout);
+  fs.mkdirSync(path.join(dir, 'ir'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ir', 'main.json'), r.stdout);
+  return dir;
+}
+
+before(async () => {
+  assert.ok(process.env.FANDHE_WEB_DIR, 'FANDHE_WEB_DIR is required');
+  web = bundle('product_view_pack');
+  rootWeb = bundle('root_scroll_pack');
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
 after(async () => {
   if (browser) await browser.close();
-  if (web) fs.rmSync(web, { recursive: true, force: true });
+  for (const d of [web, rootWeb]) if (d) fs.rmSync(d, { recursive: true, force: true });
 });
 
 const atB = (page) => page.waitForFunction(() => /Step 2 \/ 2/.test(document.querySelector('[data-testid="shell-position"]')?.textContent ?? ''));
@@ -111,8 +121,8 @@ async function invariant(page, where) {
 }
 
 // 配信物の写しを開き、a を承認して b に入り、ページを先頭へ戻してから fn を呼ぶ。
-async function scene({ width, height = SHORT, reduced = true }, fn) {
-  await withServer({ dir: web, base: '/fandhe-left-scroll/' }, async (srv) => {
+async function scene({ width, height = SHORT, reduced = true, dir = web }, fn) {
+  await withServer({ dir, base: '/fandhe-left-scroll/' }, async (srv) => {
     const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height } });
     try {
       await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
@@ -333,5 +343,30 @@ test('S8 チェックポイントの復帰の後は寄せず、その後の承�
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await approveAndExpectScroll(page, 'S8: 復帰の後');
+  });
+});
+
+test('S10 今回変わった行がすべてビューの root の外なら、通知は出ても寄せずページが動かない', { timeout: 60000 }, async () => {
+  await scene({ width: 1280, dir: rootWeb }, async (page) => {
+    const paths = await page.evaluate((left) => [...document.querySelectorAll(`${left} [data-path]`)]
+      .filter((e) => e.getClientRects().length > 0).map((e) => e.dataset.path), LEFT);
+    assert.ok(paths.includes('notes/n12'), `対照: root の中の行が描かれている: ${paths}`);
+    assert.ok(!paths.some((p) => p.startsWith('work/')), `対照: root の外の行は描かれない: ${paths}`);
+    // 先頭でも末尾でもない位置に置き、寄せれば動くようにする。
+    const y = await page.evaluate(() => {
+      const top = Math.floor((document.documentElement.scrollHeight - window.innerHeight) / 2);
+      window.scrollTo({ top, behavior: 'instant' });
+      return window.scrollY;
+    });
+    assert.ok(y > 0, `対照: ページが動かせる: ${y}`);
+    await frames(page);
+    await recordScrolls(page);
+    await approve(page);
+    const s = await invariant(page, 'S10: 承認の後');
+    await frames(page);
+    assert.notEqual(s.live, '', 'live-left が非空');
+    assert.equal(s.n, 0, '属性 0 件');
+    assert.equal(await page.evaluate(() => window.scrollY), y, 'scrollY が不変');
+    assert.deepEqual(await scrolls(page), [], '寄せる呼び出し 0 回');
   });
 });
