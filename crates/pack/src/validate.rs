@@ -17,7 +17,7 @@
 //! 到達性（`E-UNREACHABLE`）・行き止まり（`E-DEAD-END`）は `reach` が受け持つ（TASK-55 1/2）。
 //! モジュール呼び出しの巡回（`E-MODULE-CYCLE`）と、引数の置換後に判明する確認の欠落（`E-NO-CONFIRM`）は、
 //! 宛先も `confirm` の中身も置換後でないと決まらないため、`compile` と同じ `expand::Expander` を走らせて
-//! その 2 コードと、展開の打ち切り（`E-LIMIT`）と、効果の列の誤り（`effect_check::is_effect_message`）を採る（TASK-55 2/2）。展開由来の他の診断（`E-REF-MODULE`・`E-DUP-ID`・`E-PARSE` など）は、
+//! その 2 コードと、展開の打ち切り（`E-LIMIT`）と、効果の列の誤り（`effect_check::is_effect_message`。引数で決まる `E-REF-FIXTURE` を含む）を採る（TASK-55 2/2）。展開由来の他の診断（`E-REF-MODULE`・`E-DUP-ID`・`E-PARSE` など）は、
 //! 既存の検査と文面の違う二重報告になるか本タスクの範囲外のため採らない。呼ばれないモジュールは展開されず、
 //! その中の巡回は `compile` と同じく報告しない。`E-PROFILE-*` は TASK-46、網羅は TASK-56 の持ち分である。
 //!
@@ -106,6 +106,17 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
     out.extend(crate::secret_check::check_secret_shapes(pack));
     // 練習データの【架空】の印の欠け（AUTHOR-18・D-81。TASK-420 2/2）。`validate` だけの検査で、`compile` は行わない。
     out.extend(crate::fictional_mark::check_fictional_marks(pack));
+    // 効果の列の未知の練習データは、参照の検査（置換前の文字）と展開（置換後）の両方が見る。参照の検査が
+    // 同じ項目で報告していれば展開の側を捨てる。残るのは引数（`${...}`）で決まる参照だけ（#2572）。
+    let ref_sites: BTreeSet<(String, String)> = out
+        .iter()
+        .filter(|d| is_ref_fixture(d, false))
+        .map(|d| (d.file().to_string(), d.item().to_string()))
+        .collect();
+    out.retain(|d| {
+        !is_ref_fixture(d, true)
+            || !ref_sites.contains(&(d.file().to_string(), d.item().to_string()))
+    });
     // 展開の前と後の検査が同じ Step を重ねて報告しうる `E-SLOT-NEEDS-DO`・`E-LEFT-TARGET-*`・`E-REF-ELEMENT` は、
     // 同じ内容のものを 1 件にする（`compile` と同じ。`E-REF-ELEMENT` は `validate` だけの検査）。
     let mut seen = BTreeSet::new();
@@ -121,6 +132,12 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
             || seen.insert(format!("{d:?}"))
     });
     out
+}
+
+/// `E-REF-FIXTURE` のうち、展開の効果の列の検査が出したもの（`from_effects`）か、参照の検査が出したものか。
+fn is_ref_fixture(d: &Diagnostic, from_effects: bool) -> bool {
+    d.code() == DiagCode::RefFixture
+        && crate::effect_check::is_effect_message(d.message()) == from_effects
 }
 
 /// モジュールの展開を `compile` と同じ順で走らせ、展開の後でだけ見える診断を返す。返すのは `E-MODULE-CYCLE`・`E-NO-CONFIRM`・
@@ -196,9 +213,9 @@ pub fn check_module_expansion(pack: &LoadedPack) -> Vec<Diagnostic> {
                     | DiagCode::RefElement
                     | DiagCode::GuidanceLeak
             )
-                // 効果の列の形・語の誤り（#2552）。捨てると `compile`・`test` で初めて止まる教材を通す。
-                || (d.code() != DiagCode::RefFixture
-                    && crate::effect_check::is_effect_message(d.message()))
+                // 効果の列の形・語の誤りと、引数の置換後に決まる未知の練習データ（#2552・#2572）。
+                // 捨てると `compile`・`test` で初めて止まる教材を通す。参照の検査との重なりは `validate` が除く。
+                || crate::effect_check::is_effect_message(d.message())
                 || (d.code() == DiagCode::Structure
                 && (d.message() == ANSWER_LABEL_REQUIRED
                     || crate::guidance::is_do_levels_expanded_message(d.message())
