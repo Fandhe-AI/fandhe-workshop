@@ -10,7 +10,6 @@
 // - ML5: 検出器の負の対照（DOM）。(b) の一覧に type=password を 1 件足すと 1 件になり、外すと 0 に戻る
 // - ML6: 外部へのリクエスト・ページのエラー・ダイアログがどれも 0 件
 // - ML7: 指せる行の中の欄（input・label）とボタンの上を押しても、その行を指せる。欄は読み取り専用の type=text のまま（#2559）
-// - ML8: 指せる行の欄の値はマウスのドラッグ・ダブルクリックで選べ、そのときは行を指さない。選んだ後の 1 回の押下は行を指す（#2574）
 // 限界: 「進む」は代役の部品では指した行の記録までで、phase は試験が切り替える。製品での受付は 5.283 に頼る。
 // 入力: 環境変数 FANDHE_WEB_TEST_DIR（TEST_HOOKS=1 の tools/build-web.sh の出力）。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
@@ -226,50 +225,6 @@ test('ML7: 指せる行は、欄・ラベル・ボタンの上を押しても指
       assert.deepEqual(s1.pointed, { view: 'fixture-app_demo', row }, `${row} ${part}`);
       assert.equal(s1.point_count, s0.point_count + 1, `${row} ${part}`);
     }
-    const c = await listCounts(page);
-    assert.deepEqual(c.inputs, [{ type: 'text', ro: true }], '欄は読み取り専用の type=text のまま');
-    assert.equal(await page.evaluate(passwordFields), 0);
-    const counts = await collectSafety(page, rec);
-    assert.deepEqual(nonZero(counts), [], JSON.stringify({ counts, rec }));
-  });
-});
-
-// ML8: 欄（読み取り専用の input）は押下の対象に残し、値を選んでコピーできる。ほぼ動かない 1 回目の押下だけが
-// 行を指す（app.js が行の click() を呼ぶ）。ドラッグで値を選んだ押下は行を指さず、次の 1 回の押下で件数がちょうど 1 増える
-// ことで「ドラッグでは 0 回」を確かめる（待ち時間に頼らない）。ダブルクリックは 1 回目の押下で 1 回だけ指し、語を選ぶ。
-test('ML8: 指せる行の欄の値は選べ、選んだ押下では行を指さない', async () => {
-  await withFixturePage(async (page, rec) => {
-    await setup(page, 'b', 'appdemo:sample');
-    await dispatch(page, 'fixture_phase', 'after'); // 欄に値（補足）が出るのは after
-    const box = await page.evaluate((sel) => {
-      const li = [...document.querySelectorAll(`${sel} > li`)].find((x) => x.getAttribute('data-key') === 'ka-field');
-      const el = li?.hasAttribute('data-action') ? li.querySelector('input') : null;
-      if (!el) return null;
-      el.scrollIntoView({ block: 'center' });
-      const r = el.getBoundingClientRect();
-      return { left: r.left, right: r.right, y: r.top + r.height / 2, value: el.value };
-    }, LIST);
-    assert.ok(box && box.value.length > 0, JSON.stringify(box));
-    const selected = () => page.evaluate((sel) => {
-      const el = document.querySelector(`${sel} > li[data-key="ka-field"] input`);
-      return el.value.slice(el.selectionStart, el.selectionEnd);
-    }, LIST);
-    const s0 = await fixtureState(page);
-    await page.mouse.move(box.left + 2, box.y);
-    await page.mouse.down();
-    await page.mouse.move(box.right - 2, box.y, { steps: 8 });
-    await page.mouse.up();
-    assert.equal(await selected(), box.value, 'ドラッグで欄の値を選べる');
-    const mid = (box.left + box.right) / 2;
-    await page.mouse.click(mid, box.y);
-    const s1 = await fixtureState(page);
-    assert.equal(await selected(), '', '1 回の押下で選択は解ける');
-    assert.deepEqual(s1.pointed, { view: 'fixture-app_demo', row: 'a-field' });
-    assert.equal(s1.point_count, s0.point_count + 1, 'ドラッグでは指さず、次の押下で 1 回だけ指す');
-    await page.mouse.dblclick(box.left + 4, box.y);
-    const s2 = await fixtureState(page);
-    assert.notEqual(await selected(), '', 'ダブルクリックで語を選べる');
-    assert.equal(s2.point_count, s1.point_count + 1, 'ダブルクリックは 1 回だけ指す');
     const c = await listCounts(page);
     assert.deepEqual(c.inputs, [{ type: 'text', ro: true }], '欄は読み取り専用の type=text のまま');
     assert.equal(await page.evaluate(passwordFields), 0);

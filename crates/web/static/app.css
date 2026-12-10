@@ -1123,10 +1123,9 @@ pre.df-code { white-space: pre-wrap; }
 /* ==== 左のビュー: アプリのデモ（app_demo）。種類ごとの結線の規則はこの節にだけ足す ==== */
 
 [data-view="app_demo"] > li { margin-left: 0; overflow-wrap: anywhere; }
-/* 指せる行の中のラベル・ボタンは押下を行（li）へ通す。glue は押した要素から data-action の持ち主までに
-  input・label・button があると押下を捨てるため、中身を押しても指せなかった（#2559）。Tab での焦点と Enter・Space は変わらない。
-  欄（input）は値をマウスで選んでコピーできるよう押下の対象に残し、押下は app.js が行へ渡す（#2574）。 */
-[data-view="app_demo"] > li[data-action] :is(label, button) { pointer-events: none; }
+/* 指せる行の中の欄・ラベル・ボタンは押下を行（li）へ通す。glue は押した要素から data-action の持ち主までに
+  input・label・button があると押下を捨てるため、中身を押しても指せなかった（#2559）。Tab での焦点と Enter・Space は変わらない。 */
+[data-view="app_demo"] > li[data-action] :is(input, label, button) { pointer-events: none; }
 
 /* ==== ここまで app_demo ==== */
 
