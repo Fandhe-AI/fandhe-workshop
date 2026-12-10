@@ -12,7 +12,12 @@
 #
 # ジョブ追加・変更時は .claude/rules/github-actions.md に従う。
 #
-# runner: public リポジトリのため GitHub ホステッド（ubuntu-latest）を使う。
+# runner: public リポジトリのため GitHub ホステッド（ubuntu-latest）を使う。ただし軽量のジョブ（changes・test-hooks・rust-test・
+# browser-test-results・pr-title・ci-complete。ビルド・ブラウザ・docker・apt を使わず、bash・git・awk・jq だけで終わる）は、GitHub ホステッドの
+# 同時実行の上限（org で 60）を空けるため、本 repo では org の軽量ランナー（public 用。ラベル gha-light-public）で動かす
+# （承認 2026-12-10。条件は Fandhe-AI/actions の docs/runner-policy.md §3）。fork・派生ではそのランナーが無く待ち続けるため、
+# `runs-on` は「本 repo なら gha-light-public、それ以外は ubuntu-latest」の式で書く（scripts/check-fork-ci.sh の A6 が、この式の形だけを許す）。
+# ランナーはメモリが小さく（1 ジョブ 384 MiB）、node・rustup・shellcheck・docker を持たない。重い処理を足すジョブは ubuntu-latest のままにする。
 # macOS での検証が目的の test-hooks-macos だけ macos-latest を使う（PR では起動せず main への push でだけ走る。利用者の決定 2026-12-08）。
 name: CI
 
@@ -60,7 +65,7 @@ jobs:
   # チェック名は ruleset の必須チェックに登録したまま）。
   changes:
     name: "changes (test-hooks macOS)"
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       test-hooks-os: ${{ steps.detect.outputs.test-hooks-os }}
@@ -274,7 +279,7 @@ jobs:
   # チェック名は ruleset の必須チェックが参照するため、変える場合は ruleset も同時に更新する。
   test-hooks:
     name: "hook script tests (ubuntu-latest)"
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -503,7 +508,7 @@ jobs:
   rust-test:
     name: "rust build + test (--workspace)"
     needs: rust-test-part
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     # 実測 6〜10 秒（checkout と artifact の取得とまとめ。PR と main の run 5 本。2026-11-30）。
     timeout-minutes: 10
     steps:
@@ -784,7 +789,7 @@ jobs:
   browser-test-results:
     name: "browser test results (Chromium)"
     needs: browser-test-shard
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     # 実測 7〜12 秒（checkout と artifact の取得とまとめ。PR と main の run 7 本。2026-11-30）。
     timeout-minutes: 10
     steps:
@@ -981,7 +986,7 @@ jobs:
   pr-title:
     name: "PR title (Conventional Commits)"
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -1014,7 +1019,7 @@ jobs:
     name: ci-complete
     if: always()
     permissions: {}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     timeout-minutes: 5
     needs:
       - changes
