@@ -1,0 +1,6 @@
+# root_scroll_pack（形式 B）。ビューの root の外で変わった行へ寄せない場面（tools/browser/left-scroll.test.mjs）の試験用で、架空の内容だけを持つ。
+pack: {id: root-scroll-pack, title: root の外の変化, version: '0.0.1', ir_format: 1, guidance: A, vocab: '1.12'}
+views:
+  v-files: {kind: file_tree, root: notes/}
+rejections:
+  rj-decline: {category: not_in_this_step, message: まだ決めません。, next_action: もう一度決めます。}

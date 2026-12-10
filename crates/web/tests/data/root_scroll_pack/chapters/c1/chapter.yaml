@@ -1,0 +1,53 @@
+id: c1
+title: root の外の章
+starts: [{id: s1, node: a}]
+steps:
+  - id: a
+    title: A
+    body: a.md
+    views: [v-files]
+    next: [{to: b}]
+    input:
+      kind: approval
+    rules:
+      - id: r-approve
+        on: {approval: approve}
+        outcome:
+          kind: accept
+          effects:
+            - put: {path: notes/n01, attrs: {title: メモ 01}}
+            - put: {path: notes/n02, attrs: {title: メモ 02}}
+            - put: {path: notes/n03, attrs: {title: メモ 03}}
+            - put: {path: notes/n04, attrs: {title: メモ 04}}
+            - put: {path: notes/n05, attrs: {title: メモ 05}}
+            - put: {path: notes/n06, attrs: {title: メモ 06}}
+            - put: {path: notes/n07, attrs: {title: メモ 07}}
+            - put: {path: notes/n08, attrs: {title: メモ 08}}
+            - put: {path: notes/n09, attrs: {title: メモ 09}}
+            - put: {path: notes/n10, attrs: {title: メモ 10}}
+            - put: {path: notes/n11, attrs: {title: メモ 11}}
+            - put: {path: notes/n12, attrs: {title: メモ 12}}
+            - put: {path: work/outside, attrs: {title: 外の要素, state: todo}}
+      - id: r-decline
+        on: {approval: reject}
+        outcome: {kind: reject, rejection: rj-decline}
+    confirm: {kind: none, reason: 承認そのものが意思表示のため、別の確認を置かない。}
+  - id: b
+    title: B
+    body: b.md
+    views: [v-files]
+    final: true
+    input:
+      kind: approval
+    rules:
+      - id: r-approve
+        on: {approval: approve}
+        outcome:
+          kind: accept
+          effects:
+            - set_attr: {path: work/outside, attr: state, value: done}
+            - put: {path: work/added, attrs: {title: 足した外の要素}}
+      - id: r-decline
+        on: {approval: reject}
+        outcome: {kind: reject, rejection: rj-decline}
+    confirm: {kind: none, reason: 承認そのものが意思表示のため、別の確認を置かない。}

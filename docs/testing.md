@@ -16834,9 +16834,9 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 | 動きを抑える設定の処理中（控え） | 変えない | 変えない。外した更新で控えた位置からの区間で作る |
 | 同じ Step・同じ件数が続く更新 | 書き直さない | その更新の区間で作り直す（前の更新の経路を残さない） |
 | 区間の中で打ち消された変更 | 件数に数えない | 区間の前後で値が同じなので入らない（基準点からの印が残っていても） |
-| ビューの `root` の外の行 | 件数に数える（別件） | 行が描かれないので属性 0 件。寄せない |
+| ビューの `root` の外の行 | 件数に数える（別件） | 行が描かれないので属性 0 件。寄せない（`left-scroll` の S10） |
 
-- ブラウザの場面（3 本目の `tools/browser/left-scroll.test.mjs`。教材は `crates/web/tests/data/product_view_pack`）
+- ブラウザの場面（3 本目の `tools/browser/left-scroll.test.mjs`。教材は `crates/web/tests/data/product_view_pack`。S10 は `root_scroll_pack`）
   - S1: 1280px・reduce。OLD（`notes/draft`）が見えていて NEW（`work/gone`）が範囲の外の位置から b を承認すると
     NEW が範囲に入る。フォーカスは左の外、入力欄の値は不変
   - S2: 寄せる呼び出しは 1 回。reduce は `instant`、no-preference の対照は `smooth`
@@ -16848,6 +16848,8 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - S7: b の時点で保存して再読み込み（保存先から起動）→ 承認すると OLD でなく NEW へ寄る
   - S8: チェックポイントの復帰など `live-left` が空になる操作の後、属性 0 件で寄らない。その後の操作で今回変わった行へ寄る
   - S9: 全時点で上の不変条件
+  - S10: 教材 `crates/web/tests/data/root_scroll_pack`（`v-files` の `root` が `notes/`）で、`root` の外の行だけを変える
+    b を承認すると、`live-left` は非空・`[data-left-focus]` は 0 件・`scrollY` は不変
   - 負の対照: 寄せる処理を外した写しで S1・S4・S6・S7 が落ちる。host の読み込みでの空化を外した写しで S6 が落ちる
 - 判定の範囲（この節の 1 本目）
   - `crates/web/tests/left_focus.rs`: 7 種のビューで属性の付く行・値が空・印のある行だけ・先の Step の印の行に付かない・
