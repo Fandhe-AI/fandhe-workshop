@@ -10154,6 +10154,44 @@ BUILD-4 の並列数による違い
   （同じ main の CI は通っている）。原因は確かめていない
 - 確かめていないこと: x86_64 での実行・Chrome の原本（BUILD-20）・podman での実行。F-1・F-3・F-4・F-6・F-10 の状態は #933 で記録する
 
+#### 試作の発見事項 F-1・F-3・F-4・F-6・F-10 の状態（2026-12-11。TASK-97 2/2・#933）
+
+PoC-11（まっさらなコンテナでの試作のビルド）の発見事項のうち 5 つの状態を、上の流し直し 2 回目のログと、
+2026-12-11 の main `f0e87d18` での検査で確かめた。F-4 は設計どおりのまま残り、他の 4 つは解消した。
+件数はどれも時点の値で、「前回」は PoC-11 の流し直しの時点（試作）の値である。
+
+| 発見事項 | 前回の状態 | 今の状態 | 件数（今。前回との増減） | 値の取り元 |
+| --- | --- | --- | --- | --- |
+| F-1 自己完結しない | 未解消・悪化（兄弟の PoC 5 つの 17 path が要る） | 解消 | repo の外への参照 0 件（17 path → 0）。兄弟と `docs/spec` の中身 0 件 | 2 回目の各コンテナ・`make check-testdata`・`make check-sibling-free` |
+| F-3 版の固定が文書だけ | 未解消（`rust-toolchain.toml` 無し） | 解消（固定の仕方は変えた） | `rust-toolchain.toml` 1 つ（0 → 1）。`check-toolchain` の不一致 0 件 | `rust-toolchain.toml`・`make check-toolchain` |
+| F-4 既定の `cargo test` が web を含まない | 未解消（設計どおり。web 33 件） | 設計どおりのまま | web の差 1,753 件・168 本（33 → 1,753） | 2 回目の BUILD-1 の `default.log`・`workspace.log` |
+| F-6 `wasm-opt` 未適用 | 未解消（raw 2,114,615・gzip 395,681。未適用） | 解消（手元の判定だけ。CI は未適用） | 適用後 raw 1,408,431・`gzip -9` 531,304（上限 1,048,576） | 2 回目の BUILD-3 の `build3.log` |
+| F-10 ブラウザ試験が `target/debug/fandhe-pack` を前提にする | 未記載の前提（3 本が起動前に失敗） | 解消 | 起動前の失敗 0 本（3 → 0）。`FANDHE_PACK_BIN` を読む試験 24 本、直書き 0 本 | 2 回目の BUILD-4 の `shard1.log`・`tools/browser` の grep |
+
+- F-1: 2 回目の各コンテナに渡した tar は 4,543 ファイルで、`.git` 無し・`docs/spec` は空・兄弟の `03-poc/`・`prototype/` 無し。
+  その状態で BUILD-1〜BUILD-6 が通った（BUILD-1 は `precondition ok`）。`make check-testdata` は「no references outside
+  the repository」、`make check-sibling-free` は ok。`tools/build-web.sh` は既定の IR を持たず、`IR_FILE` を渡したときだけ同梱し、
+  無いファイルを渡すとエラーで止まる（前回の「IR を黙って省く」は起きない）。BUILD-3 は repo の中の教材
+  `crates/web/tests/data/ch0_3_pack` を `compile` して同梱した
+- F-3: `rust-toolchain.toml` は channel を `stable` にし、版の数字は固定しない（2026-11-28 の決定。`docs/toolchain.md`）。
+  前回の「版を固定する」案とは違い、追従する版を 1 か所に決めて検査する形で解消とした。2 回目の rustc は
+  `1.100.1`（イメージは digest で固定）。`wasm-bindgen` 0.2.128・Node 24・Playwright 1.63.0 は `docs/toolchain.md` に固定し、
+  `make check-toolchain` が一致を見る
+- F-4: `Cargo.toml` の `default-members` は contract・core・pack で、web を外す（wasm32 向けの依存を素の `cargo test` に
+  引き込まないため）。2 回目の `cargo test --locked` は 301 本・2,889 件、`--workspace` は 469 本・4,642 件。差の 168 本・
+  1,753 件は、試験の実行ファイルの名前で突き合わせると全部が web のものだった。1 回目（2026-12-06）の差は
+  1,711 件・165 本（4,536 − 2,825、458 − 293 の引き算。名前の突き合わせはしていない）で、2 回目は 42 件・3 本増えた。
+  `make clean-room` は `--workspace` の区間を持つため、手順の上では web の試験も流れる
+- F-6: 2 回目の BUILD-3 は apt の `binaryen`（`wasm-opt version 120`）で適用し、`check-wasm-size.sh --require-wasm-opt` が
+  上限の内で通った。試験の設定は raw 2,278,117・`gzip -9` 698,053。CI は今も `SKIP_WASM_OPT=1`（未適用）で判定する
+  （5.356 の限界のとおり）。前回との大きさの差は、機能の追加と `wasm-opt` の有無が重なるため比べない
+- F-10: `scripts/test-browser.sh` が最初に `fandhe-pack` の debug ビルドを行い、位置を cargo の出力から解決して
+  `FANDHE_PACK_BIN` で試験へ渡す（TASK-91・BUILD-16）。2 回目の BUILD-4 の分割 1 のログの 1 行目が
+  「building fandhe-pack (debug) for browser tests」で、11 本とも前段の `cargo test` 無しで通った。`tools/` の下に
+  `target/debug/fandhe-pack` の直書きは 0 件。README の手順も、`make test-browser` が前提のバイナリを自分でビルドすると書く
+- 取れなかった値: 96df6c8a の `wasm-opt` 未適用の WASM の大きさ（2 回目は適用したビルドだけを流した。CI の `browser-test` の
+  ログにはある）。コンテナを流し直さずに取れないため、記録していない
+
 ### 5.356 WASM の gzip の大きさの DLV-4 の記録（TASK-107 2/2。DLV-4）
 
 - 目的: DLV-4（配信する設定・`wasm-opt` 適用で `gzip -9` した WASM が 1,048,576 bytes 以下）を、基点（commit・ビルド設定）つきの記録で残す。CI の関門（`scripts/check-wasm-size.sh`。TASK-78 2/2）は変えず、CI にガードを足していない
