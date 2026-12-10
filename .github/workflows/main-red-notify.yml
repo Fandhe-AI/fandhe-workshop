@@ -26,7 +26,10 @@
 # 書き換え、ci.yml の `name:` を変えたら workflows と workflow-name も同時に直す（名前で購読しているため、直さないと
 # 黙って起動しなくなる）。
 #
-# runner は監視する ci.yml の push と同じ GitHub ホステッド（ubuntu-latest）で、self-hosted は使わない。checkout をせず、
+# runner は org の軽量ランナー（public 用。ラベル gha-light-public）で、GitHub ホステッドの同時実行の上限（org で 60）を空けるため
+# （承認 2026-12-10。条件は Fandhe-AI/actions の docs/runner-policy.md §3）。fork・派生ではそのランナーが無いため、`runs-on` は
+# 「本 repo なら gha-light-public、それ以外は ubuntu-latest」の式で書く（ジョブの if が fork では動かさないので、式は予備）。
+# 他の self-hosted は使わない。checkout をせず、
 # PR のコードはこの権限で動かない（workflow_run は既定ブランチの版で動く）。secret は参照しない（action が使うのは
 # github.token だけ）。fork では動かさない（ジョブの if に github.repository の固定値の条件。deploy.yml などと同じ）。
 # この条件は scripts/check-fork-ci.sh の検査の対象外で、本ファイルの if だけで守る。
@@ -55,7 +58,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}
     timeout-minutes: 5
     # Issue の起票・更新・close に必要な最小権限（actions: read は run の取得、contents: read はブランチの ref の読み取り）
     permissions:
