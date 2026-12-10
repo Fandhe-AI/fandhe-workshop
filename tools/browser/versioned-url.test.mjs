@@ -10,13 +10,14 @@
 // 確かめること（CSP あり・なし。配信する設定。試験用の口なし。DOM だけの観察）:
 //   A /repo/v1/ を新しい文脈で開き、実クリックで数手進める。保存先に履歴の鍵がちょうど 1 本できる。
 //   B 同じ文脈で /repo/ を開くと表示だけの通知（content_major）が出る。入力・クリックを送り、再読み込みしても、保存先の値は A のまま。
-//   C /repo/v1/ に戻ると A で到達した Step が旧版の題で出る（その版の IR で表示している証拠）。続きを 1 手進めると保存先の値が変わり、
+//   C /repo/ の復習画面のリンク（REVIEW-8。href は /repo/v1/）を押して旧版の URL へ移ると、A で到達した Step が旧版の題で出る
+//     （その版の IR で表示している証拠）。続きを 1 手進めると保存先の値が変わり、
 //     保存した履歴の教材の版は 1.0.0 のまま。再読み込みで続けた位置に戻る。続けた後に /repo/ を開いても表示だけで、値は変わらない。
 //   D 負の対照 /repo-v1/ では履歴が見えず最初の Step から始まり、保存先は変わらない（先頭区間が違うと鍵が分かれる）。
 //   全場面で配信元以外への通信・CSP 違反・ページのエラー・dialog が 0 件。
 //
 // 確かめないこと（限界。docs/testing.md 5.379）:
-//   - 旧版が残っていないときの表示のみへの落とし方・15 件のうち 5 件の扱い（TASK-178 2/2）。最新版の画面から旧版の URL への案内（REVIEW-8）。
+//   - 旧版が残っていないときの表示のみへの落とし方・15 件のうち 5 件の扱い（TASK-178 2/2）。旧版が無いときのリンクの縮退と案内（#1115）。
 //   - 本物の配信構成（教材 repo の TASK-125）。ここでは写しを合成して並べるだけ。
 //   - 根への配信（先頭区間が無く、/v1/ が別の区間になって鍵が分かれる）。
 // 失敗の文には ID・件数・真偽だけを出す（履歴の中身・本文を出さない）。
@@ -36,6 +37,7 @@ import { domObserver03, TITLES } from './author-preview.mjs';
 
 const HISTORY_PREFIX = 'fandhe-workshop/history/';
 const NOTICE = '[data-testid="view-only-notice"]';
+const OLD_LINK = '[data-testid="review-screen"] [data-testid="review-old-version"]';
 const DRAFT = '[data-testid="draft-input"]';
 const CHOICE = '[data-testid="choice-btn"]';
 const OLD = '1.0.0';
@@ -47,10 +49,14 @@ const NEW_TITLE_MARK = '版が新しくなった確認';
 
 let browser;
 let authorDir;
+let oldHref;
 
 before(async () => {
   authorDir = process.env.FANDHE_WEB_AUTHOR_DIR;
   assert.ok(authorDir && fs.statSync(authorDir, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_AUTHOR_DIR must point to a web directory built with IR_FILE and without TEST_HOOKS');
+  // 旧版のリンクは記録の開始点を常に ?start= で渡す（記録はクエリなしで開いたので先頭の開始点）。
+  const first = JSON.parse(fs.readFileSync(path.join(authorDir, 'ir', 'main.json'), 'utf8')).starts[0].id;
+  oldHref = `/repo/v1/?start=${encodeURIComponent(first)}`;
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -172,8 +178,12 @@ for (const csp of [true, false]) {
         assert.deepEqual(await historyKeys(page), [key], 'latest URL adds no key');
         assert.equal(await digestOf(page, key), digestA, 'saved value after reload on the latest URL');
 
-        // C: 旧版の URL に戻ると、A で到達した Step が旧版の題で出る。続きを進めると保存される。
-        await open(page, srv, '/repo/v1/');
+        // C: 再読み込みで開き直した復習画面のリンクから旧版の URL へ移ると、A で到達した Step が旧版の題で出る。続きを進めると保存される。
+        const link = page.locator(OLD_LINK);
+        await link.waitFor({ state: 'visible', timeout: T });
+        assert.equal(await link.getAttribute('href'), oldHref, 'review links to the old URL');
+        await Promise.all([page.waitForURL(`${srv.origin}${oldHref}`, { timeout: T }), link.click()]);
+        await waitMounted(page);
         await shows(page, AT_A);
         assert.ok(!(await page.evaluate(() => document.body.innerText)).includes('版が新しくなった確認'), 'old IR is shown, not the new one');
         assert.equal(await page.locator(NOTICE).count() === 0 || (await page.locator(NOTICE).innerText()) === '', true, 'no view-only notice on the old URL');

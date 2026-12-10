@@ -15,6 +15,7 @@ use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
+use fandhe_workshop_contract::storage::{encode_segment, DeliveryScope};
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_replay::ReplayError;
@@ -67,6 +68,12 @@ pub const OMITTED_TESTID: &str = "review-omitted";
 
 /// 見るだけで開いた記録の復習画面に出し続ける知らせ（#1111）。
 pub const VIEW_ONLY_NOTICE: &str = "前の版の教材で作った記録です。見るだけで、続きはできません。";
+
+/// 見るだけの記録の知らせに添える、旧版で続きを開くリンクの `data-testid`（REVIEW-8）。
+pub const OLD_VERSION_TESTID: &str = "review-old-version";
+
+/// 旧版で続きを開くリンクの文言。
+pub const OLD_VERSION_LABEL: &str = "記録を作った版の教材で続きを開く";
 
 /// 今の教材でたどり直せない記録の復習画面で、Step の並びの前に出す断り（#2406）。
 pub const RECORDED_NOTE: &str =
@@ -510,17 +517,47 @@ pub fn review_screen(
     screen(items)
 }
 
+/// 旧版の URL の形（D-152）。`/<配信の根>/v<主版>/` で、根は配信の区間（D-56）と同じ先頭 1 区間。
+///
+/// - 戻り値: 記録の主版が開いた教材の主版より小さく、根に区間があるときだけ `Some`。主版を上げたときだけ
+///   旧版が残る（D-52）ので、主版が同じ・新しい記録と、根へ置いた配信（鍵が旧版の写しと分かれる）には出さない
+/// - `start`: 記録の開始点。常に `?start=` で渡す（[`encode_segment`] で符号化）。履歴の鍵は開始点ごとに分かれ
+///   （SAVE-14・DLV-9）、旧版の先頭の開始点は今の IR から分からないので、先頭と同じでも省かない
+/// - 根の区間に `/`・`\\`・`?`・`#`・制御文字があれば `None`。同じ配信元の中の `/<根>/v<主版>/` 以外のパスにしない
+///
+/// 版が残っているかは確かめない（ほかの版を探す要求を出さない。SAFE-33・D-68）。
+pub fn old_version_href(
+    scope: &DeliveryScope,
+    record_major: u32,
+    opening_major: u32,
+    start: &str,
+) -> Option<String> {
+    let root = scope.segment().filter(|r| {
+        !r.chars()
+            .any(|c| matches!(c, '/' | '\\' | '?' | '#') || c.is_control())
+    })?;
+    (record_major < opening_major)
+        .then(|| format!("/{root}/v{record_major}/?start={}", encode_segment(start)))
+}
+
 /// 見るだけで開いた記録の復習画面（#1111）。知らせはスクロールの外に置き、閉じる操作を持たない。
 /// `past` は、描き方と、記録を今の教材でたどり直した状態（たどり直せなければ記録の写し）と中身。記録を読めなければ `None`。
+/// `old` は旧版の URL（[`old_version_href`]）で、あれば知らせの後ろに続きを開くリンクを置く（REVIEW-8）。
 pub fn view_only_review_screen(
     ir: &Ir,
     past: Option<(Past, &SessionState, &[ReviewStep])>,
+    old: Option<&str>,
 ) -> Node {
-    let notice = el(
-        "p",
-        vec![("data-mode", "view_only")],
-        vec![text(VIEW_ONLY_NOTICE)],
-    );
+    let mut words = vec![text(VIEW_ONLY_NOTICE)];
+    if let Some(href) = old {
+        words.push(text(" "));
+        words.push(el(
+            "a",
+            vec![("href", href), ("data-testid", OLD_VERSION_TESTID)],
+            vec![text(OLD_VERSION_LABEL)],
+        ));
+    }
+    let notice = el("p", vec![("data-mode", "view_only")], words);
     let body = match past {
         Some((_, _, [])) => message("振り返る Step がありません。"),
         Some((Past::Replayed, state, steps)) => step_list(&Source { ir, state }, steps, false),
@@ -617,4 +654,39 @@ fn screen(items: Vec<(String, Node)>) -> Node {
         &REVIEW_SCREEN_FIELD,
         items,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_version_href_needs_an_older_major_and_a_root_segment() {
+        let site = DeliveryScope::from_pathname("/site/v3/index.html");
+        assert_eq!(
+            old_version_href(&site, 1, 2, "s-1").as_deref(),
+            Some("/site/v1/?start=s-1")
+        );
+        assert_eq!(old_version_href(&site, 2, 2, "s-1"), None);
+        assert_eq!(old_version_href(&site, 3, 2, "s-1"), None);
+        assert_eq!(old_version_href(&DeliveryScope::root(), 1, 2, "s-1"), None);
+    }
+
+    #[test]
+    fn old_version_href_carries_the_start_encoded() {
+        let site = DeliveryScope::from_pathname("/site/");
+        assert_eq!(
+            old_version_href(&site, 1, 2, "a&b=c d#").as_deref(),
+            Some("/site/v1/?start=a%26b%3Dc%20d%23")
+        );
+    }
+
+    #[test]
+    fn old_version_href_refuses_a_root_that_leaves_the_path() {
+        for root in ["a\\b", "a?b", "a#b", "a\u{7f}b", "a\nb"] {
+            let scope = DeliveryScope::from_pathname(&format!("/{root}/"));
+            assert_eq!(scope.segment(), Some(root));
+            assert_eq!(old_version_href(&scope, 1, 2, "s-1"), None, "{root:?}");
+        }
+    }
 }

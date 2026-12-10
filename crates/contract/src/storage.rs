@@ -113,7 +113,8 @@ fn is_plain(b: u8) -> bool {
 }
 
 /// 区間を符号化する。`[A-Za-z0-9._-]` 以外を UTF-8 のバイトごとに `%XX`（大文字）へ書く。
-fn encode_segment(s: &str) -> String {
+/// URL のクエリの値にもそのまま使える（web の旧版の URL の `?start=`。REVIEW-8）。
+pub fn encode_segment(s: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(s.len());
     for &b in s.as_bytes() {

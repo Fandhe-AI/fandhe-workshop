@@ -102,10 +102,15 @@ async function assertReviewFrozen(page, label) {
 
 // 4 種の操作を送り、どれも状態・ログ・世代を変えず、入力欄の値が空のままであることを確かめる。
 // 表示だけで開くと、知らせつきの復習画面がすぐ開く（#1111）。「教材に戻る」で教材の画面に戻る。
-async function assertReviewThenBack(page, label) {
+async function assertReviewThenBack(page, label, { oldLink }) {
   const notice = page.locator('[data-testid="review-screen"] [data-mode="view_only"]');
   assert.equal(await notice.isVisible(), true, `${label}: the review screen opens with the notice`);
-  assert.equal(await notice.textContent(), '前の版の教材で作った記録です。見るだけで、続きはできません。', `${label}: notice text`);
+  // 記録の主版が開く版より古いときだけ、旧版の URL へのリンクが付く（REVIEW-8。試験の本体は versioned-url）。
+  const link = notice.locator('a[data-testid="review-old-version"]');
+  const text = '前の版の教材で作った記録です。見るだけで、続きはできません。';
+  assert.equal(await notice.textContent(), oldLink ? `${text} 記録を作った版の教材で続きを開く` : text, `${label}: notice text`);
+  assert.equal(await link.count(), oldLink ? 1 : 0, `${label}: old version link`);
+  if (oldLink) assert.match(await link.getAttribute('href'), /^\/fandhe-view-only\/v\d+\/\?start=s-1$/, `${label}: old version href`);
   assert.equal(await page.locator(INPUT).isVisible(), false, `${label}: the workshop screen is hidden`);
   await page.locator('[data-testid="review-toggle"]').click();
   await settle(page);
@@ -174,7 +179,7 @@ for (const csp of [true, false]) {
       assert.equal(e.installCount, installBefore, 'no environment was built');
       await assertNoticeShown(page, 'load');
       await assertReviewFrozen(page, 'load');
-      await assertReviewThenBack(page, 'load');
+      await assertReviewThenBack(page, 'load', { oldLink: true });
       await assertFrozen(page, 'load');
       assertQuiet(opened.rec, 'load');
       await opened.context.close();
@@ -206,7 +211,8 @@ for (const csp of [true, false]) {
       assert.equal(e.viewOnly, 'content_major');
       await assertNoticeShown(page, 'boot');
       await assertReviewFrozen(page, 'boot');
-      await assertReviewThenBack(page, 'boot');
+      // 記録の主版が開く版より新しいので、旧版のリンクは出ない。
+      await assertReviewThenBack(page, 'boot', { oldLink: false });
       await assertFrozen(page, 'boot');
 
       await call(page, 'storageOpen');
