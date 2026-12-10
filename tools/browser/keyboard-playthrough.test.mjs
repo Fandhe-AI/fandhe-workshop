@@ -9,10 +9,12 @@
 //   N1 期待を 1 件書き換えると、区間番号・操作番号つきで不一致が出る
 //   N2 区間 2 の開始点を書き換えると、「次の章へ進む」の data-payload の不一致で止まる
 //   N3 制限なしのドライバ（実クリック）で流すと、マウスの計数が 1 以上になる（計数が素通りでない）
+//   N4 画面に別オリジンの URL 属性を足した写しで、安全の計数が不合格になる。本文の区画の許可リンクだけは差し引いて合格
 // 出力は項目の名前・件数だけ。入力値・本文は出さない。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -171,4 +173,34 @@ test('N3: 制限なしのドライバ（実クリック）で流すと、マウ�
     assert.ok((await counter.read(page)).mouse >= 1);
     await context.close();
   }));
+});
+
+// 本文の区画は step-body の testid で模す。最初の区間の 1 操作だけ流す（安全の計数は通しの完走と独立）。
+const EXT_CASES = [
+  ['本文外の a', '<div><a href="https://example.invalid/x">x</a></div>', false],
+  ['本文外の formaction', '<div><button formaction="https://example.invalid/x">x</button></div>', false],
+  ['本文のスキーム相対の a', '<div data-testid="step-body"><a href="//example.invalid/x" rel="noopener noreferrer">x</a></div>', false],
+  ['本文の formaction つきの a', '<div data-testid="step-body"><a href="https://example.invalid/x" rel="noopener noreferrer" formaction="https://example.invalid/y">x</a></div>', false],
+  ['本文の許可リンク（対照）', '<div data-testid="step-body"><a href="https://example.invalid/x" rel="noopener noreferrer">x</a></div>', true],
+];
+test('N4: 別オリジンの URL 属性は本文の許可リンクの分だけ差し引き、残りは不合格', { timeout: 300000 }, async () => {
+  const short = { ...pt, segments: [{ start: pt.segments[0].start, steps: pt.segments[0].steps.slice(0, 1) }] };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-kp-ext-'));
+  try {
+    for (const [i, [name, html, want]] of EXT_CASES.entries()) {
+      const dir = path.join(tmp, String(i));
+      fs.cpSync(webDir, dir, { recursive: true });
+      const idx = path.join(dir, 'index.html');
+      const src = fs.readFileSync(idx, 'utf8');
+      assert.match(src, /<body>/);
+      fs.writeFileSync(idx, src.replace('<body>', `<body>${html}`));
+      const { result, items } = await runKeyboardPlaythrough({ browser, webDir: dir, ir, playthrough: short, requiredKeys: [] });
+      const safety = items.find((x) => x.name.startsWith('安全の計数'));
+      assert.equal(safety.ok, want, name);
+      assert.ok(result.extHttp >= 1, name);
+      console.log(`N4: ${name}: ${want ? '合格' : '不合格'}（extHttp ${result.extHttp}・本文の許可リンク ${result.bodyLinks}）`);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

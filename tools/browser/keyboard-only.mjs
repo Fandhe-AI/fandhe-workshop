@@ -165,14 +165,19 @@ export function keyOnlyDriver(page) {
   };
   return {
     choose: (id, key) => activate(choiceSel(id), key),
-    // 行が無く kind が渡されたときは、そのビューの切り替えボタンへ Tab で移り、Enter で切り替えてから行へ移る。
+    // kind があれば、その種類のビューの一覧の行を指す。一覧が隠れていれば切り替えボタンへ Tab で移り Enter で切り替える。
+    // 同じパスの行は別の種類のビューにも出ることがあり、宛先のビューが違うと受付が変わるため、一覧で絞る。
     async point(path, kind) {
       await assertNoTablist(page);
-      if (kind !== undefined && (await page.locator(rowSel(path)).count()) === 0) {
-        assert.match(kind, /^[a-z_]{1,32}$/, 'view kind');
-        await activate(`[data-testid="view-select-button"][data-payload="${kind}"]`);
-      }
-      await activate(rowSel(path));
+      if (kind === undefined) return activate(rowSel(path));
+      assert.match(kind, /^[a-z_]{1,32}$/, 'view kind');
+      const list = `[data-testid="part-artifact-view"] [data-testid="view-list"][data-view="${kind}"]`;
+      const shown = await page.evaluate((sel) => {
+        const l = document.querySelector(sel);
+        return l !== null && l.closest('[hidden]') === null;
+      }, list);
+      if (!shown) await activate(`[data-testid="view-select-button"][data-payload="${kind}"]`);
+      return activate(`${list} [data-row="${path}"]`);
     },
     decide: (d) => activate(decideSel(d)),
     revise: (t) => activate(reviseSel(t)),

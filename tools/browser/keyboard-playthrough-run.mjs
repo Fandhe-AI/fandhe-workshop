@@ -20,6 +20,20 @@ import { runPlaythrough, buildIndex } from './keyboard-playthrough.mjs';
 
 const BASE = '/fandhe-keyboard-playthrough/';
 
+// 教材の本文の区画（Step の本文・文書の行の本文）にある、doc_view.rs の is_allowed_link_href を通った別オリジンのリンクの数。
+// 数えるのは a の href・rel だけを持ち、href が `http://`・`https://` で始まる要素（スキーム相対 `//` は含めない）。
+const BODY_SELECTOR = '[data-testid="step-body"], [data-testid="artifact-doc-body"]';
+function countBodyLinks(page) {
+  return page.evaluate((sel) => Array.from(document.body.querySelectorAll('a')).filter((a) => {
+    const names = a.getAttributeNames().sort().join(',');
+    const href = a.getAttribute('href') ?? '';
+    let u = null;
+    try { u = new URL(href, document.baseURI); } catch (_e) { u = null; }
+    return a.closest(sel) !== null && names === 'href,rel' && a.getAttribute('rel') === 'noopener noreferrer'
+      && /^https?:\/\//i.test(href) && u !== null && u.origin !== location.origin;
+  }).length, BODY_SELECTOR);
+}
+
 // 通しを流して項目を返す。start が IR の既定の開始点と違うときは `?start=` で開く（ナビゲーションであり click ではない）。
 // requiredKeys は、通しが押すはずのキー（指定のキーが 1 回以上押されたことを確かめる）。
 export async function runKeyboardPlaythrough({ browser, webDir, ir, playthrough, csp = true, requiredKeys = ['Tab', 'Enter'] }) {
@@ -47,8 +61,14 @@ export async function runKeyboardPlaythrough({ browser, webDir, ir, playthrough,
     check('ページ内エラーが 0', rec.pageErrors.length === 0);
     check('CSP の違反・警告が 0', rec.csp.length === 0 && cspConsoleMessages(rec).length === 0);
     check('外部通信が 0', rec.external.length === 0);
+    // extHttp は別オリジンの URL 属性の数。教材の本文の http(s) のリンク（doc_view.rs が a にする形）だけを差し引き、
+    // 残り（本文外の a[href]・formaction・スキーム相対など）は前と同じく 0 を求める。
     const counts = await collectSafety(page, rec);
-    check('安全の計数が 0', nonZero(counts).length === 0);
+    const bodyLinks = await countBodyLinks(page);
+    check('安全の計数が 0（extHttp は本文の許可リンクの分だけ除く）',
+      nonZero({ ...counts, extHttp: counts.extHttp - bodyLinks }).length === 0);
+    result.extHttp = counts.extHttp;
+    result.bodyLinks = bodyLinks;
     result.keys = c.keys;
     result.driverKeys = { ...g.keyboard.used };
     await context.close();
@@ -61,6 +81,7 @@ function report({ result, items }) {
   lines.push(`区間 ${result.segments}・操作 ${result.ops}（一致 ${result.matched}）・次の章へ進む ${result.nextPresses} 回`);
   lines.push(`キー（ページ内の計数）: ${JSON.stringify(result.keys)}`);
   lines.push(`asserts の未判定: ${result.unjudgedAsserts} 件（判定しない。合格に数えない）`);
+  lines.push(`別オリジンの URL 属性（extHttp）: ${result.extHttp ?? '-'} 件（うち本文の許可リンク ${result.bodyLinks ?? '-'} 件）`);
   for (const m of result.mismatches) lines.push(`不一致: 区間 ${m.seg}・操作 ${m.op}・期待 ${m.expected}・観察 ${m.observed}`);
   for (const i of items) lines.push(`${i.ok ? 'PASS' : 'FAIL'} ${i.name}`);
   return lines.join('\n');
