@@ -8,6 +8,9 @@
 //!
 //! `Ir::views` は値をそのまま通す欄のため、`root` を足しても IR の型と `ir_format` は変わらない。
 //! I/O も状態も持たない純関数だけで構成し、wasm32 でも動く。誤りの型は入力の値を持たない。
+//!
+//! 仕様の出典: submodule `docs/spec` は Fandhe-AI/fandhe-workshop-spec#67 を含む commit を指し、
+//! そこで記録した D-153・PACK-55（ビューの宣言に経路の接頭辞 `root` を足す決定）を使う。
 
 use serde_json::Value;
 
