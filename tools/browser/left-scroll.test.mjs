@@ -5,14 +5,14 @@
 // （印が追加から削除に変わる。NEW）で、a で置いた notes/draft（OLD）より下にある。行は data-path で探す。窓の高さを SHORT にして行を範囲の外へ置く。
 // - S1: 幅 1280px で、OLD が見えていて NEW が範囲の外にある位置から b を承認すると、NEW が範囲の中に入る（寄せ先が
 //   印の付いた最初の行だと OLD が見えているので動かない）。フォーカスは左の中へ移らず、入力欄の値も変わらない
-// - S2: 寄せる呼び出しは 1 回で、動きの抑制（reduce）では behavior が instant、寄せる間のスクロールの位置が 1 つの値だけ
-//   （途中の値が無い）。no-preference の対照では smooth
+// - S2: 寄せる呼び出しは 1 回。reduce は behavior が instant で位置が 1 つの値だけ（途中が無い）、no-preference の対照は smooth
 // - S3: 幅 360px で操作のタブが選ばれている（左が隠れている）間は、左の変化の通知が来た時点でページが動かない
-// - S4: S1 の前に送信前・送信後を切り替えても、承認の後に NEW が範囲の中に入る（切り替えで描き直した行を寄せ先に数えない）
+// - S4: 「送信前」を見せている間に通知の欄が書き換わっても比べる元を取り直さず、送信後へ戻して S1 と同じ位置から承認すると
+//   NEW が範囲の中に入る。通知は欄の文字のノードを書き換えた代役（教材の操作では「送信前」のまま通知が来ない）
 // - 各試験で安全性の計数とページ内エラーが 0 件
 // 限界: headless では smooth でも途中の位置が出ないことがあるため、no-preference は渡した behavior だけを見る。
 // S3 は通知の MutationObserver の時点で比べる。寄せる処理の observer は試験の observer より先に作られて同じ時点に動き、
-// reduce では位置を同期で変えるので、その時点で動いていなければ動かない。要素の同一性は element-identity の試験が見る。
+// reduce では位置を同期で変えるので、その時点で動いていなければ動かない。
 // 範囲外: 幅 960px 未満で、承認の後に結果のタブへ切り替えたときの寄せ（タブの切り替えでは寄せない）。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_PACK_BIN。未設定・不在は失敗にする。
 import { test, before, after } from 'node:test';
@@ -123,13 +123,21 @@ test('S1 幅 1280px で古い印の行が見えていても、今回変わった
   });
 });
 
-test('S4 送信前・送信後を切り替えた後の操作でも、今回変わった行へ寄せる', { timeout: 60000 }, async () => {
+test('S4 「送信前」を見せている間に通知の欄が書き換わっても比べる元を取り直さず、送信後へ戻した後の操作で今回変わった行へ寄せる', { timeout: 60000 }, async () => {
   await atStepB({ width: 1280, height: SHORT, reduced: true }, async (page) => {
-    // 切り替えは左の中身を描き直すが左の変化の通知は出さない。押すときにページを動かさないよう要素の click で押す。
-    for (const side of ['before', 'after']) {
-      const sel = `[data-testid="left-phase-button"][data-payload="${side}"]`;
+    for (const side of ['first', 'last']) {
+      // 送信前（先頭）を見せて通知の欄の文字を書き換え、戻してから送信後（末尾）へ。ページを動かさないよう要素の click で押す。
+      const sel = `[data-testid="left-phase"] > li:${side}-child button`;
       await page.evaluate((s) => document.querySelector(s).click(), sel);
       await page.waitForFunction((s) => document.querySelector(s)?.dataset.selected === 'true', sel);
+      if (side === 'first') {
+        await page.evaluate((live) => {
+          const node = document.querySelector(live).firstChild;
+          const text = node.data;
+          node.data = `${text}（代役）`;
+          node.data = text;
+        }, LIVE_LEFT);
+      }
     }
     await approveFromOld(page);
     assert.equal(await rowInView(page, NEW), true, 'NEW が範囲の中');

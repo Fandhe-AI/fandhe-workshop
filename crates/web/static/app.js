@@ -87,35 +87,25 @@ if (!isTopWindow()) {
     } catch {
       // 届けない。
     }
-    // 左で変わった行を見える範囲へ寄せる（#2556）。合図は live-left（A11Y-8）で、左が変わった操作でだけ新しい文になる。
-    // 印は章の中で残るため、寄せるのは前の通知から印か中身が変わった行（今回の操作で変わった行）のうち、描かれている最初の行。
-    // 左は自前のスクロールを持たないのでページが動き、見えていれば動かない（nearest）。フォーカスと入力欄には触れない。
-    // 幅 960px 未満で結果のタブが隠れている間は行が描かれず寄せない。動きの抑制では一度に寄せる（A11Y-11）。
+    // 左で変わった行を見える範囲へ寄せる。合図は live-left（A11Y-8）で、行と同じ描画で、左が変わったときだけ通し番号つきの新しい文になる。
+    // 寄せるのは前の通知の時点から印か文字が変わった行のうち描かれている最初の行（印は章の中で残る）。行は data-path で突き合わせる
+    // （送信前・送信後の切り替えで要素は作り直されうる）。「送信前」を見せている間は何もしない（#2575）。ページを nearest で動かし、
+    // フォーカスと入力欄は触らない。960px 未満でタブが隠れている間は行が描かれず寄せない。動きの抑制では一度に寄せる（A11Y-11）。
     const app = document.getElementById("app");
     const liveLeft = app?.querySelector('[data-testid="live-left"]');
     if (liveLeft) {
-      // 印の付いた行と、その文字（印の文字と中身）の組。行の要素は keyed list で保たれる（FEND-3）。
-      // ponytail: 前後の組を線形に突き合わせる（印の数 × 印の数）。印の行が数千になって遅ければ要素の索引に替える。
-      const SHELL_LEFT = '[data-testid="shell-left"]';
-      const BEFORE_SHOWN = '[data-testid="left-phase-button"][data-payload="before"][data-selected="true"]';
-      const marks = () => [...app.querySelectorAll(`${SHELL_LEFT} [data-mark]:not([data-mark=""])`)].map((e) => [e, e.textContent]);
-      // 比べる元は「後」を見せている時点の組。通知の無い左の変化（送信前の表示・履歴の差し替えなど）は寄せず、元だけ取り直す。
-      // 「前」を見せている間は元を残す。操作で「後」へ戻る更新と通知は同じ描画で来るので、今回変わった行だけが差に残る。
-      let seen = marks();
-      new MutationObserver((records) => {
-        // 右のログなど左と通知の外だけの変化では数え直さない（処理中の進行のたびに行を読まない）。
-        const left = app.querySelector(SHELL_LEFT);
-        if (!records.some((r) => liveLeft.contains(r.target) || left?.contains(r.target))) return;
-        const notice = records.some((r) => liveLeft.contains(r.target));
-        if (!notice && app.querySelector(BEFORE_SHOWN)) return;
-        const now = marks();
-        if (notice && liveLeft.textContent) {
-          const fresh = ([e, t]) => !seen.some(([s, u]) => s === e && u === t);
-          const row = now.find((p) => fresh(p) && p[0].getClientRects().length > 0)?.[0];
-          row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
-        }
+      // payload の属性名は配信する JS に書けない（tools/check-delivery.sh の 10）ので、left_phase::phase_list の先頭を「送信前」として指す。
+      const BEFORE_SHOWN = '[data-testid="left-phase"] > li:first-child [data-selected="true"]';
+      let seen = null;
+      new MutationObserver(() => {
+        if (!liveLeft.textContent || app.querySelector(BEFORE_SHOWN)) return;
+        const rows = [...app.querySelectorAll('[data-testid="shell-left"] [data-path][data-mark]:not([data-mark=""])')];
+        // 経路は教材の値なので、継承した名前（constructor など）に当たらない null の原型の表にする。
+        const now = Object.assign(Object.create(null), Object.fromEntries(rows.map((e) => [e.dataset.path, `${e.dataset.mark}\n${e.textContent}`])));
+        const row = rows.find((e) => (!seen || seen[e.dataset.path] !== now[e.dataset.path]) && e.getClientRects().length > 0);
+        row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
         seen = now;
-      }).observe(app, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["data-mark", "data-selected"] });
+      }).observe(liveLeft, { childList: true, characterData: true, subtree: true });
     }
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
