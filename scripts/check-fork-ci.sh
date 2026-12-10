@@ -22,12 +22,12 @@
 #        （checkout の submodules が false 以外・run に submodule の語・env の GIT_ キーを拒否する）
 #     A6 ci.yml と C2〜C6 のファイルの全ジョブの runs-on が GitHub の標準の runner のラベル 1 つ（ubuntu・macos・
 #        windows の latest か版。-arm・-intel は可）。self-hosted・larger runner・グループ・ラベルの列・式は拒否する。
-#        ただし本 repo の ci.yml（--ci）に限り、単独の `gha-light-public`（軽量の job 用の public 専用ランナー。2026-12-10 承認。
-#        条件は Fandhe-AI/actions の docs/runner-policy.md §3）も許す。配列・`self-hosted` との併記・式は拒否のまま。
-#        外部向けの雛形の ci.yml（--template-ci）は許さない（docs/template-layout.md 第 4 節の契約）。
-#        限界: 本検査は「軽量の job だけが使う」ことは確かめない（job の中身は §3 の条件に照らして人が見る）。
-#        fork は組織のランナーを持たないため、本 repo の ci.yml を fork でそのまま流すと gha-light-public の job は待ち続ける
-#        （fork 側は runs-on を ubuntu-latest に戻す）。雛形の利用者にはこの制限は及ばない
+#        ただし本 repo の ci.yml（--ci）に限り、軽量の job 用の public 専用ランナー（2026-12-10 承認。条件は Fandhe-AI/actions の
+#        docs/runner-policy.md §3）を、次の式の形のときだけ許す（fork・派生ではホステッドに落ち、fork の CI が待ち続けない）:
+#          ${{ github.repository == '<本 repo>' && 'gha-light-public' || 'ubuntu-latest' }}
+#        `gha-light-public` の直書き・配列・`self-hosted` との併記・repo 名や値の違う式・他の式は拒否のまま。
+#        外部向けの雛形の ci.yml（--template-ci）は式の形も許さない（docs/template-layout.md 第 4 節の契約）。
+#        限界: 本検査は「軽量の job だけが使う」ことは確かめない（job の中身は §3 の条件に照らして人が見る）
 #   B ci.yml からの secret の参照が 0 件
 #     B1 scripts/check-workflow-secrets.sh を呼ぶ（検査を二重に書かない）
 #     B2 トークン・PAT・git-fetch-with-cli の語、許可外の CARGO_ の env キーを拒否する
@@ -88,7 +88,7 @@
 # 使い方: scripts/check-fork-ci.sh [オプション]
 #   引数なし: 本 repo の全ファイルを検査する。下のオプションを 1 つでも渡すと、渡したものだけを検査する
 #   --ci <file>                  ci.yml（A5・A6・B・C1・C3 と Y。B1 を含む）
-#   --template-ci <file>         外部向けの雛形の ci.yml（--ci と同じ検査。ただし A6 は gha-light-public を許さない）
+#   --template-ci <file>         外部向けの雛形の ci.yml（--ci と同じ検査。ただし A6 は gha-light-public の式も許さない）
 #   --deploy <file>              deploy.yml（C2・A6 と Y）
 #   --release <file>             release.yml（C4・A6 と Y）
 #   --clean-room <file>          clean-room.yml（C5・A6 と Y。secret の参照 0 件を含む）
@@ -327,13 +327,14 @@ end
 # A6 runs-on が無いジョブは見ない（reusable workflow は B3・C4 が別に扱う）
 # 有料の larger runner（-large・-xlarge・-8core など）と任意の名前の自前 runner は通さない
 RUNNER_RE = /\A(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-(?:arm|intel))?\z/
-# 軽量の job 用の public 専用ランナーのラベル。ci.yml（allow_light = true）でだけ、単独のスカラーとして許す
-LIGHT_PUBLIC_LABEL = "gha-light-public"
+# 軽量の job 用の public 専用ランナー。ci.yml（allow_light = true）でだけ、本 repo では gha-light-public・それ以外では
+# ubuntu-latest になる式の形（空白の幅の違いは許す）のスカラーとして許す。直書きは許さない
+LIGHT_PUBLIC_EXPR_RE = /\A\$\{\{\s*github\.repository\s*==\s*'#{Regexp.escape(upstream)}'\s*&&\s*'gha-light-public'\s*\|\|\s*'ubuntu-latest'\s*\}\}\z/
 def check_runner(jv, allow_light = false)
   ro = mget(jv, "runs-on")
   return unless ro
-  return if allow_light && ro.is_a?(N::Scalar) && ro.value == LIGHT_PUBLIC_LABEL
-  add(mkey(jv, "runs-on"), "A6", "runs-on must be one GitHub-hosted runner label (ubuntu-*/macos-*/windows-*)#{allow_light ? " or the single label #{LIGHT_PUBLIC_LABEL}" : ""}") if str(ro) !~ RUNNER_RE
+  return if allow_light && ro.is_a?(N::Scalar) && ro.value =~ LIGHT_PUBLIC_EXPR_RE
+  add(mkey(jv, "runs-on"), "A6", "runs-on must be one GitHub-hosted runner label (ubuntu-*/macos-*/windows-*)#{allow_light ? " or the fork-safe expression for gha-light-public" : ""}") if str(ro) !~ RUNNER_RE
 end
 
 # permissions は、空のマッピングか、全ての値が read / none のマッピングだけを許す

@@ -481,7 +481,7 @@ D の正準の 3 step は、次の 1 つだけです。形が外れたものは�
 - `run` から呼ぶスクリプト（`scripts/*.sh`・`make` のターゲット）の中身は解釈しません
 - runner・利用者の環境の設定（`~/.npmrc`・`$CARGO_HOME/config.toml`・global の git 設定）は対象外です
 - D はエンジンに触れないジョブを検査しません。文字列を組み立てた URL・action の内部の動き・artifact の受け渡しも見抜けません。TMPL-9 で案 B を採る場合の作り直しは TASK-765 の範囲です
-- A6（runner のラベル）は、本 repo の `ci.yml`（`--ci`）に限って、軽量の job 用の public 専用ランナーの単独のラベル `gha-light-public` も許します（2026-12-10 承認。条件は Fandhe-AI/actions の `docs/runner-policy.md` §3）。job が軽量かどうかは確かめません。fork は組織のランナーを持たないため、本 repo の `ci.yml` を fork でそのまま流すとその job は待ち続けます（fork 側は `runs-on` を `ubuntu-latest` に戻します）。外部向けの雛形の `ci.yml`（`--template-ci`）は許しません
+- A6（runner のラベル）は、本 repo の `ci.yml`（`--ci`）に限って、軽量の job 用の public 専用ランナーを、`${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}` の式の形のときだけ許します（2026-12-10 承認。条件は Fandhe-AI/actions の `docs/runner-policy.md` §3）。fork・派生ではホステッドに落ちるため、fork の CI は待ち続けません。`gha-light-public` の直書きは許しません。job が軽量かどうかは確かめません。外部向けの雛形の `ci.yml`（`--template-ci`）は式の形も許しません
 - 実際の fork での実行は行っていません。D は試験の見本でだけ確かめており、実際の教材 repo（TASK-36）への適用もしていません（D-29 の行わない確認。2026-10-19 時点）。第 2 教材の置き場所での確認（TASK-754）も、まっさらなコンテナでの実行と構成の静的な検査までで、fork での実行は行っていません（2026-11-03 時点）
 
 ## MCP サーバー
