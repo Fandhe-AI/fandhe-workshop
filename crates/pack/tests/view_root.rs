@@ -146,4 +146,8 @@ fn module_targets_are_checked_after_expansion_once() {
         let pick = |x: &[String]| x.iter().filter(|l| l.starts_with(want)).count();
         assert_eq!((pick(&v), pick(&c)), (1, 1), "{arg}: {v:?} {c:?}");
     }
+    // 置換は 1 回だけなので、差し込んだ値の `${` は展開の後も残る。それでも `root` の下かを見る。
+    let (v, c) = both(&module_pack("'board/${x}'", &by_arg));
+    let pick = |x: &[String]| x.iter().filter(|l| l.starts_with(want)).count();
+    assert_eq!((pick(&v), pick(&c)), (1, 1), "{v:?} {c:?}");
 }

@@ -68,7 +68,7 @@ views:
 - `root` を使う教材は `pack.vocab` に 1.12 以上を宣言します。足りないと `validate` が `E-VOCAB-MISMATCH` で止めます
 - 「指す」入力の宛先（6 節）の経路が、宛先のビューの `root` の下に無いと `E-VIEW-ROOT-TARGET` です。
   `pack.left_pane` の設定によらず、モジュールの展開の前と後の両方で調べます。
-  引数（`${...}`）を含む経路は展開の後の実体で調べます。規則 `rules[].on.ui` の `target` は調べません
+  引数（`${...}`）を含む経路は展開の後の実体で調べます（差し込んだ値に残った `${` も文字のまま調べます）。規則 `rules[].on.ui` の `target` は調べません
 - 画面が引くのは、Step が宣言したその種類のビューの `root` です。宣言が無ければ `views` を ID の辞書順に見たその種類の最初のビューです（`crates/web/src/view_select.rs` の `view_root`）
 - 語彙 1.12 より前のエンジンは `root` を読まず、すべての行を出します（`docs/known-gaps.md` の PACK-55）
 

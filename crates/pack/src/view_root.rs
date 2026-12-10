@@ -53,13 +53,16 @@ pub fn check_root_targets(pack: &LoadedPack) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for scope in &pack.scopes {
         for step in &scope.src.steps {
-            check_step(&mut out, &pack.workshop, &scope.file, step);
+            check_step(&mut out, &pack.workshop, &scope.file, step, true);
         }
     }
     out
 }
 
 /// 展開の後のモジュールの Step で同じ検査をする。診断は Step を定義したモジュールのファイルに付け、同じ内容は 1 件にする。
+///
+/// 引数の置換は 1 回だけなので、差し込んだ値の `${` は展開の後も文字のまま残る。画面は残った `${` も文字として
+/// `root` と比べるため、ここでも飛ばさずに同じ判定をする。
 pub fn check_root_targets_expanded(pack: &LoadedPack, nodes: &[Node]) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for node in nodes.iter().filter(|n| n.scope != "main") {
@@ -68,16 +71,23 @@ pub fn check_root_targets_expanded(pack: &LoadedPack, nodes: &[Node]) -> Vec<Dia
             .iter()
             .find(|s| s.kind == ScopeKind::Module && s.src.id == node.unit)
             .map_or(pack.workshop_file.as_str(), |s| s.file.as_str());
-        check_step(&mut out, &pack.workshop, file, &node.step);
+        check_step(&mut out, &pack.workshop, file, &node.step, false);
     }
     let mut seen = BTreeSet::new();
     out.retain(|d| seen.insert(format!("{d:?}")));
     out
 }
 
-fn check_step(out: &mut Vec<Diagnostic>, w: &WorkshopSrc, file: &str, step: &Step) {
+/// `before_expansion` が真のときだけ、`${` を含む宛先を展開の後の検査に回して飛ばす。
+fn check_step(
+    out: &mut Vec<Diagnostic>,
+    w: &WorkshopSrc,
+    file: &str,
+    step: &Step,
+    before_expansion: bool,
+) {
     for (view, path) in pointing_targets(step) {
-        if view.contains("${") || path.contains("${") {
+        if before_expansion && (view.contains("${") || path.contains("${")) {
             continue;
         }
         // 未定義のビューは `E-REF-VIEW`、読めない `root` は `E-PARSE` の持ち分。

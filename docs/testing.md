@@ -16878,13 +16878,13 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - `root_needs_vocab_1_12`: `pack.vocab` が 1.11 のまま `root` を使うと `E-VOCAB-MISMATCH`（語 `views.root`）。
     `root` を使わなければ 1.11 で通る
   - `module_targets_are_checked_after_expansion_once`: モジュールの引数で組む宛先は展開の後の実体で調べ、
-    固定の宛先は展開の前と後で重ねて出さず 1 件にまとめる（`validate`・`compile`）
+    固定の宛先は展開の前と後で重ねて出さず 1 件にまとめる。差し込んだ値に残った `${` も文字のまま調べる（`validate`・`compile`）
   - 語彙の表と文書の一致は `crates/pack/tests/vocabulary_terms.rs`、診断の一覧と実装の一致は
     `crates/pack/tests/diagnostics_doc.rs`、`VOCAB_MAX` の境目（1.12 は開き、1.13 は `vocab_newer`）は
     `crates/core/tests/history_open.rs`
 - 範囲外
   - 規則 `rules[].on.ui` の `target` は調べない（PACK-55 の範囲は `ui_action` と `point_at` だけ）
-  - 引数（`${...}`）を含む経路は展開の前には調べない。展開の後の実体で調べる
+  - 引数（`${...}`）を含む経路は展開の前には調べない。展開の後の実体で調べ、置換が 1 回だけで残った `${` も飛ばさない
   - 画面が `root` で行を絞る動作は本節で見ない（#2584 で足した `crates/web/tests/`）
 - base で落ちることの確かめ: `view_root.rs` の `is_under` の判定を外した写しで、
   `targets_outside_the_root_stop_regardless_of_left_pane` と `module_targets_are_checked_after_expansion_once` が落ちた
