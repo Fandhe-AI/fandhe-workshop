@@ -175,6 +175,29 @@ fn left_changes_are_drawn_with_the_left_view_before_and_after() {
     assert_eq!(names, [""], "前が無ければ見出しの無い一覧が 1 つ: {h}");
 }
 
+/// 受講中の左と同じく、ビューの `root` の外の変化は行にも文字にも出さない（PACK-55）。
+#[test]
+fn left_changes_outside_the_view_root_are_not_shown() {
+    for world_list in ["shown", "hidden"] {
+        let mut ir = session_with("card_list", world_list).ir().clone();
+        ir.views.insert(
+            "v-files".into(),
+            serde_json::json!({ "kind": "card_list", "root": "board/" }),
+        );
+        let s = Session::from_state(ir, session().state().clone());
+        let h = html_in(
+            &s,
+            changed(vec![
+                ("board/a", element("甲", "未着手"), element("甲", "完了")),
+                ("notes/x", None, element("乙", "新規")),
+                ("notes/y", element("丙", "古い"), element("丙", "完了")),
+            ]),
+        );
+        assert!(h.contains("甲"), "{world_list}: {h}");
+        assert!(!h.contains("乙") && !h.contains("丙"), "{world_list}: {h}");
+    }
+}
+
 /// 左のビューで前と後の違いが見えない変化と、行を出さない教材・アプリのデモは、文字で出す。
 #[test]
 fn changes_the_left_view_cannot_show_stay_as_text() {

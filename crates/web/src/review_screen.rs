@@ -16,6 +16,7 @@ use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
 use fandhe_workshop_contract::storage::{encode_segment, DeliveryScope};
+use fandhe_workshop_contract::view_root::is_under;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_replay::ReplayError;
@@ -37,7 +38,7 @@ use crate::parts::{FieldKind, PartField};
 use crate::product_rows::{read_cell, ProductCtx, ProductItems};
 use crate::terminal_area::decision_word;
 use crate::top_position::top_position;
-use crate::view_select::{default_view, step_views};
+use crate::view_select::{default_view, step_views, view_root};
 
 /// 復習画面の開閉の action の名前。payload は空だけを受ける。
 pub const ACTION_TOGGLE_REVIEW: &str = "toggle-review";
@@ -292,9 +293,12 @@ fn change_nodes(s: &Source<'_>, step: &ReviewStep) -> Vec<Node> {
     let kind = default_view(pane.view_tabs, &declared, s.ir);
     // `kind` は宣言の先頭の種類なので、本文も先頭の宣言から引く。宣言が無ければ、受講中と同じく本文は出ない。
     let body = declared.first().map(|&(_, id)| (s.ir, id));
+    // 受講中の左と同じく、`root` の外の変化は行にも文字にも出さない（PACK-55）。
+    let root = view_root(s.ir, &declared, kind);
     let (mut drawn, worded): (Vec<_>, Vec<_>) = step
         .changes
         .iter()
+        .filter(|c| is_under(&c.path, root))
         .partition(|c| pane.world_list.is_shown() && is_drawable(kind, body, c));
     // 左のビューと同じ並び（経路の辞書順）にする。
     drawn.sort_by(|a, b| a.path.cmp(&b.path));

@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fandhe_frontend_core::{bind_attr_token, bind_text, el, text, Node};
 use fandhe_frontend_wasm_client::BoundValue;
+use fandhe_workshop_contract::view_root::is_under;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::input::Input;
 use fandhe_workshop_core::projection::{Mark, MarkKind, ReviewItem};
@@ -77,7 +78,7 @@ use crate::terminal_area::{
 };
 use crate::view_only_notice::{view_only_notice_text, VIEW_ONLY_NOTICE_FIELD};
 use crate::view_select::{
-    declared_views, tab_kinds, view_label, ACTION_SELECT_VIEW, SELECTED_ATTR,
+    declared_views, tab_kinds, view_label, view_root, ACTION_SELECT_VIEW, SELECTED_ATTR,
     VIEW_SELECT_BUTTON_TESTID, VIEW_SELECT_FIELD, VIEW_SELECT_TESTID,
 };
 
@@ -614,13 +615,19 @@ impl DisplayPart<HostModel> for ArtifactPart {
         let selected = model.selected_view();
         // 指せる行の宛先に使う宣言 ID。core は `spec.targets[].view` と完全一致で照合するため、種類の綴りではなく
         // 教材が宣言した ID を使う。宣言が無い（既定のビュー）なら `None` で、全行を表示だけにする。
-        let declared_id: Option<String> = model.session().and_then(|s| {
-            let views = declared_views(s, model.screen_step());
-            declared_kinds(&views)
-                .into_iter()
-                .find(|(k, _)| *k == selected)
-                .map(|(_, id)| id.to_owned())
-        });
+        let views = model
+            .session()
+            .map(|s| declared_views(s, model.screen_step()))
+            .unwrap_or_default();
+        let declared = declared_kinds(&views);
+        let declared_id: Option<String> = declared
+            .iter()
+            .find(|(k, _)| *k == selected)
+            .map(|(_, id)| (*id).to_owned());
+        // 選ばれた種類のビューの `root` の下の行だけを出す（PACK-55）。`None` は絞らない。
+        let root = model
+            .session()
+            .and_then(|s| view_root(s.ir(), &declared, selected));
         // 今の Step が指す対象の経路。畳みの対象から外す（畳むと古い経路を指せず Step を達成できない）。
         let pinned_paths: BTreeSet<String> = declared_id
             .as_deref()
@@ -635,7 +642,9 @@ impl DisplayPart<HostModel> for ArtifactPart {
             .map_or((model.left_world(), model.left_marks()), |w| (w, &[][..]));
         // `world_list: hidden` では世界状態の行を作らない（PACK-22・TASK-481 1/2）。7 本の list は項目 0 件になる。
         let world_rows = if model.left_pane().world_list.is_shown() {
-            artifact_rows(world, marks)
+            let mut rows = artifact_rows(world, marks);
+            rows.retain(|(p, _)| is_under(p, root));
+            rows
         } else {
             Vec::new()
         };
@@ -658,7 +667,12 @@ impl DisplayPart<HostModel> for ArtifactPart {
             list_attrs: mut selected_attrs,
         } = view_items(&ctx);
         // 「前」に無い深さ 0 の行が「後」にあることを、字下げを決める app.css に伝える（#2430）。
-        if before.is_some() && model.left_world().keys().any(|p| path_depth(p) == 0) {
+        if before.is_some()
+            && model
+                .left_world()
+                .keys()
+                .any(|p| path_depth(p) == 0 && is_under(p, root))
+        {
             selected_attrs.push(("data-after-root", ""));
         }
         // 目安を超えたときだけ、古い Step の行を要約 1 行へ畳む（TASK-484 1/2。D-46）。

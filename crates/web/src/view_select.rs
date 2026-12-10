@@ -14,10 +14,13 @@
 //!   宣言の先頭のビューに戻る（ART-12。元の Step へ戻っても以前の選択は戻らない）。[`effective_view`] は
 //!   選んだ Step と今の Step の照合も残す（捨て忘れに対する二重の守り）。
 //! - 宣言が無い Step の既定のビューは [`default_view`] の規則である（PACK-48・D-94。正は語彙の文書の 7 節）。
+//! - 左の行を絞る経路の接頭辞は [`view_root`] が選ばれた種類から解決する（PACK-55・D-153）。
 //!
 //! 属性値・文字はすべて閉じた集合の `&'static str` で、教材が付けたビューの ID は属性にも文字にも出さない。
 
 use fandhe_workshop_contract::ir::Ir;
+use fandhe_workshop_contract::view_kind::read_view_kind;
+use fandhe_workshop_contract::view_root::read_view_root;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::Session;
 
@@ -149,6 +152,21 @@ pub fn default_view(tabs: ViewTabs, declared: &[(ViewKind, &str)], ir: &Ir) -> V
             .and_then(ViewKind::parse)
             .unwrap_or(ViewKind::FileTree),
     }
+}
+
+/// 選ばれた種類 `kind` の行を絞る経路の接頭辞（PACK-55）。`None` は絞らない。
+///
+/// 引くビューは、`declared`（Step の宣言）にある `kind` のもの、無ければ `ir.views` を ID の辞書順に見た `kind` の最初のもの。
+/// どちらも無い・`root` が無い・読めない値（形の誤りは検査が止める）は絞らない側に倒す。左の成果物と復習画面が呼ぶ。
+pub fn view_root<'a>(ir: &'a Ir, declared: &[(ViewKind, &str)], kind: ViewKind) -> Option<&'a str> {
+    let view = match declared.iter().find(|(k, _)| *k == kind) {
+        Some((_, id)) => ir.views.get(*id)?,
+        None => ir
+            .views
+            .values()
+            .find(|v| read_view_kind(v) == Ok(kind.as_str()))?,
+    };
+    read_view_root(view).ok().flatten()
 }
 
 /// 画面の Step `step` で見せるビュー。保持した選択がその Step のもので、かつ今の宣言に含まれるときだけそれを返す。
