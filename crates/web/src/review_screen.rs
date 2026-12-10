@@ -15,7 +15,7 @@ use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::left_pane::read_left_pane;
 use fandhe_workshop_contract::lo_check::{CheckMethod, LoCheckRecord};
-use fandhe_workshop_contract::storage::DeliveryScope;
+use fandhe_workshop_contract::storage::{encode_segment, DeliveryScope};
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::Event;
 use fandhe_workshop_core::history_replay::ReplayError;
@@ -521,6 +521,9 @@ pub fn review_screen(
 ///
 /// - 戻り値: 記録の主版が開いた教材の主版より小さく、根に区間があるときだけ `Some`。主版を上げたときだけ
 ///   旧版が残る（D-52）ので、主版が同じ・新しい記録と、根へ置いた配信（鍵が旧版の写しと分かれる）には出さない
+/// - `start`: 記録の開始点が開いた教材の先頭の開始点と違うときに渡す（呼び出し側が決める）。履歴の鍵は開始点ごとに
+///   分かれる（SAVE-14・DLV-9）ので、`?start=` を付けないと旧版が先頭の開始点で開き、記録の続きが戻らない。
+///   値は [`encode_segment`] で符号化する
 /// - 前提: 区間は空でなく `/` を含まない（[`DeliveryScope::from_pathname`]）ので、`//` で始まらず同じ配信元の中のパスにしかならない
 ///
 /// 版が残っているかは確かめない（ほかの版を探す要求を出さない。SAFE-33・D-68）。
@@ -528,9 +531,11 @@ pub fn old_version_href(
     scope: &DeliveryScope,
     record_major: u32,
     opening_major: u32,
+    start: Option<&str>,
 ) -> Option<String> {
     let root = scope.segment()?;
-    (record_major < opening_major).then(|| format!("/{root}/v{record_major}/"))
+    let query = start.map_or_else(String::new, |s| format!("?start={}", encode_segment(s)));
+    (record_major < opening_major).then(|| format!("/{root}/v{record_major}/{query}"))
 }
 
 /// 見るだけで開いた記録の復習画面（#1111）。知らせはスクロールの外に置き、閉じる操作を持たない。
@@ -655,10 +660,26 @@ mod tests {
 
     #[test]
     fn old_version_href_needs_an_older_major_and_a_root_segment() {
-        let repo = DeliveryScope::from_pathname("/repo/v3/index.html");
-        assert_eq!(old_version_href(&repo, 1, 2).as_deref(), Some("/repo/v1/"));
-        assert_eq!(old_version_href(&repo, 2, 2), None);
-        assert_eq!(old_version_href(&repo, 3, 2), None);
-        assert_eq!(old_version_href(&DeliveryScope::root(), 1, 2), None);
+        let site = DeliveryScope::from_pathname("/site/v3/index.html");
+        assert_eq!(
+            old_version_href(&site, 1, 2, None).as_deref(),
+            Some("/site/v1/")
+        );
+        assert_eq!(old_version_href(&site, 2, 2, None), None);
+        assert_eq!(old_version_href(&site, 3, 2, None), None);
+        assert_eq!(old_version_href(&DeliveryScope::root(), 1, 2, None), None);
+    }
+
+    #[test]
+    fn old_version_href_carries_the_start_encoded() {
+        let site = DeliveryScope::from_pathname("/site/");
+        assert_eq!(
+            old_version_href(&site, 1, 2, Some("s-2")).as_deref(),
+            Some("/site/v1/?start=s-2")
+        );
+        assert_eq!(
+            old_version_href(&site, 1, 2, Some("a&b=c d#")).as_deref(),
+            Some("/site/v1/?start=a%26b%3Dc%20d%23")
+        );
     }
 }

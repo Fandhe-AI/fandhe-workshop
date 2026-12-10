@@ -26,12 +26,17 @@ fn testdata() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
 }
 
-/// `min-3step` の `pack.version` だけを変えた IR。同じ `pack.id`・開始点なので、履歴の鍵は版に依らない。
+/// `min-3step` の `pack.version` を変え、先頭以外の開始点 `s-2` を足した IR。同じ `pack.id`・開始点なので、
+/// 履歴の鍵は版に依らない。
 fn ir_json(version: &str) -> Vec<u8> {
     let bytes = std::fs::read(testdata().join("engine-event-consistency/test-data/min-3step.json"))
         .unwrap();
     let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     v["pack"]["version"] = serde_json::json!(version);
+    v["starts"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"id": "s-2", "node": "main/st-1", "effects": []}));
     v["pack"]["vocab"] = serde_json::json!("1.2");
     serde_json::to_vec(&v).unwrap()
 }
@@ -49,13 +54,18 @@ fn host(version: &str) -> EngineHost {
     EngineHost::with_session(Session::from_state(ir, initial()), standard_registry()).unwrap()
 }
 
-/// `version` の教材で書いた履歴（`ops` は空でない）。
+/// `version` の教材で書いた履歴（`ops` は空でない）。開始点は見本の記録のまま（先頭の開始点）。
 fn history(version: &str) -> Vec<u8> {
+    history_from(version, None)
+}
+
+/// `version` の教材で、開始点 `start`（`None` なら見本の記録の開始点）から書いた履歴。
+fn history_from(version: &str, start: Option<&str>) -> Vec<u8> {
     let ir = load_ir(&ir_json(version)).unwrap();
     let sample = std::fs::read(testdata().join("contract/history/two-rounds.json")).unwrap();
     let env = parse_history_envelope(parse_history_json(&sample).unwrap()).unwrap();
     let (state, ops) = replay_legacy(&ir, initial(), &env.ops).unwrap();
-    let built = build_envelope(&ir, &env.start, ops, state).unwrap();
+    let built = build_envelope(&ir, start.unwrap_or(&env.start), ops, state).unwrap();
     export_bytes(&built).unwrap()
 }
 
@@ -185,4 +195,17 @@ fn 最新版の復習画面は旧版の_url_へのリンクを出す() {
     assert_eq!(old_link(&latest), None);
     latest.update(HostAction::ToggleReview);
     assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/"));
+}
+
+/// 先頭以外の開始点から始めた記録は、旧版のリンクに `?start=` を引き継ぐ。履歴の鍵は開始点ごとに分かれる
+/// （SAVE-14・DLV-9）ので、付けないと旧版が先頭の開始点で開き、記録の続きが戻らない。
+#[test]
+fn 先頭以外の開始点の記録は旧版のリンクに開始点を引き継ぐ() {
+    let mut latest = host("2.0.0");
+    latest.set_delivery_scope(DeliveryScope::from_pathname("/site/"));
+    assert_eq!(
+        latest.boot(Some(&history_from("1.0.0", Some("s-2")))),
+        BootKind::NotOpened
+    );
+    assert_eq!(old_link(&latest).as_deref(), Some("/site/v1/?start=s-2"));
 }
