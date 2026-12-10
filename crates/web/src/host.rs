@@ -3349,10 +3349,12 @@ impl EngineHost {
             .ok()?;
         let record = Version3::parse(&env.versions.content)?;
         let opening = Version3::parse(&ir.pack.version)?;
-        // 先頭の開始点なら旧版も `?start=` なしで同じ鍵になる。それ以外は鍵が開始点ごとに分かれるので引き継ぐ（SAVE-14）。
-        let first = ir.starts.first().map(|s| s.id.as_str());
-        let start = (first != Some(env.start.as_str())).then_some(env.start.as_str());
-        old_version_href(self.delivery.as_ref()?, record.major, opening.major, start)
+        old_version_href(
+            self.delivery.as_ref()?,
+            record.major,
+            opening.major,
+            &env.start,
+        )
     }
 
     /// 復習画面を閉じる。閉じているときは何もしない。

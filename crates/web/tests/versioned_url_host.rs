@@ -165,13 +165,14 @@ fn old_link(h: &EngineHost) -> Option<String> {
     Some(href[..href.find('"')?].to_owned())
 }
 
+/// 先頭の開始点 `s-1` の記録でも `?start=` を付ける。主版を上げた旧版は先頭が違いうるため（SAVE-14・DLV-9）。
 #[test]
 fn 最新版の復習画面は旧版の_url_へのリンクを出す() {
     let saved = history("1.0.0");
     let mut latest = host("2.0.0");
     latest.set_delivery_scope(DeliveryScope::from_pathname("/repo/"));
     assert_eq!(latest.boot(Some(&saved)), BootKind::NotOpened);
-    assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/"));
+    assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/?start=s-1"));
 
     // 対照: 根へ置いた配信は旧版の写しと鍵が分かれるので出さない（D-56）。
     let mut root = host("2.0.0");
@@ -194,7 +195,7 @@ fn 最新版の復習画面は旧版の_url_へのリンクを出す() {
     latest.update(HostAction::ToggleReview);
     assert_eq!(old_link(&latest), None);
     latest.update(HostAction::ToggleReview);
-    assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/"));
+    assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/?start=s-1"));
 }
 
 /// 先頭以外の開始点から始めた記録は、旧版のリンクに `?start=` を引き継ぐ。履歴の鍵は開始点ごとに分かれる

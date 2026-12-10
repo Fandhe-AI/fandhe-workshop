@@ -521,21 +521,23 @@ pub fn review_screen(
 ///
 /// - 戻り値: 記録の主版が開いた教材の主版より小さく、根に区間があるときだけ `Some`。主版を上げたときだけ
 ///   旧版が残る（D-52）ので、主版が同じ・新しい記録と、根へ置いた配信（鍵が旧版の写しと分かれる）には出さない
-/// - `start`: 記録の開始点が開いた教材の先頭の開始点と違うときに渡す（呼び出し側が決める）。履歴の鍵は開始点ごとに
-///   分かれる（SAVE-14・DLV-9）ので、`?start=` を付けないと旧版が先頭の開始点で開き、記録の続きが戻らない。
-///   値は [`encode_segment`] で符号化する
-/// - 前提: 区間は空でなく `/` を含まない（[`DeliveryScope::from_pathname`]）ので、`//` で始まらず同じ配信元の中のパスにしかならない
+/// - `start`: 記録の開始点。常に `?start=` で渡す（[`encode_segment`] で符号化）。履歴の鍵は開始点ごとに分かれ
+///   （SAVE-14・DLV-9）、旧版の先頭の開始点は今の IR から分からないので、先頭と同じでも省かない
+/// - 根の区間に `/`・`\\`・`?`・`#`・制御文字があれば `None`。同じ配信元の中の `/<根>/v<主版>/` 以外のパスにしない
 ///
 /// 版が残っているかは確かめない（ほかの版を探す要求を出さない。SAFE-33・D-68）。
 pub fn old_version_href(
     scope: &DeliveryScope,
     record_major: u32,
     opening_major: u32,
-    start: Option<&str>,
+    start: &str,
 ) -> Option<String> {
-    let root = scope.segment()?;
-    let query = start.map_or_else(String::new, |s| format!("?start={}", encode_segment(s)));
-    (record_major < opening_major).then(|| format!("/{root}/v{record_major}/{query}"))
+    let root = scope.segment().filter(|r| {
+        !r.chars()
+            .any(|c| matches!(c, '/' | '\\' | '?' | '#') || c.is_control())
+    })?;
+    (record_major < opening_major)
+        .then(|| format!("/{root}/v{record_major}/?start={}", encode_segment(start)))
 }
 
 /// 見るだけで開いた記録の復習画面（#1111）。知らせはスクロールの外に置き、閉じる操作を持たない。
@@ -662,24 +664,29 @@ mod tests {
     fn old_version_href_needs_an_older_major_and_a_root_segment() {
         let site = DeliveryScope::from_pathname("/site/v3/index.html");
         assert_eq!(
-            old_version_href(&site, 1, 2, None).as_deref(),
-            Some("/site/v1/")
+            old_version_href(&site, 1, 2, "s-1").as_deref(),
+            Some("/site/v1/?start=s-1")
         );
-        assert_eq!(old_version_href(&site, 2, 2, None), None);
-        assert_eq!(old_version_href(&site, 3, 2, None), None);
-        assert_eq!(old_version_href(&DeliveryScope::root(), 1, 2, None), None);
+        assert_eq!(old_version_href(&site, 2, 2, "s-1"), None);
+        assert_eq!(old_version_href(&site, 3, 2, "s-1"), None);
+        assert_eq!(old_version_href(&DeliveryScope::root(), 1, 2, "s-1"), None);
     }
 
     #[test]
     fn old_version_href_carries_the_start_encoded() {
         let site = DeliveryScope::from_pathname("/site/");
         assert_eq!(
-            old_version_href(&site, 1, 2, Some("s-2")).as_deref(),
-            Some("/site/v1/?start=s-2")
-        );
-        assert_eq!(
-            old_version_href(&site, 1, 2, Some("a&b=c d#")).as_deref(),
+            old_version_href(&site, 1, 2, "a&b=c d#").as_deref(),
             Some("/site/v1/?start=a%26b%3Dc%20d%23")
         );
+    }
+
+    #[test]
+    fn old_version_href_refuses_a_root_that_leaves_the_path() {
+        for root in ["a\\b", "a?b", "a#b", "a\u{7f}b", "a\nb"] {
+            let scope = DeliveryScope::from_pathname(&format!("/{root}/"));
+            assert_eq!(scope.segment(), Some(root));
+            assert_eq!(old_version_href(&scope, 1, 2, "s-1"), None, "{root:?}");
+        }
     }
 }

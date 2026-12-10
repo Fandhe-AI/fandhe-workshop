@@ -49,10 +49,14 @@ const NEW_TITLE_MARK = '版が新しくなった確認';
 
 let browser;
 let authorDir;
+let oldHref;
 
 before(async () => {
   authorDir = process.env.FANDHE_WEB_AUTHOR_DIR;
   assert.ok(authorDir && fs.statSync(authorDir, { throwIfNoEntry: false })?.isDirectory(), 'FANDHE_WEB_AUTHOR_DIR must point to a web directory built with IR_FILE and without TEST_HOOKS');
+  // 旧版のリンクは記録の開始点を常に ?start= で渡す（記録はクエリなしで開いたので先頭の開始点）。
+  const first = JSON.parse(fs.readFileSync(path.join(authorDir, 'ir', 'main.json'), 'utf8')).starts[0].id;
+  oldHref = `/repo/v1/?start=${encodeURIComponent(first)}`;
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -177,8 +181,8 @@ for (const csp of [true, false]) {
         // C: 再読み込みで開き直した復習画面のリンクから旧版の URL へ移ると、A で到達した Step が旧版の題で出る。続きを進めると保存される。
         const link = page.locator(OLD_LINK);
         await link.waitFor({ state: 'visible', timeout: T });
-        assert.equal(await link.getAttribute('href'), '/repo/v1/', 'review links to the old URL');
-        await Promise.all([page.waitForURL(`${srv.origin}/repo/v1/`, { timeout: T }), link.click()]);
+        assert.equal(await link.getAttribute('href'), oldHref, 'review links to the old URL');
+        await Promise.all([page.waitForURL(`${srv.origin}${oldHref}`, { timeout: T }), link.click()]);
         await waitMounted(page);
         await shows(page, AT_A);
         assert.ok(!(await page.evaluate(() => document.body.innerText)).includes('版が新しくなった確認'), 'old IR is shown, not the new one');
