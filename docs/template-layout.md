@@ -97,7 +97,7 @@
 | `ci.yml` | `pull_request`・`push` | 読み取りだけ | secret を参照しない（B1・B2）。action は `actions/*` の 40 桁 SHA 固定（B3）。environment を持たない（C1）。名前に `deploy` を含むジョブを置かない（C3）。submodule を取得しない（A5）。runs-on は GitHub の標準の runner のラベル 1 つ（A6）。エンジンの取得は 3 節（D2〜D4） |
 | `deploy.yml` | `workflow_dispatch` だけ | トップレベルは空 | 全ジョブが fork で飛ぶ guard（`if: github.repository == '<配信元>'`）を持つ（C2）。runs-on は ci.yml と同じ（A6）。エンジン repo の `deploy.yml` と同じ形（D-143） |
 
-- 項目の判定は `scripts/check-fork-ci.sh` に任せ、適合の検査は `--ci`・`--deploy`・`--pack-workflow`・`--engine-rev`
+- 項目の判定は `scripts/check-fork-ci.sh` に任せ、適合の検査は `--template-ci`・`--deploy`・`--pack-workflow`・`--engine-rev`
   を渡すだけにする（同じ検査を二重に書かない）
 - runner は GitHub の標準のもの（`ubuntu-latest` など）を使い、`Fandhe-AI/actions` に任せない（D-140）
 - 配信元の値は、版 2 では雛形を置いた repo（`Fandhe-AI/fandhe-workshop`）である。複製した repo での値の替え方と、

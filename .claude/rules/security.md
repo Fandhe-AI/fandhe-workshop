@@ -37,7 +37,7 @@ description: >
   clippy・rustfmt）は対象外で、`rust-toolchain.toml` の `channel = "stable"` で最新に追従する（2026-11-28・オーナー判断。Fandhe-AI/actions の `docs/runner-policy.md`「6. Rust の版」。
   `AGENTS.md` の「Rust の版（stable に追従）」）
 - `npx` で実行するパッケージは exact 版で固定する（`.mcp.json` の `@playwright/mcp`、`skills` CLI）
-- public リポジトリで self-hosted runner を新規に使わない（許可は `github-actions.md` の「runner 方針」にある ai-review の review ジョブの例外と、`gha-light-public` の限定的な許可だけ）
+- public リポジトリで self-hosted runner を新規に使わない（許可は `github-actions.md` の「runner 方針」にある ai-review の review ジョブの例外と、`gha-light-public` の限定的な許可〔AI レビューの gate など・軽量の job〕だけ）
 - `pull_request_target` は、fork の内容を信頼された権限で動かす経路になるため、原則使わない
 
 ## 外部から取り込む内容

@@ -6,7 +6,7 @@
 #   L3 どの階層にもエンジンのソース（Cargo.toml・Cargo.lock・*.rs・crates・rust-toolchain(.toml)）が無い
 #      （直下の rust-toolchain.toml は T の道具の版の指定なので除く）
 #   V・J エンジンの版の指定の形とジョブの分離。scripts/check-fork-ci.sh の D（--pack-workflow）・
-#     A5・A6・B・C1・C3（--ci）・C2・A6（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
+#     A5・A6・B・C1・C3（--template-ci。A6 は組織専用の gha-light-public を許さない）・C2・A6（--deploy）に任せる（検査を二重に書かない）。項目名は check-fork-ci のまま出る
 #   T 道具の版の一覧と rust-toolchain.toml が本 repo の docs/toolchain.md と一致する（check-toolchain.sh --template）
 #   X 雛形の外への相対参照が 0 件（check-testdata-refs.sh --template。examples/ は除く）
 #     T・X の出力は委譲先の文のまま（項目名は付かない）
@@ -114,7 +114,7 @@ check_template() {
   # 欠け・リンクは L1 で報告済み。欠けたまま渡すと委譲先が 2 で止まるため渡さない
   [ "${missing}" -eq 0 ] || return 0
   local wf="${t}/.github/workflows"
-  delegate check-fork-ci --ci "${wf}/ci.yml" --deploy "${wf}/deploy.yml" \
+  delegate check-fork-ci --template-ci "${wf}/ci.yml" --deploy "${wf}/deploy.yml" \
     --pack-workflow "${wf}/ci.yml" --engine-rev "${t}/ENGINE_REV"
   delegate check-toolchain --template "${t}"
   delegate check-testdata-refs --template "${t}"

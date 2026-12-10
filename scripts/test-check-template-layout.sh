@@ -106,6 +106,16 @@ fresh; edit "${WF}/ci.yml" $'permissions:\n  contents: read' $'permissions:\n  c
 expect "ci.yml has write permission" 1 ":C1" --template "${T}"
 fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: self-hosted"
 expect "ci.yml runs on a self-hosted runner" 1 ":A6" --template "${T}"
+# 組織専用の gha-light-public（本 repo の ci.yml だけが、式の形で使う。2026-12-10 承認）は、外部向けの雛形では許さない
+fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: gha-light-public"
+expect "ci.yml runs on gha-light-public" 1 ":A6" --template "${T}"
+# shellcheck disable=SC2016 # Actions の式を文字列のまま置き換える
+fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: \${{ github.repository == 'Fandhe-AI/fandhe-workshop' && 'gha-light-public' || 'ubuntu-latest' }}"
+expect "ci.yml runs on the gha-light-public expression" 1 ":A6" --template "${T}"
+fresh; edit "${WF}/ci.yml" "runs-on: ubuntu-latest" "runs-on: [self-hosted, gha-light-public]"
+expect "ci.yml runs on a self-hosted label list with gha-light-public" 1 ":A6" --template "${T}"
+fresh; edit "${WF}/deploy.yml" "runs-on: ubuntu-latest" "runs-on: gha-light-public"
+expect "deploy.yml runs on gha-light-public" 1 ":A6" --template "${T}"
 # 道具の版（T）と雛形の外への参照（X）
 fresh; rm "${T}/rust-toolchain.toml"
 expect "rust-toolchain.toml is missing" 1 ":L1" --template "${T}"
