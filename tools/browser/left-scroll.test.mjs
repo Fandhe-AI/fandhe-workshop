@@ -8,10 +8,10 @@
 // - S2: 寄せる呼び出しは 1 回。reduce は instant で位置が 1 値、no-preference の対照は smooth
 // - S3: 360px・入力のタブ。通知の時点でページが動かず、左の行は描かれない
 // - S4: 「前」を見せたまま b を承認する。同じ更新で「後」へ戻り TARGET が範囲に入る
-// - S5: 操作なしの「前」→「後」→「前」で scrollY が変わらない。「前」の間は属性 0 件
-// - S6: a の時点の履歴を書き出し、b を承認してから読み込む。直後は通知が空で属性 0 件、b の再承認で TARGET が範囲に入る
+// - S5: b を承認して属性の行を範囲の外に置き、操作なしの「前」→「後」→「前」で scrollY が変わらず寄せる呼び出しが 0 回。「後」は属性 1 件以上、「前」は 0 件
+// - S6: a の時点の履歴を書き出し、b を承認してから読み込む。直後は通知が空で属性 0 件・寄せる呼び出し 0 回、b の再承認で TARGET が範囲に入る
 // - S7: b に入った時点で再読み込み（離れる直前の書き出しで保存し、保存先から起動）。直後は属性 0 件、承認で TARGET が範囲に入る
-// - S8: チェックポイントの復帰の後は通知が空で属性 0 件（印も消える）、その後の承認で TARGET が範囲に入る
+// - S8: チェックポイントの復帰の後は通知が空で属性 0 件（印も消える）・寄せる呼び出し 0 回、その後の承認で TARGET が範囲に入る
 // - S9: 各場面の観察の時点で、属性の行がある ⇒ live-left が非空、「前」では 0 件、属性の行は data-mark が非空
 // - 各場面で安全性の計数とページ内エラーが 0 件
 // 限界: headless では smooth でも途中の位置が出ないことがあるため、no-preference は渡した behavior だけを見る。
@@ -78,6 +78,19 @@ const inView = (page) => page.evaluate((left) => {
 
 // 描かれている最初の data-left-focus の行の経路（寄せ先）。無ければ null。
 const target = (page) => page.evaluate((sel) => [...document.querySelectorAll(sel)].find((e) => e.getClientRects().length > 0)?.dataset.path ?? null, FOCUS);
+
+// scrollIntoView の呼び出しの behavior を window.__scrolls に記録し始める（寄せる呼び出しの数を見るため）。
+const recordScrolls = (page) => page.evaluate(() => {
+  window.__scrolls = [];
+  if (window.__scrollsHooked) return;
+  window.__scrollsHooked = true;
+  const orig = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (opts) {
+    window.__scrolls.push(opts?.behavior);
+    return orig.call(this, opts);
+  };
+});
+const scrolls = (page) => page.evaluate(() => window.__scrolls);
 
 // S9 の見張り。観察の時点ごとに呼ぶ。
 async function invariant(page, where) {
@@ -181,16 +194,10 @@ test('S1 古い印の行が見えていても、今回変わった行が範囲�
 for (const reduced of [true, false]) {
   test(`S2 寄せる動き（${reduced ? 'reduce は一度に寄せる' : '対照: no-preference は滑らかに寄せる'}）`, { timeout: 60000 }, async () => {
     await scene({ width: 1280, reduced }, async (page) => {
-      await page.evaluate(() => {
-        window.__behaviors = [];
-        const orig = Element.prototype.scrollIntoView;
-        Element.prototype.scrollIntoView = function (opts) {
-          window.__behaviors.push(opts?.behavior);
-          return orig.call(this, opts);
-        };
-      });
+      await recordScrolls(page);
       await placeOld(page);
       await approve(page);
+      await invariant(page, 'S2: 承認の後');
       const t = await target(page);
       // 寄せ終わる（寄せ先が範囲に入り、scrollend が来る）まで待つ。
       await page.waitForFunction(([left, w]) => {
@@ -199,7 +206,7 @@ for (const reduced of [true, false]) {
         const r = row.getBoundingClientRect();
         return r.top >= -1 && r.bottom <= window.innerHeight + 1;
       }, [LEFT, t]);
-      assert.deepEqual(await page.evaluate(() => window.__behaviors), [reduced ? 'instant' : 'smooth']);
+      assert.deepEqual(await scrolls(page), [reduced ? 'instant' : 'smooth']);
       const ys = await page.evaluate(() => window.__ys);
       if (reduced) assert.equal(new Set(ys).size, 1, `途中の位置が無い: ${JSON.stringify(ys)}`);
     });
@@ -223,6 +230,7 @@ test('S3 幅 360px で左のタブが隠れている間は、左の変化の通�
     await page.click(APPROVE);
     await page.waitForFunction(() => window.__atNotice !== null);
     const [y0, atNotice] = await page.evaluate(() => [window.__y0, window.__atNotice]);
+    await invariant(page, 'S3: 通知の後');
     assert.equal(atNotice, y0, `通知の時点で動いていない: ${y0} → ${atNotice}`);
     assert.equal(await target(page), null, '左の行は描かれていない');
   });
@@ -244,17 +252,25 @@ test('S4 「前」を見せたまま承認すると、同じ更新で「後」�
   });
 });
 
-test('S5 操作なしで「前」→「後」→「前」と切り替えてもページが動かない', { timeout: 60000 }, async () => {
+test('S5 属性の行が範囲の外にあるまま「前」→「後」→「前」と切り替えてもページが動かない', { timeout: 60000 }, async () => {
   await scene({ width: 1280 }, async (page) => {
-    await placeOld(page);
-    const y0 = await page.evaluate(() => window.scrollY);
+    await approveAndExpectScroll(page, 'S5');
+    const t = await target(page);
+    // 承認で寄った位置から先頭へ戻し、寄せ先を範囲の外に置く。
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForFunction(() => window.scrollY === 0);
+    await frames(page);
+    assert.notEqual((await inView(page))[t], true, `対照: 寄せ先 ${t} が範囲の外`);
+    await recordScrolls(page);
     for (const side of ['first', 'last', 'first']) {
       await page.evaluate((s) => document.querySelector(s).click(), PHASE(side));
       await page.waitForFunction((s) => document.querySelector(s)?.dataset.selected === 'true', PHASE(side));
       await frames(page);
       const s = await invariant(page, `S5: ${side}`);
       if (side === 'first') assert.equal(s.n, 0, '「前」の間は属性 0 件');
-      assert.equal(await page.evaluate(() => window.scrollY), y0, `S5: ${side} で scrollY が不変`);
+      else assert.ok(s.n >= 1, `「後」は属性 1 件以上: ${s.n}`);
+      assert.equal(await page.evaluate(() => window.scrollY), 0, `S5: ${side} で scrollY が不変`);
+      assert.deepEqual(await scrolls(page), [], `S5: ${side} で寄せる呼び出し 0 回`);
     }
   });
 });
@@ -271,10 +287,13 @@ test('S6 a の時点の履歴を読み込み直した後の再承認でも、今
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await approveAndExpectScroll(page, 'S6: 1 回目');
+    await recordScrolls(page);
     await page.setInputFiles('[data-testid="shell-import"] input[type="file"]', file);
     await atB(page);
     await page.locator(APPROVE).waitFor();
     await expectCleared(page, 'S6: 読み込みの直後');
+    await frames(page);
+    assert.deepEqual(await scrolls(page), [], 'S6: 読み込みの直後に寄せる呼び出し 0 回');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await approveAndExpectScroll(page, 'S6: 再承認');
   });
@@ -304,10 +323,13 @@ test('S8 チェックポイントの復帰の後は寄せず、その後の承�
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await approveAndExpectScroll(page, 'S8: 1 回目');
     await openMenu(page);
+    await recordScrolls(page);
     await page.click(`${restore}[data-checkpoint="${cp}"]`);
     await atB(page);
     await page.locator(APPROVE).waitFor();
     await expectCleared(page, 'S8: 復帰の直後');
+    await frames(page);
+    assert.deepEqual(await scrolls(page), [], 'S8: 復帰の直後に寄せる呼び出し 0 回');
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await approveAndExpectScroll(page, 'S8: 復帰の後');
