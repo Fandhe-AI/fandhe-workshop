@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages,
+  launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, SAFETY_KEYS,
 } from './harness.mjs';
 import {
   installInputCounter, guardPage, keyOnlyDriver, ALLOWED_KEYS,
@@ -47,8 +47,11 @@ export async function runKeyboardPlaythrough({ browser, webDir, ir, playthrough,
     check('ページ内エラーが 0', rec.pageErrors.length === 0);
     check('CSP の違反・警告が 0', rec.csp.length === 0 && cspConsoleMessages(rec).length === 0);
     check('外部通信が 0', rec.external.length === 0);
+    // extHttp は画面にある別オリジンの URL 属性の数で、教材の本文の https のリンク（doc_view.rs が許す形）も数える。
+    // 通信の有無は「外部通信が 0」が見るので、ここでは除いて件数だけを返す。
     const counts = await collectSafety(page, rec);
-    check('安全の計数が 0', nonZero(counts).length === 0);
+    check('安全の計数が 0（extHttp を除く）', nonZero(counts, SAFETY_KEYS.filter((k) => k !== 'extHttp')).length === 0);
+    result.extHttp = counts.extHttp;
     result.keys = c.keys;
     result.driverKeys = { ...g.keyboard.used };
     await context.close();
@@ -61,6 +64,7 @@ function report({ result, items }) {
   lines.push(`区間 ${result.segments}・操作 ${result.ops}（一致 ${result.matched}）・次の章へ進む ${result.nextPresses} 回`);
   lines.push(`キー（ページ内の計数）: ${JSON.stringify(result.keys)}`);
   lines.push(`asserts の未判定: ${result.unjudgedAsserts} 件（判定しない。合格に数えない）`);
+  lines.push(`本文などの別オリジンのリンク（extHttp。合否に使わない）: ${result.extHttp ?? '-'} 件`);
   for (const m of result.mismatches) lines.push(`不一致: 区間 ${m.seg}・操作 ${m.op}・期待 ${m.expected}・観察 ${m.observed}`);
   for (const i of items) lines.push(`${i.ok ? 'PASS' : 'FAIL'} ${i.name}`);
   return lines.join('\n');
