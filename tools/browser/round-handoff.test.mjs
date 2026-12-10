@@ -20,6 +20,8 @@
 //     最初の `GoTo` だけ `raw-trigger` で送り（未実装の `on_enter` を飛ばすため。1 回）、それ以外は画面の操作で `/create-issue-tree`
 //     まで進めて、2 周目の根が open、1 周目の根と子が閉じたまま、1 周目の世界状態が全要素同一であることを確かめる。
 //   D 負の対照。1 周目の途中の履歴ではボタンが 0 個で、提示のない押下は状態を変えない。比べる部品が差を検出する。
+//   E 下書き（D-154。配信する設定・CSP あり・なし）。1 周目の終わりに欄へ書いた未送信の下書きが、押した後に空になり、
+//     再読み込みの後も空のまま（下書きは根ごとに持つため、押した後と再読み込みの後で食い違わない。MOD-4）。
 //
 // 確かめないこと: 本物の CH-9・CH-10、3 つ目のハッシュ（`s-r2-fresh`。native の `round_slice_init` の記録）、停止・復帰を挟む流し
 // （TASK-88）、2 周目の最後までの通し（`GoTo` が 2 か所要る）、2 周目専用の案内文と確認の有無（ROUND2-2）。
@@ -36,7 +38,7 @@ import {
   launchBrowser, channelFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, cspConsoleMessages, summarize, openHistory,
 } from './harness.mjs';
 import {
-  NEXT, NEXT_STEP, RAW, T, rowSel, ledger, mouseDriver, install, engine, waitCount,
+  NEXT, NEXT_STEP, RAW, DRAFT, T, rowSel, ledger, mouseDriver, install, engine, waitCount,
 } from './ch0-3-journey.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
 import { chapterNameOf } from './author-preview.mjs';
@@ -104,6 +106,9 @@ const chapterOf = async (page) => {
   const parsed = JSON.parse(ir);
   return [...new Set(parsed.nodes.map((n) => n.unit))].find((u) => chapterNameOf(parsed, u) === name) ?? '';
 };
+// 欄の書き戻しは `setTimeout(0)` の後なので、空になるまで待つ（期限までに空にならなければ偽）。
+const fieldEmpties = (page) => page.waitForFunction((sel) => document.querySelector(sel)?.value === '', DRAFT, { timeout: T })
+  .then(() => true, () => false);
 // 章 ID の位置の表示が出るまで待つ（文字は章の名前で始まる）。
 const waitChapter = (page, unit) => page.waitForFunction(
   ([p, name]) => document.querySelector(p)?.textContent?.trim().startsWith(`${name}\u3000`), [POSITION, chapterNameOf(JSON.parse(ir), unit)], { timeout: T },
@@ -296,6 +301,33 @@ for (const csp of [true, false]) {
         const irReq = rec.requests.filter((r) => new URL(r.url).pathname.endsWith('/ir/main.json'));
         L.check(scene, 'ir/main.json が 200 で取得', irReq.length >= 1 && irReq.every((r) => r.status === 200));
         console.log(`B (${mode}): ${L.summary()} 項目`);
+        failed = L.failed();
+        await context.close();
+      });
+    }));
+    assert.deepEqual(failed, []);
+  });
+
+  test(`E: 2 周目の開始で欄の下書きが空になり再読み込みの後も空のまま（配信する設定・${mode}）`, { timeout: 300000 }, async () => {
+    let failed = [];
+    await withDeliveryCopy((copy) => withCspMode({ dir: copy, csp }, (webDir) => {
+      fs.writeFileSync(path.join(webDir, 'ir', 'main.json'), ir);
+      return withServer({ dir: webDir, base: BASE }, async (srv) => {
+        const { page, context } = await openPage(browser, { origin: srv.origin });
+        const L = ledger();
+        const scene = '下書き';
+        await openImported(page, srv, endFile);
+        await page.fill(DRAFT, '1 周目の未送信の下書き');
+        L.check(scene, '押す前に欄に下書きがある', (await page.inputValue(DRAFT)) !== '');
+        await mouseDriver(page).nextChapter();
+        await waitCount(page, NEXT, 0);
+        await waitChapter(page, 'ch-round2');
+        L.check(scene, '押した後に欄が空', await fieldEmpties(page));
+        await page.reload();
+        await waitMounted(page);
+        await waitChapter(page, 'ch-round2');
+        L.check(scene, '再読み込みの後も欄が空', await fieldEmpties(page));
+        console.log(`E (${mode}): ${L.summary()} 項目`);
         failed = L.failed();
         await context.close();
       });

@@ -925,3 +925,49 @@ fn effects_つきの開始点の押下は_effects_を適用し前の章の要素
     );
     assert_eq!(count_next(&h.view()), 0, "押した後は提示が消える");
 }
+
+// ---- 「次の章へ進む」で入力欄の下書きを空にする（D-154。SHELL-10 の (a)。#2557） ----
+// 判定の範囲: 押下の後の欄・`ops` の末尾・再読み込み（`history_to_save` → `boot`）の後の欄・書き出しの案内の真偽。
+// 範囲外: 画面の `<textarea>` への書き戻し（ブラウザ試験 `next-chapter-draft.test.mjs`）。下書きの値は失敗の文に出さない。
+
+const PREV_DRAFT: &str = "前の章で書きかけた文";
+
+fn last_op(text: &str) -> Value {
+    let v: Value = serde_json::from_str(text).unwrap();
+    find_ops(&v).expect("ops").last().cloned().unwrap()
+}
+
+#[test]
+fn 次の章へ進むと欄が空になり_空の下書きが記録され_再読み込みの後も空で案内は真のまま() {
+    let mut h = ready_ch0();
+    h.update(act("draft", PREV_DRAFT));
+    h.update(act(ACTION_NEXT_CHAPTER, "s-1-1"));
+    assert_eq!(cur(&h).0, "main/st-1-1");
+    assert!(h.draft().is_empty(), "押下の後の欄が空でない");
+    let text = h.history_to_save().expect("保存する履歴がある");
+    assert_eq!(
+        last_op(&text),
+        json!({"draft": ""}),
+        "開始の後に空の下書きを記録する"
+    );
+    assert!(
+        h.export_includes_unsent_draft(),
+        "前の章の送っていない下書きは書き出しの案内の対象のまま（SAVE-18）"
+    );
+    let mut h2 = ready_ch0();
+    h2.boot(Some(text.as_bytes()));
+    assert_eq!(cur(&h2).0, "main/st-1-1");
+    assert!(h2.draft().is_empty(), "再読み込みの後の欄が空でない");
+    assert!(h2.export_includes_unsent_draft());
+}
+
+#[test]
+fn 一致しない押下では欄の下書きを変えず記録も増やさない() {
+    let mut h = ready_ch0();
+    h.update(act("draft", PREV_DRAFT));
+    let before = h.history_to_save().expect("保存する履歴がある");
+    h.update(act(ACTION_NEXT_CHAPTER, "s-2-1"));
+    assert_eq!(cur(&h).0, "main/st-0-2c");
+    assert!(h.draft() == PREV_DRAFT, "欄の下書きが変わった");
+    assert_eq!(h.history_to_save().as_deref(), Some(before.as_str()));
+}
