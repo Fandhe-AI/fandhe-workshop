@@ -1,6 +1,6 @@
-//! 語彙の版の表（語彙 v1〜v1.11 の語と名前つき拡張点 EP-1〜EP-13）。
+//! 語彙の版の表（語彙 v1〜v1.12 の語と名前つき拡張点 EP-1〜EP-13）。
 //!
-//! 正は `docs/vocabulary/vocabulary.md`（版 12）で、本モジュールは実装側の写しである。
+//! 正は `docs/vocabulary/vocabulary.md`（版 13）で、本モジュールは実装側の写しである。
 //! `fandhe-pack vocab`（TASK-408）の数え上げと、宣言と使用の一致の検査（TASK-59）が、
 //! 語ごとの語彙の版を引くために使う。文書と本表の一致は `tests/vocabulary_terms.rs` が確かめる。
 //! 純粋な定数の表で、I/O も panic も持たない。
@@ -37,6 +37,8 @@ pub enum VocabVersion {
     V1_10,
     /// 語彙 v1.11（`confirm.question`。拡張点の番号は持たない）。
     V1_11,
+    /// 語彙 v1.12（`views.root`。拡張点の番号は持たない）。
+    V1_12,
 }
 
 impl VocabVersion {
@@ -55,6 +57,7 @@ impl VocabVersion {
             VocabVersion::V1_9 => "v1.9",
             VocabVersion::V1_10 => "v1.10",
             VocabVersion::V1_11 => "v1.11",
+            VocabVersion::V1_12 => "v1.12",
         }
     }
 
@@ -73,6 +76,7 @@ impl VocabVersion {
             VocabVersion::V1_9 => (1, 9),
             VocabVersion::V1_10 => (1, 10),
             VocabVersion::V1_11 => (1, 11),
+            VocabVersion::V1_12 => (1, 12),
         }
     }
 }
@@ -83,7 +87,7 @@ pub fn extension_point(name: &str) -> Option<&'static ExtensionPoint> {
 }
 
 /// このエンジンが知る語彙の版の上限。
-pub const LATEST: VocabVersion = VocabVersion::V1_11;
+pub const LATEST: VocabVersion = VocabVersion::V1_12;
 
 /// 名前つき拡張点の 1 件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -835,6 +839,12 @@ pub const TERMS: &[VocabTerm] = &[
         kind: "field",
         term: "confirm.question",
         version: VocabVersion::V1_11,
+        extension_point: None,
+    },
+    VocabTerm {
+        kind: "field",
+        term: "views.root",
+        version: VocabVersion::V1_12,
         extension_point: None,
     },
 ];

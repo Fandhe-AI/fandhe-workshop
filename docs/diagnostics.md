@@ -1,7 +1,7 @@
 # 診断コードの一覧
 
 ```text
-診断コードの一覧の版: 26
+診断コードの一覧の版: 27
 決定日: 2026-12-10
 状態: 固定（契約）
 ```
@@ -26,7 +26,7 @@
 
 ## 2. 本表（04 の PACK-2〜PACK-30 に現れるコード、および実装で足したコード）
 
-本表の行数を「一覧の件数」とする（37 件）。他の節には、本表と同じ形の行を置かない。
+本表の行数を「一覧の件数」とする（38 件）。他の節には、本表と同じ形の行を置かない。
 
 | コード | 出る条件（要旨） | 出所の 04 の ID | 区分 |
 |---|---|---|---|
@@ -67,6 +67,7 @@
 | `E-LEFT-TARGET-VIEW` | 宛先のビューが、その Step の画面に出ない | PACK-22 | 語彙 v1.3 |
 | `E-LEFT-TARGET-ROW` | 宛先の経路が行にならない（静的な近似で、必要条件だけを調べる） | PACK-22 | 語彙 v1.3 |
 | `E-VIEW-KIND-UNKNOWN` | `workshop.views.<ID>.kind` が 7 種の綴り（`file_tree`・`document`・`diff`・`task_tree`・`card_list`・`check_list`・`app_demo`）のどれでもない。大文字小文字を区別した完全一致。欠け・文字列でない値は `E-PARSE`。診断はビューの ID だけを示し、値は写さない。`validate` と `compile` の両方が検出する | ART-1・AUTHOR-2・EXT-8 | 実装にだけ |
+| `E-VIEW-ROOT-TARGET` | 入力 `ui_action` の `target`・確認 `point_at` の `target` の経路が、宛先のビューの `workshop.views.<ID>.root` の下に無い。`pack.left_pane` の設定によらず検査し、モジュールの展開の前と後の両方で調べる。`root` を持たないビューと、引数（`${...}`）を含む経路は調べない。診断は Step の ID と、`/` を含まない経路・ビューの ID だけを示す。`validate` と `compile` の両方が検出する | PACK-55 | 実装にだけ |
 
 `E-NO-CONFIRM` と `E-EMPTY-NEXT-ACTION` は `fandhe-pack test` でも出る（TASK-405 1/2、AUTHOR-5）。`E-NO-CONFIRM` は、確認の操作なしで達成になった件（R-22）で、項目は `playthrough:<ID>`・`error_input:<ID>`。`E-EMPTY-NEXT-ACTION` は、差し込みの後の「次の行動」が空になった件（R-21）で、項目は同じ。行は書き換えず、件数は 36 件のまま。
 
@@ -95,11 +96,15 @@
   `E-STRUCTURE` は、`put`・`replace` の `attrs` が `kind` に `heading`・`tab`・`button` を明示し、空でない `detail` を持つときに出る
   （開始点・Step ごとに 1 件。`validate` だけが検出し、`compile` は検出しない）。`kind` の無い要素と `set_attr` は調べない。
   診断に値を写さない。新しいコードは足さず、件数は 37 件のまま
+- `views.<ID>.root`（語彙 1.12、拡張点の番号なし。PACK-55・D-153）の診断（版 27。固定した行は書き換えず、本注で補う）。
+  `E-VOCAB-MISMATCH` の対象に含まれる（`validate` だけ。`null` は使用に数えない）。
+  `E-PARSE` は、値が文字列でないとき・空・`/` で始まる・`/` で終わらないときに出る（項目 `view:<ID>`。`validate` と `compile` の両方が検出する）。
+  診断に値を写さない
 - 語彙の文書（v1.1）は、本文の上限超過を `E-REF-BODY` の条件に含める。実装では、この上限超過は `E-REF-BODY` ではなく上限超過のコードに当たり、4 節の参照のみの区分にある。`.md` 以外の本文は素の `E-LIMIT`、`.md` の本文は事前走査の `E-LIMIT-MD-SIZE` である。実装の `E-REF-BODY` は、本文の参照が解決できない場合（安全でない本文パス・参照先の不存在・存在するファイルの読み込み時の I/O エラー）に出る。上限超過は含まない（版 6。D-64。固定した行は書き換えず、本注で補う）。件数は 34 件のまま
 
 ## 3. 件数の記録
 
-- 本表は 37 件である。版 1 の 32 件は、2026-10-15 に `pack-format.md` の PACK-2〜PACK-28 の行から数えた。版 2 で `E-REF-ELEMENT`、版 3 で `E-VOCAB-MISMATCH`、版 18 で `E-SECRET-SHAPE`、版 19 で `E-FICTIONAL-MARK`、版 21 で `E-VIEW-KIND-UNKNOWN` を足した（変更履歴）
+- 本表は 38 件である。版 1 の 32 件は、2026-10-15 に `pack-format.md` の PACK-2〜PACK-28 の行から数えた。版 2 で `E-REF-ELEMENT`、版 3 で `E-VOCAB-MISMATCH`、版 18 で `E-SECRET-SHAPE`、版 19 で `E-FICTIONAL-MARK`、版 21 で `E-VIEW-KIND-UNKNOWN`、版 27 で `E-VIEW-ROOT-TARGET` を足した（変更履歴）
 - 数え方: 当該の行から正規表現 `E-[A-Z][A-Z0-9*]*(-[A-Z0-9*]+)*` で取り出して重複を除く。`GUIDE-14` のような ID の後半が当たった数字だけの形は数えない
 - PACK-2〜PACK-28 の行には、`E-LIMIT-*`・`E-INSTR-*` は現れない
 
@@ -125,6 +130,7 @@
 | PACK-31 | `E-VOCAB-MISMATCH` | 1 |
 | AUTHOR-18 | `E-SECRET-SHAPE`・`E-FICTIONAL-MARK` | 2 |
 | ART-1・AUTHOR-2・EXT-8 | `E-VIEW-KIND-UNKNOWN` | 1 |
+| PACK-55 | `E-VIEW-ROOT-TARGET` | 1 |
 | PACK-28 | `E-REF-STEP`・`E-REF-VIEW`・`E-REF-FIXTURE`・`E-REF-HINT`・`E-REF-REJECTION`・`E-REF-MODULE`・`E-REF-COMMAND`・`E-REF-BODY`・`E-DUP-ID`・`E-UNREACHABLE`・`E-DEAD-END`・`E-MODULE-CYCLE`・`E-EMPTY-NEXT-ACTION`・`E-NO-CONFIRM`・`E-FORMAT-VERSION`・`E-STRUCTURE` | 16 |
 
 件数は ID ごとの出現数であり、足し合わせても本表の件数にはならない（同じコードが複数の ID に現れるため）。
@@ -136,12 +142,12 @@
 | 語彙の文書（v1） | 15 |
 | 語彙の文書（v1.1） | 7 |
 | 語彙の文書（v1.3） | 8 |
-| 実装にだけある | 7（`E-STRUCTURE`・`E-REF-COMMAND`・`E-REF-ELEMENT`・`E-VOCAB-MISMATCH`・`E-SECRET-SHAPE`・`E-FICTIONAL-MARK`・`E-VIEW-KIND-UNKNOWN`） |
-| 合計 | 37 |
+| 実装にだけある | 8（`E-STRUCTURE`・`E-REF-COMMAND`・`E-REF-ELEMENT`・`E-VOCAB-MISMATCH`・`E-SECRET-SHAPE`・`E-FICTIONAL-MARK`・`E-VIEW-KIND-UNKNOWN`・`E-VIEW-ROOT-TARGET`） |
+| 合計 | 38 |
 
 ### 実装の列挙との対応
 
-`DiagCode::ALL` は 44 件である。内訳は、本表 37 件、本表外 2 件（5 節）、上限超過 5 件（4 節）である。
+`DiagCode::ALL` は 45 件である。内訳は、本表 38 件、本表外 2 件（5 節）、上限超過 5 件（4 節）である。
 
 ## 4. 上限超過のコード（参照のみ）
 
@@ -194,6 +200,7 @@ TASK-40・TASK-42〜TASK-47・TASK-49〜TASK-59（spec の 05 の入力欄に TA
 | 24 | 2026-12-03 | `pack.round_starts`・`pack.lo_titles`（語彙 1.10）の診断（`E-PARSE`・`E-STRUCTURE`・`E-VOCAB-MISMATCH` の対象）を、表の後の注で補った。行は書き換えず、件数は 37 件のまま | #1102・REVIEW-11 |
 | 25 | 2026-12-09 | `confirm.question`（語彙 1.11）の診断（`E-PARSE`・`E-STRUCTURE`・`E-VOCAB-MISMATCH` の対象）を、表の後の注で補った。行は書き換えず、件数は 37 件のまま | #2514・PACK-54 |
 | 26 | 2026-12-10 | アプリのデモで補足を描かない種類の `detail`（`E-STRUCTURE` の対象）を、表の後の注で補った。行は書き換えず、件数は 37 件のまま | #2558・ART-1 |
+| 27 | 2026-12-10 | `E-VIEW-ROOT-TARGET` を足し、38 件にした。`views.<ID>.root`（語彙 1.12）の `E-PARSE`・`E-VOCAB-MISMATCH` を表の後の注で補った。既存の行は変えていない | #2555・PACK-55・D-153 |
 
 ## 8. 作成者向けの早見表
 
@@ -238,6 +245,7 @@ TASK-40・TASK-42〜TASK-47・TASK-49〜TASK-59（spec の 05 の入力欄に TA
 | `E-LEFT-TARGET-VIEW` | validate（`compile` が出すかは未確認。`test` の関門でも出る） | `docs/views.md` |
 | `E-LEFT-TARGET-ROW` | validate（`compile` が出すかは未確認。`test` の関門でも出る） | `docs/views.md` |
 | `E-VIEW-KIND-UNKNOWN` | validate・compile（`test` の関門でも出る） | `docs/views.md` |
+| `E-VIEW-ROOT-TARGET` | validate・compile（`test` の関門でも出る） | `docs/views.md` |
 | `E-PLAY-INCOMPLETE` | test だけ | `docs/cli-guide.md` の 4.3 節 |
 | `E-PLAY-CATEGORY-MISMATCH` | test だけ | `docs/cli-guide.md` の 4.3 節 |
 | `E-LIMIT` | 読み込み（すべてのコマンド） | `docs/cli.md` の 8 節 |

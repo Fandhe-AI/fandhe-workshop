@@ -105,6 +105,8 @@ pub enum DiagCode {
     LimitSymlink,
     /// ビューの `kind` が 7 種の綴りのどれでもない（TASK-796、D-97）。
     ViewKindUnknown,
+    /// 指す入力の宛先の経路が、宛先のビューの `root` の下に無い（PACK-55、D-153）。
+    ViewRootTarget,
 }
 
 impl DiagCode {
@@ -154,6 +156,7 @@ impl DiagCode {
         DiagCode::LimitPackSize,
         DiagCode::LimitSymlink,
         DiagCode::ViewKindUnknown,
+        DiagCode::ViewRootTarget,
     ];
 
     /// `E-...` 形式の文字列を返す。
@@ -203,6 +206,7 @@ impl DiagCode {
             DiagCode::LimitPackSize => "E-LIMIT-PACK-SIZE",
             DiagCode::LimitSymlink => "E-LIMIT-SYMLINK",
             DiagCode::ViewKindUnknown => "E-VIEW-KIND-UNKNOWN",
+            DiagCode::ViewRootTarget => "E-VIEW-ROOT-TARGET",
         }
     }
 }
@@ -468,13 +472,14 @@ mod tests {
                 DiagCode::LimitPackSize => 41,
                 DiagCode::LimitSymlink => 42,
                 DiagCode::ViewKindUnknown => 43,
+                DiagCode::ViewRootTarget => 44,
             }
         }
         let mut got: Vec<usize> = DiagCode::ALL.iter().map(|c| index(*c)).collect();
         got.sort_unstable();
         // 期待する変種数は `ALL` から作らない（`ALL` の入れ忘れが want 側にも現れず見逃されるため）。
         // 上の `index` の最大値 + 1 と同じ値を、変種を足すたびに手で更新する。
-        const VARIANTS: usize = 44;
+        const VARIANTS: usize = 45;
         let want: Vec<usize> = (0..VARIANTS).collect();
         assert_eq!(got, want);
     }

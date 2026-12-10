@@ -85,6 +85,9 @@ pub fn compile(pack: &LoadedPack) -> Result<Ir, Vec<Diagnostic>> {
         .extend(crate::view_body::check_view_bodies(&pack.workshop_file, w));
     ex.diags
         .extend(crate::view_kind::check_view_kinds(&pack.workshop_file, w));
+    ex.diags
+        .extend(crate::view_root::check_view_roots(&pack.workshop_file, w));
+    ex.diags.extend(crate::view_root::check_root_targets(pack));
     // 読めない `left_pane` は `E-PARSE` だけを報告し、モードが決まらないため `E-LEFT-*` は検査しない。
     let (left_pane, left_parse) = crate::left_pane::check_left_pane(&pack.workshop_file, w);
     let left_pane_ok = left_parse.is_empty();
@@ -176,6 +179,9 @@ pub fn compile(pack: &LoadedPack) -> Result<Ir, Vec<Diagnostic>> {
             pack, left_pane, &ex.nodes, &starts,
         ));
     }
+    diags.extend(crate::view_root::check_root_targets_expanded(
+        pack, &ex.nodes,
+    ));
     // 入力方式の宣言（章とモジュールの全 Step）を、型で読めるかと意味の制約で検査する（TASK-44）。
     // 入力を持つ Step が確認も理由つきの省略も持たないことと、確認の宣言を検査する（TASK-47、PACK-13）。
     // 接頭辞と入力欄の有無に反する入力・規則を検査する（TASK-52、PACK-20）。
