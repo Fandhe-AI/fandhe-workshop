@@ -10088,6 +10088,72 @@ D-82（2026-10-26）は、エンジンが `reduce` のために処理中の停�
 - 流していないもの: BUILD-3〜BUILD-6 のまっさらなコンテナでの実行（`clean-room` の区間に入っていない。
   PR の CI の `rust-lint`・`browser-test` などが流す）。F-1・F-3・F-4・F-6・F-10 の状態の確認。どちらも 2 回目（全部の実装の後）に回す
 
+#### 最新の main での流し直し 2 回目（2026-12-10。TASK-97 1/2・#932）
+
+エンジン・画面・教材の実装がそろった main で、BUILD-1〜BUILD-6 をまっさらなコンテナで流した。6 つとも通った。
+BUILD-4 は、CI と同じ並列数（4 CPU）にしたときだけ全件が通った（下記）。
+
+- 対象: main `96df6c8a`（#2604 まで。`git archive` の tar の SHA-256
+  `85b3628182e3127956868dacfb5032c09579d371a031cc24f932bf8c4b9508d8`）
+- イメージ: `rust:1-trixie`（digest は `tools/clean-room.sh` の `IMAGE_DIGEST`。`sha256:e8406800…`）。
+  rustc は `1.100.1 (20ddd0171 2026-11-25)`
+- ホスト: macOS（Apple シリコン・arm64・10 CPU）・Docker Desktop 29.8.2（VM のメモリ 16 GiB）。コンテナは linux/arm64
+- まっさらさ: どのコンテナも `$HOME` は `.bashrc`・`.profile` だけ、秘密らしい名前の環境変数 0 件、`.git` 無し、
+  `docs/spec` は空。BUILD-1 は `tools/clean-room.sh` の `precondition ok`
+
+| 段 | 流したもの | 結果 | 秒 |
+| --- | --- | --- | --- |
+| BUILD-1 | `tools/clean-room.sh run`（3 区間） | 合格 | 2,347 |
+| BUILD-2 | `scripts/check-build-inventory.sh` | 合格 | 19 |
+| BUILD-3 | `tools/build-web.sh release`（配信する設定に IR を同梱・試験の設定）・`check-wasm-size.sh --require-wasm-opt`・`make test-build-web` | 合格 | 34 |
+| BUILD-4 | `make test-browser`（CI と同じ 4 分割と単独 7 本。4 CPU） | 合格 | 3,866 |
+| BUILD-5 | `make lint` | 合格 | 145 |
+| BUILD-6 | `make check-deps`・`tools/check-deps.sh`・`tools/check-delivery.sh --control` | 合格 | 57 |
+
+- BUILD-2〜BUILD-6 は `clean-room.sh` の区間に無いため、同じイメージの別のコンテナに同じ tar を渡して流した。
+  順は BUILD-2・5・6・3・4。BUILD-3 の秒は、先の段のビルドの結果が残った状態の値
+- コンテナの中で入れた道具（公開の取得先だけ）: apt の `jq`・`binaryen`（`wasm-opt version 120`）、Node `v24.24.0`
+  （nodejs.org の `SHASUMS256.txt` で照合）、`npm ci --ignore-scripts`、Playwright 1.63.0 の Chromium
+  （`node node_modules/playwright/cli.js install --with-deps chromium`）、wasm-bindgen CLI 0.2.128
+  （`cargo install wasm-bindgen-cli --version =0.2.128 --locked`。CI の固定版の取得は x86_64 用で arm64 では使えない）
+- BUILD-2 は手順が `git ls-files` を読むため、tar を展開した後に `git init` してコミットしてから流した
+- BUILD-1 は BUILD-2〜BUILD-6 のコンテナと同時に動かしたため、秒は 1 回目（5.355 の「1 回目」）と並べて比べない
+
+BUILD-1 の区間ごとの結果
+
+| 区間 | 終了コード | `test result:` の行 | passed | failed | ignored | 秒 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `default`（`cargo test --locked`） | 0 | 301 | 2889 | 0 | 4 | 691 |
+| `workspace`（`--workspace`） | 0 | 469 | 4642 | 0 | 5 | 1567 |
+| `pack`（build・validate・ir-match・test） | 0 | — | — | — | — | 3 |
+
+- 無視は `ALLOWED_IGNORED` の 5 件（`emit_*_for_browser`）だけ。`default` は `emit_round_handoff_for_browser` を除く 4 件
+- `pack` の教材テストは、模範解答 2/2 完走・誤入力 27/27・R-22 の確認なしの達成 0 件・R-21 の空 0 件・入った Step 8/8
+
+BUILD-2〜BUILD-6 の値
+
+- BUILD-2: `Cargo.lock` は 70 package（crates.io 66・ワークスペースのメンバー 4・git 0・その他 0）、private な依存 0 件。
+  secret らしい語の参照 0 件（走査 2,308 ファイル・許可の組 33・古い許可 0）。1 回目に止まった 2 つの理由（#2450）は解消した
+- BUILD-3: 配信する設定（`wasm-opt` 適用）の WASM は raw 1,408,431 bytes・`gzip -9` 531,304 bytes（上限 1,048,576）。
+  試験の設定は raw 2,278,117 bytes・`gzip -9` 698,053 bytes。`compile` した IR が `ir/main.json` とバイト単位で一致した
+- BUILD-5: fmt の差 0、clippy（workspace・all targets、wasm32 の feature なし・`test-hooks`）と cargo doc の警告 0。
+  web の feature は現物の 2 つ（なし・`test-hooks`）で、spec の `hello` は本 repo に無い
+- BUILD-6: crate の依存の向きの違反 0 件。DOM の値の読み取りは例外 `field.value()` の 1 件だけ（許可 1）。
+  `check-delivery.sh` は配信する設定の口 0 件、試験の設定の対照で `debug_` の書き出し 38 件を検出し `RESULT: ok`
+- BUILD-4: 2,553 件が合格（4 分割 586・485・716・698、単独 7 本 14・10・13・9・10・6・6）。失敗 0・skip 0
+
+BUILD-4 の並列数による違い
+
+- 先に、10 CPU のまま（`node --test` の並列 9）分割せずに 1 回で流した。2,553 件のうち 18 件が落ちた（2,065 秒）。
+  落ちたのは `data-payload-tamper-suite`（6）・`ops-limit`（3）・`refused-history`（3）・`shape-mismatch`（3）・
+  `esc-once`・`secret-scan-time`・`tick-dispatch`（各 1）
+- 同じ 10 CPU で分割 1 を流すと 4 件が落ちた。`esc-once`・`refused-history` は 1 回目と違う場面が落ち、
+  1 回目に通った `round-handoff` が落ちた（書き出しの待ちの 30 秒超え）。落ちる試験が回ごとに変わる
+- コンテナを 4 CPU（`--cpuset-cpus 0-3`。並列 3。CI の `ubuntu-latest` と同じ）にすると、全件が通った
+- 読み: 1 秒以内などの時間の上限と待ちを持つ試験が、並列数の多い環境で揺れる。実装の誤りの証拠は無い
+  （同じ main の CI は通っている）。原因は確かめていない
+- 確かめていないこと: x86_64 での実行・Chrome の原本（BUILD-20）・podman での実行。F-1・F-3・F-4・F-6・F-10 の状態は #933 で記録する
+
 ### 5.356 WASM の gzip の大きさの DLV-4 の記録（TASK-107 2/2。DLV-4）
 
 - 目的: DLV-4（配信する設定・`wasm-opt` 適用で `gzip -9` した WASM が 1,048,576 bytes 以下）を、基点（commit・ビルド設定）つきの記録で残す。CI の関門（`scripts/check-wasm-size.sh`。TASK-78 2/2）は変えず、CI にガードを足していない
