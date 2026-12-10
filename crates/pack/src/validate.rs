@@ -79,6 +79,7 @@ pub fn validate(pack: &LoadedPack) -> Vec<Diagnostic> {
     out.extend(crate::slot_check::check_texts(pack));
     out.extend(check_reachability(pack));
     out.extend(crate::element_check::check_missing_elements(pack));
+    out.extend(crate::app_demo_check::check_app_demo_details(pack));
     out.extend(check_module_expansion(pack));
     out.extend(crate::appearance::check_appearance(
         &pack.workshop_file,
