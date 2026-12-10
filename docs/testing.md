@@ -3879,7 +3879,9 @@ Markdown の本文で、前後がともに CJK（かな・漢字・全角記号�
 
 受講者が選んだ値を差し込む語は足さないと決まった（D-50、PACK-39）。この決定の下での現状を、`crates/pack/tests/chosen_value_gap.rs` の `pack39_` の 10 件で固定する。差し込みらしい欄が `on_enter` で `E-PARSE` になること、規則の `outcome.effects` でも `E-PARSE` になること（#2552）、受講者の値を指す枠が `E-SLOT-UNKNOWN` になること、章の `${名前}` が文字のまま世界状態に残ること、列挙・引数の条件のない規則・選択ごとの固定値の属性の回避が書けること、列挙にない値が拒否され世界状態が変わらないことを確かめる。
 
-変異は置かない。Rust のソースを変えず、新しく守る実装の分岐が無いためである（PACK-44 の試験と同じ扱い）。限界の記録は `docs/known-gaps.md`。
+規則の `outcome.effects` の `E-PARSE` は、#2568 で足した読み込み時の検査（`crates/pack/src/expand.rs` の規則の効果の列の検査。判定は `effect_check`）が出す。この分岐は `crates/pack/tests/validate_effect_shape.rs` が `validate`・`compile` の両方の診断の一致で守る。モジュールの引数で決まる未知の練習データ（`E-REF-FIXTURE`）も同じ試験の `issue2572_` で守る（#2572）。
+
+変異は置かない。上の分岐は `validate_effect_shape.rs` が直接守り、ほかの観察は Rust のソースを変えず新しく守る実装の分岐が無いためである（PACK-44 の試験と同じ扱い）。限界の記録は `docs/known-gaps.md`。
 
 ### 5.126 観察の記録の試験（TASK-79 2/2）
 

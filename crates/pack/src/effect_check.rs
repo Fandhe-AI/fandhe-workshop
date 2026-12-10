@@ -29,6 +29,8 @@ pub(crate) fn check_effects(
     fixtures: &BTreeMap<String, FixtureDef>,
     redact: bool,
 ) -> Vec<(DiagCode, String)> {
+    // 欄を足したら `is_effect_message` の一覧も足す。足し忘れると `validate` が誤りを捨てる（試験の build で止める）。
+    debug_assert!(is_effect_message(&format!("{field}[0]")), "{field}");
     let mut out = Vec::new();
     for (i, v) in list.iter().enumerate() {
         let prefix = format!("{field}[{i}]");
@@ -64,7 +66,7 @@ pub(crate) fn check_effects(
 
 /// 展開の診断のうち、効果の列の形・語の誤り（[`check_effects`]・[`check_processing`]・規則の
 /// `outcome.effects`）の文面か。`validate` が展開の診断から `compile` と同じ判定を採るのに使う。
-/// `E-REF-FIXTURE` は `validate` の参照の検査が別の文面で出すため、呼び出し側で除く。
+/// [`check_effects`] の `field` はこの一覧に載っていなければならない（`debug_assert` と下の試験で固定）。
 pub(crate) fn is_effect_message(msg: &str) -> bool {
     ["on_enter[", "on_achieved[", "processing[", "effects["]
         .iter()
@@ -102,4 +104,41 @@ pub(crate) fn check_processing(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 効果の列を持つ欄の一覧。`check_effects`・`check_processing` の呼び出し元（`compile`・`expand`・
+    /// `validate`）が渡す欄名と同じ。欄を足したらここと `is_effect_message` を足す。
+    #[test]
+    fn effect_fields_are_recognized() {
+        for field in [
+            "on_enter",
+            "on_achieved",
+            "effects",
+            "processing[3].effects",
+            "rules[2].outcome.effects",
+        ] {
+            assert!(is_effect_message(&format!("{field}[0]: x")), "{field}");
+        }
+        assert!(is_effect_message(
+            "rules[0].outcome.effects: must be a list"
+        ));
+        assert!(is_effect_message("processing[1]: x"));
+    }
+
+    #[test]
+    fn other_fields_are_not_effect_messages() {
+        for msg in [
+            "rules[0].when: x",
+            "next[0].when: x",
+            "undefined fixture: fx",
+            "fixture reference must be a string ID",
+            "confirm (answer): label is required",
+        ] {
+            assert!(!is_effect_message(msg), "{msg}");
+        }
+    }
 }
