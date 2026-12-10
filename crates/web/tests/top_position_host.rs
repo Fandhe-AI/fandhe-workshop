@@ -41,11 +41,11 @@ fn state_at(uid: &str) -> SessionState {
 }
 
 fn host_at(uid: &str) -> EngineHost {
-    EngineHost::with_session(
-        Session::from_state(ir(), state_at(uid)),
-        standard_registry(),
-    )
-    .unwrap()
+    host_with(ir(), uid)
+}
+
+fn host_with(ir: Ir, uid: &str) -> EngineHost {
+    EngineHost::with_session(Session::from_state(ir, state_at(uid)), standard_registry()).unwrap()
 }
 
 fn attr<'a>(n: &'a Node, name: &str) -> Option<&'a str> {
@@ -174,6 +174,52 @@ fn 履歴を開くと_top_place_が_dirty_になり復元した位置が出る()
     );
     assert!(h.dirty_fields().contains(&TOP_PLACE_FIELD.name));
     assert_place(&h, "main/st-1-4");
+}
+
+/// 題を持つ章は題を、空白だけの題・題の無い章は ID を出す。題は文字のノードだけに入る（SAFE-11）。
+#[test]
+fn d151_章の題があれば_id_の代わりに出し履歴を開き直しても同じ() {
+    use fandhe_workshop_core::history_envelope::build_envelope;
+    use fandhe_workshop_core::history_export::export_bytes;
+
+    let mut ir = ir();
+    ir.chapter_titles
+        .insert("ch-1".into(), "<b>操作</b>練習".into());
+    ir.chapter_titles.insert("ch-2".into(), " ".into());
+    let pos_text = |h: &EngineHost| {
+        let v = h.view();
+        assert_frame_ok(&v);
+        let pos = only(&v, TopSection::Position.testid()).expect("位置が出る");
+        assert!(kids(pos).iter().all(|c| matches!(c, Node::Text(_))));
+        text_of(pos)
+    };
+    assert_eq!(
+        pos_text(&host_with(ir.clone(), "main/st-1-4")),
+        "<b>操作</b>練習\u{3000}Step 4 / 6"
+    );
+    assert_eq!(
+        pos_text(&host_with(ir.clone(), "main/st-2-1")),
+        "ch-2\u{3000}Step 1 / 8"
+    );
+    assert_eq!(
+        pos_text(&host_with(ir.clone(), "main/st-3-1")),
+        "ch-3\u{3000}Step 1 / 2"
+    );
+
+    // 書き出した履歴を開き直しても、題のまま出る（`履歴を開くと_top_place_が_dirty_…` と同じ手）。
+    let env = build_envelope(&ir, &ir.starts[0].id, vec![], state_at("main/st-1-4")).unwrap();
+    let mut h = host_with(ir.clone(), "main/st-1-4");
+    let _ = h.dirty_fields();
+    let outcome = h.open_history(&export_bytes(&env).unwrap());
+    assert!(
+        !matches!(
+            outcome,
+            fandhe_workshop_web::host::ImportOutcome::Refused(_)
+        ),
+        "前提: 履歴が開く {outcome:?}"
+    );
+    assert!(h.dirty_fields().contains(&TOP_PLACE_FIELD.name));
+    assert_eq!(pos_text(&h), "<b>操作</b>練習\u{3000}Step 4 / 6");
 }
 
 #[test]

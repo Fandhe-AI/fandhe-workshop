@@ -330,6 +330,11 @@ pub struct Ir {
     /// 練習データの内容の木（版 2）。キーは `fixtures` の ID。空なら書き出さない。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fixture_docs: BTreeMap<String, Doc>,
+    /// 章の ID（`Node::unit`）ごとの章の題（SHELL-8・D-151）。変換器が `chapter.*` の `title` から作る。
+    /// 空なら書き出さない。`ir_format` は上げない加算の欄で、無い・空の章は ID のまま出す。
+    /// IR 専用の欄で、人が書く層（`PackInfo`）に置かない（作成者が章の定義と食い違う題を書けないように）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub chapter_titles: BTreeMap<String, String>,
 }
 
 impl Ir {

@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use fandhe_workshop_contract::ir::{to_canonical_json, Ir};
 use fandhe_workshop_pack::validate::ANSWER_LABEL_REQUIRED;
 use fandhe_workshop_pack::{DiagCode, Diagnostic};
 
@@ -18,6 +19,18 @@ pub fn testdata(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata")
         .join(rel)
+}
+
+/// compile の出力から章の題（`chapter_titles`。D-151）だけを除いたバイト列。D-151 の前に作った凍結物と比べるために使う。
+/// 題が載っていないなら失敗にする（除く欄が空のまま一致しても、D-151 の欄が増えたことを確かめられないため）。
+pub fn without_chapter_titles(bytes: &[u8]) -> Vec<u8> {
+    let mut ir: Ir = serde_json::from_slice(bytes).expect("IR parses");
+    assert!(
+        !ir.chapter_titles.is_empty(),
+        "compile must write chapter titles"
+    );
+    ir.chapter_titles.clear();
+    to_canonical_json(&ir).expect("serialize")
 }
 
 pub fn ch1() -> PathBuf {

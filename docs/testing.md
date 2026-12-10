@@ -7541,7 +7541,7 @@ TASK-330 が書き出しと読み込みの仕組みを、TASK-309 が枠の識�
   - ブラウザ（`tools/browser/shell-position.test.mjs`）: 20 Step の通しで教材名・位置・属性を IR から独自に数えた期待値と照合し、CH-1 の M が 1〜6、K が 6、章ごとに章の ID と K が変わる（CSP あり・なし）。再読み込みの後と、書き出し→別の文脈での読み込みの後に `ch-1　Step 4 / 6`。幅 360px・959px で見えて横スクロールなし。配信する設定（IR なし）では位置が出ず枠が崩れない。対照として位置を `display: none` にすると判定が不合格になる。
 - 変異注入（2026-10-22）: SHELL8-2（M が 0 始まり）・SHELL8-3（caller をたどらない）・SHELL8-4（dirty を積まない）を追加。この 3 件と SHELL6-2 が DETECTED。他の変異は未実行。
 - 限界:
-  - 章の ID は IR の `unit`（教材の ID の綴り）をそのまま出す。spec の例の `CH-1` と大小が違う（`docs/known-gaps.md`）。
+  - 章の ID は IR の `unit`（教材の ID の綴り）をそのまま出す。spec の例の `CH-1` と大小が違う（`docs/known-gaps.md`）。D-151 で、IR に章の題があれば題を出すよう変えた（5.603）。
   - 分岐のある章では、分岐の Step も K に数えるので M が 2 以上飛ぶことがある。`ir.nodes` は章の定義順に並ぶ（`crates/pack/src/expand.rs` の push の順）。
   - 確かめたのは試験用の教材 `ch0_3`（20 Step）と、モジュールを含む試験データの導出だけで、本物の CH-1 は教材 repo の担当（TASK-642）。
   - 配信する設定のブラウザ試験は、IR を同梱しない組み立てなので教材ありの表示を確かめない。
@@ -12750,6 +12750,10 @@ CI は既存ジョブ `rust-test` に step `make check-second-pack (TASK-102)` �
 `fandhe-pack compile docs/second-pack-repro/pack -o docs/second-pack-repro/pack/tests/ir.json` で基準を書き直し、`baseline.txt` の該当値を更新し、ずれを日付つきの所見としてこの節に追記する。
 作者の出力そのものの記録は 5.451 の値（41,733 bytes）で、本節の時点（2026-11-04）の `tests/ir.json` は 41,733 bytes・SHA-256 `bbeb3e132a66459f21503c62643f90be1c8c5577573bd4067d83af832c392b2d` で、書き直しは行っていない。
 
+所見（2026-12-10。#2554）: IR に章の題の欄 `chapter_titles` が増え（5.603）、`ir-match` が崩れた。手順どおり `tests/ir.json` を
+compile し直した（41,803 bytes・SHA-256 `a60b72479b3c7e70ea040833025d2405323d52ef4b07fa72b7acbb80d96a6d21`）。差は末尾の
+`"chapter_titles": {"c-review": "レビューの頼み方"}` だけ。`baseline.txt` に IR 由来の値は無く、更新は無い。
+
 CI 上の実測: 未記入。PR の run で `.claude/rules/github-actions.md` の表とあわせて埋める。マージ後の `main` の run での再確認も残る。
 
 限界: `check-engine-zero-diff`・`clean-room` は CI 未組み込みのまま。
@@ -16579,3 +16583,31 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 限界: 指した行の受付は代役の部品の画面で見る。製品の画面の受付は、同じ glue を通る PC1・5.283 に頼る。
   指せない行（表示だけの行）の中身は対象の外で、今のまま押下を受ける
 - 試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+### 5.603 上部の位置の表示に章の ID でなく章の題を出す（#2554。SHELL-8。spec の D-151）
+
+記録日: 2026-12-10。
+
+- 目的: 上部の位置の表示「章　Step M / K」の章に、教材に書いた章の題を出すことを確かめる。題の無い章・空白だけの題・
+  題を持たない旧い IR では、これまでどおり章の ID を出すことも確かめる
+- 決定: IR に `chapter_titles`（章の ID → 題）を足し、`ir_format` は上げない（D-151。D-51 の例外）。上げると保存済みの
+  履歴がすべて表示だけになる（D-52）。旧いエンジンは `deny_unknown_fields` で新しい IR を理由つきで断る。
+  題の無い旧い IR を開いたときの限界は `docs/known-gaps.md` の SHELL-8 に記録した
+- 試験（native）: `crates/web/tests/top_position_host.rs` の `d151_章の題があれば_id_の代わりに出し履歴を開き直しても同じ`
+  （題が出る・空白だけの題と題の無い章は ID・`<b>` が要素にならず文字として出る・書き出した履歴を開き直しても同じ）。`host.rs` の題への置き換えを外した
+  base 相当の写しでは、左が `ch-1　Step 4 / 6` で失敗することを確かめた。`top_position.rs` の単体試験
+  `d151_chapter_name_prefers_title_and_blank_falls_back`（題・空白だけ・題なし）
+- compile が題を書くこと: 凍結した基準の IR（`crates/pack/tests/data/golden/` ほか）は書き換えず、バイト一致の試験は
+  compile の出力から `chapter_titles` を外して比べる。外す関数 `common::without_chapter_titles` は題が 1 件以上あることを
+  確かめる。core の試験データの写し 2 件は compile の出力で作り直した
+- 教材の基準の IR: 第 2 教材 `review-request` と作者の写し（5.464）の `tests/ir.json` は compile の出力そのものを基準にする
+  （`ir-match`）ため、compile し直した。差は末尾の `chapter_titles` だけ。第 2 教材の `baseline.txt` の `ir.bytes` を
+  39844 から 39916 に直した
+- ブラウザの試験: 位置の表示を章の ID と比べていた `preview-command`・`round-handoff`・`author-preview` は、IR の題から出す
+  名前と比べる（`author-preview.mjs` の `chapterNameOf`）。`shell-position` の IR は題を持たないため、章の ID のまま出る
+- 実行の結果（2026-12-10。macOS・aarch64-apple-darwin）: `make test`・`make lint`・`make check-deps`・`make check` が通過。
+  ブラウザは `FANDHE_BROWSER_CHANNEL=chrome` で `shell-position`・`author-preview`・`preview-command`・`round-handoff`・
+  `keyboard-playthrough`・`delete-outcome`・`structure-xss`・`checkpoint-list` が通過（56 件）。`make test-browser` 全体は未実施（CI で見る）
+- 範囲外: チェックポイントの一覧の項目は章の ID のままにした（題への置き換えは上部の位置の表示だけ）。
+  旧いエンジンが新しい IR を断ることを再現する試験は無い
+- 限界: 試験と実装の作成者が同じ AI で、人の確認は得ていない

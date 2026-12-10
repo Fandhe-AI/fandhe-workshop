@@ -177,5 +177,8 @@
       "node": "main/st-save",
       "effects": []
     }
-  ]
+  ],
+  "chapter_titles": {
+    "c1": "保存と書き出しの章"
+  }
 }

@@ -3285,7 +3285,7 @@ impl EngineHost {
         }
     }
 
-    /// 上部に出す教材名・教材の ID・位置（章の ID と M / K）。表示だけのモードでも、復元した Step の位置を出す。
+    /// 上部に出す教材名・教材の ID・位置（章の題（無ければ ID）と M / K。D-151）。表示だけのモードでも、復元した Step の位置を出す。
     /// 位置は導けないとき `None`（出さない）。session が無いときは全体が `None`。
     fn top_place(&self) -> Option<TopPlace> {
         let s = self.model.session()?;
@@ -3293,7 +3293,8 @@ impl EngineHost {
         let pos = self
             .model
             .screen_step()
-            .and_then(|uid| crate::top_position::top_position(ir, &uid.0));
+            .and_then(|uid| crate::top_position::top_position(ir, &uid.0))
+            .map(|(c, p)| (crate::top_position::chapter_name(ir, &c).to_owned(), p));
         Some((
             ir.pack.title.clone(),
             ir.pack.id.clone(),

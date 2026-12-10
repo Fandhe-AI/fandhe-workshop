@@ -512,5 +512,8 @@
       "node": "main/st-approval",
       "effects": []
     }
-  ]
+  ],
+  "chapter_titles": {
+    "ch-judge": "判定の分類を確かめる"
+  }
 }

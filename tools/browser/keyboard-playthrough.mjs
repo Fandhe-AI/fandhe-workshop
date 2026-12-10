@@ -27,7 +27,7 @@ export function snapshotInPage() {
   const rows = [...document.querySelectorAll('[data-testid="part-log-list"] li')];
   const next = [...document.querySelectorAll('[data-testid="shell-next-chapter"]')];
   const posEl = document.querySelector('[data-testid="shell-position"]');
-  // 位置の文字は「<章の ID>（全角空白）Step M / K」。章の ID は文字から取る（属性には出ていない）。
+  // 位置の文字は「<章の題>（全角空白）Step M / K」（題が無ければ章の ID。D-151）。文字から取る（属性には出ていない）。
   const posText = /^(.*)\u3000Step \d+ \/ \d+$/s.exec(posEl?.textContent ?? '');
   return {
     kinds: rows.map((r) => r.getAttribute('data-kind') ?? ''),
@@ -69,7 +69,9 @@ export function buildIndex(ir) {
     }
     if (cur === undefined || cur.scope !== 'main') continue; // 導けない節点は位置なし（fail-closed）
     const uids = mainOf.get(cur.unit);
-    posOf.set(n.uid, { chapter: cur.unit, m: String(uids.indexOf(cur.uid) + 1), k: String(uids.length) });
+    const title = ir.chapter_titles?.[cur.unit];
+    const chapter = typeof title === 'string' && title.trim() !== '' ? title : cur.unit;
+    posOf.set(n.uid, { chapter, m: String(uids.indexOf(cur.uid) + 1), k: String(uids.length) });
   }
   // 題が同じで、位置が同じか、どちらかが位置なしの節点の数（位置なしは区別できないので衝突として数える）。モジュールの節点は呼び出し元の位置に読み替わるため、同じモジュール内の同題の Step は 2 以上になり、画面では区別できない。
   const posKey = (uid) => { const p = posOf.get(uid); return p === undefined ? '' : `${p.chapter}|${p.m}|${p.k}`; };

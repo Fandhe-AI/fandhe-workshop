@@ -66,6 +66,7 @@ fn minimal_ir() -> Ir {
         nodes: vec![],
         starts: vec![],
         fixture_docs: BTreeMap::new(),
+        chapter_titles: BTreeMap::new(),
     }
 }
 

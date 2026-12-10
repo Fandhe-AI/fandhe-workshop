@@ -23,4 +23,4 @@ r21.empty=0
 learning_goals=2
 format_b.bodies=8
 ir.steps=8
-ir.bytes=39844
+ir.bytes=39916

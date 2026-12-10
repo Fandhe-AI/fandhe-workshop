@@ -54,8 +54,9 @@ fn absent_or_empty_round_fields_keep_the_same_bytes_and_hash() {
     let empty = pack("1.9", ", round_starts: [], lo_titles: {}");
     assert!(validate_dir(&empty.0).is_empty());
     assert_eq!(ir_json(&empty), absent);
-    // 欄を足す前（092a4a43）に同じ教材から得た値。
-    let ir: Ir = serde_json::from_str(&absent).unwrap();
+    // 欄を足す前（092a4a43）に同じ教材から得た値。章の題（D-151）はその後に足した欄のため除く。
+    let mut ir: Ir = serde_json::from_str(&absent).unwrap();
+    ir.chapter_titles.clear();
     assert_eq!(
         content_hash(&ir).unwrap().as_str(),
         "fbcc98d53fa91730782b056a7f5ead71b3e58655aa6dd0a6d3ec054aaf9c1496"

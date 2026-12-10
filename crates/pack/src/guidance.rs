@@ -570,6 +570,7 @@ pub(crate) fn check_hint_hidden(pack: &LoadedPack) -> Vec<Diagnostic> {
         nodes: Vec::new(),
         starts: Vec::new(),
         fixture_docs: BTreeMap::new(),
+        chapter_titles: BTreeMap::new(),
     };
     let mut out = Vec::new();
     for scope in &pack.scopes {

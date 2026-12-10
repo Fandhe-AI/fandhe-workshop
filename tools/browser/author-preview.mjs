@@ -95,13 +95,19 @@ export async function inspectFirstStep(page, doText, title) {
 export const startLinksOf = (ir) => ir.starts.map((s) => ({ id: s.id, node: s.node }));
 
 /**
- * 節点の位置の表示の期待値「<章の ID>　Step M / K」を IR から求める（区切りは全角スペース。shell-position と同じ形）。
- * K は同じ章（unit）の節点の数、M は章の中での順番（1 始まり）。章ごとの数は決め打ちしない。
+ * 節点の位置の表示の期待値「<章の題>　Step M / K」を IR から求める（区切りは全角スペース。shell-position と同じ形）。
+ * 章の題は `chapter_titles`（D-151）。無い・空白だけなら章の ID。K は同じ章（unit）の節点の数、M は章の中での順番（1 始まり）。
  */
 export function positionOf(ir, uid) {
   const node = ir.nodes.find((n) => n.uid === uid);
   const inUnit = ir.nodes.filter((n) => n.unit === node.unit);
-  return `${node.unit}　Step ${inUnit.findIndex((n) => n.uid === uid) + 1} / ${inUnit.length}`;
+  return `${chapterNameOf(ir, node.unit)}　Step ${inUnit.findIndex((n) => n.uid === uid) + 1} / ${inUnit.length}`;
+}
+
+/** 上部に出る章の名前（D-151）。`chapter_titles` の題が空白だけでなければ題、そうでなければ章の ID。 */
+export function chapterNameOf(ir, unit) {
+  const title = ir.chapter_titles?.[unit];
+  return typeof title === 'string' && title.trim() !== '' ? title : unit;
 }
 
 // 構造の要約。compile した IR と、手書きの ch0_3/ir.json の変種を同じ形に要約して突き合わせる。

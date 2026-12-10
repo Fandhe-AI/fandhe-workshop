@@ -4,7 +4,7 @@
 // 決めた形「<章の ID>　Step M / K」で出ること、章の中で M が 1 ずつ増え、章が変わると章の ID と K が変わることを確かめる。
 // 期待値は、試験の中で教材の IR（crates/web/tests/data/ch0_3/ir.json）を読んで独自に数える（画面の data-position-* を
 // 読み返して合格にしない）。再読み込みの後と、書き出し→別の文脈での読み込みの後にも、復元した Step の位置が出る。
-// 解釈: 章の ID は教材の ID の綴り（ch-1）のまま出す（spec の例の CH-1 と大小が違う。docs/known-gaps.md）。
+// 解釈: この IR は章の題（chapter_titles。D-151）を持たないので、章の ID の綴り（ch-1）のまま出る（docs/known-gaps.md）。
 // 対照: 位置を display: none にすると判定が不合格になる。試験の出力に、入力した値は出さない。
 // 入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_WEB_DIR（配信する設定）。
 import { test, before, after } from 'node:test';

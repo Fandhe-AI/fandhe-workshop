@@ -1,7 +1,7 @@
-//! 上部の「章の ID と Step の位置（M / K）」の導出（TASK-524。SHELL-8・D-72）。
+//! 上部の「章の題（無ければ章の ID）と Step の位置（M / K）」の導出（TASK-524。SHELL-8・D-72・D-151）。
 //!
-//! 呼び出し元は `host::EngineHost` の `top_place` だけである。IR と現在の節点の uid から、章の ID・M・K を求める
-//! 純粋関数を持つ。DOM の値は読まない（状態と IR から導く。fail-closed）。
+//! IR と現在の節点の uid から章の ID・M・K を求める純粋関数と、章の ID から画面に出す名前を求める純粋関数を持つ。
+//! DOM の値は読まない（状態と IR から導く。fail-closed）。
 //!
 //! 「全 K 件中の M 番目」は、章（`scope == "main"` で `unit` が同じ節点）を IR の節点の並び（章の定義順）で数えた値である。
 //! モジュールの展開した Step は、呼び出した `use` の Step（`Instance::caller`）をたどって章の Step に読み替える。
@@ -16,7 +16,7 @@ const MAIN_SCOPE: &str = "main";
 
 /// 現在の節点の（章の ID, 位置）。導けないとき（節点が無い・caller をたどれない・循環）は `None`（出さない）。
 ///
-/// 章の ID は IR の `unit` をそのまま返す（綴りを書き換えない。`docs/known-gaps.md`）。
+/// 章の ID は IR の `unit` をそのまま返す（綴りを書き換えない。比較に使う呼び出し元がある）。画面に出す名前は [`chapter_name`]。
 pub fn top_position(ir: &Ir, current_uid: &str) -> Option<(String, StepPosition)> {
     let mut node = ir.nodes.iter().find(|n| n.uid == current_uid)?;
     // caller をたどる回数の上限。循環する IR でも止まる。
@@ -50,6 +50,14 @@ pub fn top_position(ir: &Ir, current_uid: &str) -> Option<(String, StepPosition)
     StepPosition::new(m, k).map(|p| (chapter.to_owned(), p))
 }
 
+/// 上部に出す章の名前（D-151）。`Ir::chapter_titles` の題が空白だけでなければ題、そうでなければ章の ID（旧い IR も同じ）。
+pub fn chapter_name<'a>(ir: &'a Ir, chapter: &'a str) -> &'a str {
+    ir.chapter_titles
+        .get(chapter)
+        .filter(|t| !t.trim().is_empty())
+        .map_or(chapter, String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,6 +86,16 @@ mod tests {
         assert_eq!(seen["ch-0"].len(), 4);
         assert_eq!(seen["ch-2"].len(), 8);
         assert_eq!(seen["ch-3"].len(), 2);
+    }
+
+    #[test]
+    fn d151_chapter_name_prefers_title_and_blank_falls_back() {
+        let mut ir = ir_from("tests/data/ch0_3/ir.json");
+        ir.chapter_titles.insert("ch-1".into(), "操作練習".into());
+        ir.chapter_titles.insert("ch-2".into(), " \u{3000}".into());
+        assert_eq!(chapter_name(&ir, "ch-1"), "操作練習");
+        assert_eq!(chapter_name(&ir, "ch-2"), "ch-2");
+        assert_eq!(chapter_name(&ir, "ch-0"), "ch-0");
     }
 
     #[test]
