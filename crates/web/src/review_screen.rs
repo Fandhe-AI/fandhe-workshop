@@ -75,6 +75,16 @@ pub const OLD_VERSION_TESTID: &str = "review-old-version";
 /// 旧版で続きを開くリンクの文言。
 pub const OLD_VERSION_LABEL: &str = "記録を作った版の教材で続きを開く";
 
+/// 旧版の有無の案内の `data-testid`。リンクがあってもなくても 1 つ出す（#1115）。
+pub const OLD_VERSION_NOTE_TESTID: &str = "review-version-note";
+
+/// リンクに添える案内。旧版が残っているかはエンジンが確かめない（SAFE-33）ので、無いときの結果を先に伝える。
+pub const OLD_VERSION_MISSING_NOTE: &str =
+    "その版が残っていないときは開けず、この記録は見るだけになります。";
+
+/// リンクを出さないときの案内。旧版が残るのは教材の主版を上げたときだけ（D-52）で、それ以外の理由・根の配信では続けられない。
+pub const NO_OLD_VERSION_NOTE: &str = "この記録の続きを開ける版はありません。";
+
 /// 今の教材でたどり直せない記録の復習画面で、Step の並びの前に出す断り（#2406）。
 pub const RECORDED_NOTE: &str =
     "今の教材と中身が違うため、題と確認結果は出さず、記録にある入力と左の変化だけを出します。";
@@ -543,6 +553,7 @@ pub fn old_version_href(
 /// 見るだけで開いた記録の復習画面（#1111）。知らせはスクロールの外に置き、閉じる操作を持たない。
 /// `past` は、描き方と、記録を今の教材でたどり直した状態（たどり直せなければ記録の写し）と中身。記録を読めなければ `None`。
 /// `old` は旧版の URL（[`old_version_href`]）で、あれば知らせの後ろに続きを開くリンクを置く（REVIEW-8）。
+/// リンクの有無にかかわらず、旧版が無いときの案内を 1 つ添える（#1115）。
 pub fn view_only_review_screen(
     ir: &Ir,
     past: Option<(Past, &SessionState, &[ReviewStep])>,
@@ -557,6 +568,17 @@ pub fn view_only_review_screen(
             vec![text(OLD_VERSION_LABEL)],
         ));
     }
+    let note = if old.is_some() {
+        OLD_VERSION_MISSING_NOTE
+    } else {
+        NO_OLD_VERSION_NOTE
+    };
+    words.push(text(" "));
+    words.push(el(
+        "span",
+        vec![("data-testid", OLD_VERSION_NOTE_TESTID)],
+        vec![text(note)],
+    ));
     let notice = el("p", vec![("data-mode", "view_only")], words);
     let body = match past {
         Some((_, _, [])) => message("振り返る Step がありません。"),
