@@ -106,7 +106,18 @@ fn shown_paths(host: &EngineHost, kind: ViewKind) -> Vec<String> {
     let needle = format!("data-view=\"{}\"", kind.as_str());
     let at = html.find(&needle).unwrap();
     let end = at + html[at..].find('>').unwrap();
-    let body = &html[end + 1..end + html[end..].find("</ul>").unwrap()];
+    // カードの中のタグ一覧も `<ul>` なので、入れ子の深さを数えて親の list の閉じタグまでを切る。
+    let rest = &html[end + 1..];
+    let (mut depth, mut i) = (1usize, 0usize);
+    while depth > 0 {
+        let open = rest[i..].find("<ul").map(|p| i + p);
+        let close = i + rest[i..].find("</ul>").unwrap();
+        match open {
+            Some(o) if o < close => (depth, i) = (depth + 1, o + 3),
+            _ => (depth, i) = (depth - 1, close + 5),
+        }
+    }
+    let body = &rest[..i];
     body.split("data-path=\"")
         .skip(1)
         .map(|s| s.split('"').next().unwrap().to_owned())
@@ -155,9 +166,8 @@ fn root_を省いた教材と読めない_root_は今の表示のままである
         "v-c": {"kind": "card_list"},
         "v-z": {"kind": "file_tree"},
     });
-    // 行の出方は種類ごとに違う（カードは題の無い行を出さない）ため、全行が出ることは file_tree と diff で見る。
     let mut base = host_with(plain.clone());
-    for kind in [ViewKind::FileTree, ViewKind::Diff] {
+    for kind in [ViewKind::FileTree, ViewKind::Diff, ViewKind::CardList] {
         base.update(HostAction::SelectView(kind));
         assert_eq!(shown_paths(&base, kind), both(), "{kind:?}");
     }
