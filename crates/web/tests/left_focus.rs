@@ -69,7 +69,7 @@ fn focused(h: &EngineHost) -> Vec<String> {
     out
 }
 
-/// 不変条件: 「後」を見せている間、属性がある ⇔ `live-left` が非空。「前」では 0 件。
+/// 不変条件: 「後」を見せている間、属性がある ⇔ `live-left` が非空（打ち消し・`root` の外が無いこの教材の場面）。「前」では 0 件。
 fn check_invariant(h: &EngineHost) {
     let shown = !focused(h).is_empty();
     if h.model().left_phase() == Some(Phase::Before) {

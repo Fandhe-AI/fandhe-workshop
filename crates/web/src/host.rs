@@ -177,8 +177,9 @@ pub struct HostModel {
     /// 左の中身が変わる操作と Step の移動で `step_engine` が「後」へ戻す。読み方は [`HostModel::left_phase`] が決める。
     show_before: bool,
     /// 左で今回の操作で変わった行の経路（#2556）。`ArtifactPart` が「後」のこの行に [`left_phase::LEFT_FOCUS_ATTR`] を付ける。
-    /// 表示の状態で、`ops`・履歴・保存先には書かない。`live_left` を書き換えるときだけ同時に書き換え、
-    /// 「属性が DOM にある ⇔ `live-left` が非空」を保つ（app.js はこの属性の行へ寄せる。状態を持たない）。
+    /// 表示の状態で、`ops`・履歴・保存先には書かない。`live_left` の文を求める更新ごとにその区間から決め直し
+    /// （空の文なら空）、文を求めない更新では印の消えた経路を外す。常に [`HostModel::left_marks`] の部分集合で、
+    /// 空でなければ `live-left` も非空（app.js はこの属性の行へ寄せる。状態を持たない）。
     left_focus: BTreeSet<String>,
     /// 直近の保存の失敗の種類（SAVE-10・SAVE-11）。`shell-notice` の `save-failed` 項目の元で、履歴（`ops`）には記録しない表示の状態。
     /// 保存に成功すると `None` に戻る。同期の保存の結果（`EngineHost::save_after_change`）と、非同期の保存の失敗の probe
@@ -261,7 +262,7 @@ impl HostModel {
         )
     }
 
-    /// 左で今回の操作で変わった行の経路（[`Self::left_marks`] の部分集合。`live-left` が空なら空）。
+    /// 左で今回の更新で変わった行の経路（[`Self::left_marks`] の部分集合。`live-left` が空なら空）。
     pub fn left_focus(&self) -> &BTreeSet<String> {
         &self.left_focus
     }
@@ -732,6 +733,24 @@ fn past_review(
 }
 
 /// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
+/// 左の寄せ先 `slot` を `focus` に置き換え、変わったときだけビュー `kind` の一覧を dirty に積む（#2556）。
+fn replace_left_focus(
+    slot: &mut BTreeSet<String>,
+    kind: ViewKind,
+    dirty: &mut Vec<&'static str>,
+    focus: BTreeSet<String>,
+) {
+    if focus == *slot {
+        return;
+    }
+    *slot = focus;
+    for name in dirty_list_fields(Some(kind), Some(kind), true) {
+        if !dirty.contains(&name) {
+            dirty.push(name);
+        }
+    }
+}
+
 fn world_diff(a: &World, b: &World) -> usize {
     a.keys()
         .chain(b.keys().filter(|k| !a.contains_key(*k)))
@@ -3087,31 +3106,40 @@ impl EngineHost {
             .then(|| summary(&log[left_from..]).or_else(|| discarded.then(empty)))
             .flatten()
         {
+            // 寄せ先は文の比較と別に毎回この区間から決め直す（空の文なら空）。同じ Step・同じ件数で文を書かない更新でも、
+            // 前の操作の経路が残って印の外へずれないようにする。
+            let focus = if left.text.is_empty() {
+                BTreeSet::new()
+            } else {
+                crate::live_region::left_focus(&log[left_from..], self.model.left_marks())
+            };
             let key = (left.step, left.text);
             if key != self.live_left_key || (interval_end && !key.1.is_empty()) {
-                // 寄せ先の行は文と同じ更新で決め直す（空の文なら空）。区間の中で打ち消された経路は印で外れる。
-                let focus = if key.1.is_empty() {
+                if key.1.is_empty() {
                     self.live_left = String::new();
-                    BTreeSet::new()
                 } else {
                     self.live_left_seq = self.live_left_seq.saturating_add(1);
                     self.live_left = crate::live_region::left_numbered(self.live_left_seq, &key.1);
-                    crate::live_region::left_focus(&log[left_from..], self.model.left_marks())
-                };
+                }
                 self.live_left_key = key;
                 if !self.dirty.contains(&LIVE_LEFT_FIELD.name) {
                     self.dirty.push(LIVE_LEFT_FIELD.name);
                 }
-                if focus != self.model.left_focus {
-                    self.model.left_focus = focus;
-                    let kind = self.model.selected_view();
-                    for name in dirty_list_fields(Some(kind), Some(kind), true) {
-                        if !self.dirty.contains(&name) {
-                            self.dirty.push(name);
-                        }
-                    }
-                }
             }
+            let kind = self.model.selected_view();
+            replace_left_focus(&mut self.model.left_focus, kind, &mut self.dirty, focus);
+        } else if !hold {
+            // 文を作らない更新でも、印が消えた経路は寄せ先から外す（寄せ先は常に印の部分集合）。
+            let marks = self.model.left_marks();
+            let kept = self
+                .model
+                .left_focus
+                .iter()
+                .filter(|p| marks.iter().any(|m| &m.path == *p))
+                .cloned()
+                .collect();
+            let kind = self.model.selected_view();
+            replace_left_focus(&mut self.model.left_focus, kind, &mut self.dirty, kept);
         }
         // 達成して離れたら完了の表示で止まる。復帰など区切りの操作では閉じ、チェックポイントの保存では残す。
         let ev = &log[from_event..];

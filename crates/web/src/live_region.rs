@@ -10,7 +10,7 @@
 //! 変わったとき「「<題>」: 左の画面が N 件変わりました」を知らせる。件数の文で、変化の中身は含めない。
 //! 変化の有無は契約 `a11y::live_left_should_update` に任せる。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use fandhe_frontend_core::{bind_text, Node};
 use fandhe_workshop_contract::ir::Ir;
@@ -18,6 +18,7 @@ use fandhe_workshop_contract::judgment::NextAction;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::{Cause, Event};
 use fandhe_workshop_core::projection::{Mark, ReviewItem};
+use fandhe_workshop_core::world::Element;
 
 use crate::a11y::{
     counts_for_live_response, live_left_should_update, LiveRegion, LIVE_REGION_ATTRS,
@@ -169,20 +170,31 @@ pub fn left_summary_counted(events: &[Event], count: usize, ir: &Ir) -> Option<L
     summarize(events, ir, |_| count)
 }
 
-/// 区間 `events` で入力が変えた経路のうち、今 `marks` に印がある経路（左の寄せ先。#2556）。
+/// 区間 `events` で入力が変えた経路のうち、区間の前後で値が違い、今 `marks` に印がある経路（左の寄せ先。#2556）。
 ///
-/// 区間の中で打ち消された変更・操作の前の Step の印は外れる。[`left_summary`] の件数と同じ区間を渡す。
+/// 印は基準点からの差なので、区間の中で打ち消された経路にも残りうる。区間の最初の変更前と最後の変更後で絞り、
+/// 通知の件数（控えを外す更新では区間の前後の世界状態の差）と同じ変化だけを寄せ先にする。
 pub fn left_focus(events: &[Event], marks: &[Mark]) -> BTreeSet<String> {
-    events
-        .iter()
-        .filter_map(|e| match e {
-            Event::Changed {
-                path,
-                cause: Cause::Input,
-                ..
-            } if marks.iter().any(|m| &m.path == path) => Some(path.clone()),
-            _ => None,
+    let mut span: BTreeMap<&str, (&Option<Element>, &Option<Element>, bool)> = BTreeMap::new();
+    for e in events {
+        if let Event::Changed {
+            path,
+            before,
+            after,
+            cause,
+            ..
+        } = e
+        {
+            let s = span.entry(path.as_str()).or_insert((before, after, false));
+            s.1 = after;
+            s.2 |= *cause == Cause::Input;
+        }
+    }
+    span.into_iter()
+        .filter(|(path, (first, last, input))| {
+            *input && first != last && marks.iter().any(|m| m.path == *path)
         })
+        .map(|(path, _)| path.to_owned())
         .collect()
 }
 
@@ -274,6 +286,43 @@ mod tests {
 
     fn next(s: &str) -> NextAction {
         NextAction::new(s).unwrap()
+    }
+
+    /// 区間の中で打ち消された経路は、基準点からの印が残っていても寄せ先に入れない（#2556）。
+    #[test]
+    fn left_focus_drops_paths_reverted_within_the_interval() {
+        use fandhe_workshop_core::addr::{Generation, Stamp};
+        use fandhe_workshop_core::projection::MarkKind;
+        let el = |v: &str| {
+            Some(Element {
+                fixture: None,
+                attrs: [("state".to_owned(), v.to_owned())].into(),
+            })
+        };
+        let changed = |path: &str, before, after| Event::Changed {
+            at: Stamp {
+                generation: Generation::INITIAL,
+                step: StepUid("main/s".to_owned()),
+            },
+            path: path.to_owned(),
+            before,
+            after,
+            cause: Cause::Input,
+        };
+        let events = [
+            changed("a", el("x"), el("y")),
+            changed("b", el("x"), el("y")),
+            changed("a", el("y"), el("x")),
+        ];
+        let marks = ["a", "b"].map(|p| Mark {
+            path: p.to_owned(),
+            kind: MarkKind::AttrChanged,
+        });
+        let got: Vec<String> = left_focus(&events, &marks).into_iter().collect();
+        assert_eq!(got, ["b"]);
+        // 印の無い経路は、区間で変わっても入れない。
+        let got: Vec<String> = left_focus(&events, &marks[..1]).into_iter().collect();
+        assert!(got.is_empty(), "{got:?}");
     }
 
     #[test]

@@ -28,12 +28,14 @@ const MARKS_QUERY = '?fixture=ch0-3-left-marks&start=s-1-5';
 const KEEP = 'cards/keep';
 // 既存の行 KEEP の 1 回の描画の形（変更レコードの種類|対象|属性名|追加した節|削除した節 の並び）。2026-11-30 に
 // `reduce` の印だけの場面を 5 回流して毎回この並びだった。同じタスクの中の余分な差し替え・再挿入はここからずれる。
+// 最後の寄せ先の印 `data-left-focus`（#2556）は、印と同じ描画で付く（処理中には付かないことは keepStates が見る）。
 const KEEP_ONE_DRAW = [
   'childList|SPAN||+#text|-',
   'childList|SPAN||+#text|-',
   'childList|P||+#text|-',
   'childList|LI||+#text|-',
   'attributes|LI[data-path]|data-mark|+|-',
+  'attributes|LI[data-path]|data-left-focus|+|-',
 ];
 let browser;
 

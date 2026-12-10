@@ -1008,3 +1008,58 @@ fn a11y10_without_reduce_the_left_summary_is_updated_each_time_the_count_grows()
     assert_eq!(reduced.len(), 1, "{reduced:?}");
     assert!(reduced[0].ends_with("左の画面が 3 件変わりました"));
 }
+
+/// st-1-5 の 1 段目で `cards/a` を置き、2 段目で `cards/a` を消して `cards/sample` を置く写し。
+/// 2 つの段で、同じ Step の変化の件数が同じ（1 件）まま、変わった経路だけが入れ替わる。
+fn ir_swap_paths() -> Ir {
+    let mut ir = ir();
+    let node = ir
+        .nodes
+        .iter_mut()
+        .find(|n| n.uid == "main/st-1-5")
+        .expect("st-1-5");
+    node.step.processing[0]["effects"] =
+        serde_json::json!([{ "put": { "path": "cards/a", "attrs": { "state": "x" } } }]);
+    node.step.processing[1]["effects"] = serde_json::json!([
+        { "remove": "cards/a" },
+        { "put": { "path": "cards/sample", "attrs": { "state": "building" } } }
+    ]);
+    ir
+}
+
+/// 同じ Step・同じ件数で `live-left` の文を書かない更新でも、寄せ先はその更新で変わった経路に決め直す（#2556）。
+/// 動きを抑えない設定で、段ごとの寄せ先が印の部分集合で、最後の段（`cards/sample` だけを変える）で `cards/a` が残らない。
+#[test]
+fn left_focus_follows_each_update_even_when_the_text_stays_the_same() {
+    let mut h = host_with(ir_swap_paths(), false);
+    h.update(make_card());
+    let mut seen = Vec::new();
+    while busy(&h) {
+        tick(&mut h);
+        let marks: Vec<&str> = h
+            .model()
+            .left_marks()
+            .iter()
+            .map(|m| m.path.as_str())
+            .collect();
+        let focus: Vec<&str> = h.model().left_focus().iter().map(String::as_str).collect();
+        assert!(
+            focus.iter().all(|p| marks.contains(p)),
+            "印の部分集合: {focus:?} {marks:?}"
+        );
+        seen.push((live_left(&h), focus.join(",")));
+    }
+    let n = seen.len();
+    assert!(n >= 2);
+    assert_eq!(
+        seen[n - 1].0,
+        seen[n - 2].0,
+        "最後の 2 段は同じ文（文を書き直さない）"
+    );
+    assert_eq!(seen[0].1, "cards/a");
+    assert_eq!(
+        seen[n - 1].1,
+        "cards/sample",
+        "最後の段で変わったのは cards/sample だけ"
+    );
+}
