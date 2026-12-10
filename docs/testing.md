@@ -16749,7 +16749,7 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 | CH-11・CH-14・CH-15 | — | 教材に無く未実施（教材 repo の #126 で作成中） |
 
 - 一続きの流し: CSP あり・なしとも合格。125 手一致。マウス 0・禁止のキー 0・監視 0・ページ内エラー 0・CSP 違反 0・
-  外部通信 0・`extHttp` を除く安全の計数 0（`extHttp` は 1）。Tab 1185・Enter 134・Space 11・Shift+Enter 1・Esc 1
+  外部通信 0・安全の計数 0（`extHttp` は 1 で、本文の許可リンク 1 件の分を差し引いて 0）。Tab 1185・Enter 134・Space 11・Shift+Enter 1・Esc 1
 - 通しで入らない Step の実体（7 件）: 1 周目と 2 周目の `impl-run` の `st-7-2s`・`st-7-2r`、2 周目の `st-7-3`・
   `st-7-3r`、`merge-gate` の `st-7-4`。どの通しにも含まれず、ブラウザでは確かめていない
 
@@ -16773,9 +16773,15 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
     （`st-4-1b` の承認の後、`card_list` に同じパスの行が見えていた）。直すと 52 手すべて一致した
   - CI の自己確認（`keyboard-playthrough.test.mjs`）の試験用教材には同じパスが 2 つのビューに出る場面が無く、
     この直しの負の対照は CI には無い
-- `keyboard-playthrough-run.mjs`: 安全の計数の合否から `extHttp`（画面にある別オリジンの URL 属性の数）を外し、件数だけを
-  出す。教材の本文の https のリンクも数えるため。通信の有無は「外部通信が 0」が見る
-- 既存の自己確認 `keyboard-only.test.mjs`・`keyboard-playthrough.test.mjs`（20 件）は直した後も合格
+- `keyboard-playthrough-run.mjs`: 安全の計数の `extHttp`（画面にある別オリジンの URL 属性の数）から、教材の本文の
+  区画（`step-body`・`artifact-doc-body`）にある許可リンク（`href`・`rel` だけを持ち、`href` が `http://`・`https://`
+  で始まる `a`）の数だけを差し引き、残りは 0 を求める。本文外の `a[href]`・`formaction`・スキーム相対のリンクは
+  前と同じく不合格にする。`keyboard-playthrough.test.mjs` の N4 が、試験用教材の配信物の `index.html` に要素を足した
+  一時の写しで固める（直す前の判定では「本文外の `a`」が合格して N4 が落ちる）
+  - 不合格: 本文外の `a[href]`・本文外の `button[formaction]`・本文の区画のスキーム相対の `a`・本文の区画の
+    `formaction` つきの `a`
+  - 合格（対照）: 本文の区画の `href`・`rel` だけの `https` の `a`（`extHttp` 1・差し引き 1）
+- 既存の自己確認 `keyboard-only.test.mjs`・`keyboard-playthrough.test.mjs`（N4 を足して 21 件）は直した後も合格
 
 #### 差し戻しの一覧
 
