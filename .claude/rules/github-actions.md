@@ -42,8 +42,11 @@ Fandhe-AI/actions#227 の「CI の待ち時間が開発速度を下げている�
     `runs-on`・`runner`・`runner-label`・`runner-json` など他の runner 宣言は従来どおり GitHub ホステッドだけ
   - 軽量の job（ユーザー承認済み 2026-12-10）: `ci.yml` と `main-red-notify.yml` の、§3 の条件を満たす job は `runs-on: gha-light-public` と
     単独のラベルで書いてよい（`self-hosted` や `[self-hosted, gha-light-public]` のような配列は割り当たらず、不可）。
-    cargo・ブラウザ・docker・apt を使うビルドや試験の本体、配信・release・タグの付け替えを行う job は対象外。`scripts/check-fork-ci.sh` の A6 は `ci.yml` に限って単独の `gha-light-public` を許す
-    （`deploy.yml`・`release.yml`・`clean-room.yml`・`mutations.yml` は従来どおり GitHub ホステッドの標準ラベルだけ）
+    cargo・ブラウザ・docker・apt を使うビルドや試験の本体、配信・release・タグの付け替えを行う job は対象外。fork PR のコードは動かない
+    （§3 の条件のとおり、PR の作成を `collaborators_only` にした repo に限る）。`scripts/check-fork-ci.sh` の A6 は本 repo の `ci.yml`（`--ci`）に限って
+    単独の `gha-light-public` を許す（外部向けの雛形の `ci.yml`〔`--template-ci`〕・`deploy.yml`・`release.yml`・`clean-room.yml`・`mutations.yml` は
+    従来どおり GitHub ホステッドの標準ラベルだけ）。検査は job が軽量かどうかを確かめない（人が §3 の条件に照らして見る）。
+    fork は組織のランナーを持たないため、本 repo の `ci.yml` を fork でそのまま流すと該当 job は待ち続ける（fork 側は `runs-on` を `ubuntu-latest` に戻す）
 - public リポジトリで self-hosted を新規に使わない（上の許可を除く。`self-hosted` ラベルなど他のセルフホストのラベルは不可）。
   fork PR 経由で任意コードが実行されるリスクがある。やむを得ない場合は fork PR の拒否を実装し、理由をワークフローのコメントに残す
 

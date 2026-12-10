@@ -22,8 +22,12 @@
 #        （checkout の submodules が false 以外・run に submodule の語・env の GIT_ キーを拒否する）
 #     A6 ci.yml と C2〜C6 のファイルの全ジョブの runs-on が GitHub の標準の runner のラベル 1 つ（ubuntu・macos・
 #        windows の latest か版。-arm・-intel は可）。self-hosted・larger runner・グループ・ラベルの列・式は拒否する。
-#        ただし ci.yml に限り、単独の `gha-light-public`（軽量の job 用の public 専用ランナー。2026-12-10 承認。
-#        条件は Fandhe-AI/actions の docs/runner-policy.md §3）も許す。配列・`self-hosted` との併記・式は拒否のまま
+#        ただし本 repo の ci.yml（--ci）に限り、単独の `gha-light-public`（軽量の job 用の public 専用ランナー。2026-12-10 承認。
+#        条件は Fandhe-AI/actions の docs/runner-policy.md §3）も許す。配列・`self-hosted` との併記・式は拒否のまま。
+#        外部向けの雛形の ci.yml（--template-ci）は許さない（docs/template-layout.md 第 4 節の契約）。
+#        限界: 本検査は「軽量の job だけが使う」ことは確かめない（job の中身は §3 の条件に照らして人が見る）。
+#        fork は組織のランナーを持たないため、本 repo の ci.yml を fork でそのまま流すと gha-light-public の job は待ち続ける
+#        （fork 側は runs-on を ubuntu-latest に戻す）。雛形の利用者にはこの制限は及ばない
 #   B ci.yml からの secret の参照が 0 件
 #     B1 scripts/check-workflow-secrets.sh を呼ぶ（検査を二重に書かない）
 #     B2 トークン・PAT・git-fetch-with-cli の語、許可外の CARGO_ の env キーを拒否する
@@ -84,6 +88,7 @@
 # 使い方: scripts/check-fork-ci.sh [オプション]
 #   引数なし: 本 repo の全ファイルを検査する。下のオプションを 1 つでも渡すと、渡したものだけを検査する
 #   --ci <file>                  ci.yml（A5・A6・B・C1・C3 と Y。B1 を含む）
+#   --template-ci <file>         外部向けの雛形の ci.yml（--ci と同じ検査。ただし A6 は gha-light-public を許さない）
 #   --deploy <file>              deploy.yml（C2・A6 と Y）
 #   --release <file>             release.yml（C4・A6 と Y）
 #   --clean-room <file>          clean-room.yml（C5・A6 と Y。secret の参照 0 件を含む）
@@ -118,13 +123,14 @@ CRATES_REGISTRY="registry+https://github.com/rust-lang/crates.io-index"
 NPM_REGISTRY_PREFIX="https://registry.npmjs.org/"
 
 usage() {
-  echo "usage: $(basename "$0") [--ci <file>] [--deploy <file>] [--release <file>] [--clean-room <file>] [--mutations <file>] [--cargo-manifest <Cargo.toml>] [--cargo-metadata-json <file>]" \
+  echo "usage: $(basename "$0") [--ci <file>] [--template-ci <file>] [--deploy <file>] [--release <file>] [--clean-room <file>] [--mutations <file>] [--cargo-manifest <Cargo.toml>] [--cargo-metadata-json <file>]" \
     "[--package-lock <file>] [--npmrc <file>] [--gitmodules <file>] [--cargo-config-dir <dir>]" \
     "[--pack-workflow <file> --engine-rev <file>] [--secrets-checker <script>]" >&2
   exit 2
 }
 
 CI_FILE=""
+TEMPLATE_CI_FILE=""
 DEPLOY_FILE=""
 RELEASE_FILE=""
 CLEAN_ROOM_FILE=""
@@ -143,6 +149,7 @@ while [ "$#" -gt 0 ]; do
   [ "$#" -ge 2 ] || usage
   case "$1" in
     --ci) CI_FILE="$2" ;;
+    --template-ci) TEMPLATE_CI_FILE="$2" ;;
     --deploy) DEPLOY_FILE="$2" ;;
     --release) RELEASE_FILE="$2" ;;
     --clean-room) CLEAN_ROOM_FILE="$2" ;;
@@ -179,7 +186,7 @@ if [ -n "${PACK_WORKFLOW}" ] && [ -z "${ENGINE_REV_FILE}" ]; then usage; fi
 if [ -z "${PACK_WORKFLOW}" ] && [ -n "${ENGINE_REV_FILE}" ]; then usage; fi
 
 # 検査を流す前に、必要な道具を確かめる（無ければ exit 2。合格にしない）
-if [ -n "${CI_FILE}" ] || [ -n "${DEPLOY_FILE}" ] || [ -n "${RELEASE_FILE}" ] || [ -n "${CLEAN_ROOM_FILE}" ] || [ -n "${MUTATIONS_FILE}" ] || [ -n "${PACK_WORKFLOW}" ]; then require_cmd ruby || exit 2; fi
+if [ -n "${CI_FILE}" ] || [ -n "${TEMPLATE_CI_FILE}" ] || [ -n "${DEPLOY_FILE}" ] || [ -n "${RELEASE_FILE}" ] || [ -n "${CLEAN_ROOM_FILE}" ] || [ -n "${MUTATIONS_FILE}" ] || [ -n "${PACK_WORKFLOW}" ]; then require_cmd ruby || exit 2; fi
 if [ -n "${CARGO_MANIFEST}" ] || [ -n "${CARGO_META_JSON}" ] || [ -n "${PKG_LOCK}" ]; then require_cmd jq || exit 2; fi
 if [ -n "${CARGO_MANIFEST}" ] && [ -z "${CARGO_META_JSON}" ]; then require_cmd cargo || exit 2; fi
 if [ -n "${GITMODULES_FILE}" ]; then require_cmd git || exit 2; fi
@@ -336,7 +343,7 @@ def perm_ok?(n)
 end
 
 # ---- ci.yml ----
-def check_ci(root, owners)
+def check_ci(root, owners, allow_light = false)
   uses_re = /\A(?:#{owners.map { |o| Regexp.escape(o) }.join("|")})\/[A-Za-z0-9._-]+@[0-9a-f]{40}\z/
   # C1 トップレベルの permissions
   perm = mget(root, "permissions")
@@ -358,7 +365,7 @@ def check_ci(root, owners)
       add(jp, "C1", "job permissions must be read-only (read / none)") if jp && !perm_ok?(jp)
       add(mkey(jv, "environment"), "C1", "environment is not allowed in ci.yml") if mget(jv, "environment")
       add(mkey(jv, "uses"), "B3", "reusable workflow is not allowed in ci.yml") if mget(jv, "uses")
-      check_runner(jv, true)
+      check_runner(jv, allow_light)
     end
   else
     add(root, "C3", "jobs must be a mapping")
@@ -631,7 +638,8 @@ def check_pack(root, engine)
 end
 
 case mode
-when "ci" then check_ci(root, owners)
+when "ci" then check_ci(root, owners, true)
+when "template-ci" then check_ci(root, owners)
 when "pack" then check_pack(root, engine)
 when "deploy" then check_deploy(root)
 when "release" then check_deploy(root, "C4", owners)
@@ -831,6 +839,10 @@ check_secrets() {
 if [ -n "${CI_FILE}" ]; then
   check_secrets "${CI_FILE}"
   run_yaml ci "${CI_FILE}"
+fi
+if [ -n "${TEMPLATE_CI_FILE}" ]; then
+  check_secrets "${TEMPLATE_CI_FILE}"
+  run_yaml template-ci "${TEMPLATE_CI_FILE}"
 fi
 [ -z "${DEPLOY_FILE}" ] || run_yaml deploy "${DEPLOY_FILE}"
 [ -z "${RELEASE_FILE}" ] || run_yaml release "${RELEASE_FILE}"
