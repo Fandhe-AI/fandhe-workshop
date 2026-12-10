@@ -87,6 +87,18 @@ if (!isTopWindow()) {
     } catch {
       // 届けない。
     }
+    // 左で今回の操作で変わった行へ寄せる（docs/testing.md 5.608）。寄せ先は host が live-left と同じ描画で付ける data-left-focus の行で、
+    // ここは比べる元を持たない（通し番号で文は毎回変わる）。フォーカスは触らず、左が隠れている間は描かれないので寄せない。
+    // 動きの抑制では一度に寄せる（A11Y-11）。
+    const liveLeft = document.querySelector('#app [data-testid="live-left"]');
+    if (liveLeft) {
+      new MutationObserver(() => {
+        if (!liveLeft.textContent) return;
+        const rows = document.querySelectorAll('[data-testid="shell-left"] [data-left-focus]');
+        const row = [...rows].find((e) => e.getClientRects().length > 0);
+        row?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "instant" : "smooth" });
+      }).observe(liveLeft, { childList: true, characterData: true, subtree: true });
+    }
     if (document.querySelector('meta[name="fandhe-test-hooks"]')) {
       const hooks = await import("./test-hooks.js");
       window.__fandheTest = hooks;
