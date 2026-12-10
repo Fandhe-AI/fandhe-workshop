@@ -341,7 +341,10 @@ pub fn mount_with_history(
         crate::browser_notice::needs_notice(user_agent) && !dismissed,
         Some(Box::new(LocalStore::new())),
     );
-    let Some(key) = host.history_key(delivery_scope()) else {
+    let scope = delivery_scope();
+    // 旧版の URL の根にだけ使う（REVIEW-8）。
+    host.set_delivery_scope(scope.clone());
+    let Some(key) = host.history_key(scope) else {
         // 復元の経路が無いため、`boot` の後という順序の制約は無い（試験の設定の代役の受け口。TASK-191 2/2）。
         #[cfg(feature = "test-hooks")]
         let host = crate::test_hooks::apply_receptor_probe(host);

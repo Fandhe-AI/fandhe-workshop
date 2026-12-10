@@ -61,11 +61,9 @@ use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
 use fandhe_workshop_contract::content_hash::content_hash;
 #[cfg(feature = "test-hooks")]
 use fandhe_workshop_contract::history_version::ReasonCode;
-use fandhe_workshop_contract::history_version::{ContentHash, HistoryVersions, Verdict};
+use fandhe_workshop_contract::history_version::{ContentHash, HistoryVersions, Verdict, Version3};
 #[cfg(feature = "test-hooks")]
-use fandhe_workshop_contract::history_version::{
-    ConversionNotes, Version3, VersionAxis, VocabVersion,
-};
+use fandhe_workshop_contract::history_version::{ConversionNotes, VersionAxis, VocabVersion};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::Judgment;
 use fandhe_workshop_contract::key_decide::FieldState;
@@ -125,7 +123,8 @@ use crate::next_chapter::{chapter_end, next_chapter_list, ChapterEnd, NEXT_CHAPT
 use crate::parts::{FieldKind, PartKind, PartRegistry};
 use crate::profile::{InputField, LeftPane};
 use crate::review_screen::{
-    review_screen, view_only_review_screen, Past, REVIEW_SCREEN_FIELD, VIEW_ONLY_NOTICE,
+    old_version_href, review_screen, view_only_review_screen, Past, REVIEW_SCREEN_FIELD,
+    VIEW_ONLY_NOTICE,
 };
 use crate::secret_notice::{unacknowledged, SECRET_CHOICE_FIELD, SECRET_NOTICE_FIELD};
 use crate::shell_frame::TOP_PLACE_FIELD;
@@ -1109,6 +1108,10 @@ pub struct EngineHost {
     review: Option<Result<Vec<ReviewStep>, ReplayError>>,
     /// 見るだけで開いた記録の描き方と状態（[`past_review`]）。復習の中身を描くためだけに持ち、`Session` にしない（#1111）。
     past_state: Option<(Past, SessionState)>,
+    /// 見るだけで開いた記録の旧版の URL（[`old_version_href`]）。復習を開いたときに求め、閉じると消す（REVIEW-8）。
+    old_version: Option<String>,
+    /// 配信の区間（D-56）。旧版の URL の根に使う。未設定（native の試験など）なら旧版のリンクを出さない。
+    delivery: Option<DeliveryScope>,
     /// 復習画面を章の終わりのボタンで開いたか。
     review_from_chapter_end: bool,
     /// 直近に `ops` へ記録した下書き。入力欄の値がこれと違うときだけ、下書きを記録する（未操作の入力欄は記録しない）。
@@ -1246,6 +1249,8 @@ impl EngineHost {
             initial: None,
             review: None,
             past_state: None,
+            old_version: None,
+            delivery: None,
             review_from_chapter_end: false,
             draft_recorded: String::new(),
             save_blocked: false,
@@ -1436,6 +1441,8 @@ impl EngineHost {
             initial,
             review: None,
             past_state: None,
+            old_version: None,
+            delivery: None,
             review_from_chapter_end: false,
             draft_recorded: String::new(),
             save_blocked: false,
@@ -1527,6 +1534,11 @@ impl EngineHost {
     /// `persist::mount_with_history` が mount の前に 1 度だけ呼ぶ。表示だけの値で、履歴・実行環境には入れない。
     pub fn set_learner_os(&mut self, os: LearnerOs) {
         self.input.set_learner_os(os);
+    }
+
+    /// 配信の区間（D-56）を渡す。`persist::mount_with_history` が mount の前に 1 度だけ呼ぶ。旧版の URL の根にだけ使う（REVIEW-8）。
+    pub fn set_delivery_scope(&mut self, scope: DeliveryScope) {
+        self.delivery = Some(scope);
     }
 
     /// 動きの抑制の設定（`prefers-reduced-motion: reduce`）を渡す（TASK-372 1/2。A11Y-11）。
@@ -3310,6 +3322,10 @@ impl EngineHost {
             return;
         };
         let ir = rec.session().ir();
+        self.old_version = self
+            .view_only_bytes
+            .as_deref()
+            .and_then(|bytes| self.old_version_of(ir, bytes));
         self.review = Some(match self.view_only_bytes.as_deref() {
             None => review_content(ir, initial.clone(), rec.ops()),
             Some(bytes) => {
@@ -3323,9 +3339,23 @@ impl EngineHost {
         self.dirty.push(REVIEW_SCREEN_FIELD.name);
     }
 
+    /// 見るだけで開いた記録の旧版の URL。理由が `content_major` のときだけ求める（D-52。ほかの理由では旧版が残らない）。
+    fn old_version_of(&self, ir: &Ir, bytes: &[u8]) -> Option<String> {
+        if self.model.view_only != Some(LoadReason::ContentMajor) {
+            return None;
+        }
+        let env = parse_history_json(bytes)
+            .and_then(parse_history_envelope)
+            .ok()?;
+        let record = Version3::parse(&env.versions.content)?;
+        let opening = Version3::parse(&ir.pack.version)?;
+        old_version_href(self.delivery.as_ref()?, record.major, opening.major)
+    }
+
     /// 復習画面を閉じる。閉じているときは何もしない。
     fn close_review(&mut self) {
         self.past_state = None;
+        self.old_version = None;
         if self.review.take().is_some() {
             self.dirty.push(REVIEW_SCREEN_FIELD.name);
         }
@@ -4349,7 +4379,11 @@ impl Component for EngineHost {
             match (self.model.session(), self.review.as_ref()) {
                 (Some(s), Some(Ok(steps))) if self.model.view_only.is_some() => {
                     let past = self.past_state.as_ref();
-                    view_only_review_screen(s.ir(), past.map(|(p, st)| (*p, st, steps.as_slice())))
+                    view_only_review_screen(
+                        s.ir(),
+                        past.map(|(p, st)| (*p, st, steps.as_slice())),
+                        self.old_version.as_deref(),
+                    )
                 }
                 (s, review) => review_screen(s, review, self.review_from_chapter_end),
             },

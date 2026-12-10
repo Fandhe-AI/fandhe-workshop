@@ -631,6 +631,8 @@ const MODULE_RULES: &[ModuleRule] = &[
             "estimate",
             // 動きの抑制の設定（TASK-372 1/2）。真偽値を引数で受けるだけで、DOM・ブラウザの値には触れない。
             "set_reduced_motion",
+            // 旧版の URL の根（REVIEW-8）。区間をホストへ渡すだけで、DOM には触れない。
+            "set_delivery_scope",
             // ブラウザの案内（TASK-544）。UA の文字列は判定にだけ使い、閉じた記録は SyncKv（LocalStore）を通す。生の DOM には触れない。
             "set_browser_notice",
             "needs_notice",

@@ -3,12 +3,14 @@
 //! 版つき URL は「同じ配信の区間の下に置いた、旧版の配信物の凍結した写し」である。ここでは、その前提の 2 点を
 //! ホストの層で固定する。(1) 旧版の URL と最新版の URL は履歴の鍵が一致し、別の先頭区間の URL とは一致しない（D-56）。
 //! (2) 同じ履歴を、最新版のホストは表示だけ（保存しない）で開き、旧版のホストは変換なしで開いて続きを保存でき、
-//! 続けた履歴を最新版が開いても表示だけのまま壊れない。ブラウザでの往復は `tools/browser/versioned-url.test.mjs`。
+//! 続けた履歴を最新版が開いても表示だけのまま壊れない。(3) 最新版の復習画面は、旧版の URL へのリンクを
+//! `content_major` で根に区間があるときだけ出す（REVIEW-8）。ブラウザでの往復は `tools/browser/versioned-url.test.mjs`。
 //! 失敗の文には件数・真偽・固定のコードだけを出す（履歴の中身を出さない）。試験では `unwrap` を使ってよい。
 
 use std::path::PathBuf;
 
 use fandhe_frontend_interactive::Component;
+use fandhe_frontend_wasm_full::render_component_html;
 use fandhe_workshop_contract::load_reason::LoadReason;
 use fandhe_workshop_contract::storage::{DeliveryScope, HistoryKey};
 use fandhe_workshop_core::history_envelope::build_envelope;
@@ -141,4 +143,46 @@ fn 旧版は変換なしで開き_続きを旧版のまま追記して保存す�
         Some(LoadReason::ContentMajor)
     );
     assert_eq!(exported(&mut latest), continued);
+}
+
+/// 復習画面の旧版のリンクの `href`。無ければ `None`。
+fn old_link(h: &EngineHost) -> Option<String> {
+    let html = render_component_html(h);
+    let at = html.find(r#"data-testid="review-old-version""#)?;
+    let open = html[..at].rfind("<a ")?;
+    let tag = &html[open..html[open..].find('>')? + open];
+    let href = tag.split(r#"href=""#).nth(1)?;
+    Some(href[..href.find('"')?].to_owned())
+}
+
+#[test]
+fn 最新版の復習画面は旧版の_url_へのリンクを出す() {
+    let saved = history("1.0.0");
+    let mut latest = host("2.0.0");
+    latest.set_delivery_scope(DeliveryScope::from_pathname("/repo/"));
+    assert_eq!(latest.boot(Some(&saved)), BootKind::NotOpened);
+    assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/"));
+
+    // 対照: 根へ置いた配信は旧版の写しと鍵が分かれるので出さない（D-56）。
+    let mut root = host("2.0.0");
+    root.set_delivery_scope(DeliveryScope::from_pathname("/"));
+    assert_eq!(root.boot(Some(&saved)), BootKind::NotOpened);
+    assert!(render_component_html(&root).contains(r#"data-mode="view_only""#));
+    assert_eq!(old_link(&root), None, "根の配信で旧版のリンクが出た");
+
+    // 対照: 記録の方が新しい主版なら旧版ではないので出さない。
+    let mut older = host("1.0.0");
+    older.set_delivery_scope(DeliveryScope::from_pathname("/repo/v1/"));
+    assert_eq!(older.boot(Some(&history("2.0.0"))), BootKind::NotOpened);
+    assert_eq!(
+        older.model().view_only_reason(),
+        Some(LoadReason::ContentMajor)
+    );
+    assert_eq!(old_link(&older), None, "新しい記録で旧版のリンクが出た");
+
+    // 復習を閉じて開き直しても同じリンクが出る。
+    latest.update(HostAction::ToggleReview);
+    assert_eq!(old_link(&latest), None);
+    latest.update(HostAction::ToggleReview);
+    assert_eq!(old_link(&latest).as_deref(), Some("/repo/v1/"));
 }
