@@ -187,6 +187,13 @@
 ## 7. 条件と状態変化
 
 - 条件（`next[].when`・`starts[].requires`・`rules[].when` など）の語は `all`・`any`・`not`・`step`・`flag`・`world_has`・`world_attr`・`count`・`chose`・`param`・`clarifying` です。読み方は `crates/contract/src/condition.rs` と `crates/pack/src/condition_check.rs` が決めます
+- `world_attr` の欄は `path`・`attr`・`eq` の 3 つで、どれも文字列です。経路 `path` の要素の属性 `attr` が `eq` と等しいときに
+  真です。例: `when: { world_attr: { path: review/scope, attr: detail, eq: 差分と関連テスト } }`
+  欄の欠け・未知の欄は `E-PARSE`、`path`・`attr` が空なら `E-STRUCTURE` です（AUTHOR-13（3））
+  検査する命令は置き場所で分かれます。状態変化の項目の `when`（`on_enter`・`on_achieved`・`processing[].effects`・
+  `starts[].effects`・`rules[].outcome.effects`）は `validate`・`compile` とも検査します（`effect_check.rs`）。
+  `next[].when`・`rules[].when`・`starts[].requires` は `compile` だけが検査し、`validate` は通します（2026-12-14 に確かめた）。
+  教材の CI では `compile` も流してください
 - 状態変化の語は `put`・`remove`・`replace`・`set_attr`・`set_flag`・`clear_flag`・`set_flag_global` で、`when` を付けて条件つきにできます。読み方は `crates/contract/src/effect.rs` と `crates/pack/src/effect_check.rs` が決めます
 - 状態変化の経路と値は、書いた文字列そのものです。受講者の入力の値は入りません（H-3。`docs/known-gaps.md`）
 - 無い要素への `remove`・`set_attr` は `validate` が `E-REF-ELEMENT` で報告します（PACK-30）
