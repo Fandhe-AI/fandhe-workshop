@@ -10,12 +10,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 操作に応じて成果物が変わる教材として動くことを目指す。エンジンは特定の教材の知識を持たない。
 
 - 開発基盤は `Fandhe-AI/template-dev` から作成した。現時点の中身は Make・シェルスクリプト・lefthook・GitHub Actions
-- Cargo ワークスペース（4 crate）を導入済み。pack crate は読み込み層と `fandhe-pack validate <pack-dir>`・
-  `compile <pack-dir> [--chapters <id>,...]`・`compare <pack-dir-a> <pack-dir-b>`・`metrics <pack-dir>`・`vocab <pack-dir>`・
-  `preview <pack-dir>`（関門の後に 127.0.0.1 で配信して URL を出す。同梱は feature `embed-web`。TASK-429）・
-  `test <pack-dir>`（枠・終了コード・PASS／FAIL の行・集計・R-22／R-21 の行・入った Step の実体の行。最終行は後続）を
-  実装済みで、他は骨格中心（2026-10-15 時点）。Rust のコーディング規約は `coding-rust.md`。エンジンの実装・
-  Rust 向けの builder Agent は、タスクに沿って追加する
+- Cargo ワークスペース（4 crate）。pack crate の CLI（`fandhe-pack`）の範囲は `docs/cli.md`、Rust のコーディング規約は
+  `coding-rust.md`。エンジンの実装・Rust 向けの builder Agent は、タスクに沿って追加する
 - 仕様は private の submodule `docs/spec`（`Fandhe-AI/fandhe-workshop-spec`）。取得手順は README の「仕様」
 
 ## Repository Structure
@@ -43,22 +39,9 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 
 ## コマンド
 
-| コマンド | 内容 |
-| --- | --- |
-| `make help` | ターゲット一覧 |
-| `make doctor` | 開発環境の診断（読み取りのみ） |
-| `make setup` | Git hooks の有効化と `.env` の作成（再実行可） |
-| `make check` | editorconfig-checker + shellcheck + testdata の参照検査 + 変異の定義の静的検査 + clean-room の無視してよい試験の一覧の照合 + 右の画面の試験の束の定義の検査（ソースは変更しない） |
-| `make test-hooks` | `scripts/hooks/` の回帰テスト |
-| `make lint` | Rust の fmt check + clippy + web の wasm32 clippy + cargo doc（警告をエラー扱い。ソースは変更しない） |
-| `make fmt` | Rust の整形（ソースを変更する） |
-| `make test` | Rust の native 試験（web を含む全 crate） |
-| `make check-deps` | crate 間の依存の向きの検査 |
-| `make check-toolchain` | 固定ファイルの版と `docs/toolchain.md` の一致の検査 |
-| `make test-browser` | ブラウザ試験（Playwright。遅い。`npm ci` と `npx playwright install chromium` が前提） |
-
-全ターゲットの一覧（検査・試験・ビルド・測定・雛形・配信物）は `.claude/rules/make-targets.md`（`Makefile`・
-`scripts/`・`tools/`・`.github/workflows/` などを触ると読み込まれる）。人向けの説明は `README.md` の「コマンド」。
+ターゲット一覧は `make help`。全一覧は `.claude/rules/make-targets.md`（`Makefile`・`scripts/`・`tools/`・
+`.github/workflows/` などを触ると読み込まれる）、人向けの説明は `README.md` の「コマンド」。ブラウザ試験（`make test-browser`）は遅く、
+`npm ci` と `npx playwright install chromium` が前提。
 
 変更後は `make check` を通す。Rust を変えたら `make lint`・`make test`・`make check-deps` も通す。版の固定ファイルを変えたら `make check-toolchain` も通す。
 
@@ -67,28 +50,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 main のコンテキストは、対話・計画・判断のために残す。調査と実装は subagent へ委譲し、結論だけを受け取る。
 詳細は `.claude/rules/delegation.md`（調査・設計）と `.claude/rules/delegation-impl.md`（作成・編集）。
 
-### main の役割
-
-- ユーザーの意図の確認・計画の作成・承認の取得
-- subagent への依頼と、結果の統合・検証
-- コミット・PR 作成など、承認が要る操作の実行
-- 1 ファイル・数行で済む修正は、main が直接行ってよい
-
-### パスベース切り替え表
-
-| パス | 調査 | 実装 | 適用ルール |
-| --- | --- | --- | --- |
-| `Makefile`・`scripts/*.sh` | `explorer` | `infra-builder` | `makefile.md`・`coding-shell.md` |
-| `lefthook.yml`・`scripts/hooks/**` | `explorer` | `infra-builder` | `git-hooks.md`・`coding-shell.md` |
-| `.github/workflows/**` | `explorer` | `infra-builder` | `github-actions.md` |
-| `.claude/rules/**`・`.claude/agents/**`・`.claude/settings.json`・`.mcp.json` | `explorer` | `dotclaude-author` | `delegation.md`・`security.md` |
-| `README.md`・`CONTRIBUTING.md`・`CLAUDE.md`・`docs/architecture.md`・`docs/glossary.md` | `explorer` | `docs-writer` | `japanese-style.md` |
-| `Cargo.toml`・`**/*.rs` | `explorer` | 未定義（着手時に `update-claude` で builder を追加） | `coding-rust.md`・`rust-build-profile.md` |
-| 外部仕様の確認 | `reference-researcher` | — | `.claude/skills/` のリファレンススキル |
-| `.agents/skills/**`・`.claude/skills/**` | — | 編集しない（`contribute-skill` で upstream へ） | — |
-| `docs/spec/**` | `explorer` | 編集しない（spec リポジトリ側で変更） | — |
-
-実装後は `test-runner`（検証）→ `reviewer`（レビュー）→ `security-auditor`（PR 作成前）の順に委譲する。
+main の役割・委譲する基準・パスごとの調査先と実装担当・実装後の流れ（`test-runner` → `reviewer` → `security-auditor`）は
+`delegation.md`・`delegation-impl.md` を参照。1 ファイル・数行で済む修正は main が直接行ってよい。
 
 ### model 配分表
 
@@ -227,12 +190,7 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 
 ## hooks（settings.json）
 
-| hook | 内容 |
-| --- | --- |
-| SessionStart | 日本語・委譲・Conventional Commits・フック回避の禁止・計画承認・`.env` を読まないことのリマインダーを表示する |
-| PostToolUse | 設定していない。整形ツール（shfmt 等）を採用しておらず、検査は `make check` と Git hooks が行う |
-
-言語のフォーマッタ（rustfmt 等）を導入したら、PostToolUse の自動整形を検討する。個人用の設定は
+内容は `.claude/settings.json` を参照（SessionStart のリマインダーのみ。PostToolUse の自動整形は未導入）。個人用の設定は
 `.claude/settings.local.json`（git 管理外）に置く。
 
 ## implement-issue-tree の前提
@@ -257,5 +215,5 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 ## main ブランチの保護
 
 - `main` へ直接 push はできない（ruleset `main-protection`）。変更は必ずブランチを切り、PR を経由する
-- マージは squash のみ。必須チェック 26 件の成功と、レビュースレッドの解決が条件（承認数は 0）
-- ruleset・リポジトリ設定の内容は `.claude/rules/github-actions.md`、変更手順は `setup-repo-guards` スキル
+- マージ条件（squash のみ・必須チェック・スレッドの解決）、ruleset・リポジトリ設定の内容は `.claude/rules/github-actions.md`、
+  変更手順は `setup-repo-guards` スキル
