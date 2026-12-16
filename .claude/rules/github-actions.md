@@ -6,6 +6,7 @@ description: >
   集約ジョブ、発火条件・concurrency・paths の扱い、ジョブ追加チェックリスト、キャッシュ方針（保存は main のみ・
   キー設計・容量）、所要時間の計測方法と
   2026-10-11 時点の棚卸し結果を規定する。
+  ci.yml のジョブで追加した必須チェックの記録（TASK-79 以降）は github-actions-ci-checks.md。
 ---
 
 # GitHub Actions 編集ルール
@@ -148,108 +149,15 @@ gh api repos/Fandhe-AI/fandhe-workshop/rulesets/24879606 --jq '{
 - 反映は、ジョブを追加した変更のマージ直後に行った。マージ前に追加すると、古い `ci.yml` を持つ他の open PR で
   新しいチェックが「Expected」のまま残りマージできなくなるため。今後ジョブを追加するときも同じ順序で行う
 
-### TASK-79 で追加したチェック（2026-10-18 に ruleset へ反映済み）
+### ci.yml のジョブで追加したチェック（移動先）
 
-`ci.yml` に `browser-test`（チェック名 `browser test (Chromium)`、発行元は github-actions の 15368）を追加した。
-`make test-browser` を同梱の Chromium で流し、1 本でも失敗すれば `ci-complete` ごと失敗する。ruleset の
-必須チェックへの追加は、この変更（#1577）のマージ直後の 2026-10-18 に行った（上の TASK-33 と同じ順序の理由）。
-必須チェックは 12 件から 13 件になった。strict は false、bypass は無しのまま、他の rule は変えていない。
+次の節は `.claude/rules/github-actions-ci-checks.md`（`.github/workflows/ci.yml` を触ると読み込まれる）へ移した。`ci.yml` のジョブを足す・分ける・本数を変えるときはそちらを読む。
 
-- 2/2（#434）で、観察の記録の試験 `tools/browser/safety-observe.test.mjs` を `make test-browser` の列に加えた。ジョブ・
-  チェック名・`ci-complete` の `needs`・ruleset は変えていない（新たな承認も不要）
-- 手順: GET した JSON の必須チェックに `browser test (Chromium)`（`integration_id` 15368）を足して PUT し、
-  上記のコマンドで `unbound` が空（total 13）であることを確かめた
-
-### ブラウザ試験の分割で追加したチェック（2026-11-30 に ruleset へ反映済み）
-
-`browser-test` の試験の本体（`make test-browser`）を、PR の最長経路を縮めるため `browser-test-shard`（matrix 4 本）に分け、
-結果をまとめる `browser-test-results` を足した（2026-11-30。冒頭の方針）。`browser test (Chromium)` の名前は変えず、
-choice-journey・`make test-build-web`・L2・WASM・初回表示の step を受け持つ。追加するチェック（発行元は github-actions の 15368）:
-
-- `browser test (Chromium, shard 1/4)`・`browser test (Chromium, shard 2/4)`・`browser test (Chromium, shard 3/4)`・
-  `browser test (Chromium, shard 4/4)`（`name:` は当時 `browser test (Chromium, shard ${{ matrix.shard }}/${{ strategy.job-total }})`。
-  単独の本を足した後は `browser test (Chromium, ${{ matrix.label }})` で、名前は matrix の `include` の `label` に固定で書く。
-  下の「ブラウザ試験の単独の本で追加するチェック」）
-- `browser test results (Chromium)`
-
-- 3 つとも `ci-complete` の `needs` に入れた。jq の skipped の許容は広げていない（どれも skipped を許容しない）
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2334）のマージの直後の 2026-11-30 に行った。必須チェックは
-  13 件から 18 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
-- 登録の後、上記のコマンドで 5 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 18）であることを確かめた
-- 本数を変えるときは、`scripts/test-browser.sh` の `BROWSER_SHARDS`・`ci.yml` の matrix の `include` の行・ruleset のチェック名を
-  同時に直す（本数が食い違うと `make test-browser` が終了コード 2 で止まり、`browser-test-results` が欠けを拾う）
-
-### 教材の関門の分離で追加したチェック（2026-11-30 に ruleset へ反映済み）
-
-`rust-test` の `make test` の後に続けて流していた教材の関門（`make check-third-pack`・`make check-second-pack`・
-`make check-second-pack-repro` と各回帰テスト）を、PR の最長経路を縮めるため別ジョブ `rust-pack-checks` に分けた（2026-11-30。
-冒頭の方針）。分ける前の `rust-test` は 735〜1,116 秒で、うちこの 3 step が 181〜285 秒（PR と main の run 8 本）。
-`rust build + test (--workspace)` の名前は変えず、`make test` と件数の照合を受け持つ。追加するチェック（発行元は github-actions の 15368）:
-
-- `rust pack checks (check-*-pack)`
-
-- `ci-complete` の `needs` に入れた。jq の skipped の許容は広げていない（skipped を許容しない）
-- PR の差分による省略（`scripts/ci-changes.sh` の `run`）は使わない。分ける前と同じく、どの step も省かない
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2347）のマージの後、main の run で成功してから 2026-11-30 に
-  行った。必須チェックは 18 件から 19 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
-- 登録の後、上記のコマンドで `integration_id` 15368 に束縛され、`unbound` が空（total 19）であることを確かめた
-
-### Rust の試験の分割で追加したチェック（2026-11-30 に ruleset へ反映済み）
-
-`rust-test` の試験の本体（`make test`）を、PR の最長経路を縮めるため `rust-test-part`（matrix 2 本）に分け、`rust-test` を
-結果をまとめるジョブにした（2026-11-30。冒頭の方針）。分ける前の `make test` は 526〜812 秒で、試験の実行の約 7 割が
-`fandhe-workshop-core` だった（PR と main の run 8 本）。`rust build + test (--workspace)` の名前は変えず、組のログのまとめ
-（`scripts/merge-rust-test-parts.sh`）と版上げ PR の件数の照合を受け持つ。追加するチェック（発行元は github-actions の 15368）:
-
-- `rust test (core)`・`rust test (others)`（`name:` は `rust test (${{ matrix.part }})`）
-
-- 組は `scripts/test.sh` の `RUST_TEST_PARTS`（`core` = `fandhe-workshop-core`、`others` = それ以外の workspace の crate すべて）。
-  crate を足しても `others` に入るため、どの組にも入らない crate は構成上できない。`rust-test` がまとめのときに、組がそろい、
-  組の crate が重ならず、和が workspace の crate と一致することを確かめる（回帰テストは `make test-rust-test-parts`）
-- チェック名に `k/n` を入れないのは、組の釣り合いを見直しても名前（必須チェック）を変えずに済ませるため
-- 限界: 組ごとに依存の feature を解決するため、`core` の組は workspace 全体と依存の feature が少し違う（`scripts/test.sh` の冒頭。
-  2026-11-30 の時点の差は serde の `alloc`・memchr の `default` だけで、試験の対象のコードは変わらない）
-- `rust-test` は `needs: rust-test-part` を持つ。1 本でも失敗すると `rust-test` は skipped になり、必須チェックとしては通るが、
-  `ci-complete` が skipped を許容しないため CI 全体が失敗する（`browser-test-results` と同じ）。jq の skipped の許容は広げていない
-- `rust-test-part` を `ci-complete` の `needs` に入れた。ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2348）のマージの
-  後、main の run で 2 本とも成功してから 2026-11-30 に行った。必須チェックは 19 件から 21 件になった。strict は false、bypass は
-  無しのまま、他の rule は変えていない
-- 登録の後、上記のコマンドで 2 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 21）であることを確かめた
-- 組を足す・改名するときは、`scripts/test.sh` の `RUST_TEST_PARTS`・`ci.yml` の matrix・ruleset のチェック名を同時に直す
-  （食い違うと `rust-test` のまとめが組の欠け・不明な組で失敗する）
-
-### ブラウザ試験の単独の本で追加したチェック（2026-11-30 に ruleset へ反映済み）
-
-`browser-test-shard` の分割の 4 本は、割り当てを直した後も 611〜763 秒（PR と main の run 7 本。2026-11-30）で、PR の最長経路だった。
-長い本は、中の試験が直列で 1 ファイルが数百秒かかる重いファイル（`data-payload-tamper-csp`・`-nocsp` 456〜502 秒、`structure-xss`
-417〜427 秒、`practice-data-xss` 299〜307 秒。ファイルの秒は run 4 本）が実時間の下限を決めていた。そこで、この 4 ファイルを
-分割から外し、同じ `browser-test-shard` の matrix に 1 ファイルずつ単独で流す本を足した（2026-11-30。冒頭の方針。`docs/testing.md` 5.573）。
-重いファイルを外した後の分割では短いファイルが 3 並列で次々に起動して負荷が上がり、1 秒の時間の判定（SAFE-19）を持つ `ops-limit` が
-落ちた（マウントまで 972ms・1,077ms、流し直しで 991ms・877ms。前は 565〜813ms）ため、`ops-limit` も単独の本にした。基準は変えていない。
-対象は `scripts/test-browser.sh` の `SOLO_FILES`（5 本）。分割の 4 本の名前（`browser test (Chromium, shard <k>/4)`）は変えない。
-追加したチェック（発行元は github-actions の 15368）:
-
-- `browser test (Chromium, solo 1)`・`browser test (Chromium, solo 2)`・`browser test (Chromium, solo 3)`・`browser test (Chromium, solo 4)`・
-  `browser test (Chromium, solo 5)`
-
-- 同じジョブ（`browser-test-shard`）の matrix の行なので、`ci-complete` の `needs` は変わらない。jq の skipped の許容は広げていない
-- 名前に本数を入れないのは、単独の本を足しても既存の名前（必須チェック）を変えずに済ませるため（`rust test (<組>)` と同じ）
-- 取りこぼしの確かめは分割と同じ `browser-test-results`（`scripts/merge-browser-shards.sh`）が行う。単独の本は `files.txt` の先頭が
-  `# solo <k>/<n>` で、種類ごとに 1〜n がそろい、分割と合わせた和が全体の列と一致することを確かめる（回帰テストは `make test-browser-shards`）
-- ruleset への登録は、上の TASK-33 と同じ順序の理由で、この変更（#2351）のマージの後、main の run（46442769613）で 5 件とも成功してから
-  2026-11-30 に行った。必須チェックは 21 件から 26 件になった。strict は false、bypass は無しのまま、他の rule は変えていない
-- 登録の後、上記のコマンドで 5 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 26）であることを確かめた
-- 分けた後の実測（2026-11-30）: PR の run 46440653470 は `ci-complete` まで run の作成から 646 秒（分割の本 493〜626 秒・単独の本
-  212〜622 秒）、main の run 46442769613 は 631 秒（分割の本 487〜578 秒・単独の本 155〜613 秒）。分ける前は PR 745〜803 秒・main 776〜830 秒
-  （run 7 本）。単独の本の `ops-limit` の 19,990 件のマウントまでは 565・571ms（PR の run）
-- 単独で流すファイルを足す・外すときは、`scripts/test-browser.sh` の `SOLO_FILES`・`ci.yml` の matrix の `solo` の行・ruleset のチェック名を
-  同時に直す（本数が食い違うと `make test-browser` が終了コード 2 で止まる）
-- 2026-12-01（#2353）: `data-payload-tamper` の各側のファイルを場面の 2 つの組（base・delivery）に分け、組 delivery の 2 ファイルを
-  `SOLO_FILES` の末尾に足した（7 本。`docs/testing.md` 5.574）。既存の `solo 1`〜`solo 5` の名前は変えていない（`solo 1`・`solo 2` は
-  同じ側の組 base を流す）。追加したチェックは `browser test (Chromium, solo 6)`・`browser test (Chromium, solo 7)`（発行元は
-  github-actions の 15368）。ruleset への登録は、このマージの後、main の run（46554089865）で 2 件とも成功してから 2026-12-01 に行った。
-  必須チェックは 26 件から 28 件になった。strict は false、bypass は無しのまま、他の rule は変えていない。登録の後、上記のコマンドで
-  2 件とも `integration_id` 15368 に束縛され、`unbound` が空（total 28）であることを確かめた
+- 「TASK-79 で追加したチェック（2026-10-18 に ruleset へ反映済み）」
+- 「ブラウザ試験の分割で追加したチェック（2026-11-30 に ruleset へ反映済み）」
+- 「教材の関門の分離で追加したチェック（2026-11-30 に ruleset へ反映済み）」
+- 「Rust の試験の分割で追加したチェック（2026-11-30 に ruleset へ反映済み）」
+- 「ブラウザ試験の単独の本で追加したチェック（2026-11-30 に ruleset へ反映済み）」
 
 ## リポジトリ設定（2026-10-11 適用）
 
@@ -447,7 +355,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | ワークフロー | ジョブ | 実測（直近の実行） |
 | --- | --- | --- |
 | `ci.yml` | check・test-hooks（ubuntu / macOS）・pr-title・ci-complete | wall-clock 約 2〜3 分。各ジョブの実処理は 5〜15 秒で、大半は macOS ランナーの起動待ち（約 2 分） |
-| `ci.yml` | rust-lint・rust-test | rust-lint 約 3 分（192 秒）、rust-test 約 17 分（1,002 秒）（main の run 41831522092・2026-11-04）。rust-test のうち `make test` は 642 秒、`make check-second-pack` は 271 秒、2026-11-04 に足した `check-second-pack-repro` と回帰テストは合わせて 3 秒（PR の run 41825483180）。2026-11-30 の run 8 本は 735〜1,116 秒（`make test` 526〜812 秒・教材の関門の 3 step 181〜285 秒）で、教材の関門を `rust-pack-checks` に分け、`make test` を `rust-test-part` の 2 本に分けた（上の「教材の関門の分離で追加したチェック」「Rust の試験の分割で追加したチェック」）。分けた後の実測は `rust test (core)` 303〜546 秒・`rust test (others)` 196〜315 秒・まとめの rust-test 6〜10 秒（PR と main の run 5 本）、`rust-pack-checks` 202〜311 秒（run 7 本。2026-11-30） |
+| `ci.yml` | rust-lint・rust-test | rust-lint 約 3 分（192 秒）、rust-test 約 17 分（1,002 秒）（main の run 41831522092・2026-11-04）。rust-test のうち `make test` は 642 秒、`make check-second-pack` は 271 秒、2026-11-04 に足した `check-second-pack-repro` と回帰テストは合わせて 3 秒（PR の run 41825483180）。2026-11-30 の run 8 本は 735〜1,116 秒（`make test` 526〜812 秒・教材の関門の 3 step 181〜285 秒）で、教材の関門を `rust-pack-checks` に分け、`make test` を `rust-test-part` の 2 本に分けた（`github-actions-ci-checks.md` の「教材の関門の分離で追加したチェック」「Rust の試験の分割で追加したチェック」）。分けた後の実測は `rust test (core)` 303〜546 秒・`rust test (others)` 196〜315 秒・まとめの rust-test 6〜10 秒（PR と main の run 5 本）、`rust-pack-checks` 202〜311 秒（run 7 本。2026-11-30） |
 | `ci.yml` | browser-test | 約 40 分（2,393 秒。main の run 41831522092・2026-11-04）。うち `make test-browser` が 2,118 秒、`make test-l2-run` が 135 秒、2026-11-04 に足した `check-generic-words` と回帰テストは合わせて 11 秒（PR の run 41825483180）。直近 10 run は 2,175〜2,432 秒。timeout は 90 分（#2037。最大 2,432 秒に対する余裕は約 122%）。変えた後の main の run は 2,205 秒（41891141515）と 2,431 秒（41908143064） |
 | `ai-review.yml` | codex の preflight・review・post_feedback | 約 1〜2 分 |
 | `clean-room.yml` | clean-room（まっさらなコンテナの試験） | 約 22 分（1,336 秒。main の手動実行の run 41908467901・2026-11-04）。うち cargo の `[default]` が 610 秒、`[workspace]` が 678 秒、`[pack]` は 1 秒未満。timeout は 60 分（余裕は約 169%）。初回の run 41891672614（1,222 秒）は、無視してよい試験の一覧が古く失敗した（#2045 で修正） |
@@ -455,7 +363,7 @@ gh run view <run-id> --json jobs --jq '.jobs[]|[.name,.conclusion,.startedAt,.co
 | `update-external.yml` | 日次の外部ソース追従（reusable） | 実績なし（未計測） |
 | `main-red-notify.yml` | notify（main の CI の赤の通知。2026-11-28 追加） | 実績なし（未計測）。timeout は 5 分 |
 
-施策: macOS のフック回帰テスト（`test-hooks-macos`）は PR では実行せず、main への push でだけ実行する（2026-12-08 の利用者の決定。PR では skipped として報告。それまではフック関連の変更時のみ実行していた）。`ci.yml` の `main` への push の実行は取り消さない（2026-11-28 から 2026-12-08 までは後から来た `main` への push の実行で取り消してよかった。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。2026-11-30 から、ブラウザ試験の本体を `browser-test-shard` の 4 本に分けた（上の「ブラウザ試験の分割で追加したチェック」。分ける前の `make test-browser` は 2,237 秒〔main の run 46284672495・2026-11-29〕、分けた後の実測は、割り当てを実測の秒数で釣り合わせた後の各本 611〜763 秒・`browser-test` 297〜366 秒・`browser-test-results` 7〜12 秒〔PR と main の run 7 本。2026-11-30〕）。割り当ての重みは `tools/browser/shard-weights.txt` で、各本の所要時間の集計から測り直す。
+施策: macOS のフック回帰テスト（`test-hooks-macos`）は PR では実行せず、main への push でだけ実行する（2026-12-08 の利用者の決定。PR では skipped として報告。それまではフック関連の変更時のみ実行していた）。`ci.yml` の `main` への push の実行は取り消さない（2026-11-28 から 2026-12-08 までは後から来た `main` への push の実行で取り消してよかった。条件は上の「発火条件」の `concurrency`）。`deploy.yml`・`release.yml` などそれ以外の workflow の実行は取り消さない。2026-11-28 から、skip の対象（`.agents/`・`.claude/` 等）だけの PR では `rust-test`・`browser-test` の試験の本体の step を省く（上の「発火条件」。2026-11-11〜11-28 にマージした PR 100 件のうち 21 件がこの形〔symlink の変更を含むものは省かないため上限〕）。`browser-test` の所要時間の集計は全ファイル（`--top 300`）を出す。2026-11-30 から、ブラウザ試験の本体を `browser-test-shard` の 4 本に分けた（`github-actions-ci-checks.md` の「ブラウザ試験の分割で追加したチェック」。分ける前の `make test-browser` は 2,237 秒〔main の run 46284672495・2026-11-29〕、分けた後の実測は、割り当てを実測の秒数で釣り合わせた後の各本 611〜763 秒・`browser-test` 297〜366 秒・`browser-test-results` 7〜12 秒〔PR と main の run 7 本。2026-11-30〕）。割り当ての重みは `tools/browser/shard-weights.txt` で、各本の所要時間の集計から測り直す。
 
 ## fork の CI（2026-10-19）
 

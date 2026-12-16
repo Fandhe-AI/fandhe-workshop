@@ -37,6 +37,8 @@ fandhe-workshop は、体験型教材を作成・実行する汎用 OSS エン�
 ファイルごとの役割の詳しい木は `.claude/rules/repo-structure.md`（`scripts/`・`tools/`・`docs/`・`.github/` などを
 触ると読み込まれる）。
 
+<!-- update-docs:tree-details .claude/rules/repo-structure.md .agents .claude .github crates docs scripts template-workshop testdata tools -->
+
 ## コマンド
 
 ターゲット一覧は `make help`。全一覧は `.claude/rules/make-targets.md`（`Makefile`・`scripts/`・`tools/`・
@@ -124,9 +126,11 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 | `makefile.md` | `Makefile`・`scripts/*.sh` | 薄い入口の方針・ターゲット追加手順・スクリプトの規約 |
 | `git-hooks.md` | `lefthook.yml`・`lefthook-local.yml`・`scripts/hooks/**` | フックの時間予算・CI との役割分担・fail-closed |
 | `github-actions.md` | `.github/workflows/**` | runner 方針・Rust の toolchain（stable に追従）・必須チェック・発火条件・キャッシュ方針 |
+| `github-actions-ci-checks.md` | `.github/workflows/ci.yml` | `ci.yml` のジョブで必須チェックへ加えたチェックの記録と同時に直す箇所 |
 | `rust-build-profile.md` | `Cargo.toml`・`**/Cargo.toml`・`.cargo/**`・`rust-toolchain`・`rust-toolchain.toml` | Rust 導入時の dev プロファイル・`target/` の掃除・CI キャッシュへの影響・toolchain の版（stable に追従） |
 | `repo-structure.md` | `Makefile`・`scripts/**`・`tools/**`・`.github/**`・`.claude/**`・`docs/**`・`template-workshop/**` など | リポジトリの構成の詳しい木（ファイルごとの役割） |
-| `make-targets.md` | `Makefile`・`scripts/**`・`tools/**`・`.github/workflows/**`・`crates/web/**`・`docs/testing.md` など | make ターゲットの全一覧（内容と CI・フックで流すか） |
+| `make-targets.md` | `Makefile`・`scripts/**`・`tools/*`・`tools/l2/**`・`.github/workflows/**`・`crates/web/**`・`docs/testing.md` など | make ターゲットの全一覧（内容と CI・フックで流すか） |
+| `make-targets-browser.md`・`make-targets-browser-2.md` | `tools/browser/**`・`scripts/test-browser.sh`・`docs/testing.md` など | `make test-browser` のブラウザ試験の一覧（前半・後半） |
 
 ## Current Skills
 
