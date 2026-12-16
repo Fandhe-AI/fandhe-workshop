@@ -158,10 +158,11 @@ if (!isTopWindow()) {
       const summary = ev.target instanceof Element ? ev.target.closest(`${MORE} > summary`) : null;
       if (summary) moreOpen = !summary.parentElement.open;
     });
+    // body を見る: #app の要素が差し替わっても監視が外れない（今のホストは #app を置き換えない。FEND-3）。
     new MutationObserver(() => {
       if (!moreOpen) return;
       for (const d of document.querySelectorAll(`${MORE}:not([open])`)) d.open = true;
-    }).observe(document.getElementById("app") ?? document.body, { childList: true, subtree: true });
+    }).observe(document.body, { childList: true, subtree: true });
     // 書き出しのリンク:上流の属性の検査は blob: の href を落とすため、URL は data-export-url に載る。自分のオリジンの blob: だけを href へ写す
     // （setAttribute は使わない）。リンクは履歴が変わるたびに作り直され、写し損ねたものだけを探す。
     const blobPrefix = `blob:${window.origin}/`;

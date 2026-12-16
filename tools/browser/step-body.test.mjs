@@ -486,8 +486,10 @@ for (const csp of [true, false]) {
         assert.deepEqual(await attrs(page.getByRole('link', { name: '中の資料', exact: true })), { target: null, rel: 'noopener noreferrer' });
         const before = page.url();
         const popup = context.waitForEvent('page', { timeout: 10000 });
+        // route が外への要求を rec.external に記録して abort した後に requestfailed が来る。タブの生成だけを待つと記録の前に確かめうる。
+        const aborted = context.waitForEvent('requestfailed', { predicate: (r) => r.url() === EXTERNAL_URL, timeout: 10000 });
         await external.click();
-        await popup;
+        await Promise.all([popup, aborted]);
         assert.equal(page.url(), before, 'the course tab stays');
         // 新しいタブは 1 つで、その取得だけが外へ出る（route が止めるので、タブの URL はエラーのページになる）。
         assert.equal(rec.popups.length, 1);
