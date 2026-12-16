@@ -10,7 +10,7 @@ use fandhe_workshop_contract::doc::Doc;
 use fandhe_workshop_contract::limits::LoadEntry;
 use fandhe_workshop_core::load_gate::load_json;
 use fandhe_workshop_pack::markdown;
-use fandhe_workshop_web::doc_view::render_doc_node;
+use fandhe_workshop_web::doc_view::{is_external_link_href, render_doc_node, NEW_TAB_NOTE};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -222,13 +222,36 @@ fn 許可されたリンクはちょうど_1_件の_a_になる() {
         );
         let html = html_of(&load(&json).unwrap());
         assert_eq!(html.matches("<a ").count(), 1, "{html}");
-        assert!(
-            html.contains(&format!(
-                "<a href=\"{href}\" rel=\"noopener noreferrer\">x</a>"
-            )),
-            "{html}"
-        );
-        assert!(!html.contains("target="), "{html}");
+        // 外のページ（http・https）だけを別のタブで開き、そのことを文字で示す。相対のリンクは同じタブのまま（#2653）。
+        let a = if href.starts_with("https:") {
+            format!("<a href=\"{href}\" rel=\"noopener noreferrer\" target=\"_blank\">x{NEW_TAB_NOTE}</a>")
+        } else {
+            format!("<a href=\"{href}\" rel=\"noopener noreferrer\">x</a>")
+        };
+        assert!(html.contains(&a), "{html}");
+    }
+}
+
+#[test]
+fn 外のページかの判定は許可の判定と同じ正規化を使う() {
+    for href in [
+        "https://e.test/",
+        "HTTP://e.test/",
+        " \thttps://e.test/",
+        "ht\ttps://e.test/",
+    ] {
+        assert!(is_external_link_href(href), "{href:?}");
+    }
+    for href in [
+        "./a",
+        "/a",
+        "a#x:y",
+        "?q=a:b",
+        "//e.test/",
+        "javascript:x",
+        "mailto:a@e.test",
+    ] {
+        assert!(!is_external_link_href(href), "{href:?}");
     }
 }
 

@@ -5,7 +5,8 @@
 //! （方式 (c)。変換器では URL を検査しないので、スキームの許可は表示側のここが持つ。SAFE-9）。
 //!
 //! - リンクは [`is_allowed_link_href`] を通ったときだけ `a` にする。通らなければ、子の文字だけを `span` に出す。
-//!   href の文字列は画面に出さない（fail-closed）。
+//!   href の文字列は画面に出さない（fail-closed）。外のページ（[`is_external_link_href`]）は `target="_blank"` で
+//!   別のタブで開き、末尾に [`NEW_TAB_NOTE`] を足す。どのリンクも `rel="noopener noreferrer"` を付ける。
 //! - 表示基盤の `is_safe_url` は `//host` と `\\host` を通すため、ここでは独自の許可リストを先に掛ける。
 //!   `is_safe_url` は 2 段目の守りとして残る。
 //! - 属性値とテキストは表示基盤の既定のエスケープを通る。`RawHtml` は使わない。
@@ -34,6 +35,9 @@ pub const DEPTH_OMITTED_TEXT: &str = "（入れ子が深すぎるため省略）
 /// 未対応の版の木の代わりに出す文言。
 pub const VERSION_REJECTED_TEXT: &str = "（未対応の版の本文のため表示しません）";
 
+/// 別のタブで開く外のページへのリンクの末尾に足す文言。
+pub const NEW_TAB_NOTE: &str = "（新しいタブで開きます）";
+
 /// コードの言語名の長さの上限（バイト）。
 const MAX_LANG_LEN: usize = 32;
 
@@ -60,24 +64,35 @@ pub fn lang_class(lang: &str) -> Option<String> {
 /// 4. スキームがあれば `http`・`https`（ASCII の大文字小文字を区別しない）だけ許可する。
 ///    `javascript:`・`data:`・`vbscript:`・`mailto:`・`tel:` と未知のスキームは拒否する。
 pub fn is_allowed_link_href(href: &str) -> bool {
+    let s = normalize_href(href);
+    if s.starts_with("//") || s.starts_with("/\\") || s.starts_with('\\') {
+        return false;
+    }
+    match scheme(&s) {
+        None => true,
+        Some(p) => p.eq_ignore_ascii_case("http") || p.eq_ignore_ascii_case("https"),
+    }
+}
+
+/// 許可したリンクのうち、外のページ（`http`・`https`）を指すか。外のページは別のタブで開く（#2653）。
+/// スキームの無い相対のリンクは教材の中を指すので、同じタブのままにする。
+pub fn is_external_link_href(href: &str) -> bool {
+    is_allowed_link_href(href) && scheme(&normalize_href(href)).is_some()
+}
+
+/// [`is_allowed_link_href`] の手順 1 の正規化。
+fn normalize_href(href: &str) -> String {
     let cleaned: String = href
         .chars()
         .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
         .collect();
-    let s = cleaned.trim_start_matches(|c: char| c <= ' ');
-    if s.starts_with("//") || s.starts_with("/\\") || s.starts_with('\\') {
-        return false;
-    }
-    match s.find(':') {
-        None => true,
-        Some(i) => {
-            let prefix = &s[..i];
-            if prefix.contains(['/', '?', '#', '\\']) {
-                return true;
-            }
-            prefix.eq_ignore_ascii_case("http") || prefix.eq_ignore_ascii_case("https")
-        }
-    }
+    cleaned.trim_start_matches(|c: char| c <= ' ').to_owned()
+}
+
+/// 正規化した href のスキーム。最初の `:` より前に `/`・`?`・`#`・`\` があれば、スキームなし（相対）。
+fn scheme(s: &str) -> Option<&str> {
+    let prefix = &s[..s.find(':')?];
+    (!prefix.contains(['/', '?', '#', '\\'])).then_some(prefix)
 }
 
 /// 本文の画像の src を許可するか。許可するのは空でない相対のパスだけ。
@@ -213,12 +228,14 @@ fn render_inline(inline: &Inline, depth: usize) -> Node {
         Inline::Strong { children } => el("strong", vec![], render_inlines(children, depth + 1)),
         Inline::Link { href, children } => {
             if is_allowed_link_href(href) {
-                // target は付けない。別タブを開かず、opener も渡さない。
-                el(
-                    "a",
-                    vec![("href", href), ("rel", "noopener noreferrer")],
-                    render_inlines(children, depth + 1),
-                )
+                // opener と参照元は渡さない。外のページは別のタブで開き、そのことを文字で示す（WCAG 3.2.5）。
+                let mut attrs = vec![("href", href.as_str()), ("rel", "noopener noreferrer")];
+                let mut kids = render_inlines(children, depth + 1);
+                if is_external_link_href(href) {
+                    attrs.push(("target", "_blank"));
+                    kids.push(text(NEW_TAB_NOTE));
+                }
+                el("a", attrs, kids)
             } else {
                 el("span", vec![], render_inlines(children, depth + 1))
             }
