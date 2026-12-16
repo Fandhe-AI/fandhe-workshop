@@ -4,7 +4,7 @@
 //! - 対照: 補足を描く種類（`item`）にした写しと、例のままのパックで、診断が 0 件のまま
 //! - 範囲外: `set_attr` で足す `detail`（`app_demo_check` の doc の限界）
 //! - 一覧の一致: `NO_DETAIL_KINDS` と診断の文面・`docs/diagnostics.md` の注の目印の行が同じ種類を同じ順に挙げる
-//! - 限界: 文書は目印の行（`DOC_MARKER`）だけを読み、注の地の文の言い回しは見ない（#2633）
+//! - 限界: 文書は目印の行（`DOC_MARKER`）だけを、診断の文面は `for kind ` の後ろの文の終わりまでだけを読む（#2633）
 
 mod common;
 
@@ -78,15 +78,24 @@ fn detail_on_item_and_text_and_the_example_pack_are_not_reported() {
 
 /// 目印の行の頭。`docs/diagnostics.md` の注に 1 行だけ置き、言い回しが変わっても一覧をこの行から読む（#2633）。
 const DOC_MARKER: &str = "`NO_DETAIL_KINDS`: ";
+/// 診断の文面で一覧の直前に置く語。一覧は文の終わりまで続く（`app_demo_check.rs` の `APP_DEMO_DETAIL_HIDDEN`）。
+const MESSAGE_MARKER: &str = "for kind ";
 
 #[test]
 fn message_and_doc_list_the_same_kinds_as_the_constant() {
-    // 診断の文面は前後の言い回しに依らず、定数から組んだ「a, b or c」を含むかだけを見る。
-    let (last, rest) = NO_DETAIL_KINDS.split_last().expect("kinds not empty");
-    let in_message = format!("{} or {last}", rest.join(", "));
-    assert!(
-        APP_DEMO_DETAIL_HIDDEN.contains(&in_message),
-        "list mismatch: APP_DEMO_DETAIL_HIDDEN does not contain `{in_message}` built from NO_DETAIL_KINDS"
+    // 診断の文面は `for kind ` の後ろから文の終わりまでを一覧とし、「a, b or c」を分けて定数と完全に比べる。
+    let Some((_, listed)) = APP_DEMO_DETAIL_HIDDEN.split_once(MESSAGE_MARKER) else {
+        panic!(
+            "marker not found: APP_DEMO_DETAIL_HIDDEN has no {MESSAGE_MARKER:?} before the kinds"
+        );
+    };
+    let from_message: Vec<&str> = match listed.rsplit_once(" or ") {
+        Some((head, last)) => head.split(", ").chain([last]).collect(),
+        None => vec![listed],
+    };
+    assert_eq!(
+        from_message, NO_DETAIL_KINDS,
+        "list mismatch: the kinds after {MESSAGE_MARKER:?} in APP_DEMO_DETAIL_HIDDEN differ from NO_DETAIL_KINDS"
     );
 
     let doc =
