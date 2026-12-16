@@ -659,7 +659,7 @@ button {
 }
 .sh-step pre { padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--code-bg); }
 .sh-step pre code { padding: 0; border: 0; background: none; }
-/* 本文の引用（教材の「注意」の囲み）は線も字下げも付けず、小さい補いの文字で本文と分ける（狭い段の字数を減らさない）。 */
+/* 本文の引用（教材の「注意」の囲み）は線も字下げも付けず、小さい補いの文字で本文と分ける（狭い幅の字数を減らさない）。 */
 [data-testid="step-body"] blockquote { margin: 1.25rem 0; color: var(--sub); font-size: 0.8125rem; }
 [data-testid="step-body"] blockquote ul { margin: 0; padding-left: 1.25rem; }
 [data-testid="step-body"] blockquote :is(li, li p) { margin: 0; }
@@ -881,9 +881,8 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
 [data-testid="step-more"] > summary { min-height: 2.75rem; line-height: 2.75rem; list-style: none; }
 [data-testid="step-more"] > summary::after { content: "" / ""; display: inline-block; width: 0.375rem; height: 0.375rem; margin: 0 0 0.1875rem 0.625rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 [data-testid="step-more"][open] > summary::after { margin-bottom: -0.0625rem; rotate: 225deg; }
-[data-testid="step-body"] { columns: 3 18rem; column-gap: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-[data-testid="step-body"] > * { break-inside: avoid; }
-[data-testid="step-body"] > :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+/* 本文は段に割らず 1 段で流す。段に割ると手順とその直後のコードが別の段に離れ、コードが段の幅で切れる（#2660）。 */
+[data-testid="step-body"] { padding-top: 1.25rem; border-top: 1px solid var(--line); }
 /* 達成の後は「完了」のすぐ右に「次へ」を並べ、結果と端末の枠のすぐ上に出す。 */
 [data-testid="step-done"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 0.75rem 1.25rem; margin: 0.5rem 0 0; }
 [data-testid="step-done"] > p { margin: 0; }
