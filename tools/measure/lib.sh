@@ -593,28 +593,35 @@ measure_native_log_rounds_result_json() {
 # ---- 教材パックの検査の時間（fandhe-workshop/measure-pack-check/v1。pack-check-time.sh。TASK-426）----
 # CLI の実行時間は端末に依るため device を必須にし、release のビルドで測る。基準の時間は D-164 で未定のため、判定はしない。
 
-# jq の述語。様式 measure-pack-check/v1 の 1 件の検査。
+# jq の述語。様式 measure-pack-check/v1 の 1 件の検査。docs/measurement.md §4d（端末は §3）の欄をすべて、
+# 各オブジェクトの鍵の集合ごと確かめる（欠けも余分も拒否）。欄を足すときは様式の表とここを同時に直す。
 MEASURE_JQ_VALID_PACK_CHECK_V1='
   def nes: type == "string" and length > 0;
   def pint: type == "number" and . > 0 and . == floor;
+  def keys_are(k): type == "object" and (keys == (k | sort));
   def valid_pack_check_v1:
-    .schema == "fandhe-workshop/measure-pack-check/v1"
+    keys_are(["schema", "measured_at", "baseline", "toolchain", "conditions", "measurements"])
+    and .schema == "fandhe-workshop/measure-pack-check/v1"
     and (.measured_at | nes)
+    and (.baseline | keys_are(["commit", "cargo_profile", "pack", "device"]))
+    and (.baseline.commit | keys_are(["sha", "dirty"]))
     and (.baseline.commit.sha | type == "string" and test("^[0-9a-f]{40}$"))
     and (.baseline.commit.dirty | type == "boolean")
     and (.baseline.cargo_profile == "release")
+    and (.baseline.pack | keys_are(["source", "chapters", "steps", "content_sha256"]))
     and (.baseline.pack.source | nes)
     and (.baseline.pack.chapters | pint) and (.baseline.pack.steps | pint)
     and (.baseline.pack.content_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-    and (.baseline.device.os | nes) and (.baseline.device.arch | nes) and (.baseline.device.cpu | nes)
-    and (.baseline.device.logical_cores | pint) and (.baseline.device.memory_bytes | pint)
-    and (.baseline.device.apple_silicon_macos | type == "boolean")
-    and (.toolchain.rustc | nes)
-    and (.conditions.runs | pint)
-    and (.conditions | has("threshold")) and (.conditions.threshold == null)
+    and (.baseline.device | keys_are(["os", "os_release", "arch", "cpu", "logical_cores", "memory_bytes",
+      "apple_silicon_macos"]))
+    and (.baseline.device | (.os | nes) and (.os_release | nes) and (.arch | nes) and (.cpu | nes)
+      and (.logical_cores | pint) and (.memory_bytes | pint) and (.apple_silicon_macos | type == "boolean"))
+    and (.toolchain | keys_are(["rustc"])) and (.toolchain.rustc | nes)
+    and (.conditions | keys_are(["runs", "threshold", "scope_note"]))
+    and (.conditions.runs | pint) and (.conditions.threshold == null) and (.conditions.scope_note | nes)
     and (.measurements | type == "array"
       and ([.[].name] | sort == ["pack_test_max", "pack_test_median", "pack_validate_max", "pack_validate_median"]))
-    and (.measurements | all((.unit == "us") and (.value | pint)));
+    and (.measurements | all(keys_are(["name", "unit", "value"]) and (.unit == "us") and (.value | pint)));
 '
 
 # measure_validate_pack_check <json-file>: 様式 measure-pack-check/v1 を満たすか検査する。ちょうど 1 件の JSON でなければ非 0。

@@ -249,14 +249,21 @@ if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"valida
   pass "(j) assemble a pack-check result"
   check "(j) pack-check result passes measure_validate_pack_check" measure_validate_pack_check "${PK}"
   check "(j) median and max are computed" jq -e '[.measurements[].value] == [20, 30, 6, 7]' "${PK}"
-  jq 'del(.baseline.device)' "${PK}" >"${TMP}/pk-nodev.json"
-  if measure_validate_pack_check "${TMP}/pk-nodev.json"; then fail "(j) result without device is rejected"; else pass "(j) result without device is rejected"; fi
+  # 様式の欄を 1 つずつ外し、どれが欠けても拒否されることを確かめる（欄の列挙の漏れを落とす）。
+  PK_MISS=""
+  PK_N=0
+  while IFS= read -r leaf; do
+    PK_N=$((PK_N + 1))
+    jq --argjson p "${leaf}" 'delpaths([$p])' "${PK}" >"${TMP}/pk-del.json"
+    if measure_validate_pack_check "${TMP}/pk-del.json"; then PK_MISS="${PK_MISS} ${leaf}"; fi
+  done < <(jq -c 'paths(scalars or . == null)' "${PK}")
+  if [ "${PK_N}" -ge 25 ] && [ -z "${PK_MISS}" ]; then
+    pass "(j) removing any one of ${PK_N} fields is rejected"
+  else
+    fail "(j) removing any one of ${PK_N} fields is rejected (accepted:${PK_MISS})"
+  fi
   jq '.baseline.cargo_profile = "test"' "${PK}" >"${TMP}/pk-debug.json"
   if measure_validate_pack_check "${TMP}/pk-debug.json"; then fail "(j) non-release result is rejected"; else pass "(j) non-release result is rejected"; fi
-  jq 'del(.baseline.device.cpu)' "${PK}" >"${TMP}/pk-nocpu.json"
-  if measure_validate_pack_check "${TMP}/pk-nocpu.json"; then fail "(j) result without device cpu is rejected"; else pass "(j) result without device cpu is rejected"; fi
-  jq 'del(.conditions.threshold)' "${PK}" >"${TMP}/pk-nothr.json"
-  if measure_validate_pack_check "${TMP}/pk-nothr.json"; then fail "(j) result without threshold is rejected"; else pass "(j) result without threshold is rejected"; fi
   jq '.measurements[1].name = "pack_validate_median"' "${PK}" >"${TMP}/pk-dup.json"
   if measure_validate_pack_check "${TMP}/pk-dup.json"; then fail "(j) duplicated measurement name is rejected"; else pass "(j) duplicated measurement name is rejected"; fi
 else
