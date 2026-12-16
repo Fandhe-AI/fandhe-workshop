@@ -50,3 +50,17 @@ a:focus-visible {
   outline: 3px solid #1a1a1a;
   outline-offset: 2px;
 }
+
+.unofficial {
+  padding: 0.5rem 1rem;
+  border-left: 4px solid #767676;
+  background: #f2f2f2;
+}
+
+footer {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem;
+  border-top: 1px solid #767676;
+  overflow-wrap: anywhere;
+}

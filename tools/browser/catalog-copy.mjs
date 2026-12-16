@@ -1,5 +1,5 @@
 // 教材一覧の試験用の写し（tools/browser/catalog-copy/）を手元のサブパスで配る部品（INDEX-14・INDEX-15。D-156）。
-// 呼び出し元: catalog-a11y.test.mjs・catalog-csp.test.mjs。
+// 呼び出し元: catalog-a11y.test.mjs・catalog-csp.test.mjs・catalog-notices.test.mjs。
 // 欠陥の写しは、写しを一時ディレクトリへ写して文字列を置き換えて作る。置き換えの対象が見つからなければ例外にする
 // （置き換えが空振りすると、欠陥の無い写しで「欠陥を検出しない」ことになり、対照の意味が無くなるため）。
 import fs from 'node:fs';

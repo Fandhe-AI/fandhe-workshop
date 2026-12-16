@@ -17254,3 +17254,33 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   試験と実装の作成者が同じ AI で、人の確認は得ていない
 - 手で当てた対照（2026-12-17）: `crates/core/src/recorded_session.rs` の `apply` が `SetGuidance` を記録しない写しで試験の設定を
   ビルドすると、ブラウザの試験は 2 件とも再読み込みの後の起動が `fresh` になって落ちた。変異の検査（cargo）では流せないため、定義は置かない
+
+### 5.621 教材一覧の試験用の写しに非公式表示・ライセンス・対象環境を足す（#2679 の 1/2。TASK-591〜TASK-593。INDEX-5・INDEX-7・INDEX-8。spec の D-160）
+
+記録日: 2026-12-17。
+
+- 目的: D-160 の置き方の (1)〜(3) を 5.611 の写しに入れ、自動のブラウザ試験で確かめる。ブラウザの案内（INDEX-9）は 2/2
+- 作ったもの
+  - `tools/browser/catalog-copy/index.html`: 見出しの直後に非公式表示、一覧の前に対象環境の文、一覧の後にライセンスの欄
+  - `tools/browser/catalog-copy/licenses/`: ライセンスのリンクの行き先の代役（配信物の中のページ。D-99）
+  - `tools/browser/catalog-notices.test.mjs`: 下の U・L・E と自己確認の C
+- 判定の範囲
+  - U: 非公式表示が見出しの直後・一覧より前に見えて出て（`display`・`visibility`・`opacity` のどれでも隠れていない）、
+    文言が LIC-7 の形と一致する
+  - L: 一覧の後に、エンジン・教材（コード・文章と画像）・第三者の素材の 3 行と各 1 つのリンクがあり、行き先が配信元の
+    一覧の下で、開くと指した節の id がある。D-99 は public のエンジン repo のファイルも許すが、写しは配信物の中のページだけを
+    使い、外への行き先は通信なしで開けないため範囲外として落とす
+  - E: 対象環境（macOS と Windows、Chrome の最新版）と「確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認」が、
+    UA 7 種（Edge・Safari・Firefox・旧版の Chrome・Windows と macOS の Chrome 153・既定の HeadlessChrome）のどれでも見えて出る
+  - U・L・E の「見えて出る」は 1 つの判定（`checkVisibility` に `visibilityProperty`・`opacityProperty` を渡す）にそろえる。
+    Playwright の `isVisible` は `visibility`・`opacity` で隠したものを見逃すため使わない
+  - C: 文言の書き換え・非公式表示とライセンスの欄と環境の文を `display`・`visibility`・`opacity` で隠す・範囲外のリンク・
+    無い節へのリンク・環境の文の欠けの写しで、それぞれ U・L・E が失敗する。`isVisible` に戻した判定では C が失敗する
+- 結果（2026-12-17。macOS arm64・Chromium headless）: 4 件すべて合格。catalog-a11y の 10 件・catalog-csp の 3 件も合格
+  （要求の種類に `licenses/` が加わり、CSP あり・なしで同じ）。base（main c6fa678b）の写しでは 4 件とも不合格
+- 範囲外: 教材 repo の実物の一覧、文面の読みやすさの人の確認、Windows の確認（#749。済んだら対象環境の文を直す）、
+  ブラウザの案内（INDEX-9。2/2）
+- 限界
+  - public の写しでは、非公式表示の社名を雛形と同じ「○○」に伏せる。本物の文言は教材 repo の一覧で入れる
+  - Chromium だけ。Chrome 以外の UA は差し替えの模擬
+  - 試験と写しの作成者が同じ AI で、人の確認は得ていない
