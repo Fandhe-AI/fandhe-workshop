@@ -297,6 +297,10 @@ input:not([type="hidden"]),
 [data-insert-state="blocked"] [data-testid="insert-example"] { border-style: dashed; cursor: not-allowed; }
 [data-testid="insert-example-reason"] { flex-basis: 100%; font-size: 0.85em; color: var(--sub); text-align: right; }
 [data-insert-state="ready"] [data-testid="insert-example-reason"] { display: none; }
+/* 本文のコードブロックと「コピー」ボタン（#2661）。ボタンはコードの下の右端に置き、コードの幅を削らない。 */
+.sh-code { margin: 1rem 0; }
+.sh-code pre { margin: 0 0 0.25rem; }
+.sh-code [data-testid="code-copy"] { display: block; margin-left: auto; }
 
 /* 文書ビューの練習データの本文（ART-18）。クラスだけで装飾し、style 属性は使わない。 */
 .artifact-doc-body { margin: 0.25rem 0 0.25rem 1rem; overflow-wrap: anywhere; }
