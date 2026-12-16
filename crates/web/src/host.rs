@@ -743,7 +743,6 @@ fn past_review(
     Some((Past::Recorded, env.snapshot, steps))
 }
 
-/// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
 /// 左の寄せ先 `slot` を `focus` に置き換え、変わったときだけビュー `kind` の一覧を dirty に積む（#2556）。
 fn replace_left_focus(
     slot: &mut BTreeSet<String>,
@@ -762,6 +761,7 @@ fn replace_left_focus(
     }
 }
 
+/// 2 つの世界状態で値が違う経路の数（片方にだけある経路を含む）。
 fn world_diff(a: &World, b: &World, root: Option<&str>) -> usize {
     a.keys()
         .chain(b.keys().filter(|k| !a.contains_key(*k)))
