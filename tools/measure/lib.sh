@@ -606,11 +606,15 @@ MEASURE_JQ_VALID_PACK_CHECK_V1='
     and (.baseline.pack.source | nes)
     and (.baseline.pack.chapters | pint) and (.baseline.pack.steps | pint)
     and (.baseline.pack.content_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-    and (.baseline.device.os | nes) and (.baseline.device.arch | nes)
+    and (.baseline.device.os | nes) and (.baseline.device.arch | nes) and (.baseline.device.cpu | nes)
+    and (.baseline.device.logical_cores | pint) and (.baseline.device.memory_bytes | pint)
+    and (.baseline.device.apple_silicon_macos | type == "boolean")
     and (.toolchain.rustc | nes)
     and (.conditions.runs | pint)
-    and (.measurements | type == "array" and length == 4)
-    and (.measurements | all((.name | nes) and (.unit == "us") and (.value | pint)));
+    and (.conditions | has("threshold")) and (.conditions.threshold == null)
+    and (.measurements | type == "array"
+      and ([.[].name] | sort == ["pack_test_max", "pack_test_median", "pack_validate_max", "pack_validate_median"]))
+    and (.measurements | all((.unit == "us") and (.value | pint)));
 '
 
 # measure_validate_pack_check <json-file>: 様式 measure-pack-check/v1 を満たすか検査する。ちょうど 1 件の JSON でなければ非 0。

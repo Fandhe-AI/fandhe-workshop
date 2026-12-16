@@ -244,7 +244,7 @@ if [ "${GATE_RC}" -eq 2 ]; then pass "(i) unknown argument exits 2"; else fail "
 # --- (j) 教材パックの検査の時間の様式（measure-pack-check/v1。pack-check-time.sh。TASK-426） ---
 PK="${TMP}/pk.json"
 PK_PACK="$(jq -nc '{source: "s", chapters: 2, steps: 4, content_sha256: ("d" * 64)}')"
-PK_DEV='{"os":"Darwin","arch":"arm64"}'
+PK_DEV='{"os":"Darwin","os_release":"25","arch":"arm64","cpu":"c","logical_cores":8,"memory_bytes":1,"apple_silicon_macos":true}'
 if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"validate_us":[30,10,20],"test_us":[5,7,6]}' >"${PK}"; then
   pass "(j) assemble a pack-check result"
   check "(j) pack-check result passes measure_validate_pack_check" measure_validate_pack_check "${PK}"
@@ -253,6 +253,12 @@ if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"valida
   if measure_validate_pack_check "${TMP}/pk-nodev.json"; then fail "(j) result without device is rejected"; else pass "(j) result without device is rejected"; fi
   jq '.baseline.cargo_profile = "test"' "${PK}" >"${TMP}/pk-debug.json"
   if measure_validate_pack_check "${TMP}/pk-debug.json"; then fail "(j) non-release result is rejected"; else pass "(j) non-release result is rejected"; fi
+  jq 'del(.baseline.device.cpu)' "${PK}" >"${TMP}/pk-nocpu.json"
+  if measure_validate_pack_check "${TMP}/pk-nocpu.json"; then fail "(j) result without device cpu is rejected"; else pass "(j) result without device cpu is rejected"; fi
+  jq 'del(.conditions.threshold)' "${PK}" >"${TMP}/pk-nothr.json"
+  if measure_validate_pack_check "${TMP}/pk-nothr.json"; then fail "(j) result without threshold is rejected"; else pass "(j) result without threshold is rejected"; fi
+  jq '.measurements[1].name = "pack_validate_median"' "${PK}" >"${TMP}/pk-dup.json"
+  if measure_validate_pack_check "${TMP}/pk-dup.json"; then fail "(j) duplicated measurement name is rejected"; else pass "(j) duplicated measurement name is rejected"; fi
 else
   fail "(j) assemble a pack-check result"
 fi

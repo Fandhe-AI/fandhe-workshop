@@ -4,7 +4,6 @@
 # 使い方: tools/measure/pack-check-time.sh（引数なし。make measure-pack-check-time から呼ばれる）
 #   PACK_CHAPTERS（既定 200）: docs/examples/minimal-pack の章（2 Step）を複製する数。Step の数は 2 倍
 #   PACK_RUNS（既定 5）: validate・test をそれぞれ流す回数
-#   FANDHE_PACK_BIN: 測る実行ファイル。未指定なら release でビルドする
 #
 # 合成のパックは章・Step・開始点・通しの ID だけを変えた写しで、validate の診断 0 件・test の全件合格を前提にする
 # （崩れたら測らずに失敗）。時間はプロセス 1 回の壁時計（perl の Time::HiRes）。基準の時間は D-164 で未定のため判定しない。
@@ -42,15 +41,20 @@ DEVICE_JSON="$(measure_device_json)" || {
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/fandhe-measure.XXXXXX")"
 trap 'rm -rf "${TMP}"' EXIT
 
-BIN="${FANDHE_PACK_BIN:-}"
-if [ -z "${BIN}" ]; then
-  log "building fandhe-pack (release)"
-  if ! (cd "${ROOT_DIR}" && cargo build --release --locked -p fandhe-workshop-pack) >"${TMP}/build.log" 2>&1; then
-    tail -n 40 "${TMP}/build.log" >&2
-    echo "error: build failed" >&2
-    exit 1
-  fi
-  BIN="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}/release/fandhe-pack"
+# 基点（いまのコミットの release）と食い違わないよう、外から実行ファイルを受けず毎回ビルドする。
+# 位置は cargo の出力から取る（build.target-dir にも追従。scripts/build-pack-bin.sh と同じ方式）。
+log "building fandhe-pack (release)"
+if ! (cd "${ROOT_DIR}" && cargo build --release --locked -p fandhe-workshop-pack --bin fandhe-pack \
+  --message-format=json-render-diagnostics) >"${TMP}/build.json" 2>"${TMP}/build.log"; then
+  tail -n 40 "${TMP}/build.log" >&2
+  echo "error: build failed" >&2
+  exit 1
+fi
+BIN="$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "fandhe-pack" and .executable != null)
+  | .executable' "${TMP}/build.json")"
+if [ -z "${BIN}" ] || [ "$(printf '%s\n' "${BIN}" | wc -l | tr -d ' ')" != "1" ]; then
+  echo "error: could not resolve a single fandhe-pack executable from cargo output" >&2
+  exit 1
 fi
 [ -x "${BIN}" ] || { echo "error: not executable: ${BIN}" >&2; exit 1; }
 
