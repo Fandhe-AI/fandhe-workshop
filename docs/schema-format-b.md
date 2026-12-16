@@ -214,6 +214,8 @@
 - 読み込みでは各要素の型を付けません。中身の解釈を持つ `fandhe-pack test` は、2026-10-20 時点で未実装です（TASK-404）
 - 今の実装が読むのは 2 か所だけです。`error_inputs[].input.expect`（`accepted`・`accepted:free_text_unjudged`・`rejected:<分類>`・`clarified`。読めない値は `E-PARSE`。`docs/pack-authoring.md` の「教材テストの誤入力の期待」）と、接頭辞が `/` 以外のときの `cmd:`・`text:` の分け（`E-PLAY-INPUT-CLASS`）です
 - 書き方の例は、`testdata/input-field-ime/test-data/ch1-pack/tests/playthrough.yaml` にあります（`playthroughs[].segments[].steps[]` に `cmd`・`text`・`choice`・`ui`・`cancel`・`tick` と `expect` を並べる形）。この形を `validate` が検査するかは未確認です
+- 入力の鍵には、ほかに `approval`（と `target`）と、実行環境の保存の `env: save`（#2590。`docs/pack-authoring.md` の
+  「教材テストの実行環境の保存」）があります
 - 模範解答の入力と誤入力の `pre` の入力には、省略できる `world` を書けます（#2562）。
   `fandhe-pack test` は、入力の結果が `expect` と合った後に世界状態を確かめ、外れたら不合格にします
   （FAIL の行は `docs/cli.md` の 12.3 節）。誤入力の `input` には書けません（`E-PARSE`）
