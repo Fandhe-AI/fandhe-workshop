@@ -17,7 +17,7 @@ use crate::addr::StepUid;
 use crate::event::Event;
 use crate::history_replay::{replay_with, ReplayError};
 use crate::input::{Input, Op};
-use crate::lo_observe::{answer_phase, answer_step, check_method, observe_op};
+use crate::lo_observe::{answer_phase, answers_current, check_method, observe_op};
 use crate::ops_record::SessionOp;
 use crate::projection::{Projection, ReviewChange};
 use crate::select_judge::{choice_options, revise_candidates};
@@ -75,7 +75,7 @@ pub(crate) type InputLabels = BTreeMap<u32, String>;
 
 /// 実行の位置 `before` で送る `op` の、選択肢・「直す」の対象の表示名（#2515）。宣言に無ければ `None`。
 ///
-/// 確認待ちか（[`answer_phase`] と同じ条件）で、受付と確認の表示名を引き分ける。
+/// 確認待ちか（[`answer_phase`] と同じ条件。引いた Step で [`answers_current`] を見る）で、受付と確認の表示名を引き分ける。
 /// 適用し直しの hook でも全件に呼ぶため、表示名の無い操作は Step を引く前に `None` を返す。
 pub(crate) fn input_label(ir: &Ir, before: &RunState, op: &Op) -> Option<String> {
     let Op::Input(
@@ -89,7 +89,11 @@ pub(crate) fn input_label(ir: &Ir, before: &RunState, op: &Op) -> Option<String>
     };
     let uid = before.current.as_ref()?;
     let node = ir.nodes.iter().find(|n| n.uid == uid.0)?;
-    label_of(&node.step, answer_step(ir, before, input).is_some(), input)
+    label_of(
+        &node.step,
+        answers_current(ir, before, uid, &node.step, input),
+        input,
+    )
 }
 
 /// 適用で足された `events`（ログの位置 `base` から）の最初の受付に、`label` を控える。

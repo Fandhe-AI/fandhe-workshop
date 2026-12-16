@@ -41,6 +41,7 @@ use fandhe_workshop_contract::lo_check::{
     derive_records, CheckMethod, CheckObservation, CheckTarget, LoCheckRecord,
 };
 
+use crate::addr::StepUid;
 use crate::event::Event;
 use crate::history_replay::{replay_with, ReplayError};
 use crate::input::{Decision, Input, Op};
@@ -95,15 +96,22 @@ pub fn answer_phase(ir: &Ir, before: &SessionState, op: &Op) -> Option<AnswerPha
 
 /// [`answer_phase`] の 2・3 を実行の位置 `run` で見る。満たせば現在の Step の実体 ID。
 pub(crate) fn answer_step(ir: &Ir, run: &RunState, input: &Input) -> Option<String> {
-    if run.busy.is_some() {
-        return None;
-    }
     let uid = run.current.as_ref()?;
-    if status_of(ir, run, uid) != StepStatus::Accepted {
-        return None;
-    }
     let node = ir.nodes.iter().find(|n| n.uid == uid.0)?;
-    fits_method(&node.step, input).then(|| uid.0.clone())
+    answers_current(ir, run, uid, &node.step, input).then(|| uid.0.clone())
+}
+
+/// [`answer_step`] の判定だけを、引き済みの現在の Step `step`（実体 ID `uid`）で見る。探し直しも確保もしない。
+pub(crate) fn answers_current(
+    ir: &Ir,
+    run: &RunState,
+    uid: &StepUid,
+    step: &Step,
+    input: &Input,
+) -> bool {
+    run.busy.is_none()
+        && status_of(ir, run, uid) == StepStatus::Accepted
+        && fits_method(step, input)
 }
 
 /// 操作の後に呼ぶ。戻りのイベントから、ヒントと回答の観測を作る。
