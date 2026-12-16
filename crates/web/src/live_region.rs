@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fandhe_frontend_core::{bind_text, Node};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::NextAction;
+use fandhe_workshop_contract::view_root::is_under;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::event::{Cause, Event};
 use fandhe_workshop_core::projection::{Mark, ReviewItem};
@@ -155,13 +156,23 @@ pub fn left_text(title: &str, count: usize) -> String {
 /// 移動が同じ更新に入るため、変えた側の題で知らせる。入力の変化が無く基準点（入った・開始・移動・停止・復帰・
 /// 再読み込み）があれば空にする（古い件数を言わない）。どちらでもなければ `None`（今の欄をそのまま保つ。
 /// 今の Step の復習件数から文を作り直さない。復帰後の拒否で過去の変化を新しい要約として読み上げないため）。
-/// 節点・項目が見つからないときは空に倒す。
-pub fn left_summary(events: &[Event], review: &[ReviewItem], ir: &Ir) -> Option<LeftSummary> {
+/// 節点・項目が見つからないときは空に倒す。件数は `root`（左の今のビューの接頭辞。`None` は絞らない）の下の変化だけを数える。
+pub fn left_summary(
+    events: &[Event],
+    review: &[ReviewItem],
+    ir: &Ir,
+    root: Option<&str>,
+) -> Option<LeftSummary> {
     summarize(events, ir, |target| {
         review
             .iter()
             .find(|item| &item.step == target)
-            .map_or(0, |item| item.changes.len())
+            .map_or(0, |item| {
+                item.changes
+                    .iter()
+                    .filter(|c| is_under(&c.path, root))
+                    .count()
+            })
     })
 }
 

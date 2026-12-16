@@ -78,7 +78,7 @@ use crate::terminal_area::{
 };
 use crate::view_only_notice::{view_only_notice_text, VIEW_ONLY_NOTICE_FIELD};
 use crate::view_select::{
-    declared_views, tab_kinds, view_label, view_root, ACTION_SELECT_VIEW, SELECTED_ATTR,
+    declared_views, tab_kinds, view_label, ACTION_SELECT_VIEW, SELECTED_ATTR,
     VIEW_SELECT_BUTTON_TESTID, VIEW_SELECT_FIELD, VIEW_SELECT_TESTID,
 };
 
@@ -625,9 +625,7 @@ impl DisplayPart<HostModel> for ArtifactPart {
             .find(|(k, _)| *k == selected)
             .map(|(_, id)| (*id).to_owned());
         // 選ばれた種類のビューの `root` の下の行だけを出す（PACK-55）。`None` は絞らない。
-        let root = model
-            .session()
-            .and_then(|s| view_root(s.ir(), &declared, selected));
+        let root = model.left_root();
         // 今の Step が指す対象の経路。畳みの対象から外す（畳むと古い経路を指せず Step を達成できない）。
         let pinned_paths: BTreeSet<String> = declared_id
             .as_deref()

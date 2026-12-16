@@ -69,6 +69,7 @@ use fandhe_workshop_contract::judgment::Judgment;
 use fandhe_workshop_contract::key_decide::FieldState;
 use fandhe_workshop_contract::load_reason::{HistoryLoadStage, LoadReason};
 use fandhe_workshop_contract::storage::{DeliveryScope, HistoryKey, StorageError};
+use fandhe_workshop_contract::view_root::is_under;
 use fandhe_workshop_core::addr::StepUid;
 use fandhe_workshop_core::addr::TickAddr;
 use fandhe_workshop_core::changed::replay_changes;
@@ -251,15 +252,25 @@ impl HostModel {
         )
     }
 
-    /// 左で今見せている側。印が無い・世界状態の行を出さない教材では比べるものが無く、切り替えも出さない（`None`）。
+    /// 左の成果物が今のビューで出す経路の接頭辞（PACK-55）。`None` は絞らない。
+    /// 行の表示・前後の切り替えの有無・`live-left` の件数は、どれもこの値で絞る（見えない行の変化を扱わない）。
+    pub fn left_root(&self) -> Option<&str> {
+        let s = self.session()?;
+        let views = view_select::declared_views(s, self.screen_step());
+        view_select::view_root(s.ir(), &declared_kinds(&views), self.selected_view())
+    }
+
+    /// 左で今見せている側。今のビューの `root` の下に印が無い・世界状態の行を出さない教材では比べるものが無く、
+    /// 切り替えも出さない（`None`）。
     pub fn left_phase(&self) -> Option<Phase> {
-        (self.left_pane.world_list.is_shown() && !self.left_marks().is_empty()).then_some(
-            if self.show_before {
-                Phase::Before
-            } else {
-                Phase::After
-            },
-        )
+        let root = self.left_root();
+        (self.left_pane.world_list.is_shown()
+            && self.left_marks().iter().any(|m| is_under(&m.path, root)))
+        .then_some(if self.show_before {
+            Phase::Before
+        } else {
+            Phase::After
+        })
     }
 
     /// 左で今回の更新で変わった行の経路（[`Self::left_marks`] の部分集合。`live-left` が空なら空）。
@@ -751,10 +762,10 @@ fn replace_left_focus(
     }
 }
 
-fn world_diff(a: &World, b: &World) -> usize {
+fn world_diff(a: &World, b: &World, root: Option<&str>) -> usize {
     a.keys()
         .chain(b.keys().filter(|k| !a.contains_key(*k)))
-        .filter(|k| a.get(*k) != b.get(*k))
+        .filter(|k| is_under(k, root) && a.get(*k) != b.get(*k))
         .count()
 }
 
@@ -3068,7 +3079,31 @@ impl EngineHost {
                 self.dirty.push(LIVE_RESPONSE_FIELD.name);
             }
         }
-        // 左の変化の要約（A11Y-8）。同じ文なら積まず、DOM に書かない。
+        // 達成して離れたら完了の表示で止まる。復帰など区切りの操作では閉じ、チェックポイントの保存では残す。
+        // 左の `root`（[`HostModel::left_root`]）が画面の Step とビューの選択で決まるため、両方を `live-left` より先に決める。
+        let ev = &log[from_event..];
+        if let Some(step) = crate::step_done::done_step(session, prev_step.as_ref(), ev) {
+            self.model.done = Some(step);
+        } else if ev
+            .iter()
+            .any(|e| ends_hold(e) || matches!(e, Event::Reloaded { .. }))
+        {
+            self.model.done = None;
+        }
+        // 画面の Step が選んだときの Step と違えば、ビューの選択を捨てる（ART-12。移動すると宣言の先頭に戻る）。
+        // 読まないだけで残すと、元の Step へ戻ったときに以前の選択が戻ってしまう。Step を変える口はすべてここを通り、
+        // 差し替え（`install_recorded`）と構築は選択を持たずに始める。dirty は下の `changed` が list をすべて積む。
+        if self
+            .model
+            .view_choice
+            .as_ref()
+            .is_some_and(|c| Some(&c.step) != self.model.screen_step())
+        {
+            self.model.view_choice = None;
+        }
+        // 左の変化の要約（A11Y-8）。同じ文なら積まず、DOM に書かない。件数は今のビューの `root` の下だけを数える。
+        // `root` は画面の Step と選択を決めた後の値（描画の `ArtifactPart` と同じ）。
+        let root = self.model.left_root();
         // `session` が `model.recorded` を借用中のため、`projection` は欄で直接借りる（別の欄で衝突しない）。
         let proj = &self.model.projection;
         // 入力の変化も基準点も無い更新では `None`（今の文を保つ）。左を控えている間は作らず、外した操作で控えた位置からの
@@ -3093,10 +3128,10 @@ impl EngineHost {
         let summary = |events: &[Event]| match released.as_ref() {
             Some(h) => crate::live_region::left_summary_counted(
                 events,
-                world_diff(&h.world, &self.model.world),
+                world_diff(&h.world, &self.model.world, root),
                 session.ir(),
             ),
-            None => crate::live_region::left_summary(events, proj.review(), session.ir()),
+            None => crate::live_region::left_summary(events, proj.review(), session.ir(), root),
         };
         let empty = || crate::live_region::LeftSummary {
             step: None,
@@ -3140,27 +3175,6 @@ impl EngineHost {
                 .collect();
             let kind = self.model.selected_view();
             replace_left_focus(&mut self.model.left_focus, kind, &mut self.dirty, kept);
-        }
-        // 達成して離れたら完了の表示で止まる。復帰など区切りの操作では閉じ、チェックポイントの保存では残す。
-        let ev = &log[from_event..];
-        if let Some(step) = crate::step_done::done_step(session, prev_step.as_ref(), ev) {
-            self.model.done = Some(step);
-        } else if ev
-            .iter()
-            .any(|e| ends_hold(e) || matches!(e, Event::Reloaded { .. }))
-        {
-            self.model.done = None;
-        }
-        // 画面の Step が選んだときの Step と違えば、ビューの選択を捨てる（ART-12。移動すると宣言の先頭に戻る）。
-        // 読まないだけで残すと、元の Step へ戻ったときに以前の選択が戻ってしまう。Step を変える口はすべてここを通り、
-        // 差し替え（`install_recorded`）と構築は選択を持たずに始める。dirty は下の `changed` が list をすべて積む。
-        if self
-            .model
-            .view_choice
-            .as_ref()
-            .is_some_and(|c| Some(&c.step) != self.model.screen_step())
-        {
-            self.model.view_choice = None;
         }
         // 今の操作で伸びたログに章の終わりがあれば、書き出しを案内する（SAVE-29。起動時に復元した分は見ない）。
         if chapter_end_in(session.ir(), &log[len_before.min(log.len())..]) {
@@ -3268,10 +3282,15 @@ impl EngineHost {
         if prev == kind {
             return;
         }
+        let prev_phase = self.model.left_phase();
         self.model.view_choice = Some(ViewChoice { step, kind });
         self.dirty
             .extend(dirty_list_fields(Some(prev), Some(kind), false));
         self.dirty.push(view_select::VIEW_SELECT_FIELD.name);
+        // 切り替えの有無はビューの `root` で変わる（[`HostModel::left_phase`]）。
+        if self.model.left_phase() != prev_phase {
+            self.dirty.push(left_phase::LEFT_PHASE_FIELD.name);
+        }
     }
 
     /// 左の操作の前と後を切り替える（#2390）。切り替えが出ていて、今と違う側のときだけ状態を変える。
