@@ -98,7 +98,7 @@
 
 - 早送りの入・切（EVT-27）。連続適用そのものは版の対象外の `fast_forward` が持ち、入・切は D-54 で `ops` に入れない
 - 実体ごとの案内レベル（`use.guidance`）とヒントの上限 3 段の定数。D-55 で語彙・エンジンに入れないと決めた。3 段は教材側の約束である
-- 案内レベルの切り替えのイベント化と履歴での扱い（GUIDE-16）。TASK-307・TASK-308 が決める。版 2 の `Control::SetGuidance` はイベントを出さない
+- 案内レベルの切り替えのイベント化（GUIDE-16）。版 2 の `Control::SetGuidance` はイベントを出さず、入力の列 `ops` に残して書き出し・読み込みの後も保つ（D-158。試験 `guidance_history`）
 - ヒントの使用回数が停止・復帰・移動で減らないことと送信 0 件は、型や API を足さず試験で固定した（GUIDE-7。TASK-297 2/2。`hint_count_monotone`・`round_hint_counts`・`egress-count` の G3）。型の置き場（`SessionState.hints_opened`）は版 2 で固定し、鍵（Step の実体 ID）と合計の読み取り口（`hints_opened_at`・`hints_opened_in`）は TASK-297 1/2 で足した
 - `Op::Tick` での `Judged`（進行・無視）の発行位置。宛先が一致する進行は `Judged` を出さず `Progress` だけを出すと決めた（TASK-210 2/3、版 3 のサンプルの形に一致し、`CONTRACT_VERSION` を上げずに済む）。宛先の食い違いは `Judged{ignored}` を出さず `Event::Ignored` を 1 件だけ出すと決めた（TASK-210 3/3、サンプル e07 の形のまま、版は据え置き）。`judge::judge_tick` は純関数だけを置く
 - `Event::Refused.rejection`（`Option<String>`）の型の置き換え。足すときは版上げにする

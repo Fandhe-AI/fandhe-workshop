@@ -1,0 +1,8 @@
+id: GUIDE16-1
+package: fandhe-workshop-core
+test: guidance_history
+target: crates/core/src/ops_record.rs
+find:     recorder.engine(op.clone());
+replace:     if !matches!(op, Op::Control(crate::input::Control::SetGuidance(_))) { recorder.engine(op.clone()); }
+expect-fail: guide16_set_guidance_survives_export_and_load
+note: 案内レベルの切り替えを入力の列に残さない

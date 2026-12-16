@@ -5,7 +5,7 @@
 //! `new_generation` を持つ（EVT-6 の (3)(4)(6) と再読み込み（SAVE-4）。表は [`crate::input::GenerationRule`]）。契約の版は [`crate::CONTRACT_VERSION`]。
 //!
 //! 意図して固定しないもの（版上げで足す）。
-//! - 案内レベルの切り替えのイベント化と履歴での扱い（GUIDE-16。TASK-307・TASK-308 が決める。`Control::SetGuidance` はイベントを出さない）
+//! - 案内レベルの切り替えのイベント化（GUIDE-16）。`Control::SetGuidance` はイベントを出さず、入力の列 `ops` に残して書き出し・読み込みの後も保つ（D-158。試験 `guidance_history`）
 //!
 //! 文字列（`Warning::message`、`Changed` の値）は教材・利用者由来を含みうる。HTML へ埋め込む際の
 //! エスケープは web 層の責務である。`Warning` の文面に利用者の入力値を埋め込まない。
