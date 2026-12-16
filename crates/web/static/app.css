@@ -633,6 +633,23 @@ button {
   clip-path: polygon(80% 0, 100% 0, 100% 74%, 34% 74%, 34% 100%, 0 63%, 34% 26%, 34% 52%, 80% 52%);
   forced-color-adjust: none;
 }
+/* 押すのを待っている宛先の行（#2655）。枠の外に強い色の輪を足し、行の中の文字の印「押す行」を塗りで出す。
+  宛先でない行も押せる（拒否が返る）ので、押せる印と枠はそのまま残す。輪は枠の比の検査（P3）と焦点の輪に重ねないよう影で描く。
+  記号 ▶ は飾りで、読み上げには文字の「押す行」だけを出す。クラス名は crates/web/src/product_rows.rs の定数と一致させる。 */
+[data-testid="view-list"] [data-point-target] { box-shadow: 0 0 0 2px var(--accent); }
+.pt-mark {
+  flex: none;
+  align-self: center;
+  margin-inline-start: 0.5rem;
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pt-mark::before { content: "▶ " / ""; }
 
 /* Step の本文の見出しは題より小さくし、入力欄までの縦の長さを詰める。 */
 [data-testid="step-body"] h1 { font-size: 1.15rem; margin: 1rem 0 0.5rem; }

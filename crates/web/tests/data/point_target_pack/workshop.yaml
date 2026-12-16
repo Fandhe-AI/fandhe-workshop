@@ -1,0 +1,18 @@
+# point_target_pack（形式 B）。宛先の行の印（tests/point_target.rs。#2655）の試験用で、架空の内容だけを持つ。
+pack: { id: point-target, title: 宛先の印, version: 0.0.1, ir_format: 1, guidance: A, vocab: "1.4", left_pane: { view_tabs: hidden } }
+commands: {}
+views:
+  v-doc: { kind: document, body: shown }
+fixtures:
+  fx-a: { path: fixtures/a.md, kind: document }
+rejections:
+  rj-u: { category: unknown_command, message: 使いません。, next_action: 選びます。 }
+  rj-w: { category: wrong_order, message: 先の操作です。, next_action: 戻ります。 }
+  rj-m: { category: missing_arg, message: 使いません。, next_action: 選びます。 }
+  rj-b: { category: bad_arg_shape, message: 範囲の外です。, next_action: 直します。 }
+  rj-y: { category: busy, message: 処理中です。, next_action: 待ちます。 }
+  rj-n: { category: not_in_this_step, message: 使えない操作です。, next_action: 戻ります。 }
+  rj-s: { category: not_supported, message: 扱いません。, next_action: 戻ります。 }
+  rj-f: { category: free_text_unjudged, message: 判定しません。, next_action: 見比べます。 }
+defaults: { unknown_command: rj-u, wrong_order: rj-w, missing_arg: rj-m, bad_arg_shape: rj-b, busy: rj-y,
+            not_in_this_step: rj-n, not_supported: rj-s, free_text_unjudged: rj-f }

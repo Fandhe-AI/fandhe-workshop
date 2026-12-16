@@ -42,7 +42,7 @@ use crate::app_demo_view;
 use crate::artifact_fold::fold_rows;
 use crate::artifact_view::{
     declared_kinds, list_attrs, DeclaredView, Phase, ViewKind, ACTION_ATTR, PAYLOAD_ATTR,
-    VIEW_LIST_FIELDS,
+    POINT_ACTION, VIEW_LIST_FIELDS,
 };
 use crate::card_view;
 use crate::check_view;
@@ -60,7 +60,10 @@ use crate::list_policy::{
 use crate::log_lines::{line_from_event, line_kind_from_event, line_node, ui_labels};
 use crate::offers::OffersPart;
 use crate::parts::{DisplayPart, FieldKind, PartField, PartKind, PartRegistry};
-use crate::product_rows::{current_target_paths, path_depth, ProductCtx, ProductItems};
+use crate::product_rows::{
+    awaited_target_paths, current_target_paths, path_depth, ProductCtx, ProductItems,
+    POINT_TARGET_ATTR, POINT_TARGET_CLASS, POINT_TARGET_TEXT,
+};
 use crate::profile::ViewTabs;
 use crate::row_title::row_label;
 use crate::run_status::run_status;
@@ -671,6 +674,31 @@ impl DisplayPart<HostModel> for ArtifactPart {
                 if let (true, Node::Element { attrs, .. }) = (focus.contains(path.as_str()), node) {
                     attrs.push((LEFT_FOCUS_ATTR.to_owned(), String::new()));
                 }
+            }
+        }
+        // 押すのを待っている宛先の行に、属性と文字の印を足す（#2655）。指せる行（`ctx.declared_id` がある間）だけ。
+        let awaited = ctx
+            .declared_id
+            .zip(model.live_session())
+            .map(|(id, s)| awaited_target_paths(s, id))
+            .unwrap_or_default();
+        for (path, _, node, _) in &mut rows {
+            let Node::Element {
+                attrs, children, ..
+            } = node
+            else {
+                continue;
+            };
+            let pointable = attrs
+                .iter()
+                .any(|(k, v)| k == ACTION_ATTR && v == POINT_ACTION);
+            if pointable && awaited.contains(path.as_str()) {
+                attrs.push((POINT_TARGET_ATTR.to_owned(), String::new()));
+                children.push(el(
+                    "span",
+                    vec![("class", POINT_TARGET_CLASS)],
+                    vec![text(POINT_TARGET_TEXT)],
+                ));
             }
         }
         // 「前」に無い深さ 0 の行が「後」にあることを、字下げを決める app.css に伝える（#2430）。
