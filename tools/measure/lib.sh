@@ -589,3 +589,76 @@ measure_native_log_rounds_result_json() {
       ]
     }'
 }
+
+# ---- 教材パックの検査の時間（fandhe-workshop/measure-pack-check/v1。pack-check-time.sh。TASK-426）----
+# CLI の実行時間は端末に依るため device を必須にし、release のビルドで測る。基準の時間は D-164 で未定のため、判定はしない。
+
+# jq の述語。様式 measure-pack-check/v1 の 1 件の検査。
+MEASURE_JQ_VALID_PACK_CHECK_V1='
+  def nes: type == "string" and length > 0;
+  def pint: type == "number" and . > 0 and . == floor;
+  def valid_pack_check_v1:
+    .schema == "fandhe-workshop/measure-pack-check/v1"
+    and (.measured_at | nes)
+    and (.baseline.commit.sha | type == "string" and test("^[0-9a-f]{40}$"))
+    and (.baseline.commit.dirty | type == "boolean")
+    and (.baseline.cargo_profile == "release")
+    and (.baseline.pack.source | nes)
+    and (.baseline.pack.chapters | pint) and (.baseline.pack.steps | pint)
+    and (.baseline.pack.content_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+    and (.baseline.device.os | nes) and (.baseline.device.arch | nes)
+    and (.toolchain.rustc | nes)
+    and (.conditions.runs | pint)
+    and (.measurements | type == "array" and length == 4)
+    and (.measurements | all((.name | nes) and (.unit == "us") and (.value | pint)));
+'
+
+# measure_validate_pack_check <json-file>: 様式 measure-pack-check/v1 を満たすか検査する。ちょうど 1 件の JSON でなければ非 0。
+measure_validate_pack_check() {
+  local file="$1"
+  [ -r "${file}" ] || return 1
+  jq -e -s "${MEASURE_JQ_VALID_PACK_CHECK_V1}"'
+    length == 1 and (.[0] | valid_pack_check_v1)
+  ' "${file}" >/dev/null 2>&1
+}
+
+# measure_pack_check_result_json <commit-json> <device-json> <pack-json> <runs-json>: 基点と実行時間の列から結果を組み立てる。
+# runs-json は {validate_us: [..], test_us: [..]}（同じ長さで 1 件以上）。中央値は昇順の floor(n/2) 番目（n が奇数なら真の中央値）。
+measure_pack_check_result_json() {
+  local commit_json="$1" device_json="$2" pack_json="$3" runs_json="$4"
+  jq -n \
+    --arg measured_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --argjson commit "${commit_json}" \
+    --argjson device "${device_json}" \
+    --argjson pack "${pack_json}" \
+    --argjson runs "${runs_json}" \
+    --arg rustc "$(rustc -V 2>/dev/null || true)" \
+    'def med: sort | .[(length / 2 | floor)];
+    {
+      schema: "fandhe-workshop/measure-pack-check/v1",
+      measured_at: $measured_at,
+      baseline: {commit: $commit, cargo_profile: "release", pack: $pack, device: $device},
+      toolchain: {rustc: $rustc},
+      conditions: {
+        runs: ($runs.validate_us | length),
+        threshold: null,
+        scope_note: "wall time of one fandhe-pack process; threshold is decided when measured (D-164)"
+      },
+      measurements: [
+        {name: "pack_validate_median", unit: "us", value: ($runs.validate_us | med)},
+        {name: "pack_validate_max", unit: "us", value: ($runs.validate_us | max)},
+        {name: "pack_test_median", unit: "us", value: ($runs.test_us | med)},
+        {name: "pack_test_max", unit: "us", value: ($runs.test_us | max)}
+      ]
+    }'
+}
+
+# measure_emit_pack_check <json-file>: 検証に通ったときだけ標準出力へ出す。通らなければ何も出さず 1 を返す。
+measure_emit_pack_check() {
+  local file="$1"
+  if ! measure_validate_pack_check "${file}"; then
+    echo "error: pack-check result is malformed or missing baseline fields" >&2
+    return 1
+  fi
+  jq . "${file}"
+}

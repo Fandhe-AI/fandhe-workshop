@@ -241,6 +241,22 @@ GATE_RC=0
 "${GATE}" --unknown >/dev/null 2>&1 || GATE_RC=$?
 if [ "${GATE_RC}" -eq 2 ]; then pass "(i) unknown argument exits 2"; else fail "(i) unknown argument exits 2 (got ${GATE_RC})"; fi
 
+# --- (j) 教材パックの検査の時間の様式（measure-pack-check/v1。pack-check-time.sh。TASK-426） ---
+PK="${TMP}/pk.json"
+PK_PACK="$(jq -nc '{source: "s", chapters: 2, steps: 4, content_sha256: ("d" * 64)}')"
+PK_DEV='{"os":"Darwin","arch":"arm64"}'
+if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"validate_us":[30,10,20],"test_us":[5,7,6]}' >"${PK}"; then
+  pass "(j) assemble a pack-check result"
+  check "(j) pack-check result passes measure_validate_pack_check" measure_validate_pack_check "${PK}"
+  check "(j) median and max are computed" jq -e '[.measurements[].value] == [20, 30, 6, 7]' "${PK}"
+  jq 'del(.baseline.device)' "${PK}" >"${TMP}/pk-nodev.json"
+  if measure_validate_pack_check "${TMP}/pk-nodev.json"; then fail "(j) result without device is rejected"; else pass "(j) result without device is rejected"; fi
+  jq '.baseline.cargo_profile = "test"' "${PK}" >"${TMP}/pk-debug.json"
+  if measure_validate_pack_check "${TMP}/pk-debug.json"; then fail "(j) non-release result is rejected"; else pass "(j) non-release result is rejected"; fi
+else
+  fail "(j) assemble a pack-check result"
+fi
+
 # --- (c) 負の対照: 使っている jq が 1.7 の文法かどうか ---
 if jq -n '{a: {} + {}}' >/dev/null 2>&1; then
   echo "note: this jq accepts a binary operator in an object value (jq 1.8 or later); (a) is not a check of the jq 1.7 grammar here" >&2
