@@ -17218,3 +17218,22 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   Step の題を書き換える。`fixed-sequence.mjs` の固定の列の再生も、拒否・問い返しの行を章ごとに数え直す
 - 限界: 新しい判定は native の試験だけで、実ブラウザの DOM での判定は上の補助の追従に留まる。
   試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+### 5.619 案内レベルの切り替えの書き出し・読み込みの後の保持（TASK-308 1/2。GUIDE-16・D-158。#1238）
+
+記録日: 2026-12-17。元にしたコミット c6fa678b。製品のコードは変えず、今の挙動を試験で固定する。
+コマンド: `cargo test -p fandhe-workshop-core --test guidance_history`（2 件合格）、
+`scripts/check-mutations.sh crates/core/tests/mutations/GUIDE16-1.mutation`（DETECTED）。
+
+- 判定の範囲（`crates/core/tests/guidance_history.rs`）
+  - 先頭で B、受け付けの後で C に切り替えた記録の経路を、包み → 書き出し → 読み込みの段 1〜8 に通すと、
+    `Open` で開き、状態は保存の直前と等しく水準は C。入力の列に切り替えが 2 件残り、書き出したバイト列に `set_guidance` が入る
+  - 開いた後の再読み込みと次の入力でも水準は C で、その列をもう一度書き出して読み込んでも C
+  - 写しを保ったまま列から切り替えを抜くと、段 8 の照合が食い違い `replay_mismatch` で開かない（D-158 の理由 (1)）
+- 範囲外: web の復元とブラウザでの再読み込み（TASK-308 2/2）、画面の切り替えの部品（SHELL-37・D-135）、
+  再読み込みの後の拒否行の再充填の水準（PACK-50）
+- 限界: 教材は試験データの 1 本だけ。試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+| ID | 変異 | 期待した失敗 | 結果 |
+| --- | --- | --- | --- |
+| GUIDE16-1 | `apply_recorded` が `SetGuidance` を入力の列に残さない | `guide16_set_guidance_survives_export_and_load` | DETECTED |
