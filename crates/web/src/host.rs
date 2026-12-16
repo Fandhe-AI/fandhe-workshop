@@ -3080,7 +3080,7 @@ impl EngineHost {
             }
         }
         // 達成して離れたら完了の表示で止まる。復帰など区切りの操作では閉じ、チェックポイントの保存では残す。
-        // 左の `root`（[`HostModel::left_root`]）が画面の Step で決まるため、`live-left` より先に決める。
+        // 左の `root`（[`HostModel::left_root`]）が画面の Step とビューの選択で決まるため、両方を `live-left` より先に決める。
         let ev = &log[from_event..];
         if let Some(step) = crate::step_done::done_step(session, prev_step.as_ref(), ev) {
             self.model.done = Some(step);
@@ -3090,7 +3090,19 @@ impl EngineHost {
         {
             self.model.done = None;
         }
+        // 画面の Step が選んだときの Step と違えば、ビューの選択を捨てる（ART-12。移動すると宣言の先頭に戻る）。
+        // 読まないだけで残すと、元の Step へ戻ったときに以前の選択が戻ってしまう。Step を変える口はすべてここを通り、
+        // 差し替え（`install_recorded`）と構築は選択を持たずに始める。dirty は下の `changed` が list をすべて積む。
+        if self
+            .model
+            .view_choice
+            .as_ref()
+            .is_some_and(|c| Some(&c.step) != self.model.screen_step())
+        {
+            self.model.view_choice = None;
+        }
         // 左の変化の要約（A11Y-8）。同じ文なら積まず、DOM に書かない。件数は今のビューの `root` の下だけを数える。
+        // `root` は画面の Step と選択を決めた後の値（描画の `ArtifactPart` と同じ）。
         let root = self.model.left_root();
         // `session` が `model.recorded` を借用中のため、`projection` は欄で直接借りる（別の欄で衝突しない）。
         let proj = &self.model.projection;
@@ -3163,17 +3175,6 @@ impl EngineHost {
                 .collect();
             let kind = self.model.selected_view();
             replace_left_focus(&mut self.model.left_focus, kind, &mut self.dirty, kept);
-        }
-        // 画面の Step が選んだときの Step と違えば、ビューの選択を捨てる（ART-12。移動すると宣言の先頭に戻る）。
-        // 読まないだけで残すと、元の Step へ戻ったときに以前の選択が戻ってしまう。Step を変える口はすべてここを通り、
-        // 差し替え（`install_recorded`）と構築は選択を持たずに始める。dirty は下の `changed` が list をすべて積む。
-        if self
-            .model
-            .view_choice
-            .as_ref()
-            .is_some_and(|c| Some(&c.step) != self.model.screen_step())
-        {
-            self.model.view_choice = None;
         }
         // 今の操作で伸びたログに章の終わりがあれば、書き出しを案内する（SAVE-29。起動時に復元した分は見ない）。
         if chapter_end_in(session.ir(), &log[len_before.min(log.len())..]) {

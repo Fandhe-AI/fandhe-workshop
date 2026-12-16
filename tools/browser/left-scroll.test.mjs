@@ -346,7 +346,8 @@ test('S8 チェックポイントの復帰の後は寄せず、その後の承�
   });
 });
 
-test('S10 今回変わった行がすべてビューの root の外なら、通知は出ても寄せずページが動かない', { timeout: 60000 }, async () => {
+// live-left の件数も root の下だけを数える（#2595。見えない行の変化は読み上げない）ため、通知も空のまま。
+test('S10 今回変わった行がすべてビューの root の外なら、通知も寄せも無くページが動かない', { timeout: 60000 }, async () => {
   await scene({ width: 1280, dir: rootWeb }, async (page) => {
     const paths = await page.evaluate((left) => [...document.querySelectorAll(`${left} [data-path]`)]
       .filter((e) => e.getClientRects().length > 0).map((e) => e.dataset.path), LEFT);
@@ -364,7 +365,7 @@ test('S10 今回変わった行がすべてビューの root の外なら、通�
     await approve(page);
     const s = await invariant(page, 'S10: 承認の後');
     await frames(page);
-    assert.notEqual(s.live, '', 'live-left が非空');
+    assert.equal(s.live, '', 'live-left が空（root の外の変化は数えない）');
     assert.equal(s.n, 0, '属性 0 件');
     assert.equal(await page.evaluate(() => window.scrollY), y, 'scrollY が不変');
     assert.deepEqual(await scrolls(page), [], '寄せる呼び出し 0 回');
