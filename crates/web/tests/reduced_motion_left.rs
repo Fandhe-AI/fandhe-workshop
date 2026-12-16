@@ -418,6 +418,45 @@ fn evt19_a_path_added_and_removed_during_processing_is_not_counted() {
     );
 }
 
+/// 外すときの件数（控えた世界状態との差）も、左のビューの `root` の下だけを数える（#2595）。
+/// 1 段目で `root` の外の `notes/temp` を足す写しで、`root` ありは `cards/sample` の 1 件・対照の `root` なしは 2 件。
+#[test]
+fn evt19_the_count_on_release_is_only_under_the_view_root() {
+    let with = |root: bool| {
+        let mut ir = ir();
+        let node = ir
+            .nodes
+            .iter_mut()
+            .find(|n| n.uid == "main/st-1-5")
+            .expect("st-1-5");
+        node.step.processing[0]["effects"] =
+            serde_json::json!([{ "put": { "path": "notes/temp", "attrs": { "state": "x" } } }]);
+        if root {
+            ir.views.insert(
+                "v-cards".to_owned(),
+                serde_json::json!({ "kind": "card_list", "root": "cards/" }),
+            );
+        }
+        let mut h = host_with(ir, true);
+        h.update(make_card());
+        for _ in 0..16 {
+            if !busy(&h) {
+                break;
+            }
+            tick(&mut h);
+        }
+        assert!(!busy(&h), "処理が終わる");
+        live_left(&h)
+    };
+    let text = with(true);
+    assert!(text.ends_with("左の画面が 1 件変わりました"), "{text}");
+    let text = with(false);
+    assert!(
+        text.ends_with("左の画面が 2 件変わりました"),
+        "対照: {text}"
+    );
+}
+
 #[test]
 fn evt19_the_count_on_release_is_the_difference_from_the_held_world() {
     // 外すときの件数は、呼び出し側が控えた世界状態との差で渡す（途中で足して消した経路は 0 件で、何も言わない）。

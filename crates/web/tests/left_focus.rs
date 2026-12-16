@@ -157,10 +157,16 @@ fn ビューの_root_の外の行には付かない() {
     h.update(HostAction::SelectView(ViewKind::FileTree));
     decide(&mut h);
     assert_eq!(focused(&h), ["notes/draft"]);
+    // 件数も root の下だけを数える（4 件の変化のうち notes/draft の 1 件。#2595）。
+    assert!(
+        live_left(&h).ends_with("左の画面が 1 件変わりました"),
+        "{}",
+        live_left(&h)
+    );
     next(&mut h);
     h.update(HostAction::SelectView(ViewKind::FileTree));
     decide(&mut h);
-    // 変わった行が全部 root の外なら、通知はあっても寄せ先は 0 件（誤った行へは寄らない）。
-    assert!(!live_left(&h).is_empty());
+    // 変わった行が全部 root の外なら、通知も寄せ先も 0 件（見えない行の変化を言わない・誤った行へは寄らない）。
+    assert_eq!(live_left(&h), "");
     assert!(focused(&h).is_empty());
 }

@@ -182,6 +182,48 @@ fn 左が変わらない操作では見ている側を保ち_変わる操作で�
     assert!(has_mark(&rows(&h)));
 }
 
+/// 印が今のビューの `root` の外にだけある間は、切り替えを出さず操作も受けない（押しても見た目が変わらないため。#2595）。
+/// 対照: 印のある `notes/draft` を含む `root` では出る。
+#[test]
+fn 印がビューの_root_の外にだけある間は切り替えを出さない() {
+    for (root, shown) in [("board/", false), ("notes/", true)] {
+        let mut h = host_with(|v| {
+            v["views"]["v-files"] = serde_json::json!({"kind": "file_tree", "root": root});
+        });
+        h.update(HostAction::SelectView(ViewKind::FileTree));
+        h.update(EngineHost::decode_action("decide", "approve").unwrap());
+        assert!(!h.model().left_marks().is_empty());
+        let want = shown.then_some(Phase::After);
+        assert_eq!(h.model().left_phase(), want, "{root}");
+        assert_eq!(
+            render_component_html(&h).contains("left-phase-button"),
+            shown,
+            "{root}"
+        );
+        h.update(HostAction::SelectPhase(Phase::Before));
+        assert_eq!(
+            h.model().left_phase(),
+            shown.then_some(Phase::Before),
+            "{root}"
+        );
+    }
+}
+
+/// ビューを選び直して `root` が変わると、切り替えの有無も変わり、その list を描き直す（#2595）。
+#[test]
+fn ビューを選び直して_root_の下の印の有無が変わると切り替えを描き直す() {
+    let mut h = host_with(|v| {
+        v["views"]["v-files"] = serde_json::json!({"kind": "file_tree", "root": "board/"});
+    });
+    h.update(HostAction::SelectView(ViewKind::FileTree));
+    h.update(EngineHost::decode_action("decide", "approve").unwrap());
+    assert_eq!(h.model().left_phase(), None);
+    h.update(HostAction::SelectView(ViewKind::Document));
+    assert_eq!(h.model().left_phase(), Some(Phase::After));
+    assert!(h.dirty_fields().contains(&"left_phase"));
+    assert!(render_component_html(&h).contains("left-phase-button"));
+}
+
 #[test]
 fn 世界状態の行を出さない教材では切り替えを出さない() {
     let mut h = host_with(|v| {
