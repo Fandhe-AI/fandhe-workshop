@@ -41,6 +41,9 @@ use crate::terminal_area::{InputPort, RunStatus, RUN_STATE_FIELD, STATE_ATTR};
 const DRAFT_INPUT_ID: &str = "draft-input";
 const DRAFT_LABEL: &str = "コマンドや文の入力";
 const DRAFT_PLACEHOLDER: &str = "コマンドを入力";
+/// コマンドの無い教材（`commands: {}`）の案内。欄に打てるのは文だけで、「コマンド」と出すと
+/// 手元の道具で打つ式などを欄に打つ取り違えを招く（#2662）。
+const DRAFT_PLACEHOLDER_TEXT_ONLY: &str = "文を入力";
 
 /// 案内欄が束縛される field 名。
 const FIELD_NOTICE: &str = "input_notice";
@@ -246,6 +249,15 @@ impl HelloView {
         self.shows_input_area().then(|| self.os_field())
     }
 
+    /// 入力欄の案内。コマンド表が空なら文だけの案内にする。
+    fn placeholder(&self) -> &'static str {
+        if self.commands.is_empty() {
+            DRAFT_PLACEHOLDER_TEXT_ONLY
+        } else {
+            DRAFT_PLACEHOLDER
+        }
+    }
+
     fn input_children(&self, run: RunStatus, busy_tail: Option<Node>) -> Vec<Node> {
         // 最小の画面だった頃の「Hello」の文字は置かない（#2081。受講者に意味の分からない表示のため）。
         let mut children: Vec<Node> = Vec::new();
@@ -280,7 +292,7 @@ impl HelloView {
                     ("id", DRAFT_INPUT_ID),
                     ("data-testid", "draft-input"),
                     ("data-action-input", "draft"),
-                    ("placeholder", DRAFT_PLACEHOLDER),
+                    ("placeholder", self.placeholder()),
                 ],
                 // 再描画で欄が作り直されても、状態の下書きを初期内容として復元する。
                 vec![text(&self.draft)],
@@ -662,6 +674,17 @@ mod tests {
         assert!(html.contains("data-testid=\"hello-root\""), "{html}");
         assert!(!html.contains("data-testid=\"message\""), "{html}");
         assert!(!html.contains(">Hello<"), "{html}");
+    }
+
+    #[test]
+    fn 入力欄の案内はコマンドの無い教材では文の案内になる() {
+        let html = render_component_html(&HelloView::new());
+        assert!(html.contains("placeholder=\"文を入力\""), "{html}");
+        assert!(!html.contains("コマンドを入力"), "{html}");
+        let mut v = HelloView::new();
+        v.set_command_table(table(&["help"]));
+        let html = render_component_html(&v);
+        assert!(html.contains("placeholder=\"コマンドを入力\""), "{html}");
     }
 
     #[cfg(not(feature = "test-hooks"))]
