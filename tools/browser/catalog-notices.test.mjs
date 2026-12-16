@@ -4,10 +4,10 @@
 // 判定の範囲:
 //   U 非公式表示が見出しの直後・一覧（.packs）より前に見えて出て、文言が LIC-7 の形と一致する（社名は「○○」に伏せた写し）
 //   L 一覧より後のライセンスの欄に、エンジン（MIT OR Apache-2.0）・教材（コードは MIT OR Apache-2.0、文章・画像は CC BY 4.0）・
-//     第三者の素材の 3 行があり、各リンクの行き先が配信元の一覧の下で、開くと指した節がある。D-99 は public のエンジン repo の
+//     第三者の素材の 3 行が見えてあり、各リンクの行き先が配信元の一覧の下で、開くと指した節がある。D-99 は public のエンジン repo の
 //     ファイルも許すが、写しは配信物の中のページだけを使い、外への行き先は通信なしで開けないため範囲外として落とす
 //   E 対象環境と未確認の環境の文が、どの UA でも見えて出る
-//   C 欠陥の写しで U・L・E がそれぞれ失敗する
+//   C 欠陥の写し（文言・display・visibility・opacity・リンクの崩し）で U・L・E がそれぞれ失敗する
 // 限界: Chromium だけ。Chrome 以外は UA の差し替えの模擬で、実機は確かめない。非公式表示の本物の社名は public の写しに入れない
 //   （教材 repo の一覧で入れる）。範囲外: 教材 repo の実物の一覧、文面の読みやすさの人の確認、ブラウザの案内（INDEX-9）。
 //   呼び出し元は scripts/test-browser.sh（make test-browser）。
@@ -56,9 +56,13 @@ async function withList(edits, userAgent, fn) {
   });
 }
 
+// 見えて出ているか。display・visibility・opacity のどれで隠しても偽（isVisible は visibility・opacity を見ない）。
+// U・L・E の判定はすべてこれを通す。locator.evaluate に渡す。
+const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true;
+
 // U: 非公式表示の欠け。空なら合格。
 async function unofficialProblems(page) {
-  return page.evaluate((lic7) => {
+  const out = await page.evaluate((lic7) => {
     const el = document.querySelector('.unofficial');
     if (!el) return ['missing'];
     const out = [];
@@ -66,9 +70,11 @@ async function unofficialProblems(page) {
     if (el.previousElementSibling?.tagName !== 'H1') out.push('not right after h1');
     const list = document.querySelector('.packs');
     if (!list || !(el.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) out.push('not before the list');
-    if (el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) !== true) out.push('not visible');
     return out;
   }, LIC7);
+  if (out.includes('missing')) return out;
+  if (!(await page.locator('.unofficial').evaluate(shown))) out.push('not visible');
+  return out;
 }
 
 // L: ライセンスの欄の欠け。行き先は開いて節の id を確かめる。
@@ -81,6 +87,9 @@ async function licenseProblems(page, srv) {
   });
   if (!rows) return ['no license section after the list'];
   const out = [];
+  for (const [i, row] of (await page.locator('footer li').all()).entries()) {
+    if (!(await row.evaluate(shown))) out.push(`row ${i}: not visible`);
+  }
   if (rows.length !== LICENSE_TEXT.length) out.push(`rows: ${rows.length}`);
   LICENSE_TEXT.forEach((words, i) => {
     const row = rows[i];
@@ -104,7 +113,7 @@ async function licenseProblems(page, srv) {
 // E: 対象環境の文の欠け。
 async function envProblems(page) {
   const env = page.locator('.env');
-  if ((await env.count()) !== 1 || !(await env.isVisible())) return ['missing or hidden'];
+  if ((await env.count()) !== 1 || !(await env.evaluate(shown))) return ['missing or hidden'];
   const text = await env.textContent();
   return ENV_TEXT.filter((w) => !text.includes(w)).map((w) => `lacks: ${w}`);
 }
@@ -129,8 +138,13 @@ test('C: 自己確認。文言・表示・範囲外のリンク・無い節・�
     ['U wording', { 'index.html': [[unofficial, unofficial.replace('公式教材', '公認教材')]] }, unofficialProblems],
     ['U hidden', { 'list.css': [['.unofficial {', '.unofficial {\n  display: none;']] }, unofficialProblems],
     ['U invisible', { 'list.css': [['.unofficial {', '.unofficial {\n  visibility: hidden;']] }, unofficialProblems],
+    ['U transparent', { 'list.css': [['.unofficial {', '.unofficial {\n  opacity: 0;']] }, unofficialProblems],
+    ['L invisible', { 'list.css': [['footer {', 'footer {\n  visibility: hidden;']] }, licenseProblems],
+    ['L transparent', { 'list.css': [['footer {', 'footer {\n  opacity: 0;']] }, licenseProblems],
     ['L range', { 'index.html': [['./licenses/#pack', 'https://example.invalid/#pack']] }, licenseProblems],
     ['L target', { 'index.html': [['./licenses/#engine', './licenses/#missing']] }, licenseProblems],
+    ['E invisible', { 'list.css': [['footer {', '.env {\n  visibility: hidden;\n}\n\nfooter {']] }, envProblems],
+    ['E transparent', { 'list.css': [['footer {', '.env {\n  opacity: 0;\n}\n\nfooter {']] }, envProblems],
     ['E', { 'index.html': [['確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認', '']] }, envProblems],
   ];
   for (const [name, edits, judge] of cases) {

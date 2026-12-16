@@ -17272,7 +17272,10 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
     使い、外への行き先は通信なしで開けないため範囲外として落とす
   - E: 対象環境（macOS と Windows、Chrome の最新版）と「確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認」が、
     UA 7 種（Edge・Safari・Firefox・旧版の Chrome・Windows と macOS の Chrome 153・既定の HeadlessChrome）のどれでも見えて出る
-  - C: 文言の書き換え・非公式表示の `display: none`・`visibility: hidden`・範囲外のリンク・無い節へのリンク・環境の文の欠けの写しで、それぞれ U・L・E が失敗する
+  - U・L・E の「見えて出る」は 1 つの判定（`checkVisibility` に `visibilityProperty`・`opacityProperty` を渡す）にそろえる。
+    Playwright の `isVisible` は `visibility`・`opacity` で隠したものを見逃すため使わない
+  - C: 文言の書き換え・非公式表示とライセンスの欄と環境の文を `display`・`visibility`・`opacity` で隠す・範囲外のリンク・
+    無い節へのリンク・環境の文の欠けの写しで、それぞれ U・L・E が失敗する。`isVisible` に戻した判定では C が失敗する
 - 結果（2026-12-17。macOS arm64・Chromium headless）: 4 件すべて合格。catalog-a11y の 10 件・catalog-csp の 3 件も合格
   （要求の種類に `licenses/` が加わり、CSP あり・なしで同じ）。base（main c6fa678b）の写しでは 4 件とも不合格
 - 範囲外: 教材 repo の実物の一覧、文面の読みやすさの人の確認、Windows の確認（#749。済んだら対象環境の文を直す）、
