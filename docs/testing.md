@@ -17237,3 +17237,20 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 | ID | 変異 | 期待した失敗 | 結果 |
 | --- | --- | --- | --- |
 | GUIDE16-1 | `apply_recorded` が `SetGuidance` を入力の列に残さない | `guide16_set_guidance_survives_export_and_load` | DETECTED |
+
+### 5.620 案内レベルの切り替えの再読み込みの後の保持（TASK-308 2/2。GUIDE-16・D-158。#1239）
+
+記録日: 2026-12-17。元にしたコミット 41203fe8。製品のコードは変えず、今の挙動を試験で固定する。
+コマンド: `cargo test -p fandhe-workshop-web --test guidance_reload_host`（1 件合格）、
+`FANDHE_WEB_TEST_DIR=<試験の設定の dist> node --test tools/browser/guidance-reload.test.mjs`（2 件合格。macOS・Chromium）。
+
+- 判定の範囲
+  - `crates/web/tests/guidance_reload_host.rs`: B → C に切り替えた履歴を host で復元すると水準は C。保存した履歴で
+    もう一度起動しても C で、次の入力でログが伸びても C。保存した履歴に切り替えが 2 件残る
+  - `tools/browser/guidance-reload.test.mjs`: 試験の設定の画面で試験用の口から B → C に切り替え、再読み込み・入力欄からの
+    1 手・もう一度の再読み込みの後も水準は C で、起動は `restored`。保存先の履歴に切り替えが 2 件残る。CSP あり・なし
+- 範囲外: 書き出し・読み込みの経路（5.619）、画面の切り替えの部品（SHELL-37・D-135）、水準による表示の違い
+- 限界: 画面に切り替えの部品が無いため、切り替えだけは試験用の口で送る。教材は試験データの 1 本だけ。ブラウザは Chromium だけ。
+  試験と実装の作成者が同じ AI で、人の確認は得ていない
+- 手で当てた対照（2026-12-17）: `crates/core/src/recorded_session.rs` の `apply` が `SetGuidance` を記録しない写しで試験の設定を
+  ビルドすると、ブラウザの試験は 2 件とも再読み込みの後の起動が `fresh` になって落ちた。変異の検査（cargo）では流せないため、定義は置かない
