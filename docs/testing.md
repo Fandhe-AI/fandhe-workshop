@@ -16969,7 +16969,7 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - `crates/web/tests/reduced_motion_left.rs`: 控えの間は集合を変えず、外した更新で区間の 3 経路になる。動きを抑えない設定で
     同じ文が続く最後の段では、その段で変わった経路だけになり、各段で印の部分集合
   - `crates/web/src/live_region.rs` の単体試験: 区間の中で x→y→x と戻った経路は、印があっても入らない
-  - `tools/browser/left-scroll.test.mjs`: 上の S1〜S9（配信する設定の写しに IR を同梱。S9 は各場面の観察の時点で見る）。
+  - `tools/browser/left-scroll.test.mjs`: 上の S1〜S10（配信する設定の写しに IR を同梱。S9 は各場面の観察の時点で見る）。
     負の対照（寄せる処理を外した写し）で S1・S2・S4・S6・S7・S8 が落ちることを手元で確かめた（2026-12-10）
 - 範囲外・限界
   - 畳み（`fold_rows`）で要約に畳まれた行には属性が出ず、寄せない。今回変わる行は今の Step の行で畳まれにくい

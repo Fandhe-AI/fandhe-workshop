@@ -95,7 +95,9 @@
 - アプリのデモで補足（`detail`）を描かない種類の要素の診断（版 26。固定した行は書き換えず、本注で補う）。
   `E-STRUCTURE` は、`put`・`replace` の `attrs` が `kind` に `heading`・`tab`・`button` を明示し、空でない `detail` を持つときに出る
   （開始点・Step ごとに 1 件。`validate` だけが検出し、`compile` は検出しない）。`kind` の無い要素と `set_attr` は調べない。
-  診断に値を写さない。新しいコードは足さず、件数は 37 件のまま
+  診断に値を写さない。新しいコードは足さず、件数は 37 件のまま。
+  種類の一覧の正は `crates/pack/src/app_demo_check.rs` の `NO_DETAIL_KINDS` で、本注と診断の文面が同じ一覧であることは
+  `crates/pack/tests/app_demo_detail.rs` が確かめる
 - `views.<ID>.root`（語彙 1.12、拡張点の番号なし。PACK-55・D-153）の診断（版 27。固定した行は書き換えず、本注で補う）。
   `E-VOCAB-MISMATCH` の対象に含まれる（`validate` だけ。`null` は使用に数えない）。
   `E-PARSE` は、値が文字列でないとき・空・`/` で始まる・`/` で終わらないときに出る（項目 `view:<ID>`。`validate` と `compile` の両方が検出する）。
@@ -210,7 +212,7 @@ TASK-40・TASK-42〜TASK-47・TASK-49〜TASK-59（spec の 05 の入力欄に TA
 |---|---|---|
 | `E-PARSE` | validate・compile（`test` の関門でも出る） | `docs/schema-format-b.md`・`docs/vocabulary/README.md` |
 | `E-FORMAT-VERSION` | validate・compile（`test` の関門でも出る） | `docs/schema-format-b.md` |
-| `E-STRUCTURE` | validate・compile（`test` の関門でも出る）。`answer` の選択肢の `label` の欠けは validate だけ | `docs/schema-format-b.md`・`docs/views.md` |
+| `E-STRUCTURE` | validate・compile（`test` の関門でも出る）。`answer` の選択肢の `label` の欠けと、アプリのデモで補足を描かない種類の `detail` は validate だけ | `docs/schema-format-b.md`・`docs/views.md` |
 | `E-REF-STEP` | validate・compile（`test` の関門でも出る） | `docs/schema-format-b.md` |
 | `E-REF-VIEW` | validate（`compile` が出すかは未確認。`test` の関門でも出る） | `docs/views.md` |
 | `E-REF-FIXTURE` | validate（`compile` が出すかは未確認。`test` の関門でも出る） | `docs/schema-format-b.md` |

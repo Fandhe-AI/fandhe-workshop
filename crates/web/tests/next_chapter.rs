@@ -928,7 +928,7 @@ fn effects_つきの開始点の押下は_effects_を適用し前の章の要素
 
 // ---- 「次の章へ進む」で入力欄の下書きを空にする（D-154。SHELL-10 の (a)。#2557） ----
 // 判定の範囲: 押下の後の欄・`ops` の末尾・再読み込み（`history_to_save` → `boot`）の後の欄・書き出しの案内の真偽。
-// 範囲外: 画面の `<textarea>` への書き戻し（ブラウザ試験 `next-chapter-draft.test.mjs`）。下書きの値は失敗の文に出さない。
+// 範囲外: 画面の `<textarea>` への書き戻し（ブラウザ試験 `tools/browser/next-chapter.test.mjs`・`round-handoff.test.mjs` の E）。下書きの値は失敗の文に出さない。
 
 const PREV_DRAFT: &str = "前の章で書きかけた文";
 

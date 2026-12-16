@@ -235,7 +235,8 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
     - 選択肢ごとの受付の規則（`rules[].on.option` と `outcome: {kind: accept}`）。規則に一致しない選択は `not_in_this_step` で拒否され、確認の段に進みません
     - `answer` の確認（`options` の `correct` と `on_wrong`）
 - 1 枚ごとの正誤は、Step ごとの確認の結果（最初の回答の正誤）として別々に残ります。各 Step に `lo` を書くと、学習目標の記録の対象になります
-- 新しい語彙の版の宣言は要りません。`pack.vocab: '1.0'` のままで `validate` が通ります
+- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）。
+  選択肢の `label` が語彙 1.3 の語のためです（上の「確認（`confirm`）」節。PACK-37）
 - 学習目標の数え方（L4 など）は本節で扱いません（spec の TASK-3）
 
 書き方の実例は `crates/pack/tests/data/split-answer-pack` です。
@@ -249,7 +250,8 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 - 確認は `answer` で書き、問いは `question` に書きます（前の節の `answer` の問い。`question` を書くなら、`pack.vocab` は 1.11 以上を宣言するか省略します）
 - 受講者の操作が 1 回増えます（1 択を選び、続けて回答します）。限界として受け入れています（TERM-30。`docs/known-gaps.md` の PACK-35）
 - 入力も `use` も無い終端でない Step は、`confirm` の有無によらず `E-STRUCTURE` です（PACK-19、D-69）。受付が起きず、先へ進めないためです
-- `question` を書かなければ、新しい語彙の版の宣言は要りません。`pack.vocab: '1.0'` のままで `validate` が通ります
+- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）。
+  選択肢の `label` が語彙 1.3 の語のためです（上の「確認（`confirm`）」節。PACK-37）
 
 書き方の実例は `crates/pack/tests/data/read-only-step-pack` です。
 
@@ -261,7 +263,8 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 - Step には `views` で `diff` などのビューを宣言しておきます
 - 誤答のときに、比較は自動では表示されません。限界として受け入れています（`docs/known-gaps.md` の PACK-36）
 - `confirm.answer` に比較のビューを結ぶ欄を足すと `E-PARSE` です
-- 新しい語彙の版の宣言は要りません。`pack.vocab: '1.0'` のままで `validate` が通ります
+- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）。
+  選択肢の `label` が語彙 1.3 の語のためです（上の「確認（`confirm`）」節。PACK-37）
 - 切り替えは、左の画面に変化の印が 1 つ以上ある間だけ出ます（「送信前」「送信後」の 2 つのボタン。見ている側が塗りと丸の印で示されます）。印が無い場面の誤答では切り替えられません。案内に頼らず、本文や拒否文で変わる箇所を言葉でも書いてください（`docs/known-gaps.md` の ART-19。試験は `tools/browser/wrong-answer-compare.test.mjs`）
 
 書き方の実例は `crates/pack/tests/data/wrong-answer-compare-pack` です。
@@ -587,11 +590,12 @@ pack:
 
 - ビューの `kind` は 7 種の綴りのどれかで、違えば `E-VIEW-KIND-UNKNOWN`（欠け・文字列でない値は `E-PARSE`）で `validate`・`compile` が止めます（TASK-796、D-97）。画面に出るビューは、`views` で宣言した順に、種類（`kind`）ごとの最初の 1 つです。`hidden` では先頭の 1 つだけです。`views` を宣言しない Step の既定のビューは、`view_tabs` が `all` ならファイルツリー、`declared`・`hidden` ならビューの ID の辞書順で最初の 1 つです（規則は `docs/vocabulary/vocabulary.md` の 7 節。PACK-48）
 - `E-LEFT-TARGET-ROW` は必要条件だけを調べる静的な近似です。経路がどこかで世界状態に置かれることしか確かめないため、画面でしか分からない矛盾は報告されません。宛先の経路は、`put`・`replace` で世界状態に置いてください。`put` の `path` に含めた `${...}` は、空文字列を含む任意の文字列として照合します
-- 宛先の `view` や `path` に `${` を含む場合（モジュールの引数）は、展開前に決まらないため判定しません。`workshop.views` に無いビューは `E-REF-VIEW` が報告します
+- `E-LEFT-TARGET-VIEW`・`E-LEFT-TARGET-ROW` は、宛先の `view` や `path` に `${` を含む場合（モジュールの引数）は、
+  展開前に決まらないため判定しません（`E-VIEW-ROOT-TARGET` は展開の後に調べます。次の節）。`workshop.views` に無いビューは `E-REF-VIEW` が報告します
 - 同じ宛先が複数あれば、同じ診断が重ねて出ます
 - 診断の文面は固定です。ビューの ID や経路は、英数字・`_`・`.`・`-` だけで書かれているときに限って写します
 
-## ビューを経路で絞る（`views.<ID>.root`）と、章の開始での置き直し
+## ビューを経路で絞る（`views.<ID>.root`）
 
 種類の違うビューを並べると、どのビューにも世界状態のすべての行が出ます。`views.<ID>.root` に経路の接頭辞を書くと、
 そのビューは `root` の下の行だけを左の成果物と復習画面に出します（PACK-55・D-153。語彙 1.12）。値の規則の全体は
@@ -611,6 +615,8 @@ views:
 - `input` の `ui_action`・`confirm` の `point_at` の宛先の経路が、宛先のビューの `root` の下に無いと `E-VIEW-ROOT-TARGET` です
   （例: `{ view: v-cards, path: src/b.txt }`）。モジュールの定義の中の `${...}` を含む経路は、引数を差し込んだ後の実体で
   調べます。章は引数を差し込まないので、`${` を含む経路も文字のまま比べます。`rules[].on.ui` の `target` は調べません
+
+## 章の開始での置き直し（開始点の `effects`）
 
 世界状態は章をまたいで残ります（MOD-8）。前の章の行を次の章で見せたくないときは、`root` で絞るか、次の章の開始点の
 `effects` で置き直します。
