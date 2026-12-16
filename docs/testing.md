@@ -16869,7 +16869,7 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 | --- | --- | --- |
 | CH-0〜CH-3 | `pt-ch0-3`（66 手） | 完走。66 手一致・「次の章へ進む」3 回 |
 | CH-4〜CH-8 | `pt-ch4-9-skeleton`（52 手。CH-9 の入口 `st-9-1` まで） | 完走。52 手一致・「次の章へ進む」5 回（ドライバの直しの後） |
-| CH-9 | `st-9-1`（保存で達成） | 完走。上部の保存のボタンを Tab・Enter で押して達成し、「次の章へ進む」で CH-10 へ越えた。台本には書けない（#2590） |
+| CH-9 | `st-9-1`（保存で達成） | 完走。上部の保存のボタンを Tab・Enter で押して達成し、「次の章へ進む」で CH-10 へ越えた。記録の時点では台本に書けなかった（#2590 で `env: save` を足した。5.610） |
 | CH-10・CH-12・CH-13 | `pt-round2-start` の区間 2〜4（7 手。2 周目の `impl-run` の入口 `st-7-2` まで） | 完走。7 手一致 |
 | CH-11・CH-14・CH-15 | — | 教材に無く未実施（教材 repo の #126 で作成中） |
 
@@ -16913,14 +16913,14 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 | 箇所 | 差し戻し先 | 記録 |
 | --- | --- | --- |
 | CH-11・CH-14・CH-15 と全周の通し `pt-ch0-15` が無い | 教材 | 教材 repo の #126 |
-| 通しの台本に保存（`env_action`）の操作を書けず、CH-9 で通しが分かれる | エンジンの教材テスト | #2590 |
+| 通しの台本に保存（`env_action`）の操作を書けず、CH-9 で通しが分かれる | エンジンの教材テスト | #2590（台本の `env: save` と、ブラウザの通しでの扱いを足した。5.610。教材の通しの統合は教材 repo の側） |
 | 2 周目の `impl-run` の中と入らない 7 件がどの通しにも無い | 教材 | 教材 repo の #126 |
 | 画面で完走できない箇所 | 画面 | 0 件 |
 
 #### 限界（5.607）
 
-- 一続きの流しは使い捨てのスクリプトで、再現の入口は通しごとの `check-keyboard-playthrough.sh` だけ。#2590 で台本に保存を
-  書ければ、1 本の通しとして入口から流せる
+- 一続きの流しは使い捨てのスクリプトで、再現の入口は通しごとの `check-keyboard-playthrough.sh` だけ。台本に保存
+  （`env: save`）を書けるようになった（5.610）ので、教材の通しを 1 本にまとめれば入口から流せる。まとめた通しでは未確認
 - 幅 1280px だけ。幅 960px 未満と人のキーボード操作（#1010 の VoiceOver を含む）は確かめていない
 - 試験と記録の作成者が同じ AI で、人の確認は得ていない
 
@@ -17007,4 +17007,33 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   章の `${` を含む宛先の場面は、全スコープを保留していた `3e16be91` の実装で落ちた（2026-12-10）
 - 限界
   - 語彙 1.12 より前のエンジンで `root` を書いた教材を開いた場合は再現していない（`docs/known-gaps.md` の PACK-55）
+  - 試験と実装の作成者が同じ AI で、人の確認は得ていない
+
+### 5.610 ブラウザの通しで台本の `env: save` を扱う（#2590。BUILD-17・PACK-34。5.508 の続き）
+
+記録日: 2026-12-16。
+
+- 目的: 台本の入力の鍵 `env: save`（`docs/pack-authoring.md` の「教材テストの実行環境の保存」）を、キーボードだけの通し
+  （`tools/browser/keyboard-playthrough.mjs`）でも流せるようにし、教材テストと同じ台本で画面が同じ結果になることを確かめる
+- 作ったもの
+  - `keyboard-only.mjs`: `playStep` が `env: save` を `keyOnlyDriver` の `save` に写す。`save` は上部の保存のボタン
+    （`checkpoint-save`）へ Tab で移り Enter で押す。`save` 以外の値と `target` との併記は、押す前に例外にする
+  - `keyboard-playthrough.mjs`: `runPlaythrough` の事前の形の検査で、`env` の値が `save` 以外なら画面を開く前に止める
+  - 結果の分類は変えない。保存を待つ Step の受付は、確認が `none` なら同じ操作で次の Step へ移るので、操作の前が
+    確認待ちでないことから `accepted` に分かれる
+- 判定の範囲
+  - `keyboard-only.test.mjs` の U3: `env: save` が `save` に写り、`export`・`true`・`target` との併記が押す前に断られる
+  - `keyboard-playthrough.test.mjs` の U2: `env: export` の台本が画面を開く前に止まる
+  - `keyboard-playthrough.test.mjs` の E1: `crates/pack/tests/data/env-action-pack` に台本（`env: save` 1 手・終わりは
+    `main/st-export`）を置いて `fandhe-pack test` が合格し、同じ台本を、その教材の IR に差し替えた配信する設定の写しで、
+    CSP あり・なしとも全項目合格（操作 1 件一致・マウス 0・禁止のキー 0・監視 0・Tab と Enter が 1 回以上）。
+    負の対照として、保存の手を抜いた台本は区間 1・操作 0 の `end_step`・`not_at_end` で止まる
+- base で落ちることの確かめ: 変更前の `keyboard-only.mjs` では、E1 が `unknown play step key: env` の例外で落ちる
+- 範囲外
+  - 保存を待たない Step での `env: save`（教材テストでは `no_judgment`）。画面では保存だけが起き、受付の行が出ない
+    ことの分類を固定していない
+  - 保存の上限での拒否（`refused`）。教材テストの単体の試験（`play_run`）だけが見る
+  - 教材 repo の通しの統合（`pt-ch4-9-skeleton` と `pt-round2-start` を 1 本にする）は教材 repo の側
+- 限界
+  - 幅 1280px だけ（5.508 と同じ）。幅 960px 未満では確かめていない
   - 試験と実装の作成者が同じ AI で、人の確認は得ていない

@@ -189,6 +189,7 @@ export async function runPlaythrough({ page, driver, ir, playthrough, observeTim
       for (const k of ['choice', 'target']) if (k in st) assertSafe(String(st[k]), k);
       if ('ui' in st) for (const part of String(st.ui).split(' ')) assertSafe(part, 'ui');
       if ('approval' in st && !['approve', 'reject', 'revise'].includes(st.approval)) throw new Error('approval の語が合わない');
+      if ('env' in st && st.env !== 'save') throw new Error('env の語が合わない（save だけ）');
       parseExpect(st.expect);
     }
   }
