@@ -549,6 +549,8 @@ fn to_op(session: &Session, prefix: Option<&str>, op: &PlayOp) -> Option<Op> {
             target: target.clone(),
         }),
         PlayOp::Cancel => Op::Input(Input::Cancel),
+        // 画面の保存のボタンと同じ操作。受付は core の保存の後の結線（`env_action`）が決める。
+        PlayOp::Save => Op::Control(Control::Save),
         PlayOp::Tick => {
             let run = &session.state().run;
             // web の tick_schedule::next_tick と同じ式。処理中でなければ index・started 0 で送り、core が無視する。

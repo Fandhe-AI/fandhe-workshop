@@ -52,6 +52,9 @@ pub enum PlayOp {
     Cancel,
     /// `tick: true`（進行 1 つ）。
     Tick,
+    /// `env: save`。実行環境の保存（画面の上部の保存のボタン）。`input: env_action save` の Step が待つ操作。
+    /// 書き出し（`export`）は実行時に結線していないため、読み取りで断る。
+    Save,
 }
 
 /// 承認の 3 語。
@@ -191,7 +194,9 @@ fn id_of(index: usize, v: &Value) -> String {
 
 /// 入力の鍵の組を読む。`expect` は呼び出し側が扱うので、ここでは鍵として許す。
 fn read_op(obj: &Map<String, Value>) -> Result<PlayOp, &'static str> {
-    const INPUT_KEYS: [&str; 7] = ["cmd", "text", "choice", "ui", "approval", "cancel", "tick"];
+    const INPUT_KEYS: [&str; 8] = [
+        "cmd", "text", "choice", "ui", "approval", "cancel", "tick", "env",
+    ];
     for k in obj.keys() {
         if !INPUT_KEYS.contains(&k.as_str()) && !["expect", "target", "world"].contains(&k.as_str())
         {
@@ -246,6 +251,10 @@ fn read_op(obj: &Map<String, Value>) -> Result<PlayOp, &'static str> {
         }
         "cancel" if obj.get("cancel") == Some(&Value::Bool(true)) => Ok(PlayOp::Cancel),
         "tick" if obj.get("tick") == Some(&Value::Bool(true)) => Ok(PlayOp::Tick),
+        "env" => match string("env").as_deref() {
+            Some("save") => Ok(PlayOp::Save),
+            _ => Err("env must be save"),
+        },
         _ => Err("cancel and tick must be true"),
     }
 }
@@ -506,6 +515,7 @@ mod tests {
         );
         assert_eq!(op(json!({"cancel": true})), Ok(PlayOp::Cancel));
         assert_eq!(op(json!({"tick": true})), Ok(PlayOp::Tick));
+        assert_eq!(op(json!({"env": "save"})), Ok(PlayOp::Save));
     }
 
     #[test]
@@ -523,6 +533,25 @@ mod tests {
             json!({"cmd": "a", "target": "t"}),
         ] {
             assert!(op(v.clone()).is_err(), "{v}");
+        }
+    }
+
+    #[test]
+    fn rejects_env_other_than_save() {
+        for (v, why) in [
+            (json!({"env": "export"}), "env must be save"),
+            (json!({"env": "Save"}), "env must be save"),
+            (json!({"env": true}), "env must be save"),
+            (
+                json!({"env": "save", "choice": "c"}),
+                "input must have exactly one input key",
+            ),
+            (
+                json!({"env": "save", "target": "t"}),
+                "target is only for approval",
+            ),
+        ] {
+            assert_eq!(op(v.clone()), Err(why), "{v}");
         }
     }
 
