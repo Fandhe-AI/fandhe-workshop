@@ -83,6 +83,7 @@ description: >
 │   ├── merge-rust-test-parts.sh # Rust の試験の分割（CI の rust-test-part）の組のログをまとめ、組のそろい・crate の重なりと取りこぼしの無さ・失敗 0 件を確かめる（CI の rust-test。回帰テストは test-rust-test-parts.sh）
 │   ├── merge-browser-shards.sh # ブラウザ試験の分割（CI の browser-test-shard の分割の本と単独の本）の結果をまとめ、割り当てとの一致・取りこぼしの無さ・失敗 0 件を確かめて TAP をまとめる（CI の browser-test-results。回帰テストは test-browser-shards.sh）
 │   ├── ci-install-wasm-bindgen.sh / ci-fetch-miniserve.sh # CI 専用の固定版の取得（再試行つき）と SHA256 の照合（wasm-bindgen CLI・L2 の試験の miniserve）
+│   ├── ci-ensure-apt-sources.sh # CI の runner の ubuntu.sources が 0 バイトのときだけ書き直す（Chromium の導入の前。回帰テストは test-ci-ensure-apt-sources.sh。#2610）
 │   └── hooks/                # lefthook から呼ばれるフックの実体と回帰テスト
 ├── .github/workflows/
 │   ├── ci.yml                # changes / check / rust-lint / rust-test-part（2 本）/ rust-test / rust-pack-checks / browser-test-shard（分割 4 本と単独の 7 本）/ browser-test-results / browser-test / test-hooks / test-hooks-macos / pr-title / ci-complete
