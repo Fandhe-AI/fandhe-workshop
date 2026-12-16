@@ -3,6 +3,7 @@
 //! - 判定の範囲: `docs/examples/minimal-pack` の写しの開始点・Step に `put` を 1 件足し、`validate` の診断を見る
 //! - 対照: 補足を描く種類（`item`）にした写しと、例のままのパックで、診断が 0 件のまま
 //! - 範囲外: `set_attr` で足す `detail`（`app_demo_check` の doc の限界）
+//! - 一覧の一致: `NO_DETAIL_KINDS` と診断の文面・`docs/diagnostics.md` の注が同じ種類を同じ順に挙げる
 
 mod common;
 
@@ -11,7 +12,7 @@ use std::path::Path;
 
 use common::{copy_dir, Tmp};
 
-use fandhe_workshop_pack::app_demo_check::APP_DEMO_DETAIL_HIDDEN;
+use fandhe_workshop_pack::app_demo_check::{APP_DEMO_DETAIL_HIDDEN, NO_DETAIL_KINDS};
 use fandhe_workshop_pack::validate::validate_dir;
 use fandhe_workshop_pack::DiagCode;
 
@@ -72,4 +73,29 @@ fn detail_on_item_and_text_and_the_example_pack_are_not_reported() {
     assert!(validate_dir(&t.0).is_empty());
     let same = pack_with("app-demo-none", ORIGINAL, ORIGINAL);
     assert!(validate_dir(&same.0).is_empty());
+}
+
+#[test]
+fn message_and_doc_list_the_same_kinds_as_the_constant() {
+    let listed = APP_DEMO_DETAIL_HIDDEN
+        .split_once("for kind ")
+        .expect("message names the kinds")
+        .1;
+    let from_message: Vec<&str> = listed.split(", ").flat_map(|p| p.split(" or ")).collect();
+    assert_eq!(from_message, NO_DETAIL_KINDS);
+
+    let doc =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/diagnostics.md"))
+            .expect("read diagnostics.md");
+    let note = doc
+        .split_once("アプリのデモで補足（`detail`）を描かない種類の要素の診断")
+        .expect("note exists")
+        .1;
+    let kinds = note
+        .split_once("`kind` に")
+        .and_then(|(_, rest)| rest.split_once("を明示"))
+        .expect("note names the kinds")
+        .0;
+    let from_doc: Vec<&str> = kinds.split('・').map(|k| k.trim().trim_matches('`')).collect();
+    assert_eq!(from_doc, NO_DETAIL_KINDS);
 }
