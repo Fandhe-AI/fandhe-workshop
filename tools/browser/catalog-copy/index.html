@@ -7,12 +7,17 @@
   <!-- 教材一覧の試験用の写し（INDEX-14・INDEX-15。D-156）。項目は教材カタログの形 版 2（docs/catalog-format.md）の欄を持つ。 -->
   <title>教材の一覧</title>
   <link rel="stylesheet" href="./list.css">
+  <script src="./notice.js" defer></script>
 </head>
 <body>
   <main>
     <h1>教材の一覧</h1>
     <!-- 非公式表示は LIC-7 の文言の形。public の写しでは社名を「○○」に伏せ、本物の文言は教材 repo の一覧で入れる。 -->
     <p class="unofficial">本教材は ○○ の公式教材ではありません。画面は模擬で、実際の製品と異なります</p>
+    <div class="browser-notice" hidden>
+      <p>この教材は Chrome の最新版で確かめています</p>
+      <button type="button">閉じる</button>
+    </div>
     <p>ブラウザだけで、画面の操作を試しながら学ぶ教材です。登録やログインは要りません。</p>
     <p class="env">対象の環境は macOS と Windows、Chrome の最新版です。確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認です。</p>
     <ul class="packs">
