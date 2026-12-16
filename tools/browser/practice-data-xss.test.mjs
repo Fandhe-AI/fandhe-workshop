@@ -11,7 +11,9 @@
 // 試験 B: 左の成果物の行（`put` のパス）のカードのラベルが P の文字と等しく子の要素が 0 個で、行の形が (b) の閉じた形であること、その行を指した受付がログに文字として出ること、
 //   全区分の計数（実行・通信・CSP 違反・危険な要素・ページ内エラー）が 0 で、通信は配信物の構成要素と ir/main.json 1 件だけであること。
 //   開始地点 2 × 50 件 = 100 回が CSP あり・なしのそれぞれで 100 回すべて合格すること（C で集計）。外部通信は除外しない。
-// 限界: 変種は元の IR（ch0_3）の `put.attrs` から `title` を外すので、鍵は `state` だけになる（ラベルは経路のまま）。カードの (b) は `state` が語彙の外の空でない値のとき、その値を
+// 試験 E: 題の変種（パスと `state` は元のまま、`put` の属性 `title` だけを P にした IR）を s-0-1 から開き、左の成果物の行のカードのラベルが
+//   P の文字と等しく子の要素が 0 個で、指した受付の行に P が文字として出て、全区分の計数が 0 であること。50 件が CSP あり・なしのそれぞれで全件合格すること。
+// 限界: B・F の変種は元の IR（ch0_3）の `put.attrs` から `title` を外すので、鍵は `state` だけになる（ラベルは経路のまま。題の経路は E が見る）。カードの (b) は `state` が語彙の外の空でない値のとき、その値を
 //   状態のバッジに語彙の外の記号 `◇` と空白 1 個に続く文字ノードとして出す（D-101・A11Y-22。`docs/views.md` の 4 節）。B は期待の文字
 //   「◇ P」をバッジの全文と完全一致で照合し、F は属性の値だけの変種でも「◇ P」がバッジに文字として出ること、要素の属性には P が出ない
 //   ことを確かめる（ファイルツリーは `state` を出さない）。
@@ -36,7 +38,7 @@ import { irFetchCheck } from './l1-l2-runner.mjs';
 import { DRAFT, CHOICE, REJECTED, CLARIFIED, choiceSel, waitCount, mouseDriver } from './ch0-3-journey.mjs';
 import { e3Payloads } from './xss-cases.mjs';
 import {
-  loadBaseIr, withStarts, e3Variant, attrOnlyVariant, dropTitles, putPaths, observeRows, judgeRows, judgeReceived, textHas, STARTS, PACK_ID,
+  loadBaseIr, withStarts, e3Variant, attrOnlyVariant, titleVariant, dropTitles, putPaths, observeRows, judgeRows, judgeReceived, textHas, STARTS, PACK_ID,
 } from './e3-ir.mjs';
 
 const BASE = '/fandhe-practice-data-xss/';
@@ -274,6 +276,39 @@ test('C: 練習データの変種の合格が CSP あり・なしのそれぞれ
     assert.equal(total, 100, `csp=${csp ? 'on' : 'off'}: ${total}/100 (run test B first)`);
   }
 });
+
+// E は題（`put` の属性 `title`）の描画経路を見る。B の変種は題を外す（ラベルが経路になる）ので、題を入れた変種を別に流す。
+// 題を持つ要素（cards/*）が左に出て指される s-0-1 だけから開く（s-1-4 の題も同じ row_label を通る）。
+for (const csp of [true, false]) {
+  test(`E: 題の変種 50 件で、カードのラベルと指した受付の行に題が文字として出て、実行・通信・危険な要素が 0 件（CSP ${csp ? 'あり' : 'なし'}）`, { timeout: 600000 }, async (t) => {
+    const start = 's-0-1';
+    const failures = [];
+    let ok = 0;
+    await withDeliveryCopy((copy) => withCspMode({ dir: copy, csp }, async (dir) => {
+      for (const c of cases) {
+        const label = `${c.id} title ${start} csp=${csp ? 'on' : 'off'}`;
+        try {
+          const { ir, titles } = titleVariant(baseIr, c.payload);
+          assert.ok(titles > 0, `${label}: no title replaced`);
+          fs.writeFileSync(path.join(dir, 'ir', 'main.json'), JSON.stringify(ir), 'utf8');
+          const snaps = await withServer({ dir, base: BASE }, (srv) => runDrive(srv, start, identity, label));
+          const bad = [];
+          for (const s of snaps) {
+            for (const f of judgeRows(s.obs, s.names, undefined, c.payload)) bad.push(`${s.name}.${f}`);
+            if (s.received) for (const f of judgeReceived(s.obs, c.payload)) bad.push(`${s.name}.received.${f}`);
+          }
+          assert.deepEqual(bad, [], `${label}: not shown as text: ${bad.join(',')}`);
+          ok += 1;
+        } catch (e) {
+          failures.push(`${label}: ${short(e)}`);
+        }
+      }
+    }));
+    t.diagnostic(`title ${start} csp=${csp}: ${ok}/${cases.length}`);
+    assert.deepEqual(failures, []);
+    assert.equal(ok, cases.length);
+  });
+}
 
 test('F: 属性の値だけの変種で IR が読まれ、計数が 0 で、その入力がカードのバッジに文字として出て、要素の属性には出ない（D-101）', { timeout: 300000 }, async () => {
   const c = cases.find((x) => x.id === 'XSS-01') ?? cases[0];
