@@ -19,11 +19,15 @@
     }
     let chrome = false;
     for (const token of stripped.split(/\s+/).filter(Boolean)) {
-      const [name, version] = token.split('/', 2);
+      // 最初の '/' で名前と版に分ける（Rust の split_once）。版の残りの '/' は捨てない
+      const slash = token.indexOf('/');
+      const name = slash < 0 ? token : token.slice(0, slash);
       if (!ALLOWED.includes(name)) return false;
       if (name === 'Chrome' || name === 'HeadlessChrome') {
-        const major = /^\d+$/.test(String(version).split('.')[0]) ? Number(String(version).split('.')[0]) : NaN;
-        if (!(major >= MIN_CHROME_MAJOR)) return false;
+        // 主版は Rust の parse::<u32> と同じ受理範囲（先頭の + 可・数字だけ・u32 の上限まで）。外れれば案内を出す側
+        const head = slash < 0 ? '' : token.slice(slash + 1).split('.')[0];
+        const major = /^\+?\d+$/.test(head) ? Number(head.replace('+', '')) : NaN;
+        if (!(major <= 0xffffffff) || !(major >= MIN_CHROME_MAJOR)) return false;
         chrome = true;
       }
     }

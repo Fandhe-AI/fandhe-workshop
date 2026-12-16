@@ -9,6 +9,7 @@
 //   E 対象環境と未確認の環境の文が、どの UA でも見えて出る
 //   B Chrome 以外（UA の模擬）・旧版の Chrome でも一覧の項目が出て、案内が 1 件だけ見えて出る。閉じると消え、再読み込みでも
 //     出ない。閉じずに再読み込みすれば再び出る。確かめた Chrome（153）と既定の HeadlessChrome では出ない（SHELL-30 と同じ定義）
+//   J 写しの判定が、Rust の verdict の規則から決めた UA 18 件の期待値（案内を出す・出さない）と一致する
 //   P 写しの判定の基準（旧版の主版・閉じた記録の鍵と値）がエンジンの browser_notice.rs と同じ
 //   C 欠陥の写し（文言・display・visibility・opacity・リンクの崩し・閉じた記録の欠け）で U・L・E・B がそれぞれ失敗する
 // 限界: Chromium だけ。Chrome 以外は UA の差し替えの模擬で、実機は確かめない。非公式表示の本物の社名は public の写しに入れない
@@ -17,6 +18,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { launchBrowser, channelFromEnv, openPage } from './harness.mjs';
 import { withCatalog, CATALOG_DIR, CATALOG_BASE } from './catalog-copy.mjs';
 
@@ -196,10 +198,50 @@ test('B: 確かめた Chrome と既定の HeadlessChrome では案内が出な�
 test('P: 写しの旧版の基準と閉じた記録の鍵が、エンジンの browser_notice.rs と同じ', () => {
   const rs = fs.readFileSync(new URL('../../crates/web/src/browser_notice.rs', import.meta.url), 'utf8');
   const js = fs.readFileSync(`${CATALOG_DIR}notice.js`, 'utf8');
-  const pick = (text, re) => text.match(re)?.[1];
+  const pick = (text, re) => {
+    const got = text.match(re)?.[1];
+    assert.ok(got !== undefined, `no match: ${re}`);
+    return got;
+  };
   assert.equal(pick(js, /MIN_CHROME_MAJOR = (\d+);/), pick(rs, /MIN_CHROME_MAJOR: u32 = (\d+);/));
   assert.equal(pick(js, /KEY = '([^']+)';/), pick(rs, /BROWSER_NOTICE_KEY: &str = "([^"]+)";/));
   assert.equal(pick(js, /DISMISSED = '([^']+)';/), pick(rs, /DISMISSED: &str = "([^"]+)";/));
+});
+
+// J: Rust の verdict の規則（split_once('/')・主版の parse::<u32>・152 未満は旧版）から決めた期待値。true は案内を出す。
+const RUST_NEEDS_NOTICE = [
+  [`Mozilla/5.0 (X11) ${CHROME}`, false],
+  ['HeadlessChrome/152.0.0.0', false],
+  ['Chrome/0153.0', false],
+  ['Chrome/+153.0', false],
+  ['Chrome/4294967295', false],
+  ['Chrome/4294967296', true],
+  ['Chrome/99999999999999999999', true],
+  ['Chrome/153/extra', true],
+  ['Chrome/151.9', true],
+  ['Chrome/', true],
+  ['Chrome', true],
+  ['Chrome/-153', true],
+  ['Chrome/153a', true],
+  ['Chrome/ 153', true],
+  ['Mozilla/5.0 (X11 Chrome/153', true],
+  ['Safari/605', true],
+  [`${CHROME} Edg/153.0`, true],
+  ['', true],
+];
+
+// J: notice.js を DOM の代役の上で評価し、案内を出したか（hidden を外したか）を返す。
+function jsNeedsNotice(src, ua) {
+  const box = { hidden: true, querySelector: () => ({ addEventListener() {} }) };
+  const document = { querySelector: () => box };
+  vm.runInNewContext(src, { document, navigator: { userAgent: ua }, window: { localStorage: null } });
+  return box.hidden === false;
+}
+
+test('J: 写しの判定が、同じ UA の一覧でエンジンの browser_notice.rs の規則と同じ結果になる', () => {
+  const src = fs.readFileSync(`${CATALOG_DIR}notice.js`, 'utf8');
+  const diff = RUST_NEEDS_NOTICE.filter(([ua, want]) => jsNeedsNotice(src, ua) !== want).map(([ua]) => ua);
+  assert.deepEqual(diff, []);
 });
 
 test('C: 自己確認。文言・表示・範囲外のリンク・無い節・環境の文・閉じた記録を崩した写しで、それぞれの判定が失敗する', async () => {
