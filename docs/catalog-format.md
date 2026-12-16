@@ -16,6 +16,8 @@
 - 欄・規則を変えるときは、仕様を先に直し、`CATALOG_FORMAT` と本文書の版を上げる
 - 3 節の表の欄名とサンプル（`crates/contract/tests/data/catalog_2/sample.json`）の欄の一致は、
   `crates/contract/tests/catalog_contract.rs` が照合する
+- 一覧の試験用の写し（`tools/browser/catalog-copy/index.html`）は欄を手で書き写しており、照合する検査は無い。
+  版を上げる PR で写しも直す（`docs/testing.md` 5.611）
 
 ## 2. 全体の形
 
