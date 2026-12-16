@@ -16016,7 +16016,7 @@ L2 の zip の最上位に、受講者向けの案内文 `README.txt` を全 pla
   外す前の分割の値（565〜813ms）の範囲に戻った。どちらも 1 run だけの値で、ばらつきは未確認。最長は `data-payload-tamper` の
   単独の本（584〜622 秒）で、`rust test (core)`（同じ 2 run で 529〜545 秒）より長い
 - 必須チェック: `browser test (Chromium, solo 1)`〜`solo 5` を、main の run で 5 件とも成功してから 2026-11-30 に ruleset へ登録した
-  （21 件から 26 件。`.claude/rules/github-actions.md` の「ブラウザ試験の単独の本で追加したチェック」）
+  （21 件から 26 件。`.claude/rules/github-actions-ci-checks.md` の「ブラウザ試験の単独の本で追加したチェック」）
 - 回帰テスト（`make test-browser-shards`）: 単独の本がちょうど 1 ファイルずつで分割に入らないこと、分割と合わせた和が全体の
   列と一致すること、不正な `FANDHE_TEST_SOLO` と `FANDHE_TEST_SHARD` との同時の指定を終了コード 2 で拒むこと、まとめが単独の
   本の欠け・重なり・本数の違い・違うファイル・失敗の試験・種類ごとの全欠け・知らない種類を終了コード 1 で拒むことを確かめる
