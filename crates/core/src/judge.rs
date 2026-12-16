@@ -22,6 +22,7 @@
 //!    `unsupported` は `not_supported`（Step の段階に関係なく先）、受け付けない `flow` は `wrong_order`、
 //!    受け付けない `builtin`・`skill` は `not_in_this_step`。表の値や宣言が読めなければ [`JudgeError`]
 //! 5. Step の状態で段を分ける。`Entered` は入力の段、`Accepted` は確認の段、それ以外は拒否 `not_in_this_step`
+//!    （確認の段でも、自然文の送り直しは条件つきで入力の段と同じに判定する。`Ctx::text_resend_ok`）
 //!
 //! 入力の段では、コマンドは宣言との照合の後に `rules` を上から読み、自然文は範囲の判定の後に `on.text` の規則を読み、
 //! 選択・画面操作・承認は [`crate::select_judge::judge_select`] に渡す。取り消しは `on.cancel` が真の規則があれば
@@ -440,8 +441,24 @@ impl Ctx<'_> {
                 }
             }
             Input::Cancel => self.cancel_stage(),
+            Input::Text(text) if self.text_resend_ok() => self.text_stage(text),
             Input::Command(_) | Input::Text(_) => self.reject(RejectCategory::NotInThisStep),
         }
+    }
+
+    /// 確認待ちの間に自然文を送り直せるか（#2553・D-157）。送り直しは受付を上書きするが効果を適用し直さない
+    /// （`accept::on_input`）。そのため、受付の規則が 1 回目と同じになる Step に限る。
+    /// - 前提: 効果の語彙は送った文を取り込まない。取り込む効果を足すなら、送り直しで適用し直す扱いを決め直す
+    /// - `on.text` の規則は文の中身で選ばれないが、`when` は 1 回目の効果で結果が変わりうるので、`when` を持つ規則があれば断る
+    /// - `processing` を持つ Step は処理を始め直す意味が決まっていないので断る
+    fn text_resend_ok(&self) -> bool {
+        self.step.processing.is_empty()
+            && self
+                .step
+                .rules
+                .iter()
+                .filter(|r| is_text_rule(r))
+                .all(|r| r.get("when").is_none_or(Value::is_null))
     }
 
     /// 宣言の `kind` が `command` のときだけ `CommandSpec` を読む。別の方式・宣言なしは `None`。

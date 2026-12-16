@@ -26,6 +26,7 @@
 //!    出す（処理中の再送。受付は（世代, Step）につき 1 回で、2 回目以降は処理中の拒否になる。EVT-7）。
 //!    Step が `Entered`・`Accepted` でない（達成済みなど）ときも `Judged` だけを出す
 //! 7. Step が `Accepted` で処理中でなければ、判定が確認のときだけ確認の処理（[`crate::confirm`]）に渡す。
+//!    自然文の送り直しの受付は `Judged` と `Accepted` だけを出し、効果を適用し直さない（D-157）。
 //!    それ以外の判定は `Judged` だけを出す。確認でも達成にならなければ（達成の効果 `on_achieved` が読めない）、
 //!    `Judged` を置かず `confirm` の `Warning` だけを出す（宣言の誤りは規則 4 で先に落ちる）
 //! 8. Step が `Entered` で処理中（入った時点から処理中の `wait` の Step。#2205）か、処理を持つ `wait` の Step（遷移の上限で
@@ -146,6 +147,14 @@ pub(crate) fn on_input(ir: &Ir, state: &mut SessionState, input: Input) -> Vec<E
             return events;
         }
         Phase::AwaitConfirm => {
+            // 自然文の送り直し（#2553・D-157）は受付を上書きする。効果は適用し直さない。送り直せる Step は、受付の規則が
+            // 1 回目と同じになるものに限られ（`judge` の `text_resend_ok`）、効果も 1 回目と同じだから。
+            if matches!(outcome.judgment, Judgment::Accepted(_)) && matches!(input, Input::Text(_))
+            {
+                events.push(judged);
+                events.push(Event::Accepted { at });
+                return events;
+            }
             // 受付済みの Step での取り消しの受付の意味は仕様が決めていない。受付と判定したのに遷移が無い食い違い
             // （JUDGE-3）を作らないよう、`Judged` を置かず固定文の `Warning` だけにして状態を変えない（fail-closed）。
             if matches!(outcome.judgment, Judgment::Accepted(_)) {

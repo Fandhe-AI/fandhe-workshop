@@ -17101,3 +17101,27 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - Chromium だけ。`egress.mjs` の許可するパスの一覧（`offAllowlist`）はエンジンの配信物の構成要素なので当てず、
     配信元の中のパスは要求の種類で見る
   - CSP が止めた読み込みも Playwright の `request` の事象には出るため、外へ出た通信は `route` に届いた件数で数える
+
+### 5.613 確認待ちの間の自然文の送り直し（#2553。EVT-3・JUDGE-2・R-22・D-157）
+
+記録日: 2026-12-17。
+
+- 目的: 自然文の Step で、受付の後・確認の前に同じ Step へ文を送り直すと受付になり、効果が二重に効かず、
+  確認の操作でだけ達成になることを確かめる
+- 判定の範囲（`crates/pack/tests/text_resend.rs`。架空の教材の 3 Step）
+  - `resend_while_awaiting_confirm_is_accepted_by_pack_test`: #2553 の再現の台本（1 回目・2 回目とも
+    `accepted:free_text_unjudged`、続けて正答で `achieved`）と誤入力 2 件（送り直しの長すぎる文は `rejected:bad_arg_shape`、
+    `when` を持つ規則の Step への送り直しは `rejected:not_in_this_step`）が、`fandhe-pack test` で終了コード 0 になる
+  - `resend_overwrites_acceptance_without_reapplying_effects`: 送り直しのイベントは `InputReceived`・`Judged`（受付）・
+    `Accepted` の 3 件だけで、1 回目に出た効果（`Flag`）を出さず、Step は受付済みのまま。確認の操作で達成になる
+  - `resend_is_refused_on_steps_with_when_or_processing`: `on.text` の規則に `when` がある Step と `processing` を持つ
+    Step の受付済みの状態では、送り直しが `not_in_this_step` の拒否で、状態は変わらない
+- 範囲外
+  - 画面の入力欄から送ること（画面は入力を core にそのまま渡し、判定は core だけが行う）
+  - コマンド・選択・画面操作・承認の送り直し（確認待ちの間は従来どおり受け付けない）
+- base で落ちることの確かめ: `crates/core` の変更を外した写しで、上の 1 件目と 2 件目が落ちた
+  （`rejected:not_in_this_step`。2026-12-17）。3 件目は base でも通る（送り直しを断る範囲が変わらないことの確かめ）
+- 限界
+  - 条件の評価器はまだ結線していない（`when` は当たらない）。`when` の規則を持つ Step を断るのは、結線した後も
+    送り直しの規則が 1 回目と同じになることを保つため
+  - 試験と実装の作成者が同じ AI で、人の確認は得ていない
