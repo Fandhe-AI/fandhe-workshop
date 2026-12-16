@@ -242,10 +242,9 @@ fn resolve_pre_refs(tests: &mut TestsSrc, file: &str, diags: &mut Vec<Diagnostic
         ("text_check", &mut tests.text_checks),
     ] {
         for (n, v) in list.iter_mut().enumerate() {
-            let item = match v.get("id").and_then(Value::as_str) {
-                Some(id) if safe_ident(id) => format!("{label}:{id}"),
-                _ => format!("{label}:#{}", n + 1),
-            };
+            // この診断は秘密情報の検査より前に出るため、秘密情報の形の ID も位置にする。
+            let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+            let item = crate::secret_check::item_name(label, id, n + 1);
             let Some(obj) = v.as_object_mut() else {
                 continue;
             };

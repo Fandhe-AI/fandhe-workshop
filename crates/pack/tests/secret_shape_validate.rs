@@ -452,6 +452,29 @@ fn author18_unreferenced_pre_sets_are_scanned() {
     }
 }
 
+/// `pre_ref` の展開の診断は秘密情報の検査より前に出るため、秘密情報の形の ID を写さない（#2663）。
+#[test]
+fn author18_pre_ref_diagnostic_does_not_echo_secret_shaped_id() {
+    let (_, _, value) = shapes().remove(0);
+    let t = base();
+    let p = t.0.join("tests/playthrough.yaml");
+    let mut text = fs::read_to_string(&p).expect("read");
+    text += &format!(
+        "  - {{ id: {}, start: s1, pre_ref: none, input: {{ cmd: /cat, expect: \"rejected:unknown_command\" }} }}\n",
+        quoted(&value)
+    );
+    fs::write(&p, text).expect("write");
+    let all: Vec<String> = validate::validate_dir(&t.0)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        all.contains(&"tests/playthrough.yaml: error_input:#4: E-PARSE: pre_ref must name an entry of pre_sets".to_string()),
+        "{all:?}"
+    );
+    assert!(!all.iter().any(|d| d.contains(&value)), "leaks id value");
+}
+
 #[test]
 fn author18_chapter_id_is_scanned() {
     let all = shapes();
