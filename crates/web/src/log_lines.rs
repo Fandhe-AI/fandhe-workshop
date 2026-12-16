@@ -205,7 +205,8 @@ impl LogLine {
 /// `text` は、そのイベントの拒否の理由・問い返しの問いとして core が充填した文面（`HostModel::judged_text`）。
 /// 拒否・問い返しの `Judged` は `text` が空白だけでないときだけ行にする（理由・問いの無い行を出さない）。
 /// 受付（`InputReceived`）では、`text` は表示名で、無ければ内部の値に倒す。画面操作（`Input::Ui`）は押した行の題
-/// （[`ui_labels`]）、選択肢と「直す」の対象は宣言の表示名（`host::HostModel::input_name`）。他の受付は読まない。
+/// （[`ui_labels`]）、選択肢と「直す」の対象は宣言の表示名（core の `Session::input_label`。呼び出し側の `LogPart` が
+/// 引いて渡す）。他の受付は読まない。
 ///
 /// `Event` は `non_exhaustive` のため、足された種類は `None` に倒す（行を黙って捏造しない）。
 pub fn line_from_event(event: &Event, text: Option<&str>) -> Option<LogLine> {

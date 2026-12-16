@@ -16636,11 +16636,18 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
     復帰での戻し・宣言に無い ID・上限での戻し）
   - `crates/core/tests/history_legacy.rs` の `opened_history_keeps_input_labels`: 版 1 を変換して開いても、読み込み・起動の
     復元で控え、版 2 で開いたときと同じ
+  - `crates/web/tests/log_lines_contract.rs` の「直すの対象」の 2 件: `line_from_event` が「直す」の対象を、表示名が渡れば
+    表示名で、`None`・空白だけなら ID で出す（#2538）
+  - `crates/web/tests/approval_buttons.rs` の `対象つきの直すの受付の行は宣言の表示名で出る`: `revise.candidates` に表示名を
+    宣言した IR で対象つきの「直す」を押し、`LogPart` の出力に表示名が出て対象の ID を出さない（#2538）
 - 対照（2026-12-09）: 実装を外した base（ce8f6651）で、web の 5 件のうち 4 件が失敗し、core の 3 件は口が無く
   コンパイルできない。宣言に無い ID の 1 件は base でも通る（ID に倒す側の固定のため）。`inherit_input_labels` の呼び出しだけを
   外すと、ログのある初期状態の 1 件が失敗する
 - 限界: `Session::from_state` だけで作った状態のログ（控えが無い）と、表示だけで開いた履歴は ID に倒す。
-  「直す」の対象の表示名は core の関数だけで見る（CH-0〜CH-3 の IR は対象の表示名を宣言しない）。ブラウザの画面では確かめていない
+  「直す」の対象の表示名は、`revise.candidates` を差し替えた最小の IR で `LogPart` の出力まで見る（CH-0〜CH-3 の IR は対象の
+  表示名を宣言しない）。履歴の復元・読み込みの後の対象の表示名は core の関数だけで見る。ブラウザの画面では確かめていない
+- 対照（2026-12-16。#2538）: `LogPart` の `input_label` の引きを外すと web の 1 件が、`line_from_event` の対象を ID のままに
+  すると web の 2 件（単体の 1 件と `LogPart` の 1 件）が失敗する
 - 速さ: 開く判定の適用し直しの中で控え、表示名のための 2 回目の適用し直しはしない。`tools/browser/ops-limit.test.mjs` の
   19,990 件の再読み込みの計測は PR #2531 の本文に記す
 - 試験と実装の作成者が同じ AI で、人の確認は得ていない

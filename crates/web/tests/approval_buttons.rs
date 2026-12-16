@@ -502,3 +502,22 @@ mod load_fixture {
         assert_eq!(current(&h), "main/st-3");
     }
 }
+
+/// 対象の表示名を宣言した IR で、受付の行が `LogPart` の出力まで表示名で出て ID を出さない（#2538）。
+#[test]
+fn 対象つきの直すの受付の行は宣言の表示名で出る() {
+    let mut h = host_with(
+        Some(json!({ "kind": "approve" })),
+        thin_rules(&["t-alpha"]),
+        json!({ "kind": "approval",
+                "revise": { "candidates": [{ "id": "t-alpha", "label": "見出しの表" }] } }),
+    );
+    click_target(&mut h, "t-alpha");
+    drain(&mut h);
+    let out = html(&h);
+    assert!(
+        out.contains("data-testid=\"line-target\">見出しの表<"),
+        "{out}"
+    );
+    assert!(!out.contains(">t-alpha<"), "{out}");
+}
