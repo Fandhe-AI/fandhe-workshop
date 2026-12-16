@@ -1,5 +1,5 @@
-// 教材一覧の試験用の写しの非公式表示・ライセンス・対象環境の試験（INDEX-5・INDEX-7・INDEX-8。TASK-591〜TASK-593。
-// D-160。docs/testing.md 5.621）。
+// 教材一覧の試験用の写しの非公式表示・ライセンス・対象環境・ブラウザの案内の試験（INDEX-5・INDEX-7〜INDEX-9。TASK-591〜TASK-594。
+// D-160。docs/testing.md 5.621・5.622）。
 //
 // 判定の範囲:
 //   U 非公式表示が見出しの直後・一覧（.packs）より前に見えて出て、文言が LIC-7 の形と一致する（社名は「○○」に伏せた写し）
@@ -7,18 +7,24 @@
 //     第三者の素材の 3 行が見えてあり、各リンクの行き先が配信元の一覧の下で、開くと指した節がある。D-99 は public のエンジン repo の
 //     ファイルも許すが、写しは配信物の中のページだけを使い、外への行き先は通信なしで開けないため範囲外として落とす
 //   E 対象環境と未確認の環境の文が、どの UA でも見えて出る
-//   C 欠陥の写し（文言・display・visibility・opacity・リンクの崩し）で U・L・E がそれぞれ失敗する
+//   B Chrome 以外（UA の模擬）・旧版の Chrome でも一覧の項目が出て、案内が 1 件だけ見えて出る。閉じると消え、再読み込みでも
+//     出ない。閉じずに再読み込みすれば再び出る。確かめた Chrome（153）と既定の HeadlessChrome では出ない（SHELL-30 と同じ定義）
+//   P 写しの判定の基準（旧版の主版・閉じた記録の鍵と値）がエンジンの browser_notice.rs と同じ
+//   C 欠陥の写し（文言・display・visibility・opacity・リンクの崩し・閉じた記録の欠け）で U・L・E・B がそれぞれ失敗する
 // 限界: Chromium だけ。Chrome 以外は UA の差し替えの模擬で、実機は確かめない。非公式表示の本物の社名は public の写しに入れない
-//   （教材 repo の一覧で入れる）。範囲外: 教材 repo の実物の一覧、文面の読みやすさの人の確認、ブラウザの案内（INDEX-9）。
+//   （教材 repo の一覧で入れる）。範囲外: 教材 repo の実物の一覧、文面の読みやすさの人の確認。
 //   呼び出し元は scripts/test-browser.sh（make test-browser）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { launchBrowser, channelFromEnv, openPage } from './harness.mjs';
-import { withCatalog, CATALOG_BASE } from './catalog-copy.mjs';
+import { withCatalog, CATALOG_DIR, CATALOG_BASE } from './catalog-copy.mjs';
 
 const LIC7 = '本教材は ○○ の公式教材ではありません。画面は模擬で、実際の製品と異なります';
 const ENV_TEXT = ['macOS と Windows', 'Chrome の最新版', '確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認'];
 const LICENSE_TEXT = [['エンジン', 'MIT OR Apache-2.0'], ['教材', 'MIT OR Apache-2.0', 'CC BY 4.0'], ['第三者の素材']];
+const NOTICE = '.browser-notice';
+const NOTICE_TEXT = 'この教材は Chrome の最新版で確かめています';
 
 const CHROME = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36';
 const OTHERS = {
@@ -57,7 +63,7 @@ async function withList(edits, userAgent, fn) {
 }
 
 // 見えて出ているか。display・visibility・opacity のどれで隠しても偽（isVisible は visibility・opacity を見ない）。
-// U・L・E の判定はすべてこれを通す。locator.evaluate に渡す。
+// U・L・E・B の判定はすべてこれを通す。locator.evaluate に渡す。
 const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true;
 
 // U: 非公式表示の欠け。空なら合格。
@@ -118,6 +124,48 @@ async function envProblems(page) {
   return ENV_TEXT.filter((w) => !text.includes(w)).map((w) => `lacks: ${w}`);
 }
 
+// B: 見えている案内の件数と一覧の項目の件数。
+const countShown = async (loc) => (await Promise.all((await loc.all()).map((el) => el.evaluate(shown)))).filter(Boolean).length;
+const observe = async (page) => ({
+  notices: await countShown(page.locator(NOTICE)),
+  packs: await countShown(page.locator('.pack')),
+});
+
+// B: 案内の一巡（初回・閉じた後・閉じた後の再読み込み）と、閉じずに再読み込みした別の context の結果。
+async function noticeRun(edits, ua) {
+  return withCatalog(edits, async (srv) => {
+    const run = async (dismiss) => {
+      const { page, context } = await openPage(browser, { origin: srv.origin, userAgent: ua });
+      try {
+        await page.goto(srv.url);
+        const first = await observe(page);
+        const text = first.notices === 1 ? (await page.locator(`${NOTICE} p`).textContent()).trim() : null;
+        if (dismiss && first.notices === 1) await page.locator(`${NOTICE} button`).click();
+        const closed = await observe(page);
+        await page.reload();
+        return { first, text, closed, reloaded: await observe(page) };
+      } finally {
+        await context.close();
+      }
+    };
+    return { dismissed: await run(true), kept: await run(false) };
+  });
+}
+
+function noticeProblems(r) {
+  const out = [];
+  const { dismissed: d, kept: k } = r;
+  for (const [name, o] of [['first', d.first], ['closed', d.closed], ['reloaded', d.reloaded], ['kept', k.reloaded]]) {
+    if (o.packs !== 2) out.push(`${name}: packs ${o.packs}`);
+  }
+  if (d.first.notices !== 1) out.push(`first: ${d.first.notices}`);
+  if (d.text !== NOTICE_TEXT) out.push('text');
+  if (d.closed.notices !== 0) out.push(`closed: ${d.closed.notices}`);
+  if (d.reloaded.notices !== 0) out.push(`reloaded after dismiss: ${d.reloaded.notices}`);
+  if (k.reloaded.notices !== 1) out.push(`reloaded without dismiss: ${k.reloaded.notices}`);
+  return out;
+}
+
 test('U: 非公式表示が見出しの直後・一覧より前に見えて出て、文言が LIC-7 の形と一致する', async () => {
   assert.deepEqual(await withList({}, undefined, unofficialProblems), []);
 });
@@ -132,13 +180,35 @@ test('E: 対象環境と未確認の環境の文が、どの UA でも見えて�
   }
 });
 
-test('C: 自己確認。文言・表示・範囲外のリンク・無い節・環境の文を崩した写しで、それぞれの判定が失敗する', async () => {
+for (const [name, ua] of Object.entries(OTHERS)) {
+  test(`B: ${name} では一覧が出て、案内が 1 件だけ出て閉じると再読み込みでも出ない`, async () => {
+    assert.deepEqual(noticeProblems(await noticeRun({}, ua)), []);
+  });
+}
+
+test('B: 確かめた Chrome と既定の HeadlessChrome では案内が出ない', async () => {
+  for (const [name, ua] of Object.entries(VERIFIED)) {
+    const seen = await withList({}, ua, observe);
+    assert.deepEqual(seen, { notices: 0, packs: 2 }, name);
+  }
+});
+
+test('P: 写しの旧版の基準と閉じた記録の鍵が、エンジンの browser_notice.rs と同じ', () => {
+  const rs = fs.readFileSync(new URL('../../crates/web/src/browser_notice.rs', import.meta.url), 'utf8');
+  const js = fs.readFileSync(`${CATALOG_DIR}notice.js`, 'utf8');
+  const pick = (text, re) => text.match(re)?.[1];
+  assert.equal(pick(js, /MIN_CHROME_MAJOR = (\d+);/), pick(rs, /MIN_CHROME_MAJOR: u32 = (\d+);/));
+  assert.equal(pick(js, /KEY = '([^']+)';/), pick(rs, /BROWSER_NOTICE_KEY: &str = "([^"]+)";/));
+  assert.equal(pick(js, /DISMISSED = '([^']+)';/), pick(rs, /DISMISSED: &str = "([^"]+)";/));
+});
+
+test('C: 自己確認。文言・表示・範囲外のリンク・無い節・環境の文・閉じた記録を崩した写しで、それぞれの判定が失敗する', async () => {
   const unofficial = '<p class="unofficial">本教材は ○○ の公式教材ではありません。';
   const cases = [
     ['U wording', { 'index.html': [[unofficial, unofficial.replace('公式教材', '公認教材')]] }, unofficialProblems],
-    ['U hidden', { 'list.css': [['.unofficial {', '.unofficial {\n  display: none;']] }, unofficialProblems],
-    ['U invisible', { 'list.css': [['.unofficial {', '.unofficial {\n  visibility: hidden;']] }, unofficialProblems],
-    ['U transparent', { 'list.css': [['.unofficial {', '.unofficial {\n  opacity: 0;']] }, unofficialProblems],
+    ['U hidden', { 'index.html': [['<p class="unofficial">', '<p class="unofficial" hidden>']] }, unofficialProblems],
+    ['U invisible', { 'list.css': [['.unofficial,\n.browser-notice {', '.unofficial,\n.browser-notice {\n  visibility: hidden;']] }, unofficialProblems],
+    ['U transparent', { 'list.css': [['.unofficial,\n.browser-notice {', '.unofficial,\n.browser-notice {\n  opacity: 0;']] }, unofficialProblems],
     ['L invisible', { 'list.css': [['footer {', 'footer {\n  visibility: hidden;']] }, licenseProblems],
     ['L transparent', { 'list.css': [['footer {', 'footer {\n  opacity: 0;']] }, licenseProblems],
     ['L range', { 'index.html': [['./licenses/#pack', 'https://example.invalid/#pack']] }, licenseProblems],
@@ -151,4 +221,9 @@ test('C: 自己確認。文言・表示・範囲外のリンク・無い節・�
     const problems = await withList(edits, undefined, judge);
     assert.ok(problems.length > 0, name);
   }
+  // 閉じた記録を書かない写しでは、閉じた後の再読み込みで再び出る
+  const noRecord = { 'notice.js': [['store?.setItem(KEY, DISMISSED);', '']] };
+  assert.ok(noticeProblems(await noticeRun(noRecord, OTHERS.firefox)).some((p) => p.startsWith('reloaded after dismiss')));
+  const transparent = { 'list.css': [['.browser-notice[hidden] {', '.browser-notice {\n  opacity: 0;\n}\n\n.browser-notice[hidden] {']] };
+  assert.ok(noticeProblems(await noticeRun(transparent, OTHERS.firefox)).length > 0, 'B transparent');
 });

@@ -52,7 +52,7 @@
 # catalog-a11y（教材一覧の試験用の写しに axe-core・Tab の到達と罠・4 つの幅の欠けを当てる。欠陥の写しの自己確認つき。INDEX-14。TASK-599。docs/testing.md 5.611）も含む。
 # catalog-csp（同じ写しの全リンクを CSP あり・なしで辿り、配信元以外への通信・CSP の違反・警告・エラー 0 件と要求の種類の一致を数える。外部の画像の欠陥の写しの自己確認つき。INDEX-15。TASK-600。docs/testing.md 5.612）も含む。
 # guidance-reload（試験用の口で切り替えた案内レベルが、再読み込み・入力・再読み込みの後も同じで、保存先の履歴に切り替えが残る。CSP あり・なし。GUIDE-16・D-158。TASK-308 2/2。docs/testing.md 5.620）も含む。
-# catalog-notices（同じ写しの非公式表示・ライセンス・対象環境。INDEX-5・INDEX-7・INDEX-8。TASK-591〜TASK-593。docs/testing.md 5.621）も含む。
+# catalog-notices（同じ写しの非公式表示・ライセンス・対象環境・ブラウザの案内。INDEX-5・INDEX-7〜INDEX-9。TASK-591〜TASK-594。docs/testing.md 5.621・5.622）も含む。
 # 前提バイナリ: fandhe-pack の debug ビルドはこのスクリプトが行い（scripts/build-pack-bin.sh。位置は cargo の出力から解決するため
 # CARGO_TARGET_DIR に追従する）、FANDHE_PACK_BIN で node:test へ渡す（pack-bin。BUILD-16。TASK-91）。
 # 前提: `npm ci` と `npx playwright install chromium` の済み。導入はここでは試みない。

@@ -51,10 +51,15 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-.unofficial {
+.unofficial,
+.browser-notice {
   padding: 0.5rem 1rem;
   border-left: 4px solid #767676;
   background: #f2f2f2;
+}
+
+.browser-notice[hidden] {
+  display: none;
 }
 
 footer {

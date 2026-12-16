@@ -17284,3 +17284,29 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - public の写しでは、非公式表示の社名を雛形と同じ「○○」に伏せる。本物の文言は教材 repo の一覧で入れる
   - Chromium だけ。Chrome 以外の UA は差し替えの模擬
   - 試験と写しの作成者が同じ AI で、人の確認は得ていない
+
+### 5.622 教材一覧の試験用の写しに Chrome 以外への一度だけの案内を足す（#2679 の 2/2。TASK-594。INDEX-9。spec の D-160）
+
+記録日: 2026-12-17。
+
+- 目的: D-160 の (4) を 5.621 の写しに入れ、教材の画面（SHELL-30。5.246）と同じ定義の案内を自動のブラウザ試験で確かめる
+- 作ったもの
+  - `tools/browser/catalog-copy/index.html`・`list.css`: 非公式表示の直後に、隠したブラウザの案内（文と「閉じる」）
+  - `tools/browser/catalog-copy/notice.js`: 案内の判定と閉じた記録。基準（Chrome の主版 152 未満は旧版）・鍵・値は
+    `crates/web/src/browser_notice.rs` と同じで、同じオリジンの教材の画面と閉じた記録を共有する。判定できなければ出す側に倒す
+  - `tools/browser/catalog-notices.test.mjs`: 下の B・P と、自己確認の C に閉じた記録を書かない写しを足した
+- 判定の範囲
+  - B: Edge・Safari・Firefox・旧版の Chrome（120）の UA で、一覧の項目 2 件が出て、案内が 1 件出て文が SHELL-30 と同じ。
+    閉じると 0 件、閉じた後の再読み込みでも 0 件。別の context で閉じずに再読み込みすれば 1 件。
+    Windows・macOS の Chrome 153 と既定の HeadlessChrome では 0 件
+  - P: `notice.js` の基準・鍵・値が `browser_notice.rs` の定数と同じ（エンジンの版の固定を上げたときのずれを落とす）
+  - C: 閉じた記録を書かない写しで、閉じた後の再読み込みで再び出て B が失敗する。案内を `opacity: 0` にした写しでも B が失敗する
+    （B の「見えて出る」も 5.621 の U・L・E と同じ判定を通す）
+    U の隠す写しは、`list.css` の規則が案内と組になったため、`hidden` 属性と組の規則への `visibility: hidden` に替えた
+- 結果（2026-12-17。macOS arm64・Chromium headless）: catalog-notices の 10 件・catalog-a11y の 10 件・catalog-csp の 3 件が
+  すべて合格（要求の種類に `notice.js` が加わり、CSP あり・なしで同じ）。5.621 の写しでは B の 4 件・P・C が不合格
+- 範囲外: 実機の Edge・Safari・Firefox、案内を出した状態の axe-core・Tab の到達（catalog-a11y は既定の HeadlessChrome で流す）
+- 限界
+  - Chrome 以外は UA の差し替えの模擬。Chromium だけ
+  - 判定はエンジンの Rust の判定を JavaScript に写したもので、同じ入力での一致は P の定数の照合と B の UA 7 種だけで見る
+  - 試験と写しの作成者が同じ AI で、人の確認は得ていない
