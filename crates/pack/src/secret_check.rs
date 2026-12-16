@@ -167,6 +167,14 @@ pub(crate) fn check_secret_shapes(pack: &LoadedPack) -> Vec<Diagnostic> {
         for v in tests.text_checks.iter().chain(&tests.guidance_checks) {
             c.json(file, "file", v);
         }
+        // 引かれた列は展開先の `pre` でも調べるが、引かれない列と名前はここでしか調べない。
+        for (n, (name, set)) in tests.pre_sets.iter().enumerate() {
+            let item = item_name("pre_set", name, n);
+            c.text(file, &item, name);
+            for v in set {
+                c.json(file, &item, v);
+            }
+        }
     }
     c.out
 }

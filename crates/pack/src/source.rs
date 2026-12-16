@@ -232,10 +232,11 @@ pub struct TestsSrc {
 /// YAML のアンカー・エイリアスは拒否する（PACK-5）ため、前段の使い回しはこの語で書く。
 /// - 前提: 引いた先の入力の形は検査しない（展開後の `pre` を `play_script` が読む）
 /// - エラー: `pre_ref` が文字列でない・`pre_sets` に無い名前・併記の `pre` が列でないなら `E-PARSE`。名前は写さない
-/// - エラー: 展開で足す入力が全件で `MAX_COLLECTION_ELEMENTS` を超えたら `E-LIMIT` を 1 件出して展開をやめる
+/// - エラー: 展開で足す入力が全件で `MAX_COLLECTION_ELEMENTS` 件か、JSON にして `MAX_PACK_BYTES` を超えたら
+///   `E-LIMIT` を 1 件出して展開をやめる
 fn resolve_pre_refs(tests: &mut TestsSrc, file: &str, diags: &mut Vec<Diagnostic>) {
-    // 展開は書いた量より大きくなりうるため、足した入力の総数を契約の要素数の上限で止める。
-    let mut added = 0usize;
+    // 展開は書いた量より大きくなりうるため、足した入力の件数と大きさを契約の上限で止める。
+    let (mut added, mut added_bytes) = (0usize, 0u64);
     for (label, list) in [
         ("error_input", &mut tests.error_inputs),
         ("text_check", &mut tests.text_checks),
@@ -260,13 +261,15 @@ fn resolve_pre_refs(tests: &mut TestsSrc, file: &str, diags: &mut Vec<Diagnostic
                 diags.push(diag(file, &item, DiagCode::Parse, m));
                 continue;
             };
+            let bytes = serde_json::to_vec(set).map_or(u64::MAX, |b| b.len() as u64);
             added = added.saturating_add(set.len());
-            if added > limits::MAX_COLLECTION_ELEMENTS {
+            added_bytes = added_bytes.saturating_add(bytes);
+            if added > limits::MAX_COLLECTION_ELEMENTS || added_bytes > limits::MAX_PACK_BYTES {
                 diags.push(diag(
                     file,
                     &item,
                     DiagCode::Limit,
-                    "expanded pre exceeds the element limit",
+                    "expanded pre exceeds the size limit",
                 ));
                 return;
             }
@@ -1190,35 +1193,54 @@ pub fn load(dir: &Path) -> Result<LoadedPack, Vec<Diagnostic>> {
 mod tests {
     use super::*;
 
-    /// 展開で足す入力の総数が上限ちょうどなら通り、1 件超えたら `E-LIMIT` 1 件で止まる。
+    /// `pre_sets` を置き、`refs` の名前を順に `pre_ref` で引く誤入力を展開した結果と診断。
+    fn expand(sets: &[(&str, Vec<Value>)], refs: &[&str]) -> (TestsSrc, Vec<String>) {
+        let mut t = TestsSrc::default();
+        for (name, set) in sets {
+            t.pre_sets.insert((*name).to_string(), set.clone());
+        }
+        for (n, r) in refs.iter().enumerate() {
+            let id = format!("e{}", n + 1);
+            t.error_inputs
+                .push(serde_json::json!({ "id": id, "pre_ref": r }));
+        }
+        let mut diags = Vec::new();
+        resolve_pre_refs(&mut t, "tests/playthrough.yaml", &mut diags);
+        (t, diags.iter().map(ToString::to_string).collect())
+    }
+
+    const OVER: &str =
+        "tests/playthrough.yaml: error_input:e2: E-LIMIT: expanded pre exceeds the size limit";
+
+    /// 展開で足す入力の件数が上限ちょうどなら通り、1 件超えたら `E-LIMIT` 1 件で止まる。
     #[test]
     fn pre_ref_expansion_is_capped_by_the_element_limit() {
         let half = limits::MAX_COLLECTION_ELEMENTS / 2;
-        let refs = |extra: usize| {
-            let mut t = TestsSrc::default();
-            t.pre_sets.insert("a".into(), vec![Value::Null; half]);
-            t.pre_sets
-                .insert("b".into(), vec![Value::Null; half + extra]);
-            for p in ["a", "b"] {
-                t.error_inputs
-                    .push(serde_json::json!({ "id": p, "pre_ref": p }));
-            }
-            let mut diags = Vec::new();
-            resolve_pre_refs(&mut t, "tests/playthrough.yaml", &mut diags);
-            (t, diags)
+        let sets = |extra| {
+            [
+                ("a", vec![Value::Null; half]),
+                ("b", vec![Value::Null; half + extra]),
+            ]
         };
-        let (t, diags) = refs(0);
+        let (t, diags) = expand(&sets(0), &["a", "b"]);
         assert!(diags.is_empty(), "{diags:?}");
         assert_eq!(
             t.error_inputs[1]["pre"].as_array().map(Vec::len),
             Some(half)
         );
-        let (_, diags) = refs(1);
-        let got: Vec<String> = diags.iter().map(ToString::to_string).collect();
-        assert_eq!(
-            got,
-            ["tests/playthrough.yaml: error_input:b: E-LIMIT: expanded pre exceeds the element limit"]
-        );
+        assert_eq!(expand(&sets(1), &["a", "b"]).1, [OVER]);
+    }
+
+    /// 件数が少なくても、大きな値を何度も引いて JSON の合計が `MAX_PACK_BYTES` を超えたら止まる。
+    #[test]
+    fn pre_ref_expansion_is_capped_by_the_byte_limit() {
+        // `["…"]` の 4 バイトを足して、1 回の展開がちょうど上限の 4 分の 1 になる文字列。
+        let quarter = usize::try_from(limits::MAX_PACK_BYTES / 4).unwrap() - 4;
+        let set = |len| [("big", vec![Value::String("x".repeat(len)); 1])];
+        let (_, diags) = expand(&set(quarter), &["big"; 4]);
+        assert!(diags.is_empty(), "{diags:?}");
+        let (_, diags) = expand(&set(quarter + 1), &["big"; 4]);
+        assert_eq!(diags, [OVER.replace("e2", "e4")]);
     }
 
     #[test]

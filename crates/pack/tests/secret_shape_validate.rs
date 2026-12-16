@@ -427,6 +427,31 @@ fn author18_distinct_secret_shaped_paths_are_not_merged() {
     assert_eq!(bodies, 2, "each body path must be reported separately");
 }
 
+/// 誤入力から引かれない `pre_sets` の列と名前も調べ、名前は診断に写さない（#2663）。
+#[test]
+fn author18_unreferenced_pre_sets_are_scanned() {
+    let (_, shape, value) = shapes().remove(0);
+    let q = quoted(&value);
+    for (set, item) in [
+        (
+            format!("p-unused: [{{ text: {q}, expect: accepted }}]"),
+            "pre_set:p-unused",
+        ),
+        (format!("{q}: []"), "pre_set:#0"),
+    ] {
+        let t = base();
+        let p = t.0.join("tests/playthrough.yaml");
+        let mut text = fs::read_to_string(&p).expect("read");
+        text += &format!("pre_sets:\n  {set}\n");
+        fs::write(&p, text).expect("write");
+        let d = secret_diags(&t.0);
+        assert_eq!(d.len(), 1, "{item}: {d:?}");
+        assert_eq!((d[0].file(), d[0].item()), ("tests/playthrough.yaml", item));
+        assert!(d[0].message().contains(&shape));
+        assert!(!d[0].to_string().contains(&value), "{item}: leaks value");
+    }
+}
+
 #[test]
 fn author18_chapter_id_is_scanned() {
     let all = shapes();
