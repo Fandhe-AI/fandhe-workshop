@@ -153,12 +153,15 @@ export async function journey49(page, d, scene, L, { observe = hookObserver49, o
       moves: [...document.querySelectorAll('button')].filter((b) => (b.textContent ?? '').startsWith('移動')).length,
     }), NEXT);
     L.check(scene, `${last} の完了後に次の章へ進むが 1 個`, info.texts.length === 1 && info.texts[0].startsWith('次の章へ進む: '));
-    L.check(scene, `${last} の完了後の文字に次の章の先頭の題`, info.texts[0]?.endsWith(TITLES.get(next) ?? '\u0000'));
+    // 文字の末尾は次の章の名前（#2658）。この IR は章の題（chapter_titles）を持たないので章の ID（main/st-5-1 なら ch-5）。
+    L.check(scene, `${last} の完了後の文字に次の章の名前`, info.texts[0]?.endsWith(`ch-${next.match(/^main\/st-(\d+)-/)?.[1] ?? '\u0000'}`));
     L.check(scene, `${last} の完了後に移動ボタンが 0 件`, info.moves === 0);
     const before = observe.hasState ? (await engine(page)).stateWithoutLog.run.generation : null;
     await d.nextChapter();
     presses += 1;
     await at(next, 'entered');
+    // 右のログは画面の章の行だけを出す（#2656）。拒否の行の数を 0 から数え直す。
+    rejected = 0;
     if (observe.hasState) {
       L.check(scene, `${next} へ移って世代が進む`, (await engine(page)).stateWithoutLog.run.generation > before);
     }

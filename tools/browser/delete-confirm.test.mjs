@@ -43,7 +43,7 @@ before(async () => {
   const irFile = process.env.FANDHE_AUTHOR_IR;
   assert.ok(irFile && fs.statSync(irFile, { throwIfNoEntry: false })?.isFile(), 'FANDHE_AUTHOR_IR must point to the compiled IR');
   order = stepOrder(fs.readFileSync(irFile, 'utf8'));
-  [first] = order;
+  [[first]] = order;
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 

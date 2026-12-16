@@ -354,12 +354,33 @@ impl DisplayPart<HostModel> for LogPart {
     }
     fn view(&self, model: &HostModel) -> Node {
         let events = model.session().map(|s| s.log()).unwrap_or(&[]);
+        // 画面の Step と別の章の行は出さない（#2656）。記録（`ops`）と書き出しには残る。
+        // 章は上部の位置と同じく `top_position` で導き、画面の章か行の章が導けないときは絞らない。
+        let chapter_of = |uid: &str| {
+            model
+                .session()
+                .and_then(|s| crate::top_position::top_position(s.ir(), uid))
+                .map(|(c, _)| c)
+        };
+        let here = model.screen_step().and_then(|u| chapter_of(&u.0));
+        let mut chapters: BTreeMap<&str, Option<String>> = BTreeMap::new();
         // 表示される行の参照だけを先に集め、(世代, Step) が同じ連続の範囲をグループにする。
         // 畳まれる行は `LogLine`（文字列の複製）もノードも作らない。種類の判定は `line_kind_from_event` が行う。
         let shown: Vec<_> = model
             .projection()
             .log()
             .iter()
+            .filter(|row| {
+                let Some(here) = here.as_deref() else {
+                    return true;
+                };
+                let step = row.at.step.0.as_str();
+                chapters
+                    .entry(step)
+                    .or_insert_with(|| chapter_of(step))
+                    .as_deref()
+                    .is_none_or(|c| c == here)
+            })
             .filter(|row| {
                 events.get(row.event as usize).is_some_and(|e| {
                     // 動きの抑制のときは段階の行を出さない（A11Y-11）。畳みと要約の行数も絞った後の列で数える。

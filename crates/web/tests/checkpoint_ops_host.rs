@@ -365,6 +365,29 @@ fn 一覧の各項目は保存した時点の章と位置を文字と属性に�
     assert_ne!(l[0].1, l[1].1, "章をまたぐ 2 件");
 }
 
+/// 文字は章の題（無ければ ID）で、属性は章の ID のまま（#2657）。
+#[test]
+fn 一覧の文字は章の題で属性は章の_id() {
+    let mut ir = ir();
+    ir.chapter_titles.insert("ch-0".into(), "はじめの章".into());
+    let mut h = EngineHost::with_session(
+        Session::from_state(ir, state_at("main/st-0-2b")),
+        standard_registry(),
+    )
+    .unwrap();
+    save(&mut h);
+    h.update(goto("main/st-1-4"));
+    save(&mut h);
+    let l = list_of(&h);
+    assert_eq!((l[0].1.as_str(), l[1].1.as_str()), ("ch-0", "ch-1"));
+    assert!(
+        l[0].4.contains("チェックポイント 1（はじめの章"),
+        "{}",
+        l[0].4
+    );
+    assert!(l[1].4.contains("チェックポイント 2（ch-1"), "{}", l[1].4);
+}
+
 #[test]
 fn 先へ進んでも一覧は変わらない() {
     let mut h = host_at("main/st-0-2b");

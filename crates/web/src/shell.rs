@@ -58,7 +58,7 @@ pub const SHELL_CONTRACT_VERSION: u32 = 2;
 /// 他の契約との衝突を機械的に防ぐ。
 pub const SHELL_PREFIX: &str = "shell-";
 
-/// 「次の章へ進む」の表示の文字の接頭辞（SHELL-10。`次の章へ進む: <Step の題>`）。
+/// 「次の章へ進む」の表示の文字の接頭辞（SHELL-10。`次の章へ進む: <章の題（無ければ章の ID）>`）。
 pub const NEXT_CHAPTER_LABEL_PREFIX: &str = "次の章へ進む: ";
 
 /// 「練習用」の表示の文字（SHELL-6。D-72）。検査器は文字ノードの中身を見ないので、照合は画面の試験が行う。

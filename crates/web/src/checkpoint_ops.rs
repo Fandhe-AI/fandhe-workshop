@@ -12,7 +12,7 @@
 //! 押下の payload は DOM 上で書き換えられうるので、復帰先は payload から作らず、今の提示（`state.checkpoints` の鍵）と
 //! 完全一致したときだけ使う（SAFE-33 と同じ方針）。
 //!
-//! 一覧（2/2。TASK-529 2/2）: 復帰のボタンは、保存した時点の章の ID と Step の位置を文字と属性
+//! 一覧（2/2。TASK-529 2/2）: 復帰のボタンは、保存した時点の章の名前（題。無ければ ID）と Step の位置を文字に、章の ID と位置を属性
 //! （[`CHECKPOINT_CHAPTER_ATTR`]・[`CHECKPOINT_M_ATTR`]・[`CHECKPOINT_K_ATTR`]）で持つ。値は `state.checkpoints` と IR だけから導き、
 //! 時刻・乱数・DOM を使わない。履歴の `ops` から作り直した状態でも同じ値になるので、再読み込み・書き出し→読み込みの前後で一致する。
 //! 位置が導けないときは項目を残し、位置だけを出さない（fail-closed）。
@@ -29,7 +29,7 @@ use crate::parts::{FieldKind, PartField};
 use crate::shell::{StepPosition, TopSection};
 use crate::shell_frame::position_label;
 use crate::top_menu::CLOSE_MENU_ATTRS;
-use crate::top_position::top_position;
+use crate::top_position::{chapter_name, top_position};
 
 /// 保存の action の名前。payload は空だけを受ける。
 pub const ACTION_SAVE_CHECKPOINT: &str = "save-checkpoint";
@@ -94,17 +94,19 @@ pub const NEWER_TESTID: &str = "checkpoint-newer";
 pub struct CheckpointEntry {
     /// チェックポイントの ID。
     pub id: u32,
-    /// 保存した時点の（章の ID, 位置）。
-    pub place: Option<(String, StepPosition)>,
+    /// 保存した時点の（章の ID, 画面に出す章の名前, 位置）。名前は上部の位置と同じく章の題で、無ければ章の ID。
+    pub place: Option<(String, String, StepPosition)>,
 }
 
-/// 復帰のボタンの文言。位置が導けたときは位置を添える。
-pub fn restore_label(id: u32, place: Option<&(String, StepPosition)>) -> String {
+/// 復帰のボタンの文言。位置が導けたときは章の名前と位置を添える。
+pub fn restore_label(id: u32, place: Option<&(String, String, StepPosition)>) -> String {
     match place {
-        Some((chapter, p)) => format!(
-            "チェックポイント {id}（{}）に戻る",
-            position_label(chapter, *p)
-        ),
+        Some((_, name, p)) => {
+            format!(
+                "チェックポイント {id}（{}）に戻る",
+                position_label(name, *p)
+            )
+        }
         None => format!("チェックポイント {id} に戻る"),
     }
 }
@@ -137,7 +139,8 @@ pub fn offer(ir: &Ir, state: &SessionState, page: usize) -> CheckpointOffer {
             .iter()
             .find(|(k, _)| k.0 == e.id)
             .and_then(|(_, cp)| cp.run.current.as_ref())
-            .and_then(|uid| top_position(ir, &uid.0));
+            .and_then(|uid| top_position(ir, &uid.0))
+            .map(|(c, p)| (c.clone(), chapter_name(ir, &c).to_owned(), p));
     }
     o
 }
@@ -270,7 +273,7 @@ pub fn checkpoint_list(offer: &CheckpointOffer) -> Node {
         ];
         let m_s;
         let k_s;
-        if let Some((chapter, p)) = &e.place {
+        if let Some((chapter, _, p)) = &e.place {
             m_s = p.m().to_string();
             k_s = p.k().to_string();
             attrs.push((CHECKPOINT_CHAPTER_ATTR, chapter.as_str()));
@@ -327,7 +330,7 @@ mod tests {
             entries: vec![
                 CheckpointEntry {
                     id: 1,
-                    place: Some(("ch-1".to_owned(), p)),
+                    place: Some(("ch-1".to_owned(), "章の題".to_owned(), p)),
                 },
                 CheckpointEntry { id: 2, place: None },
             ],
@@ -337,7 +340,7 @@ mod tests {
         let n = checkpoint_list(&o);
         let s = format!("{n:?}");
         assert!(
-            s.contains("チェックポイント 1（ch-1") && s.contains("Step 2 / 6）に戻る"),
+            s.contains("チェックポイント 1（章の題") && s.contains("Step 2 / 6）に戻る"),
             "{s}"
         );
         assert!(s.contains("チェックポイント 2 に戻る"), "{s}");

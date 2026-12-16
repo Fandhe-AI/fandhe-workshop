@@ -232,7 +232,7 @@ test('受講の途中の履歴が別のオリジン（名前の違うサブパ�
       // 画面の層（書き出しのリンクの blob: はオリジンごとに違うため含めない）。
       const screenB = await screenOf(B.page);
       assert.equal(JSON.stringify(screenB) === JSON.stringify(screenA), true, 'same screen');
-      assert.ok(screenA.logItems.length > 0, 'the log list is not empty');
+      // 右のログは画面の章の行だけを出す（#2656）。CH-2 の先頭で止めたここでは空なので、空振りしないことは続きの後で確かめる。
 
       // 往復: 読み込んだ履歴を書き出し直してもバイト列が変わらない。
       const exportB0 = await exportByUi(B.page);
@@ -246,7 +246,9 @@ test('受講の途中の履歴が別のオリジン（名前の違うサブパ�
       assert.notEqual(afterB.current, loaded.current, 'the step moved');
       assertSameEngine(afterA, afterB, 'after continuing');
       assert.equal(afterB.incrementalMatches, true);
-      assert.equal(JSON.stringify(await screenOf(B.page)) === JSON.stringify(await screenOf(A.page)), true, 'same screen after continuing');
+      const screenA1 = await screenOf(A.page);
+      assert.equal(JSON.stringify(await screenOf(B.page)) === JSON.stringify(screenA1), true, 'same screen after continuing');
+      assert.ok(screenA1.logItems.length > 0, 'the log list is not empty');
 
       const exportA1 = await exportByUi(A.page);
       const exportB1 = await exportByUi(B.page);

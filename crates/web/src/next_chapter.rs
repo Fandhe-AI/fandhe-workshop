@@ -79,7 +79,7 @@ pub const CHAPTER_END_CLASS: &str = "sh-chapter-end";
 pub struct NextChapter {
     /// 開始点の ID（`ir.starts[].id`）。
     pub start_id: String,
-    /// 開始点の Step の題。
+    /// 次の章の名前。上部の位置と同じく章の題で、題が無ければ章の ID（`top_position::chapter_name`）。
     pub title: String,
 }
 
@@ -142,10 +142,9 @@ pub fn next_chapter(ir: &Ir, state: &SessionState) -> Option<NextChapter> {
         .iter()
         .find(|s| s.effects.is_empty())
         .or_else(|| candidates.first())?;
-    let node = ir.nodes.iter().find(|n| n.uid == start.node)?;
     Some(NextChapter {
         start_id: start.id.clone(),
-        title: node.step.title.clone(),
+        title: crate::top_position::chapter_name(ir, next_unit).to_owned(),
     })
 }
 
