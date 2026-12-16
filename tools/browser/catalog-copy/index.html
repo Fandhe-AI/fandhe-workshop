@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 教材一覧の試験用の写し（INDEX-14・INDEX-15。D-156）。項目は教材カタログの形 版 2（docs/catalog-format.md）の欄を持つ。 -->
+  <title>教材の一覧</title>
+  <link rel="stylesheet" href="./list.css">
+</head>
+<body>
+  <main>
+    <h1>教材の一覧</h1>
+    <p>ブラウザだけで、画面の操作を試しながら学ぶ教材です。登録やログインは要りません。</p>
+    <ul class="packs">
+      <li class="pack">
+        <h2>サンプル教材</h2>
+        <p>画面の操作を順に試し、結果の変わり方を学ぶ</p>
+        <dl>
+          <dt>章の構成</dt>
+          <dd>1 周目: ch-0・ch-1・ch-2（目安 60 分）</dd>
+          <dd>2 周目: ch-3（目安 20 分）</dd>
+          <dt>使える環境</dt>
+          <dd>PC の Chrome（最新版）</dd>
+          <dt>版</dt>
+          <dd>1.0.0</dd>
+        </dl>
+        <p><a href="./sample/?start=s-0-1">サンプル教材を始める</a></p>
+      </li>
+      <li class="pack">
+        <h2>作業を小さく分ける教材</h2>
+        <p>大きな作業を、確かめられる大きさの手順に分ける考え方を学ぶ</p>
+        <dl>
+          <dt>章の構成</dt>
+          <dd>1 周目: ch-0・ch-1（目安 30 分）</dd>
+          <dt>使える環境</dt>
+          <dd>PC の Chrome（最新版）</dd>
+          <dd>Mac の Chrome（最新版）</dd>
+          <dt>版</dt>
+          <dd>2.1.0</dd>
+        </dl>
+        <p><a href="./breakdown/?start=s-0-1">作業を小さく分ける教材を始める</a></p>
+      </li>
+    </ul>
+    <p>途中の履歴は、各教材の画面の上部の「…」から書き出しと読み込みができます。</p>
+  </main>
+</body>
+</html>

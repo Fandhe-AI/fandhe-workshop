@@ -1,0 +1,52 @@
+/* 教材一覧の試験用の写しの見た目。960px 未満は 1 列、以上は 2 列に並べる（幅の検査の 959px・960px の境目）。 */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  line-height: 1.7;
+  color: #1a1a1a;
+  background: #fff;
+}
+
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.packs {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 960px) {
+  .packs {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.pack {
+  padding: 1rem;
+  border: 1px solid #767676;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0 0 0.25rem;
+}
+
+a {
+  color: #0645ad;
+}
+
+a:focus-visible {
+  outline: 3px solid #1a1a1a;
+  outline-offset: 2px;
+}

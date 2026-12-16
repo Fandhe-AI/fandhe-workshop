@@ -17,7 +17,7 @@ const BASE = '/fandhe-axe/';
 export const IR_03 = fileURLToPath(new URL('../../crates/web/tests/data/ch0_3/ir.json', import.meta.url));
 const AXE_JS = fileURLToPath(new URL('../../node_modules/axe-core/axe.min.js', import.meta.url));
 const AXE_VERSION = '4.11.0';
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+export const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const HINT_STEPS = new Set(['main/st-0-1', 'main/st-1-1', 'main/st-1-5']);
 const VIEW_BTN = '[data-testid="view-select-button"]';
 // 左の成果物エリアの取り付け点（正は crates/web/src/shell.rs の PaneMount::Left）。ART-10 の抽出はこの子孫に絞る。

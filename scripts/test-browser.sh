@@ -49,6 +49,7 @@
 # wrong-answer-compare（誤答の拒否文が前後の切り替えを案内し、拒否の後に比較のビューも「前」の表示も自動では開かず、選び直せることの固定。ART-19。TASK-488。docs/testing.md 5.429）も含む。
 # left-phase（左の成果物の操作の前と後の切り替え。ART-2。#2390。docs/testing.md 5.583）も含む。
 # left-scroll（左で今回の操作で変わった行へ寄せ、フォーカスを動かさず、動きの抑制では一度に寄せる。ART-2・A11Y-8。#2556。docs/testing.md 5.608）も含む。
+# catalog-a11y（教材一覧の試験用の写しに axe-core・Tab の到達と罠・4 つの幅の欠けを当てる。欠陥の写しの自己確認つき。INDEX-14。TASK-599。docs/testing.md 5.611）も含む。
 # 前提バイナリ: fandhe-pack の debug ビルドはこのスクリプトが行い（scripts/build-pack-bin.sh。位置は cargo の出力から解決するため
 # CARGO_TARGET_DIR に追従する）、FANDHE_PACK_BIN で node:test へ渡す（pack-bin。BUILD-16。TASK-91）。
 # 前提: `npm ci` と `npx playwright install chromium` の済み。導入はここでは試みない。
@@ -118,6 +119,7 @@ FILES=(
   "${ROOT_DIR}/tools/browser/contrast.test.mjs"
   "${ROOT_DIR}/tools/browser/axe-1280.test.mjs"
   "${ROOT_DIR}/tools/browser/axe-360.test.mjs"
+  "${ROOT_DIR}/tools/browser/catalog-a11y.test.mjs"
   "${ROOT_DIR}/tools/browser/author-preview.test.mjs"
   "${ROOT_DIR}/tools/browser/choice-journey.test.mjs"
   "${ROOT_DIR}/tools/browser/choice-journey-config.test.mjs"
