@@ -126,11 +126,11 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 | `makefile.md` | `Makefile`・`scripts/*.sh` | 薄い入口の方針・ターゲット追加手順・スクリプトの規約 |
 | `git-hooks.md` | `lefthook.yml`・`lefthook-local.yml`・`scripts/hooks/**` | フックの時間予算・CI との役割分担・fail-closed |
 | `github-actions.md` | `.github/workflows/**` | runner 方針・Rust の toolchain（stable に追従）・必須チェック・発火条件・キャッシュ方針 |
-| `github-actions-ci-checks.md` | `.github/workflows/ci.yml` | `ci.yml` のジョブで必須チェックへ加えたチェックの記録と同時に直す箇所 |
+| `github-actions-ci-checks.md` | `.github/workflows/ci.yml` | `ci.yml` で足した必須チェックの記録 |
 | `rust-build-profile.md` | `Cargo.toml`・`**/Cargo.toml`・`.cargo/**`・`rust-toolchain`・`rust-toolchain.toml` | Rust 導入時の dev プロファイル・`target/` の掃除・CI キャッシュへの影響・toolchain の版（stable に追従） |
 | `repo-structure.md` | `Makefile`・`scripts/**`・`tools/**`・`.github/**`・`.claude/**`・`docs/**`・`template-workshop/**` など | リポジトリの構成の詳しい木（ファイルごとの役割） |
-| `make-targets.md` | `Makefile`・`scripts/**`・`tools/*`・`tools/l2/**`・`.github/workflows/**`・`crates/web/**`・`docs/testing.md` など | make ターゲットの全一覧（内容と CI・フックで流すか） |
-| `make-targets-browser.md`・`make-targets-browser-2.md` | `tools/browser/**`・`scripts/test-browser.sh`・`docs/testing.md` など | `make test-browser` のブラウザ試験の一覧（前半・後半） |
+| `make-targets.md` | `Makefile`・`scripts/**`・`tools/*`・`.github/workflows/**`・`crates/web/**`・`docs/testing.md` など | make ターゲットの全一覧（内容と CI・フックで流すか） |
+| `make-targets-browser.md`・`make-targets-browser-2.md` | `tools/browser/**` など | `make test-browser` の試験の一覧 |
 
 ## Current Skills
 
@@ -165,10 +165,7 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 `computedHash` と一致したときだけ `.agents/skills/` に置く。流す前の `.claude/skills/designer-*` は切れた symlink
 になり、対応する sub-agent（「Specialist Agents」）も skill を読み込めない。
 
-相談役（`.claude/agents/specialists/`）と `.claude/rules/specialist-delegation.md` は、上流の
-`init-claude-specialist`（agent-specialist-skills の `a911e1a`）で生成した。生成に一度使うだけなので repo には入れていない。
-入れる `designer-*` を変えて作り直すときは、`make install-skills` の後に上流を固定した commit で一時的に取り込んで流し、
-取り込んだものは commit しない。
+相談役の作り直しの手順は `docs/specialist-agents-regeneration.md` を読む。
 
 | 観点 | スキル |
 | --- | --- |
