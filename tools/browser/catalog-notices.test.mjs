@@ -4,7 +4,8 @@
 // 判定の範囲:
 //   U 非公式表示が見出しの直後・一覧（.packs）より前に見えて出て、文言が LIC-7 の形と一致する（社名は「○○」に伏せた写し）
 //   L 一覧より後のライセンスの欄に、エンジン（MIT OR Apache-2.0）・教材（コードは MIT OR Apache-2.0、文章・画像は CC BY 4.0）・
-//     第三者の素材の 3 行があり、各リンクの行き先が配信元の一覧の下か public のエンジン repo で、開くと指した節がある（D-99）
+//     第三者の素材の 3 行があり、各リンクの行き先が配信元の一覧の下で、開くと指した節がある。D-99 は public のエンジン repo の
+//     ファイルも許すが、写しは配信物の中のページだけを使い、外への行き先は通信なしで開けないため範囲外として落とす
 //   E 対象環境と未確認の環境の文が、どの UA でも見えて出る
 //   C 欠陥の写しで U・L・E がそれぞれ失敗する
 // 限界: Chromium だけ。Chrome 以外は UA の差し替えの模擬で、実機は確かめない。非公式表示の本物の社名は public の写しに入れない
@@ -18,7 +19,6 @@ import { withCatalog, CATALOG_BASE } from './catalog-copy.mjs';
 const LIC7 = '本教材は ○○ の公式教材ではありません。画面は模擬で、実際の製品と異なります';
 const ENV_TEXT = ['macOS と Windows', 'Chrome の最新版', '確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認'];
 const LICENSE_TEXT = [['エンジン', 'MIT OR Apache-2.0'], ['教材', 'MIT OR Apache-2.0', 'CC BY 4.0'], ['第三者の素材']];
-const ENGINE_REPO = 'https://github.com/Fandhe-AI/fandhe-workshop/';
 
 const CHROME = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36';
 const OTHERS = {
@@ -66,7 +66,7 @@ async function unofficialProblems(page) {
     if (el.previousElementSibling?.tagName !== 'H1') out.push('not right after h1');
     const list = document.querySelector('.packs');
     if (!list || !(el.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) out.push('not before the list');
-    if (el.checkVisibility() !== true) out.push('not visible');
+    if (el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) !== true) out.push('not visible');
     return out;
   }, LIC7);
 }
@@ -89,7 +89,6 @@ async function licenseProblems(page, srv) {
   });
   const local = new URL(CATALOG_BASE, srv.origin).href;
   for (const href of rows.flatMap((r) => r.hrefs)) {
-    if (href.startsWith(ENGINE_REPO)) continue;
     if (!href.startsWith(local)) {
       out.push(`out of range: ${href}`);
       continue;
@@ -129,6 +128,7 @@ test('C: 自己確認。文言・表示・範囲外のリンク・無い節・�
   const cases = [
     ['U wording', { 'index.html': [[unofficial, unofficial.replace('公式教材', '公認教材')]] }, unofficialProblems],
     ['U hidden', { 'list.css': [['.unofficial {', '.unofficial {\n  display: none;']] }, unofficialProblems],
+    ['U invisible', { 'list.css': [['.unofficial {', '.unofficial {\n  visibility: hidden;']] }, unofficialProblems],
     ['L range', { 'index.html': [['./licenses/#pack', 'https://example.invalid/#pack']] }, licenseProblems],
     ['L target', { 'index.html': [['./licenses/#engine', './licenses/#missing']] }, licenseProblems],
     ['E', { 'index.html': [['確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認', '']] }, envProblems],

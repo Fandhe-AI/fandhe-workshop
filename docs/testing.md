@@ -17265,12 +17265,14 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - `tools/browser/catalog-copy/licenses/`: ライセンスのリンクの行き先の代役（配信物の中のページ。D-99）
   - `tools/browser/catalog-notices.test.mjs`: 下の U・L・E と自己確認の C
 - 判定の範囲
-  - U: 非公式表示が見出しの直後・一覧より前に見えて出て、文言が LIC-7 の形と一致する
+  - U: 非公式表示が見出しの直後・一覧より前に見えて出て（`display`・`visibility`・`opacity` のどれでも隠れていない）、
+    文言が LIC-7 の形と一致する
   - L: 一覧の後に、エンジン・教材（コード・文章と画像）・第三者の素材の 3 行と各 1 つのリンクがあり、行き先が配信元の
-    一覧の下か public のエンジン repo で、開くと指した節の id がある
+    一覧の下で、開くと指した節の id がある。D-99 は public のエンジン repo のファイルも許すが、写しは配信物の中のページだけを
+    使い、外への行き先は通信なしで開けないため範囲外として落とす
   - E: 対象環境（macOS と Windows、Chrome の最新版）と「確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認」が、
     UA 7 種（Edge・Safari・Firefox・旧版の Chrome・Windows と macOS の Chrome 153・既定の HeadlessChrome）のどれでも見えて出る
-  - C: 文言の書き換え・非公式表示の非表示・範囲外のリンク・無い節へのリンク・環境の文の欠けの写しで、それぞれ U・L・E が失敗する
+  - C: 文言の書き換え・非公式表示の `display: none`・`visibility: hidden`・範囲外のリンク・無い節へのリンク・環境の文の欠けの写しで、それぞれ U・L・E が失敗する
 - 結果（2026-12-17。macOS arm64・Chromium headless）: 4 件すべて合格。catalog-a11y の 10 件・catalog-csp の 3 件も合格
   （要求の種類に `licenses/` が加わり、CSP あり・なしで同じ）。base（main c6fa678b）の写しでは 4 件とも不合格
 - 範囲外: 教材 repo の実物の一覧、文面の読みやすさの人の確認、Windows の確認（#749。済んだら対象環境の文を直す）、
