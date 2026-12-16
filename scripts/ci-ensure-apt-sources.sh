@@ -39,7 +39,11 @@ if [ ! -s "${mirrors_file}" ]; then
   echo "error: ${sources_file} is empty and ${mirrors_file} is missing or empty" >&2
   exit 1
 fi
-codename="$(sed -n 's/^VERSION_CODENAME=//p' "${os_release_file}" 2>/dev/null | tr -d '"' | head -n 1)"
+if [ ! -r "${os_release_file}" ]; then
+  echo "error: ${sources_file} is empty and ${os_release_file} is missing or unreadable" >&2
+  exit 1
+fi
+codename="$(sed -n 's/^VERSION_CODENAME=//p' "${os_release_file}" | tr -d '"' | head -n 1)"
 if [ -z "${codename}" ]; then
   echo "error: ${sources_file} is empty and VERSION_CODENAME is not found in ${os_release_file}" >&2
   exit 1

@@ -76,6 +76,16 @@ rc=0; run || rc=$?
 check "empty sources without VERSION_CODENAME: exit 1" [ "${rc}" -eq 1 ]
 check "empty sources without VERSION_CODENAME: not written" [ ! -s "${c}/ubuntu.sources" ]
 
+fresh noosrelease
+rm "${c}/os-release"
+rc=0; run || rc=$?
+check "empty sources without os-release: exit 1" [ "${rc}" -eq 1 ]
+check "empty sources without os-release: not written" [ ! -s "${c}/ubuntu.sources" ]
+# sed の終了コードは実装で違う（GNU は 2・BSD は 1）ため、理由の文が出ることでも確かめる
+err="$(APT_SOURCES_FILE="${c}/ubuntu.sources" APT_MIRRORS_FILE="${c}/apt-mirrors.txt" OS_RELEASE_FILE="${c}/os-release" \
+  bash "${DIR}/ci-ensure-apt-sources.sh" 2>&1 >/dev/null || true)"
+check "empty sources without os-release: error names the file" grep -q "error: .*os-release is missing or unreadable" <<<"${err}"
+
 fresh args
 rc=0; run --bogus || rc=$?
 check "unknown argument is a usage error (exit 2)" [ "${rc}" -eq 2 ]
