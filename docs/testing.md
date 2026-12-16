@@ -17174,3 +17174,23 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   Step 2 が閉じて始まり不合格。step-body の全 21 件・author-preview の 11 件も合格
 - 範囲外: 教材の側で開いて始めるかを選ぶ語（語彙の変更になるため足さない）、復習画面
 - 限界: 覚えるのはそのページの間だけで、再読み込みの後は既定に戻る
+
+### 5.617 本文の外へのリンクを別のタブで開く（#2653）
+
+記録日: 2026-12-17。
+
+- 目的: 本文の外の資料を開いても、受講者が教材のタブと手順の位置を失わないようにする
+- 直し方: `crates/web/src/doc_view.rs` が、許可したリンクのうち `http`・`https` のもの（`is_external_link_href`）に
+  `target="_blank"` を付け、リンクの文字の末尾に「（新しいタブで開きます）」を足す（WCAG 3.2.5）。
+  `rel="noopener noreferrer"` は全リンクに残す。スキームの無い相対のリンクは教材の中を指すので同じタブのまま
+- 判定の範囲
+  - `crates/web/tests/doc_links.rs`: 外のリンクの出力の形、相対のリンクに `target` が無いこと、外かの判定が許可の判定と
+    同じ正規化（空白・制御文字・大文字小文字）を使うこと
+  - `tools/browser/step-body.test.mjs` の L1（CSP あり・なし）: リンクの読み上げの名前に「（新しいタブで開きます）」が入り、
+    押すと新しいタブが 1 つ開き、教材のタブの URL が変わらず、外への取得は新しいタブの 1 件だけ。相対のリンクは `target` を持たない
+  - `tools/browser/keyboard-playthrough.test.mjs` の N4: 安全の計数が差し引く本文の許可リンクの形を `href`・`rel`・`target`
+    の 3 属性にした。`target` の無い外のリンクは差し引かない
+- 結果（2026-12-17。macOS arm64・Chromium headless・`SKIP_WASM_OPT=1`）: L1 は 2 件とも合格、keyboard-playthrough は 11 件合格。
+  base（main 9781b2cc）のビルドでは L1 が名前の待ちで 2 件とも不合格
+- 限界: 新しいタブの `window.opener` は見ず、`rel` の属性で代える（harness が新しいタブをすぐ閉じるため）。
+  新しいタブを開くかの最終の決定はブラウザと受講者の設定に依る
