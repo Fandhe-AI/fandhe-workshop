@@ -36,6 +36,7 @@
 | 拒否の分類 | `crates/core/tests/command_class.rs` | `wrong_input_pairs_are_classified_100_percent` | 拒否の分類 |
 | 拒否の分類 | `crates/core/tests/reject_scene.rs` | `rejections_do_not_change_the_step_or_world` | 拒否で状態が変わらない |
 | 拒否の分類 | `crates/core/tests/reject_invariant.rs` | `rejections_keep_state_on_random_sequences` | 拒否の不変条件 |
+| 拒否の分類 | `crates/core/tests/choice_wrong_answer.rs` | `undeclared_option_is_not_in_this_step_with_default_text`・`wrong_answer_is_not_in_this_step_with_on_wrong_text`・`rule_rejection_returns_the_authors_text` | 選択の誤答に専用の分類を足さず「この Step では使わない」で返す現状（JUDGE-9・D-162） |
 | 状態の復元 | `crates/core/tests/checkpoint_restore.rs` | `restore_after_saving_at_three_ticks_returns_saved_run` | 保存と復帰 |
 | 状態の復元 | `crates/core/tests/restore_resume.rs` | `restore_resumes_progress_in_new_generation` | 復帰後の再開 |
 | 状態の復元 | `crates/core/tests/restore_owner_slice.rs` | `restore_replaces_only_owner_slice` | 実体の切り身の復元 |
