@@ -167,22 +167,32 @@ pub fn achieved_notice(s: &Session) -> Option<String> {
     }
 }
 
-/// 表示を決める値（現在の節点の uid・案内レベル・達成の知らせ・`answer` の確認待ちか）。前後で比べて dirty を積むのに使う。
+/// 表示を決める値（[`StepTextKey`]）。現在の節点が無ければ `None`。前後で比べて dirty を積むのに使う。
 /// 完了の表示の出し入れは呼び出し側が見る。
 /// 表示はこれらと IR だけで決まり、IR の差し替えは `install_recorded` が全体を dirty にする。
 pub fn step_text_key(s: &Session) -> Option<StepTextKey> {
     let state = s.state();
     let uid = state.run.current.as_ref()?;
-    Some((
-        uid.0.clone(),
-        state.run.guidance_level,
-        achieved_notice(s),
-        !crate::offers::answer_offers(s).is_empty(),
-    ))
+    Some(StepTextKey {
+        uid: uid.0.clone(),
+        level: state.run.guidance_level,
+        achieved: achieved_notice(s),
+        answering: !crate::offers::answer_offers(s).is_empty(),
+    })
 }
 
-/// [`step_text_key`] の値。
-pub type StepTextKey = (String, GuidanceLevel, Option<String>, bool);
+/// [`step_text_key`] の値。呼び出し側は等値の比較だけに使う。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepTextKey {
+    /// 現在の節点の uid。
+    pub uid: String,
+    /// 案内レベル。
+    pub level: GuidanceLevel,
+    /// 達成の知らせ（[`achieved_notice`]）。
+    pub achieved: Option<String>,
+    /// `answer` の確認待ちか（回答の選択肢が出ているか）。
+    pub answering: bool,
+}
 
 /// 描いたコードブロックが「例」なら、入力欄に入れる文字を返す。末尾の改行は落とす。空白だけのものは例にしない。
 fn example_of(n: &Node) -> Option<String> {
