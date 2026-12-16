@@ -427,6 +427,54 @@ fn author18_distinct_secret_shaped_paths_are_not_merged() {
     assert_eq!(bodies, 2, "each body path must be reported separately");
 }
 
+/// 誤入力から引かれない `pre_sets` の列と名前も調べ、名前は診断に写さない（#2663）。
+#[test]
+fn author18_unreferenced_pre_sets_are_scanned() {
+    let (_, shape, value) = shapes().remove(0);
+    let q = quoted(&value);
+    for (set, item) in [
+        (
+            format!("p-unused: [{{ text: {q}, expect: accepted }}]"),
+            "pre_set:p-unused",
+        ),
+        (format!("{q}: []"), "pre_set:#0"),
+    ] {
+        let t = base();
+        let p = t.0.join("tests/playthrough.yaml");
+        let mut text = fs::read_to_string(&p).expect("read");
+        text += &format!("pre_sets:\n  {set}\n");
+        fs::write(&p, text).expect("write");
+        let d = secret_diags(&t.0);
+        assert_eq!(d.len(), 1, "{item}: {d:?}");
+        assert_eq!((d[0].file(), d[0].item()), ("tests/playthrough.yaml", item));
+        assert!(d[0].message().contains(&shape));
+        assert!(!d[0].to_string().contains(&value), "{item}: leaks value");
+    }
+}
+
+/// `pre_ref` の展開の診断は秘密情報の検査より前に出るため、秘密情報の形の ID を写さない（#2663）。
+#[test]
+fn author18_pre_ref_diagnostic_does_not_echo_secret_shaped_id() {
+    let (_, _, value) = shapes().remove(0);
+    let t = base();
+    let p = t.0.join("tests/playthrough.yaml");
+    let mut text = fs::read_to_string(&p).expect("read");
+    text += &format!(
+        "  - {{ id: {}, start: s1, pre_ref: none, input: {{ cmd: /cat, expect: \"rejected:unknown_command\" }} }}\n",
+        quoted(&value)
+    );
+    fs::write(&p, text).expect("write");
+    let all: Vec<String> = validate::validate_dir(&t.0)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        all.contains(&"tests/playthrough.yaml: error_input:#4: E-PARSE: pre_ref must name an entry of pre_sets".to_string()),
+        "{all:?}"
+    );
+    assert!(!all.iter().any(|d| d.contains(&value)), "leaks id value");
+}
+
 #[test]
 fn author18_chapter_id_is_scanned() {
     let all = shapes();

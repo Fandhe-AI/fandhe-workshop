@@ -2,8 +2,8 @@
 
 教材パックの構造定義（`workshop.yaml`・`chapter.yaml`・`module.yaml`・`tests/playthrough.yaml`）に、どの欄を、どの型で、必須か省略できるかを書いた文書です。教材の作成者が、エンジンのソースを読まずに形式 B の教材パックを書けるようにするために置いています（AUTHOR-12）。
 
-- 文書の版: 4
-- 確認した日: 2026-12-10（版 4 の変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
+- 文書の版: 5
+- 確認した日: 2026-12-17（版 5 の変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
 - 仕様は private のため、本文を転記せず ID（PACK-2〜PACK-5・PACK-25・AUTHOR-12・AUTHOR-13・AUTHOR-15・D-64）で参照します
 
 ## 1. 位置づけと読む順
@@ -202,7 +202,7 @@
 
 ## 8. `tests/playthrough.yaml`
 
-教材テストです。IR には載りません。最上位に書ける欄は次の 4 つで、すべて省略できます（既定は空の列）。未知の欄は `E-PARSE` です。
+教材テストです。IR には載りません。最上位に書ける欄は次の 5 つで、すべて省略できます（既定は空）。未知の欄は `E-PARSE` です。
 
 | 欄 | 型 | 内容 |
 |---|---|---|
@@ -210,6 +210,7 @@
 | `error_inputs` | 列 | 誤入力の分類 |
 | `text_checks` | 列 | 文面の確認 |
 | `guidance_checks` | 列 | 案内の確認 |
+| `pre_sets` | 表（名前 → 入力の列） | 誤入力・文面の確認の `pre_ref` が引く、名前つきの前段の入力 |
 
 - 読み込みでは各要素の型を付けません。中身の解釈を持つ `fandhe-pack test` は、2026-10-20 時点で未実装です（TASK-404）
 - 今の実装が読むのは 2 か所だけです。`error_inputs[].input.expect`（`accepted`・`accepted:free_text_unjudged`・`rejected:<分類>`・`clarified`。読めない値は `E-PARSE`。`docs/pack-authoring.md` の「教材テストの誤入力の期待」）と、接頭辞が `/` 以外のときの `cmd:`・`text:` の分け（`E-PLAY-INPUT-CLASS`）です
@@ -236,6 +237,32 @@
 ```
 
 - 未知の欄・空の経路・列でない値は `E-PARSE` です。確かめは `has`・`lacks`・`attrs` の順に評価し、最初に外れた 1 件を報告します
+
+### 前段の入力の使い回し（`pre_sets`・`pre_ref`）
+
+同じ前段を持つ誤入力は、前段を `pre_sets` に名前を付けて 1 度だけ書き、`error_inputs[]`・`text_checks[]` の
+`pre_ref` で引きます（#2663）。YAML のアンカー・エイリアスは拒否するため（9.2 節）、この語で書きます。
+
+```yaml
+pre_sets:
+  to-st2:
+    - { choice: o1, expect: accepted }
+error_inputs:
+  - { id: e1, start: s1, pre_ref: to-st2, input: { choice: o2, expect: "rejected:not_in_this_step" } }
+  - id: e2
+    start: s1
+    pre_ref: to-st2
+    pre: [{ choice: o1, expect: accepted }]   # pre_sets の列の後に流す
+    input: { choice: o2, expect: "rejected:not_in_this_step" }
+```
+
+- 読み込みの直後に、`pre_sets` の列を `pre` の前に足した形へ展開します。入力の形の検査と `fandhe-pack test`
+  の結果（FAIL の行の `事前の入力 M` を含む）は、展開した `pre` を書いたときと同じです
+- `pre_ref` が文字列でない・`pre_sets` に無い名前・併記した `pre` が列でないときは、`validate` と `test` の読み込みで
+  `E-PARSE` です（項目は `error_input:<ID>`・`text_check:<ID>`。名前は写しません）
+- 引かれない `pre_sets` の入力は流さず、形も検査しません
+- 展開で足す入力は、全件の合計で 100,000 件（要素数の上限）と、JSON にして 20MiB（教材パック全体の上限）までです。
+  超えると `E-LIMIT` を 1 件出して展開をやめます
 
 ## 9. YAML の書き方の注意
 
@@ -287,7 +314,7 @@ rejections:
 | 開始点 | `Start`（`id`・`node` が必須。`effects` は既定が空） | `crates/contract/src/ir.rs` |
 | 5 節の Step の 20 欄 | `Step`（`deny_unknown_fields`。`id`・`title` が必須。`do`・`final`・`use` は欄名の付け替えあり） | 同上 |
 | `next[]` | `Transition`（`to` が必須、`when` は省略可） | 同上 |
-| 8 節の 4 欄 | `TestsSrc`（`deny_unknown_fields`。4 欄とも既定が空） | `crates/pack/src/source.rs` |
+| 8 節の 5 欄 | `TestsSrc`（`deny_unknown_fields`。5 欄とも既定が空） | `crates/pack/src/source.rs` |
 | 6 節・7 節の閉じた集合 | `input_spec`・`confirm_spec`・`condition`・`effect` の各モジュール | `crates/contract/src/` |
 | 9 節の 4 つの場合 | `author13_` の試験 4 本 | `crates/pack/tests/format_b.rs` |
 
