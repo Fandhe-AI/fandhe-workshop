@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { withServer, openPage, waitMounted, observeNarrow, openMenu } from './harness.mjs';
 import { journey, ledger, install } from './ch0-3-journey.mjs';
 import { withDeliveryCopy } from './ch4-9-journey.mjs';
-import { ORDER, domObserver03, variantOf } from './author-preview.mjs';
+import { ORDER, TITLES, domObserver03, variantOf } from './author-preview.mjs';
 
 const BASE = '/fandhe-axe/';
 export const IR_03 = fileURLToPath(new URL('../../crates/web/tests/data/ch0_3/ir.json', import.meta.url));
@@ -149,7 +149,11 @@ export async function scanJourney(page, name, { driver, scanAt = runAxe, beforeV
   assert.ok(ckId, `${CK_STEP} で保存したチェックポイントの ID`);
   await openMenu(page);
   await page.click(`${CK_RESTORE}[data-checkpoint="${ckId}"]`);
-  await observe.at(page, CK_STEP, 'entered');
+  // 復帰の後の右のログは CH-1 の行だけで、最後の行が前に通った CK_STEP の行になる（#2656）。ログでなく題と語で待つ。
+  assert.ok(TITLES[CK_STEP], `${CK_STEP} の題がある`);
+  await page.waitForFunction((title) => document.querySelector('[data-testid="step-title"]')?.textContent === title
+    && document.querySelector('[data-testid="run-status"]')?.getAttribute('data-state') === 'idle'
+    && document.querySelector('[data-testid="step-status"]')?.textContent !== '受付済み（確認待ち）', TITLES[CK_STEP]);
   await scan(CHECKPOINT_POINTS[2], ckScans);
   assert.equal((await page.evaluate(() => window.__run)).raw, 0, 'raw-trigger の click が 0 回');
   const incomplete = {};

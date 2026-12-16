@@ -49,6 +49,7 @@ const leftPrint = (page) => page.evaluate(([left]) => [...document.querySelector
   .map((e) => `${e.getAttribute('data-row')}\u0000${e.textContent}`).join('\u0001'), [LEFT]);
 
 const logCount = (page) => page.evaluate((sel) => document.querySelectorAll(`${sel} li`).length, LOG);
+const logSteps = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => li.getAttribute('data-step')), LOG);
 
 // 取り付け点の数。左右の逆側に載っていないことと、題が左右の上に 1 つだけあることも数える。
 const anchorCounts = (page) => page.evaluate(([left, right, art, log, title]) => {
@@ -142,11 +143,16 @@ export async function runShellJourney(page, { width, scene, L, hooks = {} }) {
     const pf = await positionFailures(page, uid);
     mark(stat.position, pf.length === 0);
     if (pf.length) L.check(scene, `${uid} 位置: ${pf.join(' / ')}`, false);
-    if (lastChapter !== null && lastChapter !== pos.chapter) stat.crossings += 1;
+    const crossed = lastChapter !== null && lastChapter !== pos.chapter;
+    if (crossed) stat.crossings += 1;
     lastChapter = pos.chapter;
-    // 右の変化: ログの項目が前に入った時点より増える。
+    // 右の変化: ログの項目が前に入った時点より増える。章をまたいだときは、前の章の行が消える（#2656）。
     const logs = await logCount(page);
-    if (prev) mark(stat.right, logs > prev.logs);
+    if (prev) {
+      mark(stat.right, crossed
+        ? (await logSteps(page)).every((s) => expectedPosition(s).chapter === pos.chapter)
+        : logs > prev.logs);
+    }
     // 左の変化: 前の Step の effects（put・set_attr）で左の指紋が変わる。engine.artifacts が変わったのに左が変わらない回数も数える。
     const print = await leftPrint(page);
     const arts = JSON.stringify(e.artifacts);

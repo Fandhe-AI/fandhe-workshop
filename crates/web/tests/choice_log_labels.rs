@@ -71,15 +71,18 @@ fn 入力の選択肢と確認の答えは表示名で出し_id_を出さない(
 
 #[test]
 fn 同じ_id_は受け付けた_step_の表示名で出す() {
-    // `opt-right` は st-0-1 で「右」、st-1-6 で「正しい選択肢」。st-1-6 の受付までを流す。
-    let n = journey()
-        .iter()
-        .rposition(|(mv, ..)| format!("{mv:?}") == "Choose(\"opt-right\")")
-        .unwrap();
-    let log = log(&played(n + 1));
-    assert!(log.contains(&body("右")), "{log}");
-    assert!(log.contains(&body("正しい選択肢")), "{log}");
-    assert!(!log.contains(&body("opt-right")), "{log}");
+    // `opt-right` は st-0-1 で「右」、st-1-6 で「正しい選択肢」。右のログは画面の章の行だけを出す（#2656）ので、
+    // それぞれの受付の直後に、その章のログで確かめる。
+    let moves: Vec<String> = journey().iter().map(|(mv, ..)| format!("{mv:?}")).collect();
+    let right = |m: &String| m == "Choose(\"opt-right\")";
+    let first = moves.iter().position(right).unwrap();
+    let last = moves.iter().rposition(right).unwrap();
+    assert!(first < last);
+    let log0 = log(&played(first + 1));
+    assert!(log0.contains(&body("右")), "{log0}");
+    let log1 = log(&played(last + 1));
+    assert!(log1.contains(&body("正しい選択肢")), "{log1}");
+    assert!(!log0.contains(&body("opt-right")) && !log1.contains(&body("opt-right")));
 }
 
 /// st-2 を「受付の `opt-memo` は『メモ』、確認の `opt-memo` は『メモが増えた』」にし、達成の次を自分へ入り続ける

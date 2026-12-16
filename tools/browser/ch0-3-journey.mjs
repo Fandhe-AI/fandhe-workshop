@@ -297,8 +297,11 @@ export async function journey(page, d, scene, L, stopAt = null, {
   const plain = [0, 0, 1, 1];
   // 章の境目。`chaptered` なら、章の最後の達成の後にボタンがちょうど 1 個出て「移動」ボタンが無いことを確かめ、押して次の章の先頭へ入る。
   const cross = async (last, next) => {
+    // 右のログは画面の章の行だけを出す（#2656）。次の章へ入ったら拒否・問い返しの行の数を 0 から数え直す。
     if (!chaptered) {
       await at(page, next, 'entered');
+      rejected = 0;
+      clarified = 0;
       return;
     }
     // ボタンの出現は Playwright の locator に待たせる（自前の件数の待ちは置かない）。beforeNext があれば、達成の待ちから
@@ -322,6 +325,8 @@ export async function journey(page, d, scene, L, stopAt = null, {
     const before = hasState ? (await engine(page)).stateWithoutLog.run.generation : 0;
     await d.nextChapter();
     await at(page, next, 'entered');
+    rejected = 0;
+    clarified = 0;
     if (hasState) {
       const after = (await engine(page)).stateWithoutLog.run.generation;
       L.check(scene, `${next} へ移って世代が進む`, after > before);

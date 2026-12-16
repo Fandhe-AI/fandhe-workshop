@@ -3808,6 +3808,21 @@ impl EngineHost {
             .and_then(|s| s.state().run.current.clone())
     }
 
+    /// 次の章へ入った後、前の章の「章の終わりです」の案内と読み上げ欄の応答を消す（#2656）。
+    /// 初回の保存の案内は章に依らないので残す。読み上げ欄の通し番号は進めたままにし、空にするだけで読み上げない。
+    fn clear_chapter_leftovers(&mut self) {
+        if self.model.export_hint == Some(ExportHint::ChapterEnd) {
+            self.model.export_hint = None;
+            self.dirty.retain(|f| *f != EXPORT_NOTICE_FIELD);
+            self.dirty.push(EXPORT_NOTICE_FIELD);
+        }
+        if !self.live_response.1.is_empty() {
+            self.live_response.1.clear();
+            self.dirty.retain(|f| *f != LIVE_RESPONSE_FIELD.name);
+            self.dirty.push(LIVE_RESPONSE_FIELD.name);
+        }
+    }
+
     /// 入力欄を空にし、dirty を積み、`<textarea>` への書き戻しを頼む。記録は `update` の末尾の `record_draft_change` が行う。
     fn clear_draft_field(&mut self) {
         self.draft_select_pending = false;
@@ -4111,6 +4126,7 @@ impl Component for EngineHost {
                     // 開始の後に `Draft("")` として記録する。前の章の下書きは `ops` に残り、書き出しの案内の対象のまま（SAVE-18）。
                     if self.current_step() != before {
                         self.clear_draft_field();
+                        self.clear_chapter_leftovers();
                     }
                 }
             }

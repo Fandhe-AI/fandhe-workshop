@@ -155,9 +155,9 @@ test('対照: 直列化は画面の文字の書き換えを検出し、blob の 
         a.setAttribute('data-key', 'blob:http://example.invalid/other');
       });
       assert.equal(sha256(await takeSnapshot(page)), sha256(before), 'a different blob href must not change the snapshot');
-      // 画面の 1 行の文字を書き換えると、snapshot が変わる。
+      // 画面の文字（Step の題）を書き換えると、snapshot が変わる。終点は章の先頭で右のログが空のため、ログの行は使わない。
       await page.evaluate(() => {
-        const e = document.querySelector('[data-testid="line-body"]');
+        const e = document.querySelector('[data-testid="step-title"]');
         e.textContent = `${e.textContent}x`;
       });
       assert.notEqual(sha256(await takeSnapshot(page)), sha256(before), 'a text change must change the snapshot');

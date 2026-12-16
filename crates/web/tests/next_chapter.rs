@@ -8,6 +8,7 @@
 //! 変種の作り方はブラウザ用の教材（`test_fixture::ch03_chapters_ir_bytes`）と同じで、2 か所を揃えて保つ。
 //! 範囲外の章へ進まないこと（SHELL-12・D-67。TASK-527）は末尾の節で固定する。CH-4 のノードを IR に残し、開始点だけを CH-0〜CH-3 の先頭 4 件にした絞った IR
 //! （`test_fixture::ch03_trial_ir_bytes` と同じ作り方で、2 か所を揃えて保つ）を使う。
+//! 章の移りの表示（提示の名前が章の題・前の章のログ行と章の終わりの案内が消える。#2656・#2658）は末尾の節で固定する。
 //! 試験では `unwrap` を使ってよい。失敗の文面には教材由来の値を出さない。
 
 use std::path::PathBuf;
@@ -970,4 +971,61 @@ fn 一致しない押下では欄の下書きを変えず記録も増やさな�
     assert_eq!(cur(&h).0, "main/st-0-2c");
     assert!(h.draft() == PREV_DRAFT, "欄の下書きが変わった");
     assert_eq!(h.history_to_save().as_deref(), Some(before.as_str()));
+}
+
+// ---- 章の移りの表示（#2656・#2658）----
+
+/// 描いた HTML の `testid` の要素の中身（右のログは区画の終わりまで）。
+fn part(h: &EngineHost, testid: &str) -> String {
+    let html = fandhe_frontend_wasm_full::render_component_html(h);
+    let rest = &html[html.find(&format!("data-testid=\"{testid}\"")).unwrap()..];
+    let body = &rest[rest.find('>').unwrap() + 1..];
+    let end = if testid == "part-log" {
+        "</section>"
+    } else {
+        "</p>"
+    };
+    body[..body.find(end).unwrap()].to_owned()
+}
+
+#[test]
+fn 提示の名前は次の章の題で_題が無ければ章の_id() {
+    let mut ir = ir_of(&variant_json(all_starts()));
+    ir.chapter_titles.insert("ch-1".into(), "操作の練習".into());
+    let a = StepStatus::Achieved;
+    assert_eq!(offer(&ir, "main/st-0-2c", a).unwrap().1, "操作の練習");
+    assert_eq!(
+        offer(&ir, "main/st-1-6", a).unwrap().1,
+        "ch-2",
+        "題の無い章は ID"
+    );
+    let h = EngineHost::with_session(
+        Session::from_state(ir, at("main/st-0-2c", a)),
+        standard_registry(),
+    )
+    .unwrap();
+    assert!(format!("{:?}", h.view()).contains("次の章へ進む: 操作の練習"));
+}
+
+#[test]
+fn 次の章へ入ると前の章のログ行と章の終わりの案内と読み上げが消える() {
+    let ir = ir_of(&variant_json(all_starts()));
+    let mut h = host_of(ir, "main/st-0-1");
+    for m in chapter_moves()[0].iter() {
+        play(&mut h, *m);
+    }
+    assert!(part(&h, "part-log").contains("data-step=\"main/st-0-"));
+    assert!(part(&h, "export-notice").starts_with("章の終わりです"));
+    assert!(!part(&h, "live-response").is_empty());
+    let _ = h.dirty_fields();
+    h.update(act(ACTION_NEXT_CHAPTER, "s-1-1"));
+    assert_eq!(cur(&h).0, "main/st-1-1");
+    let dirty = h.dirty_fields();
+    assert!(dirty.contains(&"export_notice") && dirty.contains(&"live_response"));
+    let log = part(&h, "part-log");
+    assert!(!log.contains("data-step=\"main/st-0-"), "前の章の行: {log}");
+    assert_eq!(part(&h, "export-notice"), "");
+    assert_eq!(part(&h, "live-response"), "");
+    let ops = h.history_to_save().unwrap();
+    assert!(ops.contains("opt-read-c"), "記録には前の章の入力が残る");
 }

@@ -85,6 +85,7 @@ export async function replaySequence(page, seq, { order, L, onStep }) {
   const observer = domObserver(order);
   let rejected = 0;
   let clarified = 0;
+  let unit = null;
   for (const e of seq.entries) {
     if (e.op !== undefined) {
       if (!RECORDED_OPS.includes(e.op)) throw new Error(`unknown op: ${e.op}`);
@@ -93,6 +94,13 @@ export async function replaySequence(page, seq, { order, L, onStep }) {
       // 「次へ」が無い頃に凍結した列も流せるように、入力待ちを待つ前に完了の表示が出たら「次へ」を押す。
       const wait = () => observer.at(page, e.expect, e.status);
       await (e.status === 'entered' ? arrive(page, driver, wait) : wait());
+      // 右のログは画面の章の行だけを出す（#2656）。次の章へ入ったら拒否・問い返しの行の数を 0 から数え直す。
+      const next = order.find(([u]) => u === e.expect)?.[1];
+      if (next !== unit) {
+        unit = next;
+        rejected = 0;
+        clarified = 0;
+      }
       const got = await ports(page);
       L.check('fixed', `${e.expect} ${e.status} の口`, JSON.stringify(got) === JSON.stringify(e.ports));
       await onStep(e.expect, e.status);
