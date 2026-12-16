@@ -3,7 +3,8 @@
 //! - 判定の範囲: `docs/examples/minimal-pack` の写しの開始点・Step に `put` を 1 件足し、`validate` の診断を見る
 //! - 対照: 補足を描く種類（`item`）にした写しと、例のままのパックで、診断が 0 件のまま
 //! - 範囲外: `set_attr` で足す `detail`（`app_demo_check` の doc の限界）
-//! - 一覧の一致: `NO_DETAIL_KINDS` と診断の文面・`docs/diagnostics.md` の注が同じ種類を同じ順に挙げる
+//! - 一覧の一致: `NO_DETAIL_KINDS` と診断の文面・`docs/diagnostics.md` の注の目印の行が同じ種類を同じ順に挙げる
+//! - 限界: 文書は目印の行（`DOC_MARKER`）だけを、診断の文面は `for kind ` の後ろの文の終わりまでだけを読む（#2633）
 
 mod common;
 
@@ -75,30 +76,47 @@ fn detail_on_item_and_text_and_the_example_pack_are_not_reported() {
     assert!(validate_dir(&same.0).is_empty());
 }
 
+/// 目印の行の頭。`docs/diagnostics.md` の注に 1 行だけ置き、言い回しが変わっても一覧をこの行から読む（#2633）。
+const DOC_MARKER: &str = "`NO_DETAIL_KINDS`: ";
+/// 診断の文面で一覧の直前に置く語。一覧は文の終わりまで続く（`app_demo_check.rs` の `APP_DEMO_DETAIL_HIDDEN`）。
+const MESSAGE_MARKER: &str = "for kind ";
+
 #[test]
 fn message_and_doc_list_the_same_kinds_as_the_constant() {
-    let listed = APP_DEMO_DETAIL_HIDDEN
-        .split_once("for kind ")
-        .expect("message names the kinds")
-        .1;
-    let from_message: Vec<&str> = listed.split(", ").flat_map(|p| p.split(" or ")).collect();
-    assert_eq!(from_message, NO_DETAIL_KINDS);
+    // 診断の文面は `for kind ` の後ろから文の終わりまでを一覧とし、「a, b or c」を分けて定数と完全に比べる。
+    let Some((_, listed)) = APP_DEMO_DETAIL_HIDDEN.split_once(MESSAGE_MARKER) else {
+        panic!(
+            "marker not found: APP_DEMO_DETAIL_HIDDEN has no {MESSAGE_MARKER:?} before the kinds"
+        );
+    };
+    let from_message: Vec<&str> = match listed.rsplit_once(" or ") {
+        Some((head, last)) => head.split(", ").chain([last]).collect(),
+        None => vec![listed],
+    };
+    assert_eq!(
+        from_message, NO_DETAIL_KINDS,
+        "list mismatch: the kinds after {MESSAGE_MARKER:?} in APP_DEMO_DETAIL_HIDDEN differ from NO_DETAIL_KINDS"
+    );
 
     let doc =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/diagnostics.md"))
             .expect("read diagnostics.md");
-    let note = doc
-        .split_once("アプリのデモで補足（`detail`）を描かない種類の要素の診断")
-        .expect("note exists")
-        .1;
-    let kinds = note
-        .split_once("`kind` に")
-        .and_then(|(_, rest)| rest.split_once("を明示"))
-        .expect("note names the kinds")
-        .0;
-    let from_doc: Vec<&str> = kinds
+    let marked: Vec<&str> = doc
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix(DOC_MARKER))
+        .collect();
+    let [line] = marked[..] else {
+        panic!(
+            "marker not found: docs/diagnostics.md needs one line starting with {DOC_MARKER:?}, found {}",
+            marked.len()
+        );
+    };
+    let from_doc: Vec<&str> = line
         .split('・')
         .map(|k| k.trim().trim_matches('`'))
         .collect();
-    assert_eq!(from_doc, NO_DETAIL_KINDS);
+    assert_eq!(
+        from_doc, NO_DETAIL_KINDS,
+        "list mismatch: the marker line in docs/diagnostics.md differs from NO_DETAIL_KINDS"
+    );
 }
