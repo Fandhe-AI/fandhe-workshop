@@ -235,7 +235,8 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
     - 選択肢ごとの受付の規則（`rules[].on.option` と `outcome: {kind: accept}`）。規則に一致しない選択は `not_in_this_step` で拒否され、確認の段に進みません
     - `answer` の確認（`options` の `correct` と `on_wrong`）
 - 1 枚ごとの正誤は、Step ごとの確認の結果（最初の回答の正誤）として別々に残ります。各 Step に `lo` を書くと、学習目標の記録の対象になります
-- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）
+- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）。
+  選択肢の `label` が語彙 1.3 の語のためです（上の「確認（`confirm`）」節。PACK-37）
 - 学習目標の数え方（L4 など）は本節で扱いません（spec の TASK-3）
 
 書き方の実例は `crates/pack/tests/data/split-answer-pack` です。
@@ -249,7 +250,8 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 - 確認は `answer` で書き、問いは `question` に書きます（前の節の `answer` の問い。`question` を書くなら、`pack.vocab` は 1.11 以上を宣言するか省略します）
 - 受講者の操作が 1 回増えます（1 択を選び、続けて回答します）。限界として受け入れています（TERM-30。`docs/known-gaps.md` の PACK-35）
 - 入力も `use` も無い終端でない Step は、`confirm` の有無によらず `E-STRUCTURE` です（PACK-19、D-69）。受付が起きず、先へ進めないためです
-- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）
+- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）。
+  選択肢の `label` が語彙 1.3 の語のためです（上の「確認（`confirm`）」節。PACK-37）
 
 書き方の実例は `crates/pack/tests/data/read-only-step-pack` です。
 
@@ -261,7 +263,8 @@ Step の `input` は、`kind` で 5 方式と待機（`wait`）・実行環境�
 - Step には `views` で `diff` などのビューを宣言しておきます
 - 誤答のときに、比較は自動では表示されません。限界として受け入れています（`docs/known-gaps.md` の PACK-36）
 - `confirm.answer` に比較のビューを結ぶ欄を足すと `E-PARSE` です
-- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）
+- `answer` を使うので、`pack.vocab` は 1.3 以上を宣言するか省略します（`question` を書くなら 1.11 以上）。
+  選択肢の `label` が語彙 1.3 の語のためです（上の「確認（`confirm`）」節。PACK-37）
 - 切り替えは、左の画面に変化の印が 1 つ以上ある間だけ出ます（「送信前」「送信後」の 2 つのボタン。見ている側が塗りと丸の印で示されます）。印が無い場面の誤答では切り替えられません。案内に頼らず、本文や拒否文で変わる箇所を言葉でも書いてください（`docs/known-gaps.md` の ART-19。試験は `tools/browser/wrong-answer-compare.test.mjs`）
 
 書き方の実例は `crates/pack/tests/data/wrong-answer-compare-pack` です。

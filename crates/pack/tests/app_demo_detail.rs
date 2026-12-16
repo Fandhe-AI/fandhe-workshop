@@ -96,6 +96,9 @@ fn message_and_doc_list_the_same_kinds_as_the_constant() {
         .and_then(|(_, rest)| rest.split_once("を明示"))
         .expect("note names the kinds")
         .0;
-    let from_doc: Vec<&str> = kinds.split('・').map(|k| k.trim().trim_matches('`')).collect();
+    let from_doc: Vec<&str> = kinds
+        .split('・')
+        .map(|k| k.trim().trim_matches('`'))
+        .collect();
     assert_eq!(from_doc, NO_DETAIL_KINDS);
 }
