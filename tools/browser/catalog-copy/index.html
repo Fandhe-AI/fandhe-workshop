@@ -11,7 +11,10 @@
 <body>
   <main>
     <h1>教材の一覧</h1>
+    <!-- 非公式表示は LIC-7 の文言の形。public の写しでは社名を「○○」に伏せ、本物の文言は教材 repo の一覧で入れる。 -->
+    <p class="unofficial">本教材は ○○ の公式教材ではありません。画面は模擬で、実際の製品と異なります</p>
     <p>ブラウザだけで、画面の操作を試しながら学ぶ教材です。登録やログインは要りません。</p>
+    <p class="env">対象の環境は macOS と Windows、Chrome の最新版です。確かめた環境は Apple シリコンの macOS の Chrome、ほかは未確認です。</p>
     <ul class="packs">
       <li class="pack">
         <h2>サンプル教材</h2>
@@ -44,5 +47,13 @@
     </ul>
     <p>途中の履歴は、各教材の画面の上部の「…」から書き出しと読み込みができます。</p>
   </main>
+  <footer>
+    <h2>ライセンス</h2>
+    <ul>
+      <li>エンジン: MIT OR Apache-2.0（<a href="./licenses/#engine">エンジンのライセンス</a>）</li>
+      <li>教材: コードは MIT OR Apache-2.0、文章・画像は CC BY 4.0（<a href="./licenses/#pack">教材のライセンス</a>）</li>
+      <li>第三者の素材: 素材ごとのライセンス（<a href="./licenses/#third-party">第三者の素材のライセンス</a>）</li>
+    </ul>
+  </footer>
 </body>
 </html>
