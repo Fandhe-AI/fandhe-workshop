@@ -10,6 +10,8 @@
 //   N2 区間 2 の開始点を書き換えると、「次の章へ進む」の data-payload の不一致で止まる
 //   N3 制限なしのドライバ（実クリック）で流すと、マウスの計数が 1 以上になる（計数が素通りでない）
 //   N4 画面に別オリジンの URL 属性を足した写しで、安全の計数が不合格になる。本文の区画の許可リンクだけは差し引いて合格
+//   E1 台本の `env: save`（#2590）を、保存を待つ Step の教材（crates/pack の env-action-pack）で流す。同じ台本で fandhe-pack test が
+//      合格し、画面では上部の保存へ Tab・Enter で移って受付になり次の Step で終わる。保存を抜いた台本は終わりの条件で止まる（負の対照）
 // 出力は項目の名前・件数だけ。入力値・本文は出さない。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +24,7 @@ import {
   launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted,
 } from './harness.mjs';
 import { mouseDriver } from './ch0-3-journey.mjs';
+import { prepareDelivery, compilePack } from './choice-journey.mjs';
 import { installInputCounter } from './keyboard-only.mjs';
 import {
   classify, matches, parseExpect, runPlaythrough, addedFrom, buildIndex,
@@ -116,6 +119,9 @@ test('U2: 期待の語・ID の形・asserts の未判定', async () => {
   // 形の合わない ID は、ブラウザを開く前に止まる（page には触れない）。
   const evil = { id: 'x', end: 'complete', segments: [{ start: 's-0-1', steps: [{ choice: 'a"]x', expect: 'accepted' }] }] };
   await assert.rejects(() => runPlaythrough({ page: {}, driver: {}, ir, playthrough: evil }), /形が合わない/);
+  // env は save だけ。ほかの値はブラウザを開く前に止まる。
+  const badEnv = { id: 'x', end: 'complete', segments: [{ start: 's-0-1', steps: [{ env: 'export', expect: 'accepted' }] }] };
+  await assert.rejects(() => runPlaythrough({ page: {}, driver: {}, ir, playthrough: badEnv }), /env の語が合わない/);
   // asserts は件数だけ返し、判定しない（合格に数えない）。
   const r = await runPlaythrough({ page: {}, driver: {}, ir, playthrough: { ...pt, segments: [{ start: 'no-such', steps: [] }], asserts: [{}, {}] } });
   assert.equal(r.unjudgedAsserts, 2);
@@ -202,5 +208,48 @@ test('N4: 別オリジンの URL 属性は本文の許可リンクの分だけ�
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// 台本は JSON で書く（YAML の flow の書き方として fandhe-pack test がそのまま読む）。ブラウザと教材テストで同じ値を流す。
+const ENV_PACK = path.resolve(HERE, '../../crates/pack/tests/data/env-action-pack');
+const ENV_PT = {
+  id: 'pt-env-save', end: 'main/st-export', segments: [{ start: 's1', steps: [{ env: 'save', expect: 'accepted' }] }],
+};
+test('E1: 台本の env: save を保存のボタンへの Tab・Enter で流す。保存を抜くと終わりで止まる', { timeout: 300000 }, async () => {
+  const withScript = (work) => {
+    fs.mkdirSync(path.join(work, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'tests', 'playthrough.yaml'), JSON.stringify({ playthroughs: [ENV_PT] }));
+  };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-kp-env-'));
+  try {
+    fs.cpSync(ENV_PACK, tmp, { recursive: true });
+    withScript(tmp);
+    const t = spawnSync(bin, ['test', tmp], { encoding: 'utf8' });
+    assert.equal(t.status, 0, t.stdout);
+    assert.equal(t.stdout.split('\n')[0], 'PASS pt-env-save（入力 1 件）');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  const irText = compilePack({ bin, packDir: ENV_PACK });
+  const envIr = JSON.parse(irText);
+  const { dir, cleanup } = prepareDelivery({ webDir, irText });
+  try {
+    for (const csp of [true, false]) {
+      const { result, items } = await runKeyboardPlaythrough({
+        browser, webDir: dir, ir: envIr, playthrough: ENV_PT, csp, requiredKeys: ['Tab', 'Enter'],
+      });
+      assert.deepEqual(result.mismatches, []);
+      assert.equal(result.ops, 1);
+      assert.equal(result.matched, 1);
+      assert.deepEqual(items.filter((i) => !i.ok).map((i) => i.name), []);
+      console.log(`E1(csp=${csp}): 保存 1 件一致・項目 ${items.length}/${items.length}`);
+    }
+    const noSave = { ...ENV_PT, segments: [{ start: 's1', steps: [] }] };
+    const { result } = await runKeyboardPlaythrough({ browser, webDir: dir, ir: envIr, playthrough: noSave, requiredKeys: [] });
+    assert.deepEqual(result.mismatches, [{ seg: 1, op: 0, expected: 'end_step', observed: 'not_at_end' }]);
+    assert.equal(result.complete, false);
+  } finally {
+    cleanup();
   }
 });

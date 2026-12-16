@@ -154,7 +154,7 @@ async function focusDraft(page) {
 }
 
 // キーボードだけのドライバ。journey が呼ぶ口（choose・point・decide・revise・send・sendMultiline・completeAndSend・esc・nextChapter）と
-// 同じ名前を持つ。`page` は guardPage の戻りの page（keyboard が restricted）であること。
+// 同じ名前を持ち、ほかに save（上部の保存のボタンへ Tab で移り Enter）を持つ。`page` は guardPage の戻りの page（keyboard が restricted）であること。
 export function keyOnlyDriver(page) {
   assert.ok(page.keyboard?.restricted === true, 'keyOnlyDriver needs a guarded page (restricted keyboard)');
   const kb = page.keyboard;
@@ -221,6 +221,7 @@ export function keyOnlyDriver(page) {
     async nextStep() {
       await activate(NEXT_STEP);
     },
+    save: () => activate('[data-testid="checkpoint-save"]'),
     async nextChapter() {
       await activate(NEXT);
     },
@@ -230,7 +231,7 @@ export function keyOnlyDriver(page) {
 // 教材テスト（fandhe-pack test）の 1 操作（play_script の記法を JSON にしたもの）を、ドライバの操作に写す。2/2 への引き継ぎ口。
 // cmd・text → send（改行は Shift+Enter で区切る。YAML の `|` が付ける末尾の改行 1 つは除いてから分ける。
 // 教材テスト側は値をそのまま core へ渡すが、判定は text を trim し cmd を空白で分けるので、末尾の改行は結果を変えない）、choice → choose、ui（"<ビュー ID> <path>"）→ point、approval（`approval: approve|reject|revise` と兄弟の `target`）→ decide か revise（target つき）、
-// cancel → esc、tick → キーを押さない（画面が進行を自動で進める。観察は呼び出し側）。期待（expect）の判定と YAML の読み込みは含めない。
+// cancel → esc、env（値は save だけ）→ save、tick → キーを押さない（画面が進行を自動で進める。観察は呼び出し側）。期待（expect）の判定と YAML の読み込みは含めない。
 // viewKind は、ビュー ID から種類への写し（IR の views から呼び出し側が作る）。知らない鍵・2 つの鍵は例外にする。
 export async function playStep(driver, step, { viewKind = () => undefined } = {}) {
   const keys = Object.keys(step).filter((k) => k !== 'expect' && k !== 'target');
@@ -259,6 +260,10 @@ export async function playStep(driver, step, { viewKind = () => undefined } = {}
     }
     case 'cancel':
       return driver.esc();
+    case 'env':
+      assert.equal(v, 'save', 'env must be save');
+      assert.equal(step.target, undefined, 'target is only for revise');
+      return driver.save();
     case 'tick':
       return undefined;
     default:

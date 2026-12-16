@@ -94,12 +94,12 @@ test('U2: guardPage は要素を指す呼び出しを数え、観察は数えな
   console.log('U2: 指す呼び出し 5 つを数え、観察 2 つは数えない');
 });
 
-test('U3: playStep は 7 種の入力をドライバの操作に写す', async () => {
+test('U3: playStep は 8 種の入力をドライバの操作に写す', async () => {
   const seen = [];
   const rec = (n) => async (...a) => seen.push([n, ...a]);
   const d = {
     send: rec('send'), sendMultiline: rec('sendMultiline'), sendLines: (l) => { seen.push(['sendLines', ...l]); }, choose: rec('choose'), point: rec('point'),
-    decide: rec('decide'), revise: rec('revise'), esc: rec('esc'),
+    decide: rec('decide'), revise: rec('revise'), esc: rec('esc'), save: rec('save'),
   };
   const kind = (v) => (v === 'docs' ? 'document' : undefined);
   await playStep(d, { cmd: '/help' }, { viewKind: kind });
@@ -109,6 +109,7 @@ test('U3: playStep は 7 種の入力をドライバの操作に写す', async (
   await playStep(d, { approval: 'approve' });
   await playStep(d, { approval: 'revise', target: 't-1' });
   await playStep(d, { cancel: true });
+  await playStep(d, { env: 'save' });
   await playStep(d, { tick: true });
   await playStep(d, { cmd: 'x', expect: {} });
   // YAML の `|` のように末尾に改行が付いた値。末尾の改行 1 つは行に数えない。
@@ -116,7 +117,7 @@ test('U3: playStep は 7 種の入力をドライバの操作に写す', async (
   await playStep(d, { cmd: 'a\n' });
   assert.deepEqual(seen, [
     ['send', '/help'], ['sendMultiline', 'a', 'b'], ['choose', 'opt-a'], ['point', 'cards/notice', 'document'],
-    ['decide', 'approve'], ['revise', 't-1'], ['esc'], ['send', 'x'],
+    ['decide', 'approve'], ['revise', 't-1'], ['esc'], ['save'], ['send', 'x'],
     ['sendMultiline', 'a', 'b'], ['send', 'a'],
   ]);
   // 3 行以上は sendLines へ渡す。
@@ -126,7 +127,12 @@ test('U3: playStep は 7 種の入力をドライバの操作に写す', async (
   await assert.rejects(() => playStep(d, { unknown: 1 }), /unknown play step key/);
   await assert.rejects(() => playStep(d, { cmd: 'a', choice: 'b' }), /one operation key/);
   await assert.rejects(() => playStep(d, { approval: 'maybe' }), /approval must be/);
-  console.log('U3: 8 種の写しと末尾の改行 2 つと例外 4 つ');
+  // env は save だけ。値の違い・target との併記は押す前に断る（教材テストの E-PARSE と同じ範囲）。
+  for (const bad of [{ env: 'export' }, { env: true }, { env: 'save', target: 't-1' }]) {
+    await assert.rejects(() => playStep(d, bad), /env must be save|target is only for revise/);
+  }
+  assert.equal(seen.filter(([n]) => n === 'save').length, 0);
+  console.log('U3: 9 種の写しと末尾の改行 2 つと例外 7 つ');
 });
 
 // 試験の設定の画面を、計数つきの context で開く。幅は 1280px。
