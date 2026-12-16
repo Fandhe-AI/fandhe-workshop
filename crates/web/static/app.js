@@ -125,7 +125,31 @@ if (!isTopWindow()) {
       if (seq !== importSeq) return;
       import_history(bytes);
     });
-    // 書き出しのリンク: 上流の属性の検査は blob: の href を落とすため、URL は data-export-url に載る。自分のオリジンの blob: だけを href へ写す
+    // 本文のコードブロックの「コピー」（#2661。ボタンの正は crates/web/src/step_body.rs の COPY_TESTID）。ボタンの直前の pre の文字を写す。
+    // クリップボードに書けないときは、コードを選択して受講者のキーに任せる。結果はボタンの文字で 2 秒だけ示す（文字の節点は差し替えない）。
+    let copyReset = null; // 文字を戻している最中のボタンを先に戻す（2 つのボタンの文字が混ざらない）
+    document.addEventListener("click", async (ev) => {
+      const btn = ev.target instanceof Element ? ev.target.closest('#app [data-testid="code-copy"]') : null;
+      const pre = btn?.previousElementSibling;
+      const label = btn?.firstChild;
+      if (!pre || pre.tagName !== "PRE" || !(label instanceof Text)) return;
+      let msg = "コピーしました";
+      try {
+        await navigator.clipboard.writeText((pre.textContent ?? "").replace(/\n+$/, ""));
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(pre);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        msg = "選択しました。キーでコピーします";
+      }
+      copyReset?.();
+      const orig = label.nodeValue;
+      label.nodeValue = msg;
+      const timer = setTimeout(() => copyReset?.(), 2000);
+      copyReset = () => { clearTimeout(timer); label.nodeValue = orig; copyReset = null; };
+    });
+    // 書き出しのリンク:上流の属性の検査は blob: の href を落とすため、URL は data-export-url に載る。自分のオリジンの blob: だけを href へ写す
     // （setAttribute は使わない）。リンクは履歴が変わるたびに作り直され、写し損ねたものだけを探す。
     const blobPrefix = `blob:${window.origin}/`;
     const resultBox = document.querySelector(".sh-history-result");

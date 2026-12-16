@@ -17,6 +17,8 @@
 // (6) `do` のある Step では本文が「解説」に畳まれて始まり、開くと本文の例を押した後も開いたまま残る（M1。#2365）。
 // (7) 幅 1280・1920px で、本文が段に割られず、手順の直後のコードブロックが手順の真下・本文の左端に続き、
 //     1 行 967px ほどの式が横に送らずに収まる（C1。#2660）。式より長い行の送りは (3) が見る。
+// (8) 本文のコードブロックの下の「コピー」ボタンを、実クリック・Enter・Space の 1 回で押すとクリップボードに式が入り、Tab で届き、
+//     読み上げの名前があり、axe-core の違反が 0 件（CP1。#2661。5.615）。書けないときはコードが選択される（CP2。書き込みの拒否の模擬）。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -35,6 +37,7 @@ import {
 import { ledger, mouseDriver, journey } from './ch0-3-journey.mjs';
 import { installTabProbe, walkCycle } from './tab-focus.mjs';
 import { openIme, assertFocused, imeCompose, settle, SIM_LABEL } from './ime.mjs';
+import { injectAxe, runAxe } from './axe.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = '/fandhe-step-body/';
@@ -283,6 +286,84 @@ for (const width of [1280, 1920]) {
     });
   });
 }
+
+// 本文の式（STEPS_CODE_MARKDOWN の js のコードブロック）。
+const STEPS_CODE = STEPS_CODE_MARKDOWN.split('\n```js\n')[1].split('\n```')[0];
+const COPY = '[data-testid="code-copy"]';
+
+for (const csp of [true, false]) {
+  test(`CP1 本文のコードをコピーのボタンの 1 回の操作でクリップボードへ写せる（マウス・Enter・Space。CSP ${csp ? 'あり' : 'なし'}）`, { timeout: 120000 }, async () => {
+    await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
+      for (const width of [1280, 360]) {
+        const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 900 } });
+        try {
+          await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: srv.origin });
+          await page.goto(srv.url);
+          await waitMounted(page);
+          assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), irStepsCode), true, 'load-ir sent');
+          const button = page.locator(COPY);
+          await button.waitFor({ state: 'attached', timeout: 10000 });
+          if (width < 960) await page.locator('#pane-tab-ops').click();
+          // 読み上げの名前は見える文字のまま。コードの下・右端に置き、24px 以上で、ページを横にはみ出させない。
+          assert.equal(await page.getByRole('button', { name: 'コピー', exact: true }).count(), 1, `width ${width}: accessible name`);
+          const box = await button.evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            const p = e.previousElementSibling.getBoundingClientRect();
+            return { below: r.top >= p.bottom, right: Math.abs(r.right - p.right) <= 1, small: r.width < 24 || r.height < 24,
+              page: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+          });
+          assert.deepEqual(box, { below: true, right: true, small: false, page: false }, `width ${width}`);
+          const copied = async (how) => {
+            await page.evaluate(() => navigator.clipboard.writeText(''));
+            await how();
+            await page.waitForFunction((s) => document.querySelector(s).textContent === 'コピーしました', COPY, { timeout: 10000 });
+            assert.equal(await page.evaluate(() => navigator.clipboard.readText()), STEPS_CODE, `width ${width}`);
+          };
+          await copied(() => button.click());
+          for (const key of ['Enter', 'Space']) {
+            await page.waitForFunction((s) => document.querySelector(s).textContent === 'コピー', COPY, { timeout: 10000 });
+            await copied(async () => { await button.focus(); await page.keyboard.press(key); });
+          }
+          // Tab で届く。
+          await page.locator('[data-testid="step-body"] p').first().click();
+          let reached = false;
+          for (let i = 0; i < 20 && !reached; i += 1) {
+            await page.keyboard.press('Tab');
+            reached = await button.evaluate((e) => e === document.activeElement);
+          }
+          assert.equal(reached, true, `width ${width}: Tab reaches the button`);
+          await injectAxe(page);
+          // 横にスクロールする pre の scrollable-region-focusable は、Chromium では Tab で届くため数えない（doc-body-limits の L10）。
+          const axe = (await runAxe(page)).violations.filter((v) => !(v.id === 'scrollable-region-focusable' && v.targets.every((x) => x === 'pre')));
+          assert.deepEqual(axe, [], `width ${width}: axe`);
+          const counts = await collectSafety(page, rec);
+          assert.deepEqual(nonZero(counts), [], JSON.stringify({ width, csp, counts }));
+        } finally {
+          await context.close();
+        }
+      }
+    }));
+  });
+}
+
+test('CP2 クリップボードに書けないときは、コードを選択して受講者のキーに任せる', { timeout: 60000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context } = await openPage(browser, { origin: srv.origin });
+    try {
+      await page.addInitScript(() => {
+        Clipboard.prototype.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+      });
+      await page.goto(srv.url);
+      await waitMounted(page);
+      assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), irStepsCode), true, 'load-ir sent');
+      await page.locator(COPY).click();
+      await page.waitForFunction((s) => document.querySelector(s).textContent.startsWith('選択しました'), COPY, { timeout: 10000 });
+      assert.equal((await page.evaluate(() => window.getSelection().toString())).replace(/\n+$/, ''), STEPS_CODE);
+    } finally {
+      await context.close();
+    }
+  });
+});
 
 // S1・S2 用の固定のページ内関数。教材の文字列は返さない。
 function stepOverflowProbe() {

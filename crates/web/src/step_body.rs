@@ -23,6 +23,8 @@
 //! - 本文のコードブロックに言語名 [`EXAMPLE_LANG`] を付けたものは「例」で、横に「入力欄に入れる」ボタンを置く（TERM-37。
 //!   D-127）。payload は例の番号だけで、入れる文字は押下の時点の本文から引く（[`example_text`]）。下書きがある間は
 //!   `disabled` にせず（押した直後にフォーカスを失わないため）、親の [`INSERT_STATE_ATTR`] と CSS で押せない見た目と理由を出す。
+//! - 「例」でないコードブロックの下には「コピー」ボタン（[`COPY_TESTID`]）を置く（#2661）。押下は `static/app.js` が委譲で受け、
+//!   ボタンの前の `pre` の文字をクリップボードへ書く。ここは action を持たず、状態も変えない。
 
 use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::doc::Doc;
@@ -72,6 +74,12 @@ pub const INSERT_REASON_TESTID: &str = "insert-example-reason";
 pub const EXAMPLE_CLASS: &str = "sh-example";
 /// ボタンが使えるかの写しの属性名。値は `ready`・`blocked` のどちらかだけで、例の無い本文では付けない。
 pub const INSERT_STATE_ATTR: &str = "data-insert-state";
+/// 「コピー」ボタンの `data-testid`。`static/app.js` がこの値で押下を受ける。
+pub const COPY_TESTID: &str = "code-copy";
+/// 「コピー」ボタンの文言。
+pub const COPY_LABEL: &str = "コピー";
+/// コードブロックと「コピー」ボタンの入れ物の CSS クラス。
+pub const CODE_CLASS: &str = "sh-code";
 /// `do` の前に付ける固定の見出し。
 pub const DO_LABEL: &str = "いまやること";
 /// `answer` の確認待ちで、本文（「解説」）がある Step の「いまやること」。
@@ -255,6 +263,32 @@ fn place_insert_buttons(nodes: &mut [Node], found: &mut Vec<String>) {
     }
 }
 
+/// 「例」でないコードブロックの下に「コピー」ボタンを置く。「例」は [`place_insert_buttons`] に任せ、触らない。
+fn place_copy_buttons(nodes: &mut [Node]) {
+    for n in nodes {
+        match n {
+            Node::Element { tag: "pre", .. } if example_of(n).is_none() => {
+                let code = n.clone();
+                *n = el(
+                    "div",
+                    vec![("class", CODE_CLASS)],
+                    vec![
+                        code,
+                        el(
+                            "button",
+                            vec![("type", "button"), ("data-testid", COPY_TESTID)],
+                            vec![text(COPY_LABEL)],
+                        ),
+                    ],
+                );
+            }
+            Node::Element { tag: "pre", .. } => {}
+            Node::Element { children, .. } => place_copy_buttons(children),
+            _ => {}
+        }
+    }
+}
+
 /// 今の Step の本文の `index` 番目の「例」の文字。無ければ `None`（fail-closed）。
 pub fn example_text(s: &Session, index: usize) -> Option<String> {
     let mut body = crate::doc_view::render_doc(step_text(s, None)?.body?.1);
@@ -327,6 +361,7 @@ pub fn step_text_list(t: Option<&StepText<'_>>, insert: Option<bool>) -> Node {
         let body = t.body.and_then(|(found, doc)| {
             let mut body = crate::doc_view::render_doc(doc);
             drop_same_title(&mut body, t.title);
+            place_copy_buttons(&mut body);
             if let Some(ready) = insert {
                 let mut examples = Vec::new();
                 place_insert_buttons(&mut body, &mut examples);
@@ -510,5 +545,52 @@ mod tests {
         assert!(html(true, Some((GuidanceLevel::A, &doc))).contains(&open));
         let h = html(false, Some((GuidanceLevel::A, &doc)));
         assert!(h.contains("入力の段の do") && !h.contains("問い"), "{h}");
+    }
+
+    /// 「例」でないコードブロック（一覧の中も）の下にだけ「コピー」ボタンが付き、「例」には付かない（#2661）。
+    #[test]
+    fn copy_button_under_plain_code_only() {
+        use fandhe_workshop_contract::doc::{Block, TREE_VERSION};
+        let code = |lang: Option<&str>| Block::Code {
+            lang: lang.map(str::to_owned),
+            text: "a < b\n".to_owned(),
+        };
+        let doc = Doc {
+            version: TREE_VERSION,
+            blocks: vec![
+                code(None),
+                Block::List {
+                    ordered: true,
+                    items: vec![vec![code(Some("js"))]],
+                },
+                code(Some(EXAMPLE_LANG)),
+            ],
+        };
+        let t = StepText {
+            uid: "main/s",
+            level: GuidanceLevel::A,
+            achieved: None,
+            title: "題",
+            do_text: None,
+            answering: false,
+            question: None,
+            body: Some((GuidanceLevel::A, &doc)),
+            done: false,
+        };
+        for insert in [Some(true), None] {
+            let n = step_text_list(Some(&t), insert);
+            let html = fandhe_frontend_core::render(&n);
+            let copy = format!(
+                "<button type=\"button\" data-testid=\"{COPY_TESTID}\">{COPY_LABEL}</button>"
+            );
+            assert_eq!(html.matches(&copy).count(), 2, "{html}");
+            assert_eq!(
+                html.matches(&format!("class=\"{CODE_CLASS}\"")).count(),
+                2,
+                "{html}"
+            );
+            assert_eq!(crate::shell::check_no_undefined(&n), Ok(()));
+            assert_eq!(crate::a11y::check_no_undefined(&n), Ok(()));
+        }
     }
 }
