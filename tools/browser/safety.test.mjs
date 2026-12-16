@@ -196,8 +196,10 @@ test('走査の失敗は 0 件にせず scanError に数える', async () => {
 test('対照: タブの異常終了（chrome://crash）が数えられる', async () => {
   const { page, context, rec } = await openPage(browser, { origin: 'http://127.0.0.1:1' });
   await page.goto('about:blank');
+  // 固定の待ちでなく crash の合図を待つ（遅い runner で 1 秒を超えると揺れた）。rec の受け手が先に登録されている。
+  const crashed = page.waitForEvent('crash', { timeout: 30_000 });
   await page.goto('chrome://crash').catch(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await crashed;
   assert.equal(rec.crashed, true);
   const counts = await collectSafety(page, rec, { settleMs: 0 });
   assert.equal(counts.crashed, 1);
