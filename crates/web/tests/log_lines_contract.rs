@@ -618,3 +618,36 @@ fn 保存の上限の拒否は_checkpoint_limit_行になり_ほかの拒否は�
         assert_eq!(line_kind_from_event(&other, None), None);
     }
 }
+
+fn revise_received(text: Option<&str>) -> Option<LogLine> {
+    let input = Input::Approval {
+        decision: Decision::Revise,
+        target: Some("t-alpha".into()),
+    };
+    line_from_event(&Event::InputReceived { at: stamp(), input }, text)
+}
+
+#[test]
+fn 直すの対象は表示名が渡されたときだけ表示名で出る() {
+    assert_eq!(
+        revise_received(Some("見出しの表")),
+        Some(LogLine::Approval {
+            decision: Decision::Revise,
+            target: Some("見出しの表".into()),
+        })
+    );
+}
+
+#[test]
+fn 直すの対象は表示名が無いか空白だけなら_id_に倒れる() {
+    for text in [None, Some(""), Some("  ")] {
+        assert_eq!(
+            revise_received(text),
+            Some(LogLine::Approval {
+                decision: Decision::Revise,
+                target: Some("t-alpha".into()),
+            }),
+            "{text:?}"
+        );
+    }
+}
