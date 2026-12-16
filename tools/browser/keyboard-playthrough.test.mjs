@@ -187,7 +187,8 @@ const EXT_CASES = [
   ['本文外の formaction', '<div><button formaction="https://example.invalid/x">x</button></div>', false],
   ['本文のスキーム相対の a', '<div data-testid="step-body"><a href="//example.invalid/x" rel="noopener noreferrer">x</a></div>', false],
   ['本文の formaction つきの a', '<div data-testid="step-body"><a href="https://example.invalid/x" rel="noopener noreferrer" formaction="https://example.invalid/y">x</a></div>', false],
-  ['本文の許可リンク（対照）', '<div data-testid="step-body"><a href="https://example.invalid/x" rel="noopener noreferrer">x</a></div>', true],
+  ['本文の target の無い a', '<div data-testid="step-body"><a href="https://example.invalid/x" rel="noopener noreferrer">x</a></div>', false],
+  ['本文の許可リンク（対照）', '<div data-testid="step-body"><a href="https://example.invalid/x" rel="noopener noreferrer" target="_blank">x</a></div>', true],
 ];
 test('N4: 別オリジンの URL 属性は本文の許可リンクの分だけ差し引き、残りは不合格', { timeout: 300000 }, async () => {
   const short = { ...pt, segments: [{ start: pt.segments[0].start, steps: pt.segments[0].steps.slice(0, 1) }] };

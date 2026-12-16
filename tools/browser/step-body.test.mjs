@@ -20,6 +20,8 @@
 // (8) 本文のコードブロックの下の「コピー」ボタンを、実クリック・Enter・Space の 1 回で押すとクリップボードに式が入り、Tab で届き、
 //     読み上げの名前があり、axe-core の違反が 0 件（CP1。#2661。5.615）。書けないときはコードが選択される（CP2。書き込みの拒否の模擬）。
 // (9) 受講者が「解説」を開くと、次の Step の「解説」も開いて始まり、閉じると畳んで始まる既定に戻る（K1。#2659。5.616）。
+// (10) 本文の外へのリンク（https）を押すと新しいタブで開き、名前に「（新しいタブで開きます）」が付き、教材のタブの URL が変わらない。
+//      相対のリンクは target を持たない（L1。#2653。5.617）。新しいタブの中身・opener の値は見ず、rel の属性で代える。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -107,6 +109,11 @@ let irExampleLong;
 let irStepsCode;
 let irDoSteps;
 
+// 外のページと教材の中のリンクを 1 つずつ置く本文（#2653）。外の宛先は通信しない予約の名前にし、harness の route が止める。
+const EXTERNAL_URL = 'https://example.invalid/guide';
+const LINKS_MARKDOWN = ['# リンク', '', `[外の資料](${EXTERNAL_URL}) と [中の資料](./other.md) です。`, ''].join('\n');
+let irLinks;
+
 function compileMarkdown(bin, markdown) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-step-body-'));
   try {
@@ -193,6 +200,7 @@ before(async () => {
   irExampleLong = compileMarkdown(bin, exampleMarkdown([LONG_ASCII]));
   irStepsCode = compileMarkdown(bin, STEPS_CODE_MARKDOWN);
   irDoSteps = compileFiles(bin, doStepsPack());
+  irLinks = compileMarkdown(bin, LINKS_MARKDOWN);
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -462,6 +470,35 @@ test('CP2 クリップボードに書けないときは、コードを選択し�
     }
   });
 });
+
+for (const csp of [true, false]) {
+  test(`L1 本文の外へのリンクは別のタブで開き、そのことが名前に出て、教材のタブは動かない。中のリンクは同じタブのまま（CSP ${csp ? 'あり' : 'なし'}）`, { timeout: 60000 }, async () => {
+    await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, async (srv) => {
+      const { page, context, rec } = await openPage(browser, { origin: srv.origin });
+      try {
+        await page.goto(srv.url);
+        await waitMounted(page);
+        assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), irLinks), true, 'load-ir sent');
+        const external = page.getByRole('link', { name: '外の資料（新しいタブで開きます）', exact: true });
+        await external.waitFor({ state: 'visible', timeout: 10000 });
+        const attrs = (l) => l.evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') }));
+        assert.deepEqual(await attrs(external), { target: '_blank', rel: 'noopener noreferrer' });
+        assert.deepEqual(await attrs(page.getByRole('link', { name: '中の資料', exact: true })), { target: null, rel: 'noopener noreferrer' });
+        const before = page.url();
+        const popup = context.waitForEvent('page', { timeout: 10000 });
+        await external.click();
+        await popup;
+        assert.equal(page.url(), before, 'the course tab stays');
+        // 新しいタブは 1 つで、その取得だけが外へ出る（route が止めるので、タブの URL はエラーのページになる）。
+        assert.equal(rec.popups.length, 1);
+        assert.deepEqual(rec.external, [EXTERNAL_URL]);
+        assert.deepEqual([rec.pageErrors.length, rec.csp.length], [0, 0]);
+      } finally {
+        await context.close();
+      }
+    }));
+  });
+}
 
 // S1・S2 用の固定のページ内関数。教材の文字列は返さない。
 function stepOverflowProbe() {

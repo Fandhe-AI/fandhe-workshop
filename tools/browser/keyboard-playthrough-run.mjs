@@ -21,7 +21,8 @@ import { runPlaythrough, buildIndex } from './keyboard-playthrough.mjs';
 const BASE = '/fandhe-keyboard-playthrough/';
 
 // 教材の本文の区画（Step の本文・文書の行の本文）にある、doc_view.rs の is_allowed_link_href を通った別オリジンのリンクの数。
-// 数えるのは a の href・rel だけを持ち、href が `http://`・`https://` で始まる要素（スキーム相対 `//` は含めない）。
+// 数えるのは a の href・rel・target（`_blank`。外のページは別のタブで開く）だけを持ち、href が `http://`・`https://` で始まる要素
+// （スキーム相対 `//` は含めない）。
 const BODY_SELECTOR = '[data-testid="step-body"], [data-testid="artifact-doc-body"]';
 function countBodyLinks(page) {
   return page.evaluate((sel) => Array.from(document.body.querySelectorAll('a')).filter((a) => {
@@ -29,7 +30,8 @@ function countBodyLinks(page) {
     const href = a.getAttribute('href') ?? '';
     let u = null;
     try { u = new URL(href, document.baseURI); } catch (_e) { u = null; }
-    return a.closest(sel) !== null && names === 'href,rel' && a.getAttribute('rel') === 'noopener noreferrer'
+    return a.closest(sel) !== null && names === 'href,rel,target' && a.getAttribute('rel') === 'noopener noreferrer'
+      && a.getAttribute('target') === '_blank'
       && /^https?:\/\//i.test(href) && u !== null && u.origin !== location.origin;
   }).length, BODY_SELECTOR);
 }
