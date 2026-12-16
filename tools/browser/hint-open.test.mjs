@@ -10,7 +10,9 @@
 //   場面 D  幅 360px・959px でも区画が見え、横スクロールが無い
 //   場面 F  配信する設定（IR なし）では区画の項目が 0 件
 //   場面 I  幅 1280px・360px で、開いた段が押したボタンのすぐ下・右端をそろえた位置に、左の線と地と違う面で出て、題・本文と
-//           重ならない。押してもボタンの位置が動かない（#2520）。目の動きは測れないため、ボタンと段の矩形の距離で代える
+//           重ならない。押してもボタンの位置が動かない（#2520）。目の動きは測れないため、ボタンと段の矩形の距離で代える。
+//           地の色は段の祖先のうち背景を持つ最も近いものから取り、透明しか無ければ失敗にする（body の背景に依存しない）。
+//           幅 360px では状態の文字の右端がボタンの右端とそろう（#2536）
 //   場面 G  試験の設定で、出せる段（1 段）をすべて開いた後に押しても段が増えず、状態の使用回数が 1 のまま、操作の記録が押下ごとに増え、
 //           書き出しの snapshot の使用回数と ops の open_hint の件数（押した回数。拒否を含む）が一致し、再読み込みの後も増えない
 //   場面 H  配信する設定（3 段＋水準 C の 4 つ目の IR）で、1 回ずつ押すと 1・2・3 段、上限を超えて押しても 3 段のまま、4 つ目の文面が
@@ -189,8 +191,15 @@ test('I: 開いた段が押したボタンのすぐ下に印つきで出る', { 
       const stage = await rect(STAGE);
       const body = await rect('[data-testid="step-text"]');
       const look = await page.evaluate((s) => {
-        const e = getComputedStyle(document.querySelector(s));
-        return { bar: parseFloat(e.borderLeftWidth), bg: e.backgroundColor, page: getComputedStyle(document.body).backgroundColor };
+        const clear = (c) => c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c);
+        const el = document.querySelector(s);
+        const e = getComputedStyle(el);
+        let page = null;
+        for (let a = el.parentElement; a && page === null; a = a.parentElement) {
+          const c = getComputedStyle(a).backgroundColor;
+          if (!clear(c)) page = c;
+        }
+        return { bar: parseFloat(e.borderLeftWidth), bg: e.backgroundColor, page, opaque: !clear(e.backgroundColor) };
       }, STAGE);
       const near = stage.top >= btn.bottom && stage.top - btn.bottom <= 64;
       L.check(`I${width}`, '押してもボタンの位置が動かない', JSON.stringify(before) === JSON.stringify(btn));
@@ -198,7 +207,17 @@ test('I: 開いた段が押したボタンのすぐ下に印つきで出る', { 
       L.check(`I${width}`, '段の右端がボタンの右端とそろい、左端がボタンの左端から 320px 以内', Math.abs(stage.right - btn.right) <= 1 && btn.left - stage.left <= 320);
       L.check(`I${width}`, '段が画面の中に収まる', stage.bottom <= 800);
       L.check(`I${width}`, '段が題・本文と重ならない', stage.top >= body.bottom || stage.left >= body.right);
-      L.check(`I${width}`, '段に左の線（3px 以上）と地と違う面がある', look.bar >= 3 && look.bg !== look.page && look.bg !== 'rgba(0, 0, 0, 0)');
+      L.check(`I${width}`, '段の祖先に背景を持つものがある', look.page !== null);
+      L.check(`I${width}`, '段に左の線（3px 以上）と地と違う面がある', look.bar >= 3 && look.opaque && look.page !== null && look.bg !== look.page);
+      if (width === 360) {
+        // 箱は列の幅いっぱいに広がりうるため、箱でなく文字の矩形で測る。
+        const status = await page.evaluate((s) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(s));
+          return range.getBoundingClientRect().right;
+        }, STATUS);
+        L.check(`I${width}`, '状態の文字の右端がボタンの右端とそろう', Math.abs(status - btn.right) <= 1);
+      }
     });
   }
 });
