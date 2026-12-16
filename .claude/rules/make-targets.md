@@ -45,6 +45,7 @@ description: >
 | `make install-skills` | デザイン系のスペシャリストスキル 6 件を固定した commit から取り、`skills-lock.json` の `computedHash` と照合して `.agents/skills/` に置く（`scripts/install-skills.sh`。通信する。#2277） |
 | `make test-install-skills` | 上の取得スクリプト自体の回帰テスト（偽の取得元。通信なし。CI の `check` ジョブが流す） |
 | `make test-ci-changes` | CI の変更の判定（`scripts/ci-changes.sh`）自体の回帰テスト（見本の repo。通信なし。CI の `check` ジョブが流す） |
+| `make test-ci-ensure-apt-sources` | CI の runner の空の apt の取得元の書き直し（`scripts/ci-ensure-apt-sources.sh`。#2610）自体の回帰テスト（偽のファイル。通信なし。CI の `check` ジョブが流す） |
 | `make check-mutation-defs` | 変異の定義の `find` の一意性と `expect-fail` の名前の実在の静的検査（`make check` に含む。cargo 不要） |
 | `make test-check-mutation-defs` | 上の静的検査自体の回帰テスト |
 | `make check-ignored-tests` | clean-room の無視してよい試験の一覧（`tools/clean-room.sh` の `ALLOWED_IGNORED`）と `crates/` の `#[ignore]` の現物のずれの静的検査（`make check` に含む。cargo・docker 不要。#2045） |

@@ -183,6 +183,11 @@ jobs:
       - name: make test-ci-changes
         run: make test-ci-changes
 
+      # 空の apt の取得元の書き直し（scripts/ci-ensure-apt-sources.sh。browser-test-shard・browser-test が Chromium の導入の前に呼ぶ）
+      # 自体の回帰テスト。偽のファイルで数秒。既存ジョブへの step 追加で、必須チェックは変わらない。
+      - name: make test-ci-ensure-apt-sources
+        run: make test-ci-ensure-apt-sources
+
       # ブラウザ試験の分割（scripts/test-browser.sh の FANDHE_TEST_SHARD）と、分割の結果のまとめ（scripts/merge-browser-shards.sh。
       # browser-test-results が呼ぶ）自体の回帰テスト。各分割が空でなく重ならず和が全体の列と一致すること・誤用の拒否・
       # まとめの欠けや食い違いの拒否を、ビルドもブラウザも使わず数秒で確かめる。既存ジョブへの step 追加で、必須チェックは変わらない。
@@ -720,6 +725,11 @@ jobs:
         # Playwright の版は package-lock.json で固定されている
         run: npm ci
 
+      - name: Ensure Ubuntu apt sources
+        # runner の像によって ubuntu.sources が 0 バイトのことがあり、そのままでは --with-deps の apt が
+        # フォントを見つけられず止まる（actions/runner-images#15501）。空のときだけ書き直す（scripts/ci-ensure-apt-sources.sh）
+        run: bash scripts/ci-ensure-apt-sources.sh
+
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
 
@@ -900,6 +910,11 @@ jobs:
       - name: Install npm dependencies
         # Playwright の版は package-lock.json で固定されている
         run: npm ci
+
+      - name: Ensure Ubuntu apt sources
+        # runner の像によって ubuntu.sources が 0 バイトのことがあり、そのままでは --with-deps の apt が
+        # フォントを見つけられず止まる（actions/runner-images#15501）。空のときだけ書き直す（scripts/ci-ensure-apt-sources.sh）
+        run: bash scripts/ci-ensure-apt-sources.sh
 
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
