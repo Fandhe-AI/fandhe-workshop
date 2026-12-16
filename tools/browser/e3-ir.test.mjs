@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  loadBaseIr, withStarts, e3Variant, attrOnlyVariant, putPaths, judgeRows, judgeReceived, textHas, PACK_ID,
+  loadBaseIr, withStarts, e3Variant, attrOnlyVariant, titleVariant, putPaths, judgeRows, judgeReceived, textHas, PACK_ID,
 } from './e3-ir.mjs';
 
 const base = withStarts(loadBaseIr());
@@ -47,6 +47,16 @@ test('attrOnlyVariant はパスを変えず、属性の値と set_attr の値だ
   assert.equal(ir.nodes.find((n) => n.uid === 'main/st-0-1').step.rules[0].outcome.effects[0].put.attrs.state, P);
 });
 
+test('titleVariant はパスと他の属性を変えず、title だけを P にする', () => {
+  const { ir, titles } = titleVariant(base, P);
+  assert.deepEqual(putPaths(ir), putPaths(base));
+  assert.equal(titles, 10);
+  assert.equal(ir.pack.id, PACK_ID);
+  const attrs = ir.nodes.find((n) => n.uid === 'main/st-0-1').step.rules[0].outcome.effects[0].put.attrs;
+  assert.deepEqual(attrs, { title: P, state: 'open' });
+  assert.notEqual(base.nodes.find((n) => n.uid === 'main/st-0-1').step.rules[0].outcome.effects[0].put.attrs.title, P);
+});
+
 const row = (p, over = {}) => ({
   path: p, row: p, labels: 1, text: p, kids: 0, articles: 1, shape: ['span', 'div', 'p', 'ul'], badge: '不明', badgeKids: 1,
   tags: ['article', 'div', 'li', 'p', 'span', 'ul'], ...over,
@@ -81,6 +91,12 @@ test('judgeRows は集合・文字・子の要素・タグの過不足を捉え�
   assert.deepEqual(judgeRows({ ...ok, notice: 1 }, ['a', 'b']), ['notice']);
   assert.deepEqual(judgeRows({ rows: [row('a\u0000b')], logs: [], notice: 0 }, ['ab']), []);
   assert.deepEqual(judgeRows({ rows: [], logs: [], notice: 0 }, []), []);
+  // expectedLabel: ラベルを全行共通の文字と比べ、パスとは比べない。
+  const titled = { ...ok, rows: [row('a', { text: 'T' }), row('b', { text: 'T\u0000' })] };
+  assert.deepEqual(judgeRows(titled, ['a', 'b'], undefined, 'T'), []);
+  assert.deepEqual(judgeRows(titled, ['a', 'b']), ['text']);
+  assert.deepEqual(judgeRows(ok, ['a', 'b'], undefined, 'T'), ['text']);
+  assert.deepEqual(judgeRows({ ...ok, rows: [row('a', { text: 'T', kids: 1 }), row('b', { text: 'T' })] }, ['a', 'b'], undefined, 'T'), ['text']);
 });
 
 test('judgeReceived は path を含む受付の行と span だけの中身を要求する', () => {

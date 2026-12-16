@@ -216,7 +216,7 @@ async function run(srv, motion, query = QUERY) {
       keepSigs: keep.map((r) => r.sig),
       keepAtStart: o.start.includes(KEEP),
       // 変更レコードの旧値・追加・削除した節のどこかに途中の値 下書き が出た回数。
-      recordsBuilding: o.left.filter((r) => r.text.includes('下書き')).length,
+      recordsDraft: o.left.filter((r) => r.text.includes('下書き')).length,
       // 処理中（busy）の時点にいずれかの行（data-path の内側と行そのもの）を書き換えたレコードの数。行の外は数えない。
       busyRowRecords: o.left.filter((r) => r.state === 'busy' && r.path !== null).length,
       liveWrites: o.live.filter((r) => r.write).length,
@@ -228,14 +228,14 @@ async function run(srv, motion, query = QUERY) {
 test('reduce: 処理中は左に途中の値を出さず、処理中でなくなった時点で 1 回だけ描く（EVT-19）', { timeout: 120000 }, async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const r = await run(srv, 'reduce');
-    console.log(`diagnostic reduce: changes=${r.values.length - 1} card=${JSON.stringify(r.cardStates)} liveWrites=${r.liveWrites} 下書き=${r.recordsBuilding} busyRowRecords=${r.busyRowRecords} liveBusyRecords=${r.liveBusyRecords}`);
+    console.log(`diagnostic reduce: changes=${r.values.length - 1} card=${JSON.stringify(r.cardStates)} liveWrites=${r.liveWrites} 下書き=${r.recordsDraft} busyRowRecords=${r.busyRowRecords} liveBusyRecords=${r.liveBusyRecords}`);
     assert.deepEqual(r.cardStates, ['idle'], 'カードの行の描画は処理中でなくなった時点の 1 レコード');
     assert.equal(r.values.length, 2, `カードの行は 1 回だけ変わる: ${r.values.length - 1} 回`);
     assert.equal(r.values[0], null, '処理の前はカードが無い');
     assert.ok(r.values[1]?.includes('オープン') && !r.values[1].includes('下書き'), '処理中でなくなった時点の値 オープン を描く');
     assert.equal(r.shownWhileBusy, 0, '処理中（busy）の時点の左にはカードが出ない');
     assert.equal(r.busyDiffers, 0, '処理中（busy）の時点の左は、文字も属性も処理の前と同じ');
-    assert.equal(r.recordsBuilding, 0, '変更レコードの旧値・追加・削除した節にも途中の値 下書き が出ない');
+    assert.equal(r.recordsDraft, 0, '変更レコードの旧値・追加・削除した節にも途中の値 下書き が出ない');
     assert.equal(r.busyRowRecords, 0, '処理中（busy）の時点に行を書き換えたレコードが無い');
     assert.equal(r.liveWrites, 1, '左の変化の要約の書き換えは 1 回');
     assert.equal(r.liveBusyRecords, 0, '処理中（busy）の時点に live-left を書き換えたレコード（消去を含む）が無い');
@@ -246,11 +246,11 @@ test('reduce: 処理中は左に途中の値を出さず、処理中でなくな
 test('対照 no-preference: 処理中に途中の値 下書き が左に出る', { timeout: 120000 }, async () => {
   await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
     const r = await run(srv, 'no-preference');
-    console.log(`diagnostic no-preference: changes=${r.values.length - 1} card=${JSON.stringify(r.cardStates)} liveWrites=${r.liveWrites} 下書き=${r.recordsBuilding} busyRowRecords=${r.busyRowRecords} liveBusyRecords=${r.liveBusyRecords}`);
+    console.log(`diagnostic no-preference: changes=${r.values.length - 1} card=${JSON.stringify(r.cardStates)} liveWrites=${r.liveWrites} 下書き=${r.recordsDraft} busyRowRecords=${r.busyRowRecords} liveBusyRecords=${r.liveBusyRecords}`);
     assert.ok(r.cardStates.includes('busy'), '処理中（busy）の時点にカードの行を書き換える（観察の対照）');
     assert.ok(r.values.some((v) => v?.includes('下書き')), '途中の値が出る');
     assert.ok(r.shownWhileBusy > 0, '処理中（busy）の時点の左にカードが出る（観察の対照）');
-    assert.ok(r.recordsBuilding > 0, '変更レコードに途中の値 下書き が出る（観察の対照）');
+    assert.ok(r.recordsDraft > 0, '変更レコードに途中の値 下書き が出る（観察の対照）');
     assert.ok(r.busyRowRecords > 0, '処理中（busy）の時点に行を書き換えたレコードがある（観察の対照）');
     assert.ok(r.liveBusyRecords > 0, '処理中（busy）の時点に live-left を書き換えたレコードがある（観察の対照）');
     assert.ok(r.values[r.values.length - 1]?.includes('オープン'));
