@@ -110,13 +110,15 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 | --- | --- | --- |
 | `delegation.md` | 常時 | 調査・設計フェーズの委譲原則・パスベース切り替え・編集しないパス |
 | `delegation-impl.md` | 常時 | 作成・編集フェーズの委譲マッピング・実装後の流れ |
-| `security.md` | 常時 | 秘密情報の混入防止・インジェクション・供給網・OWASP Top 10 |
+| `security.md` | 常時 | 秘密情報の混入防止・インジェクション・供給網 |
 | `japanese-style.md` | 常時 | 日本語の文体・表記 |
 | `conventional-commits.md` | 常時 | コミット件名・PR タイトルの形式と検証の仕組み |
 | `out-of-scope-tracking.md` | 常時 | スコープ外の事項を Issue に記録する流れ |
 | `specialist-delegation.md` | 常時 | デザイン系の専門領域の相談を、該当する specialists の sub-agent へ委譲する対応表と起動判断 |
 | `pr-scope.md` | 常時 | PR の大きさの目安（レビュアーが一度で判断できる大きさ）・分け方 |
+| `context-budget.md` | 常時 | 常時ロードの予算（CLAUDE.md・`paths:` の無い rules・agents）・書き足すときの原則 |
 | `coding-shell.md` | `**/*.sh`・`.shellcheckrc` | bash 3.2 互換・クォート・エラー処理・shellcheck |
+| `security-owasp.md` | `crates/**`・`Cargo.toml`・`**/Cargo.toml`・`Cargo.lock`・`**/Cargo.lock` | エンジンの実装コードの OWASP Top 10 の確認観点（PR 作成前の監査で `security-auditor` が読む） |
 | `coding-rust.md` | `**/*.rs`・`**/Cargo.toml` | workspace lint・unsafe と `#[allow]` の理由・エラー処理・依存の版固定と向き・検証コマンド |
 | `code-comment-style.md` | `**/*.sh`・`Makefile`・`lefthook.yml`・`.github/workflows/**`・`**/*.rs`・`**/*.toml` | コメントに残す内容とファイル種別ごとの形式 |
 | `makefile.md` | `Makefile`・`scripts/*.sh` | 薄い入口の方針・ターゲット追加手順・スクリプトの規約 |

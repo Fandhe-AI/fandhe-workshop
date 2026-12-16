@@ -82,7 +82,7 @@ TASK-24 が置く `cargo metadata` の検査は、上表の禁止を機械的に
     contract の定数と型を使う（TASK-199）
 5. 表示文字列（文言）は状態・イベントの決定に使わない（`EVT-2`・`W-24`）
 6. 教材データを HTML に埋め込む箇所のエスケープ、利用者入力から URL を組み立てて取得する箇所の宛先制限は、
-    web 層の責務とする（コードを書く後続タスクの確認観点。`.claude/rules/security.md`）
+    web 層の責務とする（コードを書く後続タスクの確認観点。`.claude/rules/security-owasp.md`）
 
 ## 6. 公開 API の型の置き場
 
