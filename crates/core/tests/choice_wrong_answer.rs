@@ -109,6 +109,12 @@ fn wrong_answer_is_not_in_this_step_with_on_wrong_text() {
 fn rule_rejection_returns_the_authors_text() {
     // 誤った選択肢の規則を拒否に書き換える。教材作成者が誤答ごとの文面を出す書き方（D-162）。
     let mut v = ch1_json();
+    // `on_wrong` の `rj-wrong-answer` と区別できる ID にし、規則でなく答えの確認で拒否された場合を落とす。
+    v["rejections"]["rj-rule-wrong"] = json!({
+        "category": "not_in_this_step",
+        "message": "その選択肢は、この場面に合いません。",
+        "next_action": "画面をもう一度見て、選び直します。"
+    });
     let mut patched = 0;
     for node in v["nodes"].as_array_mut().expect("nodes") {
         if node["step"]["id"] != STEP {
@@ -116,7 +122,7 @@ fn rule_rejection_returns_the_authors_text() {
         }
         for rule in node["step"]["rules"].as_array_mut().expect("rules") {
             if rule["id"] == "r-wrong" {
-                rule["outcome"] = json!({"kind": "reject", "rejection": "rj-wrong-answer"});
+                rule["outcome"] = json!({"kind": "reject", "rejection": "rj-rule-wrong"});
                 patched += 1;
             }
         }
@@ -125,5 +131,5 @@ fn rule_rejection_returns_the_authors_text() {
     let mut s = session_at_step(ir_of(&v));
     let r = rejected(&mut s, choice("opt-wrong"));
     assert_eq!(r.category, RejectCategory::NotInThisStep);
-    assert_eq!(r.text, "rj-wrong-answer");
+    assert_eq!(r.text, "rj-rule-wrong");
 }
