@@ -3,7 +3,8 @@
 // - 判定の範囲: 達成した Step の題のまま「次へ」が出てフォーカスが入ること（360px の「結果」のタブでは、見えるだけで動かさない。
 //   spec の D-119）、表示の間の操作でログが増えないこと、復習の間は教材の画面ごと隠れ、閉じると残っていること、「次へ」の後の題と
 //   フォーカス、再読み込みで消えて次の Step から始まること、「次へ」が「完了」と同じ行のすぐ右にあり、題の下・結果と端末の枠
-//   （360px はタブ）のすぐ上にあること（#2516）
+//   （360px はタブ）のすぐ上にあること（#2516）、「次へ」を押した処理の中で右の主操作へ移り終え、その後に利用者が
+//   自分で移ったフォーカスを奪わないこと（#2597）
 // - 限界: Chromium だけ
 // - 範囲外: 出す場面と出さない場面・保存と復帰と読み込み（crates/web/tests/step_done_host.rs）
 //
@@ -106,7 +107,38 @@ async function reloaded(page, narrow, second) {
   assert.equal(await page.textContent(TITLE), second, '次の Step の画面から始まる');
 }
 
+// 「次へ」を押した処理（click の配送と描画と、その中で積んだ microtask）が終わった時点で右の主操作へ移り終え、
+// その後に自分で左の行へ移ったフォーカスが、遅れて奪われないこと（#2597）。
+// microtask は積んだ順に走るため、click の後に積んだ待ちが解けた時点で、画面が積んだ移動は済んでいる。
+// 後のタイマーの待ちは、遅延 0 で予約された移動が残っていれば走らせるためのもの（「起きない」の時間は決めない）。
+async function keepsOwnFocus(page) {
+  await page.click(choiceSel('opt-right'), { timeout: T });
+  await page.click(rowSel('cards/notice'), { timeout: T });
+  await focused(page, NEXT_STEP);
+  return page.evaluate(async ([next, row]) => {
+    const name = () => document.activeElement?.dataset.row ?? document.activeElement?.dataset.testid;
+    document.querySelector(next).click();
+    await Promise.resolve();
+    const entered = name();
+    document.querySelector(row).focus();
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    return { entered, later: name() };
+  }, [NEXT_STEP, rowSel('cards/notice')]);
+}
+
 for (const csp of [true, false]) {
+  test(`「次へ」の後に自分で移ったフォーカスを奪わない（CSP ${csp ? 'あり' : 'なし'}）`, async () => {
+    await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: '/fandhe-step-done/' }, async (srv) => {
+      const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 800 } });
+      await page.goto(`${srv.url}?fixture=ch0-3`);
+      await waitMounted(page);
+      assert.deepEqual(await keepsOwnFocus(page), { entered: 'choice-btn', later: 'cards/notice' },
+        '押した処理の中で右の主操作へ移り、その後に自分で移った行に残る');
+      assert.deepEqual(nonZero(await collectSafety(page, rec)), []);
+      await context.close();
+    }));
+  });
+
   for (const width of [1280, 360]) {
     test(`完了の表示と「次へ」（幅 ${width}px・CSP ${csp ? 'あり' : 'なし'}）`, async () => {
       await withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: '/fandhe-step-done/' }, async (srv) => {

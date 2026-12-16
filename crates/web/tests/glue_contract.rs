@@ -54,6 +54,8 @@ const DOM_CALLS: &[(&str, GlueOp)] = &[
         "set_timeout_with_callback_and_timeout_and_arguments_0",
         GlueOp::Timer,
     ),
+    // フォーカスの移動の予約（`schedule_focus`）。描画と同じタスクの中で移し終え、利用者のキーを間に挟ませない（#2597）。
+    ("queue_microtask", GlueOp::Timer),
     ("set_attribute", GlueOp::AttributeWrite),
     ("click", GlueOp::Click),
     // キーで選んだタブへフォーカスを移す（TASK-517 2/2。`a11y::tab_key_target` の契約）。要素への作用として

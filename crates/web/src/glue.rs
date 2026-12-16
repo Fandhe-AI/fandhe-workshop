@@ -301,9 +301,11 @@ fn on_busy_end_request() {
     }
 }
 
-/// `set_timeout(0)` で、`selectors` の先に見つかった要素へフォーカスを移す。予約するだけにして再入を避ける。
-/// コールバックの時点で描画は済んでいる。要素が無い・フォーカスできないときは何もしない（安全側）。
+/// `queue_microtask` で、`selectors` の先に見つかった要素へフォーカスを移す。予約するだけにして再入を避ける。
+/// コールバックの時点で描画は済んでいる（Runtime は配送の中で同期に描画する）。要素が無い・フォーカスできないときは何もしない（安全側）。
 /// `prevent_scroll` が真なら、フォーカスを移しても画面を動かさない。
+/// タイマーにしない理由: 描画と同じタスクの中で移し終え、間に利用者のキー（Tab など）を挟ませない（#2597）。
+/// タイマーは入力のタスクより後に回ることがあり、利用者が自分で移った後のフォーカスを遅れて奪っていた。
 fn schedule_focus(selectors: &'static [&'static str], prevent_scroll: bool) {
     let Some(window) = web_sys::window() else {
         return;
@@ -324,8 +326,7 @@ fn schedule_focus(selectors: &'static [&'static str], prevent_scroll: bool) {
             }
         }
     });
-    let _ =
-        window.set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), 0);
+    window.queue_microtask(callback.unchecked_ref());
 }
 
 /// 予約済みの進行の宛先。試験用の口が読む。
