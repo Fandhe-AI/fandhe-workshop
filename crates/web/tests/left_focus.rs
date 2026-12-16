@@ -49,7 +49,7 @@ fn live_left(h: &EngineHost) -> String {
     }
 }
 
-/// 左の成果物の区画で `data-left-focus` が付いた `li` の経路。属性の値が空で、印のある行であることも確かめる。
+/// 左の成果物の区画で `data-left-focus` が付いた `li` の経路。属性の値が空で、`data-mark` が有り非空の行であることも確かめる。
 fn focused(h: &EngineHost) -> Vec<String> {
     let html = render_component_html(h);
     let start = html.find("data-testid=\"part-artifact-view\"").unwrap();
@@ -61,7 +61,10 @@ fn focused(h: &EngineHost) -> Vec<String> {
             continue;
         }
         assert!(open.contains("data-left-focus=\"\""), "値は空: {open}");
-        assert!(!open.contains("data-mark=\"\""), "印のある行だけ: {open}");
+        assert!(
+            open.contains("data-mark=\"") && !open.contains("data-mark=\"\""),
+            "印のある行だけ: {open}"
+        );
         let path = open.split("data-path=\"").nth(1).unwrap();
         out.push(path.split('"').next().unwrap().to_owned());
     }
