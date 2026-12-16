@@ -51,6 +51,7 @@
 # left-scroll（左で今回の操作で変わった行へ寄せ、フォーカスを動かさず、動きの抑制では一度に寄せる。ART-2・A11Y-8。#2556。docs/testing.md 5.608）も含む。
 # catalog-a11y（教材一覧の試験用の写しに axe-core・Tab の到達と罠・4 つの幅の欠けを当てる。欠陥の写しの自己確認つき。INDEX-14。TASK-599。docs/testing.md 5.611）も含む。
 # catalog-csp（同じ写しの全リンクを CSP あり・なしで辿り、配信元以外への通信・CSP の違反・警告・エラー 0 件と要求の種類の一致を数える。外部の画像の欠陥の写しの自己確認つき。INDEX-15。TASK-600。docs/testing.md 5.612）も含む。
+# guidance-reload（試験用の口で切り替えた案内レベルが、再読み込み・入力・再読み込みの後も同じで、保存先の履歴に切り替えが残る。CSP あり・なし。GUIDE-16・D-158。TASK-308 2/2。docs/testing.md 5.620）も含む。
 # 前提バイナリ: fandhe-pack の debug ビルドはこのスクリプトが行い（scripts/build-pack-bin.sh。位置は cargo の出力から解決するため
 # CARGO_TARGET_DIR に追従する）、FANDHE_PACK_BIN で node:test へ渡す（pack-bin。BUILD-16。TASK-91）。
 # 前提: `npm ci` と `npx playwright install chromium` の済み。導入はここでは試みない。
@@ -319,6 +320,7 @@ FILES=(
   "${ROOT_DIR}/tools/browser/ops-rewrites.test.mjs"
   "${ROOT_DIR}/tools/browser/ops-limit.test.mjs"
   "${ROOT_DIR}/tools/browser/reload-fresh.test.mjs"
+  "${ROOT_DIR}/tools/browser/guidance-reload.test.mjs"
   "${ROOT_DIR}/tools/browser/reload-points.test.mjs"
   "${ROOT_DIR}/tools/browser/transition-limit.test.mjs"
   "${ROOT_DIR}/tools/browser/safety-observe.test.mjs"
