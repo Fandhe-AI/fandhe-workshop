@@ -15,7 +15,7 @@ steps:
     input: { kind: ui_action, targets: [{ view: v-doc, path: doc/a.md }] }
     rules:
       - { id: r1, on: { ui: { view: v-doc, path: doc/a.md } }, outcome: { kind: accept } }
-    confirm: { kind: none, reason: 試験用 }
+    confirm: { kind: point_at, targets: [{ view: v-doc, path: doc/b.md }], on_miss: rj-n }
     next: [{ to: st-2 }]
   - id: st-2
     title: Step の題 2

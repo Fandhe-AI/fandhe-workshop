@@ -1,9 +1,9 @@
 //! 押すのを待っている宛先の行の印 `data-point-target` と文字「押す行」（#2655）。
 //!
 //! 判定の範囲: 入力を待つ間は `input.targets` の行だけに属性と文字が 1 つずつ付き、宛先でない行は指せるまま印が無い。
-//! 宛先を押した後（完了の表示・次の Step）と `targets` の無い Step では 0 件。
-//! 限界: HTML の文字列を見る。枠の色・輪の見た目と読み上げはブラウザで確かめる。確認の段の `confirm.targets` は
-//! 同じ関数の別の腕で、この教材は持たない。
+//! 受け付けた後の確認を待つ間は `confirm.targets` の行に移り、確認の後（完了の表示・次の Step）と `targets` の無い
+//! Step では 0 件。
+//! 限界: HTML の文字列を見る。枠の色・輪の見た目と読み上げはブラウザで確かめる。処理中（`wait`）の Step は持たない。
 //! 試験では `unwrap` を使ってよい。
 
 use std::path::Path;
@@ -53,6 +53,15 @@ fn rows(h: &EngineHost) -> Vec<(String, bool, bool)> {
         .collect()
 }
 
+/// 行 `path` を押して処理を終える。
+fn press(h: &mut EngineHost, path: &str) {
+    let payload = PointTarget::new("v-doc", RowId::new(path).unwrap())
+        .unwrap()
+        .encode_payload();
+    h.update(EngineHost::decode_action("ui", &payload).unwrap());
+    settle(h);
+}
+
 fn marks(h: &EngineHost) -> usize {
     render_component_html(h).matches(">押す行</span>").count()
 }
@@ -70,14 +79,21 @@ fn 入力を待つ間は宛先の行だけに印が付き_押した後と宛先�
     );
     assert_eq!(marks(&h), 1, "文字の印は宛先の行に 1 つ");
 
-    let payload = PointTarget::new("v-doc", RowId::new("doc/a.md").unwrap())
-        .unwrap()
-        .encode_payload();
-    h.update(EngineHost::decode_action("ui", &payload).unwrap());
-    settle(&mut h);
+    press(&mut h, "doc/a.md");
+    assert_eq!(
+        rows(&h),
+        vec![
+            ("doc/a.md".to_owned(), true, false),
+            ("doc/b.md".to_owned(), true, true),
+        ],
+        "確認を待つ間は confirm.targets の行に移る"
+    );
+    assert_eq!(marks(&h), 1);
+
+    press(&mut h, "doc/b.md");
     assert!(
         rows(&h).iter().all(|r| !r.2),
-        "押した後は 0 件: {:?}",
+        "確認の後は 0 件: {:?}",
         rows(&h)
     );
     assert_eq!(marks(&h), 0);
