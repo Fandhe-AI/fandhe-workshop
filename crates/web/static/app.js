@@ -149,6 +149,19 @@ if (!isTopWindow()) {
       const timer = setTimeout(() => copyReset?.(), 2000);
       copyReset = () => { clearTimeout(timer); label.nodeValue = orig; copyReset = null; };
     });
+    // 本文の「解説」（#2659。正は crates/web/src/step_body.rs の STEP_MORE_TESTID）: 受講者が開いたら、次の Step の「解説」も開いて出す。
+    // 閉じたら step_body.rs の既定に戻す。summary の押下（キーの Enter・Space も click になる）だけを数え、host の既定で開いたものは数えない。
+    // 覚えるのはこのページの間だけで、保存しない（再読み込みで既定に戻る）。差し込んだ直後の描画の前に開くので、閉じた姿は見えない。
+    const MORE = '#app [data-testid="step-more"]';
+    let moreOpen = false;
+    document.addEventListener("click", (ev) => {
+      const summary = ev.target instanceof Element ? ev.target.closest(`${MORE} > summary`) : null;
+      if (summary) moreOpen = !summary.parentElement.open;
+    });
+    new MutationObserver(() => {
+      if (!moreOpen) return;
+      for (const d of document.querySelectorAll(`${MORE}:not([open])`)) d.open = true;
+    }).observe(document.getElementById("app") ?? document.body, { childList: true, subtree: true });
     // 書き出しのリンク:上流の属性の検査は blob: の href を落とすため、URL は data-export-url に載る。自分のオリジンの blob: だけを href へ写す
     // （setAttribute は使わない）。リンクは履歴が変わるたびに作り直され、写し損ねたものだけを探す。
     const blobPrefix = `blob:${window.origin}/`;

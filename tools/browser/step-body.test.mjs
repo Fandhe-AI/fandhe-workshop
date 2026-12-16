@@ -19,6 +19,7 @@
 //     1 行 967px ほどの式が横に送らずに収まる（C1。#2660）。式より長い行の送りは (3) が見る。
 // (8) 本文のコードブロックの下の「コピー」ボタンを、実クリック・Enter・Space の 1 回で押すとクリップボードに式が入り、Tab で届き、
 //     読み上げの名前があり、axe-core の違反が 0 件（CP1。#2661。5.615）。書けないときはコードが選択される（CP2。書き込みの拒否の模擬）。
+// (9) 受講者が「解説」を開くと、次の Step の「解説」も開いて始まり、閉じると畳んで始まる既定に戻る（K1。#2659。5.616）。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -34,7 +35,7 @@ import {
   launchBrowser, channelFromEnv, packBinFromEnv, withServer, withCspMode, openPage, waitMounted, collectSafety, nonZero, summarize,
   openStepBody, STEP_MORE,
 } from './harness.mjs';
-import { ledger, mouseDriver, journey } from './ch0-3-journey.mjs';
+import { ledger, mouseDriver, journey, choiceSel, NEXT_STEP } from './ch0-3-journey.mjs';
 import { installTabProbe, walkCycle } from './tab-focus.mjs';
 import { openIme, assertFocused, imeCompose, settle, SIM_LABEL } from './ime.mjs';
 import { injectAxe, runAxe } from './axe.mjs';
@@ -104,6 +105,7 @@ let irShort;
 let irExample;
 let irExampleLong;
 let irStepsCode;
+let irDoSteps;
 
 function compileMarkdown(bin, markdown) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-step-body-'));
@@ -113,6 +115,67 @@ function compileMarkdown(bin, markdown) {
     const r = spawnSync(bin, ['compile', work], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     assert.equal(r.status, 0, `compile exit ${r.status}`);
     assert.equal(JSON.parse(r.stdout).format_version, 2);
+    return r.stdout;
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// `do` と本文のある選択の Step 3 つの教材（#2659 の再現の形）。パスはこの固定の名前だけ。
+function doStepsPack() {
+  const rj = (c, m) => `  rj-${c}: { category: ${c}, message: ${m}, next_action: 戻ります。 }`;
+  const cats = ['unknown_command', 'wrong_order', 'missing_arg', 'bad_arg_shape', 'busy', 'not_in_this_step', 'not_supported', 'free_text_unjudged'];
+  const step = (n) => [
+    `  - id: st-${n}`,
+    `    title: Step の題 ${n}`,
+    '    do: 式を打って、出たものを選びます',
+    '    body: st.md',
+    '    views: [v-doc]',
+    '    input: { kind: choice, options: [{ id: o1, label: はい }] }',
+    '    rules:',
+    `      - { id: r${n}, on: { option: o1 }, outcome: { kind: accept } }`,
+    '    confirm: { kind: none, reason: 再現用 }',
+    n < 3 ? `    next: [{ to: st-${n + 1} }]` : '    final: true',
+  ];
+  return {
+    'workshop.yaml': [
+      'pack: { id: min, title: 最小, version: 0.0.1, ir_format: 1, guidance: A, vocab: "1.4", left_pane: { view_tabs: hidden } }',
+      'commands: {}',
+      'views:',
+      '  v-doc: { kind: document, body: shown }',
+      'fixtures:',
+      '  fx-a: { path: fixtures/a.md, kind: document }',
+      'rejections:',
+      ...cats.map((c) => rj(c, '使いません。')),
+      `defaults: { ${cats.map((c) => `${c}: rj-${c}`).join(', ')} }`,
+      '',
+    ].join('\n'),
+    'fixtures/a.md': '# 行 A\n\n本文です。\n',
+    'chapters/c1/chapter.yaml': [
+      'id: c-1',
+      'title: 章の題 1',
+      'starts:',
+      '  - id: s1',
+      '    node: st-1',
+      '    effects:',
+      '      - put: { path: doc/a.md, fixture: fx-a, attrs: { title: 行 A } }',
+      'steps:',
+      ...[1, 2, 3].flatMap(step),
+      '',
+    ].join('\n'),
+    'chapters/c1/st.md': STEPS_CODE_MARKDOWN,
+  };
+}
+
+function compileFiles(bin, files) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-step-body-'));
+  try {
+    for (const [rel, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(work, rel)), { recursive: true });
+      fs.writeFileSync(path.join(work, rel), body, 'utf8');
+    }
+    const r = spawnSync(bin, ['compile', work], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(r.status, 0, `compile exit ${r.status}`);
     return r.stdout;
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -129,6 +192,7 @@ before(async () => {
   irExample = compileMarkdown(bin, exampleMarkdown(EXAMPLES));
   irExampleLong = compileMarkdown(bin, exampleMarkdown([LONG_ASCII]));
   irStepsCode = compileMarkdown(bin, STEPS_CODE_MARKDOWN);
+  irDoSteps = compileFiles(bin, doStepsPack());
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -253,6 +317,40 @@ test('M1 do のある Step の本文は「解説」に畳まれ、開くと本�
       await page.locator('[data-testid="insert-example"]').first().click();
       await page.locator('[data-testid="insert-example-reason"]').first().waitFor({ state: 'visible' });
       assert.equal(await body.isVisible(), true, 'still open after the body is updated');
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+// 範囲: 開いた・閉じたの押下が次の Step の「解説」の始まりに効くこと。限界: 覚えるのはページの間だけで、再読み込みの後は見ない。
+test('K1 受講者が「解説」を開くと次の Step でも開いて始まり、閉じると畳んで始まる既定に戻る（#2659）', { timeout: 60000 }, async () => {
+  await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+    const { page, context, rec } = await openPage(browser, { origin: srv.origin, viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(srv.url);
+      await waitMounted(page);
+      assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), irDoSteps), true, 'load-ir sent');
+      const more = page.locator(STEP_MORE);
+      const isOpen = () => more.evaluate((d) => d.open);
+      const enter = async (n) => {
+        await page.locator('[data-testid="step-title"]', { hasText: `Step の題 ${n}` }).waitFor();
+      };
+      const pass = async (n) => {
+        await page.click(choiceSel('o1'));
+        await page.click(NEXT_STEP);
+        await enter(n + 1);
+      };
+      await enter(1);
+      assert.equal(await isOpen(), false, 'step 1 starts folded');
+      await more.locator('summary').click();
+      await pass(1);
+      assert.equal(await isOpen(), true, 'step 2 starts open after the learner opened step 1');
+      await more.locator('summary').press('Enter');
+      assert.equal(await isOpen(), false, 'closed by Enter');
+      await pass(2);
+      assert.equal(await isOpen(), false, 'step 3 starts folded after the learner closed step 2');
+      assert.equal(summarize(rec).pageErrors, 0);
     } finally {
       await context.close();
     }
