@@ -17070,3 +17070,34 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - Chromium だけ。`opacity: 0` の要素は Playwright が見えるとみなすため欠けにならない
   - リンク先の中身と遷移は見ない
   - 試験と写しの作成者が同じ AI で、人の確認は得ていない
+
+### 5.612 教材一覧の試験用の写しで通信と CSP の違反を数える（#2647。TASK-600。INDEX-15。spec の D-156）
+
+記録日: 2026-12-17。
+
+- 目的: 教材一覧の INDEX-15 の自動の確認を、D-156 の当て方（SAFE-13・SAFE-16 と同じ道具）で、5.611 の写しに当てる
+- 作ったもの
+  - `tools/browser/catalog-copy/sample/`・`breakdown/`: 一覧の始めるリンクの行き先の代役の静的なページ（教材の画面は開かない）
+  - `tools/browser/catalog-copy.mjs`: `withCatalog` に `{ csp: false }` を足し、写しの `index.html` の CSP の `<meta>` を
+    ちょうど 1 つ除いて配る（1 つでなければ例外）
+  - `tools/browser/catalog-csp.test.mjs`: 下の S・R と自己確認の C
+- 判定の範囲（リンクは DOM の `a[href]` から取り、一覧の中身に依らない）
+  - S: 写しの `index.html` を `inspectCspMeta`（SAFE-13）で検査し、合格する。CSP の `<meta>` を除いた写しは不合格になる
+  - R: CSP あり・なしの両方で、一覧を開き、全リンクを DOM の順に 1 回ずつ実クリックで辿って戻る。この間、配信元以外への
+    通信（`route` に届いた要求）・試み（`request` の事象）・通信の API の呼び出し・WebSocket・Worker・GET 以外・CSP の違反・
+    コンソールの CSP 警告・ページ内エラー・HTTP の失敗が 0 件。配信元への要求の種類（`requestKinds`。除外なし）が CSP の
+    有無で同じで、各リンクの行き先の文書を取得している
+  - C: 外部の画像（代替文つき）を足した写しは、CSP ありで通信 0 件・試み 1 件・`img-src` の違反 1 件で、画像が読めず
+    代替の文字が幅を持って出る。CSP なしでは同じ画像が通信 1 件に数えられる（計数が空振りでないことの対照）
+- 欠陥の確認（2026-12-17。写しの本物を一時的に書き換えて流し、戻した）
+  - 一覧に外部の画像を足すと、R が CSP ありで `csp=3`・`offOriginRequests=3` を出して不合格
+  - CSP の `<meta>` を `<meta charset>` の前から 1 行後ろへ動かすと、S が不合格
+- 結果（2026-12-17。macOS・Chromium headless）: 3 件すべて合格。要求の種類は CSP あり・なしとも
+  `(root)`・`list.css`・`sample/`・`breakdown/` の 4 種
+- 範囲外
+  - Pages の実物での `<meta>` の CSP の効き（TASK-603。D-156）と、教材 repo の実物の一覧
+  - キーボード・幅・axe-core（INDEX-14。5.611）
+- 限界
+  - Chromium だけ。`egress.mjs` の許可するパスの一覧（`offAllowlist`）はエンジンの配信物の構成要素なので当てず、
+    配信元の中のパスは要求の種類で見る
+  - CSP が止めた読み込みも Playwright の `request` の事象には出るため、外へ出た通信は `route` に届いた件数で数える
