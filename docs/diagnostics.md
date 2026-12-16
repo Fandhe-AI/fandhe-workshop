@@ -93,11 +93,13 @@
   `E-VOCAB-MISMATCH` の対象に含まれる（`validate` だけ。`null` は使用に数えない）。`E-PARSE` は値が文字列でないときと、`answer` 以外の確認に書いたとき。
   `E-STRUCTURE` は空白だけの文のとき（`validate` と `compile` の両方が検出する）。診断に値を写さない。新しいコードは足さず、件数は 37 件のまま
 - アプリのデモで補足（`detail`）を描かない種類の要素の診断（版 26。固定した行は書き換えず、本注で補う）。
-  `E-STRUCTURE` は、`put`・`replace` の `attrs` が `kind` に `heading`・`tab`・`button` を明示し、空でない `detail` を持つときに出る
+  `E-STRUCTURE` は、`put`・`replace` の `attrs` が `kind` に次の行の種類を明示し、空でない `detail` を持つときに出る
   （開始点・Step ごとに 1 件。`validate` だけが検出し、`compile` は検出しない）。`kind` の無い要素と `set_attr` は調べない。
+  `NO_DETAIL_KINDS`: `heading`・`tab`・`button`
   診断に値を写さない。新しいコードは足さず、件数は 37 件のまま。
   種類の一覧の正は `crates/pack/src/app_demo_check.rs` の `NO_DETAIL_KINDS` で、本注と診断の文面が同じ一覧であることは
-  `crates/pack/tests/app_demo_detail.rs` が確かめる
+  `crates/pack/tests/app_demo_detail.rs` が確かめる。試験は、行頭が `` `NO_DETAIL_KINDS`: `` の行（1 行だけ置く）を
+  目印に一覧を読む。注の言い回しは変えてよいが、この行の書式は変えない（#2633）
 - `views.<ID>.root`（語彙 1.12、拡張点の番号なし。PACK-55・D-153）の診断（版 27。固定した行は書き換えず、本注で補う）。
   `E-VOCAB-MISMATCH` の対象に含まれる（`validate` だけ。`null` は使用に数えない）。
   `E-PARSE` は、値が文字列でないとき・空・`/` で始まる・`/` で終わらないときに出る（項目 `view:<ID>`。`validate` と `compile` の両方が検出する）。
