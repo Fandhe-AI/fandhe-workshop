@@ -250,7 +250,7 @@ wasm-opt・圧縮は持たないため v1・native とは別の様式にした�
 様式は判定を持たない（`conditions.threshold` は `null`）。
 
 | パス | 内容 |
-|---|---|
+| --- | --- |
 | `baseline.commit` | v1 と同じ。`dirty: true` の値は記録に使わない |
 | `baseline.cargo_profile` | `release`（作成者が使う配布物と同じ） |
 | `baseline.pack` | `source`（複製の元 `docs/examples/minimal-pack`）・`chapters`・`steps`・`content_sha256`（合成したパックの相対パスの昇順に「パスの行と本文」を連ねた SHA-256） |
@@ -270,7 +270,7 @@ PACK_CHAPTERS=500 PACK_RUNS=3 make measure-pack-check-time
 - 限界: 章が同じ形の繰り返しで、ビューや規則の種類は増えない。実在の大きな教材の値の代わりにはならない
 - 終了コード: 0 = 成功 / 1 = ビルド・合成・測定・基点の収集・検証の失敗（標準出力は空） / 2 = 誤用。`make measure` の束には入れない
 - 比較の規則: `content_sha256` か `device` の違う値どうしで増減を論じない
-- 回帰テストは `make test-measure-result` の (j)。記録は `docs/testing.md`
+- 回帰テストは `make test-measure-result` の (j)。記録は `docs/testing.md` 5.623
 
 ## 5. 一括実行の束（`schema`: `fandhe-workshop/measure-run/v1`）
 
