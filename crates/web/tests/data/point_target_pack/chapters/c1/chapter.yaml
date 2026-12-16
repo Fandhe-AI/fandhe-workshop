@@ -1,0 +1,29 @@
+id: c-1
+title: 章の題 1
+starts:
+  - id: s1
+    node: st-1
+    effects:
+      - put: { path: doc/a.md, fixture: fx-a, attrs: { title: 指す行 } }
+      - put: { path: doc/b.md, fixture: fx-a, attrs: { title: 指さない行 } }
+steps:
+  - id: st-1
+    title: Step の題 1
+    do: 左の「指す行」を押します
+    body: st.md
+    views: [v-doc]
+    input: { kind: ui_action, targets: [{ view: v-doc, path: doc/a.md }] }
+    rules:
+      - { id: r1, on: { ui: { view: v-doc, path: doc/a.md } }, outcome: { kind: accept } }
+    confirm: { kind: point_at, targets: [{ view: v-doc, path: doc/b.md }], on_miss: rj-n }
+    next: [{ to: st-2 }]
+  - id: st-2
+    title: Step の題 2
+    do: 選びます
+    body: st.md
+    views: [v-doc]
+    input: { kind: choice, options: [{ id: o1, label: はい }] }
+    rules:
+      - { id: r2, on: { option: o1 }, outcome: { kind: accept } }
+    confirm: { kind: none, reason: 試験用 }
+    final: true

@@ -26,6 +26,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use fandhe_frontend_core::{el, text, Node};
 use fandhe_workshop_contract::ir::Ir;
+use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::world::{Element, World};
 use fandhe_workshop_core::Session;
 
@@ -86,6 +87,47 @@ pub(crate) fn current_target_paths(session: &Session, view: &str) -> BTreeSet<St
                 if let Some(path) = t.get("path").and_then(|p| p.as_str()) {
                     out.insert(path.to_owned());
                 }
+            }
+        }
+    }
+    out
+}
+
+/// 宛先の行の `li` に付ける属性（値は空。#2655）。`app.css` が強い枠に使う。
+pub const POINT_TARGET_ATTR: &str = "data-point-target";
+/// 宛先の行の中に足す文字の印の class と文字。文字で出し、読み上げにも乗せる（aria は足さない）。
+pub const POINT_TARGET_CLASS: &str = "pt-mark";
+/// 宛先の行の文字の印。
+pub const POINT_TARGET_TEXT: &str = "押す行";
+
+/// 今、受講者が押すのを待っている行の経路（#2655）。入力を待つ間は `input`、確認を待つ間は `confirm` の
+/// `targets` のうち、ビュー `view` を指すものだけ。処理中・それ以外の状態では空。
+///
+/// [`current_target_paths`] は畳みから外す行で、段に依らず両方を集める。こちらは宛先の印にだけ使う。
+pub(crate) fn awaited_target_paths(session: &Session, view: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let state = session.state();
+    let Some(uid) = state.run.current.as_ref() else {
+        return out;
+    };
+    if state.run.busy.is_some() {
+        return out;
+    }
+    let Some(node) = session.ir().nodes.iter().find(|n| n.uid == uid.0) else {
+        return out;
+    };
+    let decl = match session.step_status(uid) {
+        StepStatus::Entered => node.step.input.as_ref(),
+        StepStatus::Accepted => node.step.confirm.as_ref(),
+        _ => None,
+    };
+    let targets = decl
+        .and_then(|d| d.get("targets"))
+        .and_then(|t| t.as_array());
+    for t in targets.into_iter().flatten() {
+        if t.get("view").and_then(|v| v.as_str()) == Some(view) {
+            if let Some(path) = t.get("path").and_then(|p| p.as_str()) {
+                out.insert(path.to_owned());
             }
         }
     }
