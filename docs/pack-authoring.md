@@ -810,6 +810,8 @@ views:
 - 出力: 練習データのパスごとに 1 件。診断は固定の英文で、練習データの内容を写しません
 - 直し方: 見出しの行に `【架空】` を足します
 
+限界です。印の有無だけを見て、内容が本物かどうかは判定しません。`workshop.fixtures` に宣言していないファイルは調べません。実在の private repo・社内 runner の名前との紛らわしさは `validate` の対象ではなく、公開前の確認（`docs/publish-checks.md`）が受け持ちます。試験は `crates/pack/tests/fictional_mark_validate.rs`（記録は `docs/testing.md` 5.313）です。
+
 ### 教材が書いた例・模範の書き方
 
 実在に似せたデータでなく、教材が書いた文（読みのメモの例・要約の下書き・模範の答え・試した記録の例など）も、
@@ -824,8 +826,6 @@ views:
 | 要約の下書き | `# 【架空】要約の下書きの例` |
 | 模範の答え | `# 【架空】模範の答えの一例` |
 | 試した記録 | `# 【架空】試した記録の例` |
-
-限界です。印の有無だけを見て、内容が本物かどうかは判定しません。`workshop.fixtures` に宣言していないファイルは調べません。実在の private repo・社内 runner の名前との紛らわしさは `validate` の対象ではなく、公開前の確認（`docs/publish-checks.md`）が受け持ちます。試験は `crates/pack/tests/fictional_mark_validate.rs`（記録は `docs/testing.md` 5.313）です。
 
 ## `validate` が見つけない欠陥
 
