@@ -15,6 +15,8 @@
 // (5) 本文の「例」（言語名 input-example のコードブロック）の横の「入力欄に入れる」ボタンを、実クリックとキーで押す（I1・I2。
 //     TERM-37。#997。docs/testing.md 5.581）。変換中に押しても、変換中の文字が例で置き換わらない（CDP の模擬。実 IME は範囲外。#2386）。
 // (6) `do` のある Step では本文が「解説」に畳まれて始まり、開くと本文の例を押した後も開いたまま残る（M1。#2365）。
+// (7) 幅 1280・1920px で、本文が段に割られず、手順の直後のコードブロックが手順の真下・本文の左端に続き、
+//     1 行 967px ほどの式が横に送らずに収まる（C1。#2660）。式より長い行の送りは (3) が見る。
 // 対照: step-body を display: none にすると判定が不合格になる（空振りの防止）。
 // 案内レベル B・C の確かめは native の試験（crates/web/tests/step_body_host.rs）が持つ（開始値の決定は TASK-294）。
 // 書き込むパスは一時ディレクトリの固定のパスだけで、教材の値からパスを作らない。失敗の文面に本文の中身は出さない。
@@ -61,6 +63,19 @@ const MARKDOWN = [
   '',
 ].join('\n');
 
+// 手順の直後に 1 行の長い式を置く本文（#2660 の再現）。
+const STEPS_CODE_MARKDOWN = [
+  '# 手順とコード', '',
+  `段落 1 です。${'段落 1 です。'.repeat(5)}`, '',
+  '1. 手順 1 です。手順 1 です。手順 1 です。手順 1 です',
+  '2. 手順 2 です。手順 2 です。手順 2 です。手順 2 です',
+  '3. 次の式を打ちます', '',
+  '```js',
+  "[[1, 2, 3], ['a', 'b', 'c']].map((xs) => xs.map((x) => String(x).padStart(4, '-')).join(' / ')).join(' | ') + ' : end'",
+  '```', '',
+  `段落 2 です。${'段落 2 です。'.repeat(5)}`, '',
+].join('\n');
+
 const LONG_ASCII = 'x'.repeat(600);
 const LONG_JA = 'あ'.repeat(600);
 const WIDE_COLS = 80;
@@ -85,6 +100,7 @@ let irLong;
 let irShort;
 let irExample;
 let irExampleLong;
+let irStepsCode;
 
 function compileMarkdown(bin, markdown) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fandhe-step-body-'));
@@ -109,6 +125,7 @@ before(async () => {
   irShort = compileMarkdown(bin, SHORT_MARKDOWN);
   irExample = compileMarkdown(bin, exampleMarkdown(EXAMPLES));
   irExampleLong = compileMarkdown(bin, exampleMarkdown([LONG_ASCII]));
+  irStepsCode = compileMarkdown(bin, STEPS_CODE_MARKDOWN);
   browser = await launchBrowser({ channel: channelFromEnv() });
 });
 
@@ -238,6 +255,34 @@ test('M1 do のある Step の本文は「解説」に畳まれ、開くと本�
     }
   });
 });
+
+for (const width of [1280, 1920]) {
+  test(`C1 本文は段に割られず、手順の真下にコードが続き、式が横に送らずに収まる（${width}px）`, { timeout: 60000 }, async () => {
+    await withServer({ dir: process.env.FANDHE_WEB_TEST_DIR, base: BASE }, async (srv) => {
+      const { page, context } = await openPage(browser, { origin: srv.origin, viewport: { width, height: 900 } });
+      try {
+        await page.goto(srv.url);
+        await waitMounted(page);
+        assert.equal(await page.evaluate((t) => window.__fandheTest.loadIr(t), irStepsCode), true, 'load-ir sent');
+        await page.locator('[data-testid="step-body"] pre').waitFor();
+        const m = await page.evaluate(() => {
+          const b = document.querySelector('[data-testid="step-body"]');
+          const li = [...b.querySelectorAll('ol > li')].at(-1).getBoundingClientRect();
+          const pre = b.querySelector('pre');
+          const p = pre.getBoundingClientRect();
+          const br = b.getBoundingClientRect();
+          return { below: Math.round(p.top - li.bottom), leftGap: Math.round(p.left - br.left), sw: pre.scrollWidth, cw: pre.clientWidth };
+        });
+        // 同じ段なら、コードは最後の手順より下にあり、左端が本文の左端にそろう。別の段に割られると上に戻り、右へずれる。
+        assert.ok(m.below >= 0, `width ${width}: code is not below the last step ${JSON.stringify(m)}`);
+        assert.ok(Math.abs(m.leftGap) <= 1, `width ${width}: code is not at the body's left edge ${JSON.stringify(m)}`);
+        assert.ok(m.sw <= m.cw, `width ${width}: code needs horizontal scroll ${JSON.stringify(m)}`);
+      } finally {
+        await context.close();
+      }
+    });
+  });
+}
 
 // S1・S2 用の固定のページ内関数。教材の文字列は返さない。
 function stepOverflowProbe() {
