@@ -9,7 +9,9 @@
 //   - 処理中なら停止（stopped が 1 件。input_received・judged・changed は 0 件）
 // を確かめる。Esc の後に 2 フレームと数十 ms 待ち、遅れて届く 2 回目（配送は set_timeout(0)）が無いことも見る。
 //
-// 範囲外: 変換中の root の中の Esc は TASK-354、押しっぱなしの扱いは FEND-18・TASK-364。
+// 押しっぱなし（FEND-18・D-168）: ignore-repeat を付けないため、リピートの keydown も 1 回ずつ届く。下の HOLD の試験が固定する。
+//
+// 範囲外: 変換中の root の中の Esc は TASK-354。
 //
 // 処理中の作り方: 実 UI で下書きを送り、進行の行が 3 以上 5 未満（まだ終わっていない）になるのを待ってから Esc を押す。
 // 停止は run を入口の写しへ戻すだけで、世界状態は戻さない。そのため停止では changed が出ない（2026-10-20 に実測。0 件を期待に固定する）。
@@ -238,4 +240,57 @@ for (const csp of [true, false]) {
       await context.close();
     });
   });
+}
+
+// 押しっぱなし（FEND-18・TASK-364）。D-168 で ignore-repeat を付けないと決めたので、リピートの keydown も 1 回ずつ届く。
+// 処理中でない画面で Esc を keydown 3 回（2 回目以降は repeat）押し続け、受信回数と取り消しの入力がちょうど 3 増えることを見る。
+// root の外（body。glue が受ける）と root の中（入力欄。上流の属性が受ける）の 2 経路。
+// 対照: main と workshop-root に ignore-repeat を足すと、root の中では最初の 1 回しか届かない（属性を検出できることの確認）。
+const HOLD = 3;
+const HOLD_CASES = [
+  { where: 'body', ignore: false, expect: HOLD },
+  { where: 'textarea', ignore: false, expect: HOLD },
+  { where: 'textarea', ignore: true, expect: 1 },
+];
+
+for (const csp of [true, false]) {
+  const cspLabel = csp ? 'あり' : 'なし';
+  const run = (fn) => withCspMode({ dir: process.env.FANDHE_WEB_TEST_DIR, csp }, (dir) => withServer({ dir, base: BASE }, fn));
+  for (const c of HOLD_CASES) {
+    const name = `${c.ignore ? '対照: ignore-repeat を足すと' : ''}${LABEL[c.where]}で Esc を押し続けると ${c.expect} 回届く（CSP ${cspLabel}）`;
+    test(name, async () => {
+      await run(async (srv) => {
+        const { page, context, rec } = await open(srv);
+        if (c.ignore) {
+          await page.evaluate(() => {
+            for (const el of document.querySelectorAll('[data-action-keydown]')) el.setAttribute('data-keydown-ignore-repeat', '');
+          });
+        }
+        await focusAt(page, c.where, false);
+        await page.evaluate(() => {
+          window.__escKeys = [];
+          window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') window.__escKeys.push({ repeat: e.repeat, prevented: e.defaultPrevented });
+          });
+        });
+        const b = await snap(page);
+        for (let i = 0; i < HOLD; i += 1) await page.keyboard.down('Escape');
+        await page.keyboard.up('Escape');
+        await waitUntil('judged', () => snap(page), (s) => s.engine.judgedCategories.length >= b.engine.judgedCategories.length + c.expect);
+        await settle(page);
+        const a = await snap(page);
+        const keys = await page.evaluate(() => window.__escKeys);
+        assert.deepEqual(keys.map((k) => k.repeat), [false, true, true], JSON.stringify(keys));
+        assert.ok(keys.every((k) => !k.prevented), JSON.stringify(keys));
+        assert.equal(a.escCount - b.escCount, c.expect, 'Esc の受信回数の増分');
+        assert.equal(a.engine.judgedCategories.length - b.engine.judgedCategories.length, c.expect, '取り消しの入力の件数');
+        assert.equal(a.engine.generation, b.engine.generation);
+        const added = a.engine.log.slice(b.engine.log.length).map((r) => r.kind);
+        assert.equal(added.filter((k) => k === 'stopped').length, 0, JSON.stringify(added));
+        const safety = await collectSafety(page, rec);
+        assert.deepEqual(nonZero(safety), [], JSON.stringify({ safety, rec }));
+        await context.close();
+      });
+    });
+  }
 }

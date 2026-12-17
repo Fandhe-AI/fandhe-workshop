@@ -17337,3 +17337,21 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 範囲外: 基準の時間の決定（D-164。掲示板教材より大きな実在の教材が出た時点）、教材 repo の CI の runner での値
 - 限界: 章は同じ形の繰り返しで、ビューや規則の種類は増えない。1 台・5 回だけで、最大は初回の揺れを含む。
   test は章の数に対して線形より速く伸びた（5 倍の章で中央値は約 17 倍）。原因は調べていない
+
+### 5.624 Esc の押しっぱなしの扱い（TASK-364。FEND-18・D-168。#1240）
+
+記録日: 2026-12-17。元にしたコミット d9d6ad4f。D-168 で `data-keydown-ignore-repeat` を付けない（今のまま）と決めた。
+製品のコードは変えず、押しっぱなしの 2 回目以降の keydown も届くことを試験で固定する。
+コマンド: `FANDHE_WEB_TEST_DIR=<試験の設定の dist> node --test`
+`tools/browser/esc-once.test.mjs`（28 件合格。macOS arm64・Chromium）。
+
+- 判定の範囲（`esc-once.test.mjs` の「押し続ける」6 件。CSP あり・なし）
+  - 処理中でない画面で Esc の keydown を 3 回（2 回目以降は `repeat`）送ると、root の外（フォーカスなし。glue が受ける）と
+    root の中（入力欄。上流の属性が受ける）のどちらでも、Esc の受信回数と取り消しの入力（拒否）がちょうど 3 増える
+  - 3 回とも `preventDefault` されず、停止の行は 0 件、世代は変わらない
+- 対照: `data-action-keydown` を持つ要素に試験の中で
+  `data-keydown-ignore-repeat` を足すと、入力欄では 1 回しか届かない
+  （試験が属性の有無を見分けることの確認。2026-12-17 に合格）
+- 範囲外: 処理中の押しっぱなし、変換中の Esc（TASK-354）、Esc 以外のキーの押しっぱなし（行の Enter・Space は point-keys）
+- 限界: 押しっぱなしは Playwright の `keyboard.down` の繰り返しによる模擬で、OS の自動リピートの間隔は再現しない。
+  Chromium だけ。試験の作成者が AI で、人の確認は得ていない
