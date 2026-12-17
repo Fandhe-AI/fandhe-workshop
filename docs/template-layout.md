@@ -26,7 +26,7 @@
 | `LICENSE-MIT`・`LICENSE-APACHE` | ファイル | 必須 | 雛形のライセンス本文（LIC-2） | 変えない（`make check-license` が照合する） |
 | `ENGINE_REV` | ファイル | 必須 | エンジンの版の指定（3 節） | 差し替えの手順は 3.1 節（#1196） |
 | `rust-toolchain.toml` | ファイル | 必須 | Rust の版の指定（stable に追従。2a 節） | エンジン repo の `rust-toolchain.toml` と同じ値 |
-| `.github/workflows/ci.yml` | ファイル | 必須 | ビルド・テストのジョブ（4 節） | #1197（TASK-776） |
+| `.github/workflows/ci.yml` | ファイル | 必須 | ビルド・テストのジョブ（4 節） | #1197（TASK-776）。エンジンを使う本体は `.github/scripts/build-test.sh` |
 | `.github/workflows/deploy.yml` | ファイル | 必須 | 配信のジョブ（4 節） | #1198（TASK-777）。D-143 により写すのは後 |
 | `packs/` | ディレクトリ | 必須 | 教材パック（形式 B） | #1187（TASK-770） |
 | `testdata/` | ディレクトリ | 必須 | 試験データ。repo の中で自己完結させる（D-140） | #1192（TASK-773） |
@@ -100,8 +100,12 @@
 - 項目の判定は `scripts/check-fork-ci.sh` に任せ、適合の検査は `--template-ci`・`--deploy`・`--pack-workflow`・`--engine-rev`
   を渡すだけにする（同じ検査を二重に書かない）
 - runner は GitHub の標準のもの（`ubuntu-latest` など）を使い、`Fandhe-AI/actions` に任せない（D-140）
-- 配信元の値は、版 2 では雛形を置いた repo（`Fandhe-AI/fandhe-workshop`）である。複製した repo での値の替え方と、
-  検査が配信元を引数で受ける形は #1197（TASK-776）で決める
+- ci.yml の 4 番目以降の step はエンジンの path に触れられない（D4）。エンジンで `fandhe-pack` をビルドし `packs/*/` に
+  `validate`・`test` を流す処理は、雛形の `.github/scripts/build-test.sh` に置き、ci.yml はそれを呼ぶだけにする。
+  教材パックが 0 個・診断・不合格のどれでも 1 で終わる（空のまま緑にしない）
+- 配信元の値は、雛形を置いた repo（`Fandhe-AI/fandhe-workshop`）である。複製した repo では、作成者が `deploy.yml` の
+  guard の値を自分の repo 名に替える（雛形の README に書く）。検査は配信元を引数で受けず、本 repo の固定値で見る。
+  検査はエンジン repo の中の雛形にだけ流し、複製した repo では流さないため（#1197）
 
 ## 5. 成果物の形
 
@@ -134,6 +138,8 @@
   文字列を組み立てた参照（`../` を変数で作るなど）は見抜けない
 - `index.html` 以外のファイル（`app.js`・WASM の glue）の参照の形は静的に見ない（5 節のブラウザの試験に任せる）
 - 実際の fork での実行はしていない（D-29 の行わない確認）
+- `.github/scripts/build-test.sh` の中身は D4 の対象外である（`check-fork-ci.sh` は `run` から呼ぶスクリプトを解釈しない）。
+  エンジンを `ENGINE_REV` 以外の版で取り直さないことは、レビューで見る
 - L3 は名前だけを見る。名前を変えたエンジンの写し（拡張子を変えた Rust のファイルなど）は見抜けない
 - `make check-template-engine`・`make build-template`・`make test-template-subpath` は遅い（エンジンのビルド）ため
   CI では流さない。CI はビルドの前に止まる拒否だけを回帰テスト（`make test-check-template-engine`・

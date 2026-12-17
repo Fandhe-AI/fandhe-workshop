@@ -23,8 +23,8 @@ cd "${ROOT_DIR}"
 log "editorconfig-checker (exclusions: .editorconfig-checker.json)"
 editorconfig-checker
 
-log "shellcheck scripts/**/*.sh tools/**/*.sh"
-find scripts tools -type f -name "*.sh" -print0 | xargs -0 shellcheck
+log "shellcheck scripts/**/*.sh tools/**/*.sh template-workshop/.github/**/*.sh"
+find scripts tools template-workshop/.github -type f -name "*.sh" -print0 | xargs -0 shellcheck
 
 "${DIR}/check-testdata-refs.sh"
 "${DIR}/check-mutation-defs.sh"

@@ -109,6 +109,7 @@ description: >
 | `make test-template-update` | 雛形の更新手順（`docs/template-update-procedure.md` の 4 節）を文書から取り出し、旧い版の雛形から作った見本の教材 repo で流す回帰テスト（取り込み・衝突・未取得の commit。ビルドなし。CI の `check` が流す。#1207） |
 | `make check-template-docs` | 雛形のエンジン repo へのリンクが `ENGINE_REV` の commit に固定され、リンク先がその commit にあり、エンジンのソースを指さず、雛形の Markdown の相対リンクの切れが 0 件であることの検査（`ENGINE_REV` の commit が手元の git に要る。CI の `check` が先に fetch して流す。TMPL-6。必須の資料のリンクが表に載ることは `crates/pack/tests/template_readme_docs.rs` が見る。#1200） |
 | `make test-check-template-docs` | 上の検査自体の回帰テスト（崩した写し。CI の `check` が流す） |
+| `make test-template-build-test` | 雛形の CI の本体（`template-workshop/.github/scripts/build-test.sh`）が、repo の直下から呼んでも別のディレクトリから呼んでも同じ結果になることと、引数・`cargo` の無い・教材パックの無いときの拒否の回帰テスト（偽の `cargo`。ビルドなし。#1197） |
 | `make build-web` | web を wasm にビルドして `dist/web` に配る一式を作る（`TEST_HOOKS=1` で試験の設定） |
 | `make test-build-web` | `build-web` の受入基準（配信物に試験用の口が無い・compile した IR が配信する設定の `ir/main.json` に入る等）を実ビルドで検査する。CI の `browser-test` が流す |
 | `make check-delivery` | 配信物（`dist/web`。先に `make build-web`）に試験用の口が無いことの検査（`tools/check-delivery.sh`。`--control <試験の設定の dist>` で対照つき。CI では browser-test の `make test-build-web` が流す。TASK-82） |
