@@ -1,14 +1,36 @@
 # template-workshop
 
-教材 repo の雛形（仮称）の置き場です。現時点ではライセンスの表記と、第 2 教材「レビューの頼み方」の例の置き場（[`examples/review-request/`](./examples/review-request/docs/requirements.md)。要件の記録と、教材パックの骨格（Step は 8 つの正しい経路と、模範解答 2 通り。練習データと文書のビューの 5 行を含みます。誤答への応答は今後足します））を置いています。第 3 教材「タスクの分解と進行管理」の例の置き場（[`examples/task-breakdown/`](./examples/task-breakdown/docs/requirements.md)）も用意しました。タスクの木とカードの一覧のビューの動作を確かめた記録と確認用の小さな教材パック（`probes/views/`）に加え、本体の教材パック（1 章・8 Step。章立てと Step は同じ記録の 7 節）を置いています。エンジンの差分が 0 行だったことの記録は `docs/engine-zero-diff/task-breakdown/`（リポジトリ直下の `docs/` にある `README.md`） にあります。構成（直下に置くもの・エンジンの版の指定 `ENGINE_REV`・CI のジョブの分離・成果物の形）は、エンジン repo の `docs/template-layout.md`（リポジトリ直下の `docs/`。版 2）で定めています。ビルド・教材テスト・閲覧に要る道具の版は [`docs/toolchain.md`](./docs/toolchain.md) にあり、Rust の版は `rust-toolchain.toml` で最新の stable に追従します。`packs/minimal-pack/` は、エンジン repo の `docs/examples/minimal-pack/`（作成者向けの最小の教材パックの例）と同じ内容の写しです。複製した直後に `fandhe-pack validate` が診断 0 件、`fandhe-pack test` が全件合格することと、例と一致することを、エンジン repo の試験（`crates/pack/tests/examples_pack.rs` の `tmpl3_`）が確かめます。上流（Claude Code・GitHub など）を参照しない教材では、演出と実際の挙動の対応表の文書を空のままにでき、置かなくてもかまいません。対応表は教材パックに読み込まれず、`validate`・`test` の結果は変わりません（`crates/pack/tests/upstream_map_template.rs` の `tmpl15_`）。試験データは repo の中で自己完結させます（[`testdata/README.md`](./testdata/README.md)）。`.github/workflows/` の 2 つは失敗で止まる骨格です。中身は後続の作業で足します。
+教材 repo の雛形（仮称）の置き場です。
+現時点ではライセンスの表記と、第 2 教材「レビューの頼み方」の例の置き場（[`examples/review-request/`](./examples/review-request/docs/requirements.md)。
+要件の記録と、教材パックの骨格（Step は 8 つの正しい経路と、模範解答 2 通り。練習データと文書のビューの 5 行を含みます。誤答への応答は今後足します））を置いています。
+第 3 教材「タスクの分解と進行管理」の例の置き場（[`examples/task-breakdown/`](./examples/task-breakdown/docs/requirements.md)）も用意しました。
+タスクの木とカードの一覧のビューの動作を確かめた記録と確認用の小さな教材パック（`probes/views/`）に加え、本体の教材パック（1 章・8 Step。章立てと Step は同じ記録の 7 節）を置いています。
+エンジンの差分が 0 行だったことの記録は `docs/engine-zero-diff/task-breakdown/`（リポジトリ直下の `docs/` にある `README.md`） にあります。
+構成（直下に置くもの・エンジンの版の指定 `ENGINE_REV`・CI のジョブの分離・成果物の形）は、エンジン repo の `docs/template-layout.md`（リポジトリ直下の `docs/`。版 2）で定めています。
+ビルド・教材テスト・閲覧に要る道具の版は [`docs/toolchain.md`](./docs/toolchain.md) にあり、Rust の版は `rust-toolchain.toml` で最新の stable に追従します。
+`packs/minimal-pack/` は、エンジン repo の `docs/examples/minimal-pack/`（作成者向けの最小の教材パックの例）と同じ内容の写しです。
+複製した直後に `fandhe-pack validate` が診断 0 件、`fandhe-pack test` が全件合格することと、例と一致することを、
+エンジン repo の試験（`crates/pack/tests/examples_pack.rs` の `tmpl3_`）が確かめます。
+上流（Claude Code・GitHub など）を参照しない教材では、演出と実際の挙動の対応表の文書を空のままにでき、置かなくてもかまいません。
+対応表は教材パックに読み込まれず、`validate`・`test` の結果は変わりません（`crates/pack/tests/upstream_map_template.rs` の `tmpl15_`）。
+試験データは repo の中で自己完結させます（[`testdata/README.md`](./testdata/README.md)）。CI と配信のワークフローは下の「CI と配信」にあります。
 
 ## エンジンの版
 
 この雛形はエンジンのソースを含みません。`ENGINE_REV` に書いたエンジン repo の commit（40 桁）を、
-CI のビルド・テストのジョブが取得して使います（ジョブの中身は後続の作業で足します）。
+CI のビルド・テストのジョブが取得して使います。
 複製したときと、エンジンの版を上げるときの書き替え方、crates.io などで公開された版の指定へ移る手順は、
 エンジン repo の `docs/template-layout.md` の 3.1 節にあります。
 エンジンの版を上げるときに雛形の変更を差分で取り込む手順は、エンジン repo の `docs/template-update-procedure.md` にあります。
+
+## CI と配信
+
+- `.github/workflows/ci.yml`: pull request と main への push で、`ENGINE_REV` のエンジンから `fandhe-pack` をビルドし、
+  `packs/` の教材パックごとに `validate` と `test` を流します。本体は `.github/scripts/build-test.sh` で、
+  エンジンを repo の直下の `fandhe/` に置けば手元でも流せます。secret は使いません
+- `.github/workflows/deploy.yml`: 配信のワークフローです。手動で起動したときだけ動きます。中身はまだ無く、失敗で止まります。
+  全ジョブの `if: github.repository == 'Fandhe-AI/fandhe-workshop'` は、複製した repo では自分の repo 名（`<owner>/<repo>`）に
+  替えてください。替えないと、複製した repo ではジョブが飛ばされます
 
 ## 作成者向けの資料
 
@@ -36,7 +58,9 @@ CI のビルド・テストのジョブが取得して使います（ジョブ�
 
 ## 第三者によるビルドとテスト
 
-第 2 教材の例は、エンジンと同じ repo の中にあります。公開された repo を取得するだけで、同じ場所でビルドと教材テストを再現できます。secret や private な依存は要りません。まっさらなコンテナで確かめる手順は、ルートの `README.md` の「まっさらなコンテナでの試験（第三者の再現手順）」にあります（`tools/clean-room.sh run --only pack`）。結果の記録は `docs/testing.md` の 5.452 です。
+第 2 教材の例は、エンジンと同じ repo の中にあります。公開された repo を取得するだけで、同じ場所でビルドと教材テストを再現できます。secret や private な依存は要りません。
+まっさらなコンテナで確かめる手順は、ルートの `README.md` の「まっさらなコンテナでの試験（第三者の再現手順）」にあります（`tools/clean-room.sh run --only pack`）。
+結果の記録は `docs/testing.md` の 5.452 です。
 
 雛形から作った教材 repo を、secret なしのまっさらなコンテナでビルド・教材テスト・閲覧まで通した記録と、
 所要時間・メモリ（2 GiB 以上）・道具の版・確かめていない範囲は [`docs/clean-room.md`](./docs/clean-room.md) にあります。
@@ -58,7 +82,8 @@ CI のビルド・テストのジョブが取得して使います（ジョブ�
 
 ## ライセンス
 
-この雛形は、エンジンと同じ `MIT OR Apache-2.0` で配布します。本文は同じディレクトリの [LICENSE-MIT](./LICENSE-MIT) と [LICENSE-APACHE](./LICENSE-APACHE) です。
+この雛形は、エンジンと同じ `MIT OR Apache-2.0` で配布します。
+本文は同じディレクトリの [LICENSE-MIT](./LICENSE-MIT) と [LICENSE-APACHE](./LICENSE-APACHE) です。
 
 雛形から教材 repo を作るときは、この 2 つのファイルとこの節を残してください。雛形から引き継いだ部分のライセンスの表記になります。
 
