@@ -71,6 +71,7 @@ description: >
 │   ├── check-fork-ci.sh      # fork が secret 無しで CI を通せる構成か（A〜C）と教材 repo の ENGINE_REV の正準の形（D。指定時のみ）をパーサ復号で検査（回帰テストは test-check-fork-ci.sh。ruby・jq・cargo が必要）
 │   ├── check-template-layout.sh # 雛形が構成の定義（docs/template-layout.md）に適合することの検査（判定の多くは check-fork-ci に任せる。回帰テストは test-check-template-layout.sh。#1186）
 │   ├── test-template-add-pack.sh # 雛形の写しの packs/ に教材を足して validate・test し、エンジンの差分 0 行を確かめる（遅い。#1188）
+│   ├── test-template-build-test.sh # 雛形の CI の本体（template-workshop/.github/scripts/build-test.sh）の回帰テスト（偽の cargo。呼び出し元の cwd に依らないこと・引数と cargo の無いときの拒否。#1197）
 │   ├── test-template-update.sh # 雛形の更新手順（docs/template-update-procedure.md の 4 節）を見本の教材 repo で流す回帰テスト（#1207）
 │   ├── check-template-engine.sh # 雛形の ENGINE_REV のエンジンで雛形の教材パックをビルド・教材テストする（遅い。回帰テストは test-check-template-engine.sh。#1196）
 │   ├── build-template.sh     # 雛形の ENGINE_REV のエンジンでサブパスの下に置ける成果物を出す（遅い。共有は lib-template-engine.sh。回帰テストは test-build-template.sh、サブパスの試験は test-template-subpath.sh。#1190）

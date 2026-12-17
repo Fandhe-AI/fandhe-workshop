@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
 # 教材 repo の CI（.github/workflows/ci.yml の build-test）の本体。手元でも repo の直下にエンジンを置けば流せる。
-# - 前提: repo の直下で実行する。ci.yml の正準の 3 step が、ENGINE_REV の commit のエンジンを ENGINE_DIR（既定 fandhe）に取得済み
-# - 処理: そのエンジンで fandhe-pack をビルドし、packs/*/ の教材パックごとに validate と test を流す
-# - 終了コード: 0 = 全パック合格 / 1 = 診断・不合格がある、または教材パックが無い / 2 = 誤用・ビルドできない
+# - 前提: ci.yml の正準の 3 step が、ENGINE_REV の commit のエンジンを ENGINE_DIR（repo の直下からの相対。既定 fandhe）に取得済み
+# - 処理: そのエンジンで fandhe-pack をビルドし、packs/*/ の教材パックごとに validate と test を流す。
+#   パスはすべて本スクリプトの置き場所から求めた repo の直下を基準にする（呼び出し元の cwd に依らない）
+# - 終了コード: 0 = 全パック合格 / 1 = 診断・不合格がある、または教材パックが無い / 2 = 誤用・cargo が無い・ビルドできない
 # ci.yml の 4 番目以降の step はエンジンの path に触れられない（エンジン repo の scripts/check-fork-ci.sh の D4）ため、
-# エンジンを使う処理はここに置く。
+# エンジンを使う処理はここに置く。複製した repo で単独で動くよう、雛形の外の共通ヘルパーには依らない。
+# 回帰テスト: エンジン repo の scripts/test-template-build-test.sh
 set -euo pipefail
-if [ ! -f ENGINE_REV ]; then
-  echo "error: run from the repository root (ENGINE_REV not found)" >&2
+if [ "$#" -ne 0 ]; then
+  echo "usage: $(basename "$0")" >&2
   exit 2
 fi
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "error: cargo not found (install Rust with rustup)" >&2
+  exit 2
+fi
+# 置き場所（<repo>/.github/scripts）から repo の直下を求める。雛形の外を指す相対参照（..）は書かない
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="${SCRIPT_DIR%/.github/scripts}"
+if [ "${ROOT_DIR}" = "${SCRIPT_DIR}" ] || [ ! -f "${ROOT_DIR}/ENGINE_REV" ]; then
+  echo "error: cannot find the repository root (expected <root>/.github/scripts and <root>/ENGINE_REV)" >&2
+  exit 2
+fi
+cd "${ROOT_DIR}"
 ENGINE_DIR="${ENGINE_DIR:-fandhe}"
 
 cargo build --locked --manifest-path "${ENGINE_DIR}/Cargo.toml" -p fandhe-workshop-pack --bin fandhe-pack || {
