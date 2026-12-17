@@ -243,6 +243,35 @@ make measure-ir-memory | jq .               # 直接: tools/measure/ir-memory.sh
 
 - 回帰テストは `make test-measure-ir-memory`（ビルドなし）。手元（Linux・Chromium）の実行の記録は `docs/testing.md` 5.433
 
+## 4d. 教材パックの検査の時間の様式（TASK-426。`schema`: `fandhe-workshop/measure-pack-check/v1`）
+
+作成者の CLI（`fandhe-pack validate`・`test`）の時間を、合成した大きな教材パックで測る。時間は端末に依るため端末（`device`）を必須にし、
+wasm-opt・圧縮は持たないため v1・native とは別の様式にした。基準の時間は D-164 で「掲示板教材より大きな教材が出た時点で測って決める」ため、
+様式は判定を持たない（`conditions.threshold` は `null`）。
+
+| パス | 内容 |
+| --- | --- |
+| `baseline.commit` | v1 と同じ。`dirty: true` の値は記録に使わない |
+| `baseline.cargo_profile` | `release`（作成者が使う配布物と同じ） |
+| `baseline.pack` | `source`（複製の元 `docs/examples/minimal-pack`）・`chapters`・`steps`・`content_sha256`（合成したパックの相対パスの昇順に「パスの行と本文」を連ねた SHA-256） |
+| `baseline.device` | §3 の端末と同じ欄 |
+| `conditions` | `runs`（各コマンドの回数）・`threshold`（`null`）・`scope_note` |
+
+測定名（単位はすべて `us`。プロセス 1 回の壁時計）: `pack_validate_median`・`pack_validate_max`・`pack_test_median`・`pack_test_max`。
+中央値は昇順の `floor(n/2)` 番目（偶数回では上側）。
+
+```bash
+make measure-pack-check-time | jq .                 # 直接: tools/measure/pack-check-time.sh
+PACK_CHAPTERS=500 PACK_RUNS=3 make measure-pack-check-time
+```
+
+- 合成: 最小の例の章（2 Step）を `PACK_CHAPTERS`（既定 200）個に複製し、ID だけを変える。通しも章ごとに足す。
+  validate の診断 0 件・test の終了コード 0・通しが全 Step に入ることを前提にし、崩れたら測らずに失敗する
+- 限界: 章が同じ形の繰り返しで、ビューや規則の種類は増えない。実在の大きな教材の値の代わりにはならない
+- 終了コード: 0 = 成功 / 1 = ビルド・合成・測定・基点の収集・検証の失敗（標準出力は空） / 2 = 誤用。`make measure` の束には入れない
+- 比較の規則: `content_sha256` か `device` の違う値どうしで増減を論じない
+- 回帰テストは `make test-measure-result` の (j)。記録は `docs/testing.md` 5.623
+
 ## 5. 一括実行の束（`schema`: `fandhe-workshop/measure-run/v1`）
 
 `make measure` の出力。大きさと初回表示は配信する設定、再描画は試験の設定で測るため、基点の機能の範囲は結果ごとに違う。

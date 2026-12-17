@@ -120,6 +120,7 @@ description: >
 | `make measure-first-paint-direct` | IR つきの直接リンク（`?start=s-1-1`）で操作できるまでの初回表示を基点つきで 10 回測り JSON を出す（様式と基準端末 A での手順は `docs/measurement.md` §4・§8。3 秒超は終了コード 3。`make measure` の束には入れない。`FANDHE_BROWSER_CHANNEL=chrome` で Chrome の原本。TASK-108） |
 | `make check-first-paint-direct` | 上の測定で中央値・最大とも 3 秒以内かを見る CI の目安（超過は `::warning::` の注記だけで 0。測定の失敗・形の不正は 1。CI の `browser-test` が流す。判定の回帰テストは `make test-measure-result` の (i)。`docs/measurement.md` §9。TASK-108 2/2） |
 | `make measure-log-items` | 2 周分の通しでの右のログの項目数（最大）を基点つきで測り JSON を出す（様式は `docs/measurement.md` §4b。`make measure` の束には入れない。TASK-454 1/2） |
+| `make measure-pack-check-time` | 合成した大きな教材パック（最小の例の章を `PACK_CHAPTERS` 個に複製）で `fandhe-pack validate`・`test` の時間を基点つきで測り JSON を出す（様式は `docs/measurement.md` §4d。基準は D-164 で未定のため判定しない。`make measure` の束には入れない。TASK-426） |
 | `make measure-ir-memory` | 巨大な文字列の IR（1,990 万文字の `pack.title`・ヒントの本文と普通の IR）を配信する設定で開いたときの renderer の RSS の最大値と crash の件数を基点つきで測り JSON を出す（様式は `docs/measurement.md` §4c。crash があれば JSON を出して終了コード 3。`FANDHE_BROWSER_CHANNEL=chrome` で Chrome の原本。`make measure` の束には入れない。TASK-163 1/2） |
 | `make test-measure-ir-memory` | 上の測定の様式と fail-closed の回帰テスト（速く、ビルドなし） |
 | `make test-measure-wasm-size` | 測定の様式の検証と実ビルドの回帰テスト（遅く、CI・フックには入れない） |

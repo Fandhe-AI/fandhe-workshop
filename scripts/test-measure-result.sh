@@ -241,6 +241,35 @@ GATE_RC=0
 "${GATE}" --unknown >/dev/null 2>&1 || GATE_RC=$?
 if [ "${GATE_RC}" -eq 2 ]; then pass "(i) unknown argument exits 2"; else fail "(i) unknown argument exits 2 (got ${GATE_RC})"; fi
 
+# --- (j) 教材パックの検査の時間の様式（measure-pack-check/v1。pack-check-time.sh。TASK-426） ---
+PK="${TMP}/pk.json"
+PK_PACK="$(jq -nc '{source: "s", chapters: 2, steps: 4, content_sha256: ("d" * 64)}')"
+PK_DEV='{"os":"Darwin","os_release":"25","arch":"arm64","cpu":"c","logical_cores":8,"memory_bytes":1,"apple_silicon_macos":true}'
+if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"validate_us":[30,10,20],"test_us":[5,7,6]}' >"${PK}"; then
+  pass "(j) assemble a pack-check result"
+  check "(j) pack-check result passes measure_validate_pack_check" measure_validate_pack_check "${PK}"
+  check "(j) median and max are computed" jq -e '[.measurements[].value] == [20, 30, 6, 7]' "${PK}"
+  # 様式の欄を 1 つずつ外し、どれが欠けても拒否されることを確かめる（欄の列挙の漏れを落とす）。
+  PK_MISS=""
+  PK_N=0
+  while IFS= read -r leaf; do
+    PK_N=$((PK_N + 1))
+    jq --argjson p "${leaf}" 'delpaths([$p])' "${PK}" >"${TMP}/pk-del.json"
+    if measure_validate_pack_check "${TMP}/pk-del.json"; then PK_MISS="${PK_MISS} ${leaf}"; fi
+  done < <(jq -c 'paths(scalars or . == null)' "${PK}")
+  if [ "${PK_N}" -ge 25 ] && [ -z "${PK_MISS}" ]; then
+    pass "(j) removing any one of ${PK_N} fields is rejected"
+  else
+    fail "(j) removing any one of ${PK_N} fields is rejected (accepted:${PK_MISS})"
+  fi
+  jq '.baseline.cargo_profile = "test"' "${PK}" >"${TMP}/pk-debug.json"
+  if measure_validate_pack_check "${TMP}/pk-debug.json"; then fail "(j) non-release result is rejected"; else pass "(j) non-release result is rejected"; fi
+  jq '.measurements[1].name = "pack_validate_median"' "${PK}" >"${TMP}/pk-dup.json"
+  if measure_validate_pack_check "${TMP}/pk-dup.json"; then fail "(j) duplicated measurement name is rejected"; else pass "(j) duplicated measurement name is rejected"; fi
+else
+  fail "(j) assemble a pack-check result"
+fi
+
 # --- (c) 負の対照: 使っている jq が 1.7 の文法かどうか ---
 if jq -n '{a: {} + {}}' >/dev/null 2>&1; then
   echo "note: this jq accepts a binary operator in an object value (jq 1.8 or later); (a) is not a check of the jq 1.7 grammar here" >&2
