@@ -3,8 +3,8 @@
 # （`make test-template-build-test`。#1197）。
 #
 # 確かめること: 置き場所から repo の直下を求めるので、repo の直下から呼んでも別のディレクトリから呼んでも、同じ
-# パックを同じ順で流し同じ出力・終了コード 0 になること。引数があれば usage で 2、cargo が無ければ 2、教材パックが
-# 0 個なら 1 になること。
+# パックを同じ順で流し同じ出力・終了コード 0 になること。入口の検証（同じディレクトリの lib.sh）で、引数があれば
+# usage で 2、cargo が無ければ 2 になること。教材パックが 0 個なら 1 になること。
 # 判定の範囲・限界: エンジンのビルドと fandhe-pack の中身は見ない（偽の cargo が偽の fandhe-pack を置く）。
 # 本物のエンジンで流す経路は make test-template-add-pack と教材 repo の CI が見る。
 # 終了コード: 0 = 全件期待どおり / 1 = 期待と違う件がある
@@ -81,7 +81,7 @@ else
 fi
 
 run "${T}" "${WORK}/nocargo"
-if [ "${RC}" -eq 2 ] && printf '%s\n' "${OUT}" | grep -q 'cargo not found'; then
+if [ "${RC}" -eq 2 ] && printf '%s\n' "${OUT}" | grep -q 'required command not found on PATH: cargo'; then
   ok "requires cargo"
 else
   ng "requires cargo (exit ${RC}): ${OUT}"
