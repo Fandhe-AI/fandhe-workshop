@@ -13,6 +13,10 @@ description: >
 `scripts/*.sh` の構成・ターゲットの契約は `.claude/rules/makefile.md`、フックスクリプトの書き方は
 `.claude/rules/git-hooks.md` が定める。本ファイルは、どのシェルスクリプトにも共通する書き方だけを定める。
 
+組織内の取得物のスキル（`skills-lock.json` に `source` が `Fandhe-AI/` のリポジトリとして載っている `.agents/skills/**`）は、
+`scripts/lib.sh` の関数を使わないこと、ファイル単位の shellcheck の抑止、出力の言語の 3 つでは差し戻さない。bash 3.2 互換・クォート・
+エラー処理などほかの項目は取得物にも当てる（`docs/decisions/2026-12-22-vendored-skills-style.md`）。
+
 ## 基本形
 
 - 先頭は `#!/usr/bin/env bash` と `set -euo pipefail`

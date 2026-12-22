@@ -228,6 +228,10 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
 - `#!/usr/bin/env bash` と `set -euo pipefail` の欠落、`scripts/lib.sh` の `reject_args`・`require_cmd` を使わない
   新規スクリプト: **P1**
 - 理由の書かれていない `# shellcheck disable`、ファイル単位・リポジトリ単位の抑止の追加: **P1**
+- `skills-lock.json` に `source` が `Fandhe-AI/` のリポジトリとして載っている `.agents/skills/**` の取得物には、上のうち
+  `reject_args`・`require_cmd` を使わないことと、ファイル単位の抑止を **P2** とする（オーナー判断: 2026-12-22。上流の版を
+  そのまま使い、本リポジトリの PR では中身を直せないため。根拠は `docs/decisions/2026-12-22-vendored-skills-style.md`）。必要なツールが
+  無いのに確かめずに成功させること、`set -euo pipefail` の欠落、bash 3.2 で動かない書き方は、取得物でも従来の重さのまま
 
 ### 編集しないパス
 
@@ -266,7 +270,9 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   （`.claude/rules/conventional-commits.md`）。形式は CI が検証するため、指摘するのは type の選び方と
   1 コミット 1 目的の逸脱に限る: **P2**
 - **日本語スタイル**: 文書・コメントは日本語、スクリプトのエラー・usage の出力は英語
-  （`.claude/rules/japanese-style.md`）。相対的な日付（「昨日」等）を文書に残さない: **P2**
+  （`.claude/rules/japanese-style.md`）。相対的な日付（「昨日」等）を文書に残さない: **P2**。`skills-lock.json` に `source` が
+  `Fandhe-AI/` のリポジトリとして載っている `.agents/skills/**` の取得物には当てない（オーナー判断: 2026-12-22。
+  上流の版をそのまま使うため）
 - **計測値の日付**: 時間予算・棚卸し結果などの計測値を、計測日なしで書く・変える: **P2**
 - **スコープ外の混入**: PR の目的と無関係な修正を混ぜる（`.claude/rules/out-of-scope-tracking.md`）: **P2**
 
@@ -309,6 +315,10 @@ PR 自動レビュー（`.github/workflows/ai-review.yml`。Fandhe-AI/actions �
   その skipped を許容する。PR で macOS 固有の検証が 0 になることは受容する。`ci.yml` の main への push の実行は取り消さない
 - 2026-12-09（#2542）: AI レビューの `preflight`・`post_feedback`・`ai-review-gate` は、wrapper の `post-feedback-runner`・`gate-runner` に限って `gha-light-public`（資格情報を持たない public 専用の軽量なセルフホストランナー）にしてよい。ai-review の review ジョブの provider 専用 runner の例外とは別枠で、その範囲を広げない（GitHub ホステッドの同時実行の枠を空けるため）。条件は `.claude/rules/github-actions.md` の「runner 方針」
 - 2026-12-10（#2586）: 軽量の job（条件は Fandhe-AI/actions の `docs/runner-policy.md` §3）は `runs-on` を「本 repo なら `gha-light-public`、それ以外は `ubuntu-latest`」の式の形で書いてよい（fork の CI が待ち続けないため）。上の AI レビューの gate などの別枠を、軽量の job の `runs-on` にも広げたもので、review ジョブの provider 専用 runner の例外とは別枠のまま。この式の形だけで、`gha-light-public` の直書き・`self-hosted`・配列は不可。本 repo の `ci.yml` に限って `scripts/check-fork-ci.sh` の A6 が許す（外部向けの雛形の `ci.yml` は許さない）。条件は `.claude/rules/github-actions.md` の「runner 方針」
+- 2026-12-22（#2694）: 取得物のスキル（`skills-lock.json` に `source` が `Fandhe-AI/` のリポジトリとして載っている
+  `.agents/skills/**`）では、`scripts/lib.sh` の `reject_args`・`require_cmd` を使わないことと、ファイル単位の
+  `# shellcheck disable` を P2 とし、日本語スタイルは当てない。観点 1 と、データを失う誤り・終わらない処理・失敗を成功として扱う誤りなどは従来の
+  重さのまま。根拠は `docs/decisions/2026-12-22-vendored-skills-style.md`
 
 ## Fandhe-AI/actions の参照方式（`@latest`）
 
