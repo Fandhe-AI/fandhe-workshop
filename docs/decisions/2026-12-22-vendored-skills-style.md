@@ -9,7 +9,7 @@
 
 ## 決定
 
-- 取得物には、次の 3 つを当てない
+- 取得物には、次の 3 つを当てない。`AGENTS.md` へは狭めて写し、初めの 2 つは P2 として指摘の記録を残す
   - `scripts/lib.sh` の `reject_args`・`require_cmd` の使用（`AGENTS.md` 観点 2「シェルスクリプト」）
   - ファイル単位の `# shellcheck disable` の禁止（同上）
   - 日本語スタイル（`AGENTS.md`「リポジトリ固有の観点」）。スクリプトのエラー・usage の出力の言語を含む
