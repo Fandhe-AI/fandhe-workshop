@@ -131,19 +131,20 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 | `repo-structure.md` | `Makefile`・`scripts/**`・`tools/**`・`.github/**`・`.claude/**`・`docs/**`・`template-workshop/**` など | リポジトリの構成の詳しい木（ファイルごとの役割） |
 | `make-targets.md` | `Makefile`・`scripts/**`・`tools/*`・`.github/workflows/**`・`crates/web/**`・`docs/testing.md` など | make ターゲットの全一覧（内容と CI・フックで流すか） |
 | `make-targets-browser.md`・`make-targets-browser-2.md` | `tools/browser/**` など | `make test-browser` の試験の一覧 |
+| `worktree.md` | `_/worktrees/**`・`.claude/worktrees/**`・`.worktreeinclude` | worktree を作成・削除・棚卸しする前に必ず読む（`paths:` 付き。置き場は `_/worktrees/`、操作は `manage-worktrees`） |
 
 ## Current Skills
 
 `skills-lock.json` で管理する外部取得物（実体は `.agents/skills/`）。直接編集せず、更新は `update-external.yml`
 の日次 PR に任せる。
 
-### 作業スキル（`Fandhe-AI/agent-cli-skills`・16 件）
+### 作業スキル（`Fandhe-AI/agent-cli-skills`・18 件）
 
 | 用途 | スキル |
 | --- | --- |
-| 計画 | `create-plan` |
+| 計画 | `create-plan`・`dev-principles` |
 | Issue | `create-issue`・`create-issue-tree`・`update-issue-tree` |
-| 実装 | `implement-issue`・`implement-issue-tree` |
+| 実装 | `implement-issue`・`implement-issue-tree`・`manage-worktrees` |
 | レビュー | `implement-review`・`implement-review-pr` |
 | コミット・PR | `create-commit`・`create-pr` |
 | ドキュメント・コメント | `update-docs`・`comment-code` |
@@ -152,8 +153,7 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 
 ### リファレンススキル（`Fandhe-AI/agent-reference-skills`・10 件）
 
-`rust`・`fandhe-frontend`・`playwright`・`make`・`lefthook`・`github-docs`・`editorconfig`・`commitlint`・
-`anthropic-claude-code`・`openai-codex`
+一覧は [docs/claude-md-details.md](docs/claude-md-details.md) を参照。
 
 ### スペシャリストスキル（`Fandhe-AI/agent-specialist-skills`・6 件）
 
@@ -167,14 +167,7 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 
 相談役の作り直しの手順は `docs/specialist-agents-regeneration.md` を読む。
 
-| 観点 | スキル |
-| --- | --- |
-| ユーザビリティ・ヒューリスティック評価 | `designer-ux-research` |
-| 操作感・動き・`prefers-reduced-motion` | `designer-interaction` |
-| 見た目の方向性・色と書体・構図 | `designer-web` |
-| 和文の組版・行長と行送り | `designer-typography` |
-| 画面の文言 | `designer-ux-writing` |
-| WCAG 2.2 の監査・キーボードとスクリーンリーダー | `designer-accessibility` |
+観点とスキルの対応は [docs/claude-md-details.md](docs/claude-md-details.md) を参照。
 
 ## Conventions
 
@@ -190,11 +183,12 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 - **検証**: 変更後は `make check` を通す。`scripts/hooks/` を変更したら `make test-hooks` も通す
 - **ドキュメントの同期**: 構成・コマンド・CI・ルール・Agent を変えたら、`README.md` と本ファイルの表も更新する。
   構成の詳しい木は `.claude/rules/repo-structure.md`、make ターゲットの全一覧は `.claude/rules/make-targets.md` にある
+- **開発原則**: 設計・実装・レビュー・デバッグで判断に迷ったら、`dev-principles` の索引から場面に合う原則を選び、
+  `references/<群>.md` の該当節だけを読む（本書と rules の規約が優先）
 
 ## hooks（settings.json）
 
-内容は `.claude/settings.json` を参照（SessionStart のリマインダーのみ。PostToolUse の自動整形は未導入）。個人用の設定は
-`.claude/settings.local.json`（git 管理外）に置く。
+hooks の説明は [docs/claude-md-details.md](docs/claude-md-details.md) を参照。
 
 ## implement-issue-tree の前提
 
