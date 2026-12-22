@@ -12,6 +12,8 @@ description: >
 
 `scripts/*.sh` の構成・ターゲットの契約は `.claude/rules/makefile.md`、フックスクリプトの書き方は
 `.claude/rules/git-hooks.md` が定める。本ファイルは、どのシェルスクリプトにも共通する書き方だけを定める。
+`.agents/skills/` の取得物（`skills-lock.json` で管理）は上流の版のまま使い、本ファイルに合わせて直さない
+（レビューで当てる範囲は `AGENTS.md` の「オーナー判断」2026-12-22）。
 
 ## 基本形
 
