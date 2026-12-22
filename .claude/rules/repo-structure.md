@@ -132,6 +132,7 @@ description: >
 ├── docs/schema-format-b.md   # 構造定義（形式 B）の欄・型・必須と YAML の注意書き・機械可読のスキーマを提供しない旨（版 2。TASK-411・TASK-418）
 ├── docs/operation-profile.md # 操作プロファイルと外観で選べるもの・外観 4 値の定義（版 1。TASK-411）
 ├── docs/views.md             # ビュー 7 種・左エリアの絞り込み・「指す」入力の宛先（版 1。TASK-411）
+├── docs/claude-md-details.md # `CLAUDE.md` から原文のまま移した詳細
 ├── docs/spec/                # 仕様（private submodule。update = none）
 └── _/                        # スキルが使うローカル状態（git 管理外。_/local-plans/ 等）
 ```
