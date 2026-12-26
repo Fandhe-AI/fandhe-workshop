@@ -138,11 +138,11 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
 `skills-lock.json` で管理する外部取得物（実体は `.agents/skills/`）。直接編集せず、更新は `update-external.yml`
 の日次 PR に任せる。
 
-### 作業スキル（`Fandhe-AI/agent-cli-skills`・18 件）
+### 作業スキル（`Fandhe-AI/agent-cli-skills`・19 件）
 
 | 用途 | スキル |
 | --- | --- |
-| 計画 | `create-plan`・`dev-principles` |
+| 計画 | `create-plan`・`dev-principles`・`decide-before-ask` |
 | Issue | `create-issue`・`create-issue-tree`・`update-issue-tree` |
 | 実装 | `implement-issue`・`implement-issue-tree`・`manage-worktrees` |
 | レビュー | `implement-review`・`implement-review-pr` |
@@ -185,6 +185,7 @@ symlink のため、sub-agent は skill を読み込めず、一般論で答え�
   構成の詳しい木は `.claude/rules/repo-structure.md`、make ターゲットの全一覧は `.claude/rules/make-targets.md` にある
 - **開発原則**: 設計・実装・レビュー・デバッグで判断に迷ったら、`dev-principles` の索引から場面に合う原則を選び、
   `references/<群>.md` の該当節だけを読む（本書と rules の規約が優先）
+- **確認の前**: ユーザーに質問・確認する前に `decide-before-ask` の手順で判定し、判断記録と判断軸で決まるものは決めて報告する（計画承認・安全上の確認・手順や規約が定める確認は省かない）
 
 ## hooks（settings.json）
 
