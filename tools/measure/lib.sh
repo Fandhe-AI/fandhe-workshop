@@ -633,10 +633,27 @@ measure_validate_pack_check() {
   ' "${file}" >/dev/null 2>&1
 }
 
-# measure_pack_check_result_json <commit-json> <device-json> <pack-json> <runs-json>: 基点と実行時間の列から結果を組み立てる。
-# runs-json は {validate_us: [..], test_us: [..]}（同じ長さで 1 件以上）。中央値は昇順の floor(n/2) 番目（n が奇数なら真の中央値）。
+# measure_pack_check_validate_ok <out-file>: fandhe-pack validate の出力の最終行が診断 0 件（docs/cli.md の最終行の契約）なら 0。
+# 終了コードだけでは、診断を出しながら 0 で終わる不具合のある CLI を測ってしまうため、最終行も見る。
+measure_pack_check_validate_ok() {
+  local last
+  last="$(tail -n 1 -- "$1")" || return 1
+  case "${last}" in
+    "OK: 診断 0 件（"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# measure_pack_check_result_json <commit-json> <device-json> <pack-json> <runs-json> <run-count>: 基点と実行時間の列から結果を組み立てる。
+# runs-json は {validate_us: [..], test_us: [..]}。どちらかの件数が run-count（1 以上）と違えば、何も出さず非 0
+# （欠けた列の中央値を、指定した回数の値として出さないため）。中央値は昇順の floor(n/2) 番目（n が奇数なら真の中央値）。
 measure_pack_check_result_json() {
-  local commit_json="$1" device_json="$2" pack_json="$3" runs_json="$4"
+  local commit_json="$1" device_json="$2" pack_json="$3" runs_json="$4" run_count="$5"
+  if ! jq -e -n --argjson runs "${runs_json}" --argjson n "${run_count}" \
+    '$n >= 1 and ($runs.validate_us | length) == $n and ($runs.test_us | length) == $n' >/dev/null; then
+    echo "error: the number of measured runs does not match the requested ${run_count}" >&2
+    return 1
+  fi
   jq -n \
     --arg measured_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --argjson commit "${commit_json}" \
