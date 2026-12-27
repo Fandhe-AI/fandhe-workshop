@@ -9,7 +9,7 @@
 // Tab・Shift+Tab の一巡が DOM の順のままで、フォーカスした要素の焦点の輪が「練習用」と重ならない。スクロール 0 では上部の行の中にある。
 // 限界: Chromium だけ。範囲外: 復習の画面（ページがスクロールしない）・右の操作の欄が画面の外へ出ること。
 // 対照: 「練習用」を display: none にすると、可視の判定とアクセシビリティツリーの判定の両方が不合格になる。
-// 試験の出力に、入力した値は出さない。入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_WEB_DIR（配信する設定）。
+// 試験の出力に、入力した値は出さない。入力: FANDHE_WEB_TEST_DIR（TEST_HOOKS=1）・FANDHE_WEB_DIR（配信する設定）・FANDHE_PACK_BIN（前提バイナリ）。
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
