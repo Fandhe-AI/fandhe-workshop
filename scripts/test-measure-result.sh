@@ -245,7 +245,7 @@ if [ "${GATE_RC}" -eq 2 ]; then pass "(i) unknown argument exits 2"; else fail "
 PK="${TMP}/pk.json"
 PK_PACK="$(jq -nc '{source: "s", chapters: 2, steps: 4, content_sha256: ("d" * 64)}')"
 PK_DEV='{"os":"Darwin","os_release":"25","arch":"arm64","cpu":"c","logical_cores":8,"memory_bytes":1,"apple_silicon_macos":true}'
-if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"validate_us":[30,10,20],"test_us":[5,7,6]}' >"${PK}"; then
+if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"validate_us":[30,10,20],"test_us":[5,7,6]}' 3 >"${PK}"; then
   pass "(j) assemble a pack-check result"
   check "(j) pack-check result passes measure_validate_pack_check" measure_validate_pack_check "${PK}"
   check "(j) median and max are computed" jq -e '[.measurements[].value] == [20, 30, 6, 7]' "${PK}"
@@ -269,6 +269,27 @@ if measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" '{"valida
 else
   fail "(j) assemble a pack-check result"
 fi
+# 件数が指定した回数と違えば、何も出さずに失敗する（validate だけ・test だけ・両方の不足と、超過・0 件）。
+pk_runs_rejected() {
+  local out
+  if out="$(measure_pack_check_result_json "${COMMIT}" "${PK_DEV}" "${PK_PACK}" "$1" "$2" 2>/dev/null)"; then return 1; fi
+  [ -z "${out}" ]
+}
+check "(j) missing validate run is rejected" pk_runs_rejected '{"validate_us":[1,2],"test_us":[1,2,3]}' 3
+check "(j) missing test run is rejected" pk_runs_rejected '{"validate_us":[1,2,3],"test_us":[1,2]}' 3
+check "(j) both columns short of the run count are rejected" pk_runs_rejected '{"validate_us":[1,2],"test_us":[1,2]}' 3
+check "(j) more runs than requested are rejected" pk_runs_rejected '{"validate_us":[1,2],"test_us":[1,2]}' 1
+check "(j) zero runs are rejected" pk_runs_rejected '{"validate_us":[],"test_us":[]}' 0
+# validate の最終行。文字列は docs/cli.md の契約の形の作り物で、実物の CLI との結線は make measure-pack-check-time でだけ通る。
+pk_validate_ok() {
+  printf '%s\n' "$@" >"${TMP}/pk-validate.out"
+  measure_pack_check_validate_ok "${TMP}/pk-validate.out"
+}
+pk_validate_rejected() { ! pk_validate_ok "$@"; }
+check "(j) validate output with zero diagnostics is accepted" pk_validate_ok "OK: 診断 0 件（章 2・Step 4）"
+check "(j) validate output with diagnostics is rejected" pk_validate_rejected "x" "NG: 診断 1 件（章 2・Step 4）"
+check "(j) validate output whose last line is not the OK line is rejected" pk_validate_rejected "OK: 診断 0 件（章 2・Step 4）" "x"
+check "(j) empty validate output is rejected" pk_validate_rejected ""
 
 # --- (c) 負の対照: 使っている jq が 1.7 の文法かどうか ---
 if jq -n '{a: {} + {}}' >/dev/null 2>&1; then

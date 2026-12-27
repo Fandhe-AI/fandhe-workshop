@@ -5,12 +5,13 @@
 #   PACK_CHAPTERS（既定 200）: docs/examples/minimal-pack の章（2 Step）を複製する数。Step の数は 2 倍
 #   PACK_RUNS（既定 5）: validate・test をそれぞれ流す回数
 #
-# 合成のパックは章・Step・開始点・通しの ID だけを変えた写しで、validate の診断 0 件・test の全件合格を前提にする
-# （崩れたら測らずに失敗）。時間はプロセス 1 回の壁時計（perl の Time::HiRes）。基準の時間は D-164 で未定のため判定しない。
+# 合成のパックは章・Step・開始点・通しの ID だけを変えた写しで、validate の診断 0 件（終了コードと最終行）・test の全件合格を前提にし、
+# 測った件数が PACK_RUNS と等しいことも確かめる（崩れたら結果を出さずに失敗）。
+# 時間はプロセス 1 回の壁時計（perl の Time::HiRes）。基準の時間は D-164 で未定のため判定しない。
 # 様式は docs/measurement.md §4d。結果の JSON は標準出力に 1 つだけ、進行は標準エラーへ出す。
 #
 # 終了コード: 0 = 成功 / 1 = ビルド・合成・測定・基点の収集・検証の失敗（標準出力は空） / 2 = 誤用。
-# 回帰テストは scripts/test-measure-result.sh の (j)（様式の組み立てと検証）。
+# 回帰テストは scripts/test-measure-result.sh の (j)（様式の組み立てと検証・件数・validate の最終行）。
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../scripts/lib.sh
@@ -108,6 +109,11 @@ log "measuring ${CHAPTERS} chapters x ${RUNS} runs"
 r=0
 while [ "${r}" -lt "${RUNS}" ]; do
   time_once validate || exit 1
+  if ! measure_pack_check_validate_ok "${TMP}/validate.out"; then
+    tail -n 5 "${TMP}/validate.out" >&2
+    echo "error: fandhe-pack validate did not report zero diagnostics" >&2
+    exit 1
+  fi
   time_once test || exit 1
   # 通しが全 Step に入っていなければ、合成が崩れて一部しか測っていない。
   if ! grep -q "実体: $((CHAPTERS * 2))/$((CHAPTERS * 2))" "${TMP}/test.out"; then
@@ -123,5 +129,5 @@ RUNS_JSON="$(jq -n --rawfile v "${TMP}/validate.us" --rawfile t "${TMP}/test.us"
 
 measure_assert_commit_unchanged "${COMMIT_JSON}" || exit 1
 
-measure_pack_check_result_json "${COMMIT_JSON}" "${DEVICE_JSON}" "${PACK_JSON}" "${RUNS_JSON}" >"${TMP}/result.json" || exit 1
+measure_pack_check_result_json "${COMMIT_JSON}" "${DEVICE_JSON}" "${PACK_JSON}" "${RUNS_JSON}" "${RUNS}" >"${TMP}/result.json" || exit 1
 measure_emit_pack_check "${TMP}/result.json"
