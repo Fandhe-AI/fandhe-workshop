@@ -48,6 +48,18 @@ export function hasLeftEffect(uid) {
 const leftPrint = (page) => page.evaluate(([left]) => [...document.querySelector(left).querySelectorAll('[data-row]')]
   .map((e) => `${e.getAttribute('data-row')}\u0000${e.textContent}`).join('\u0001'), [LEFT]);
 
+// 右の変化の判定。`steps` は今のログの行の `data-step` の列、`prevLogs` は前の Step の終わりの行数。
+// 章の先頭（章をまたいだ直後）は、前の章の行が消えて 0 行になる（#2656）。0 行だけでは右が壊れて行が出ないときと区別できないので、
+// 直前に行があったこと・章の最初の Step であること・上部の位置の表示が合うこと（`positionOk`）を合わせて見る。
+// それ以外の Step は行が増え、全行が今の章の Step であること。章の先頭の次の Step では 1 行以上が要るので、行が出ない壊れ方はここで落ちる。
+export function rightChangeOk({
+  uid, crossed, prevLogs, steps, positionOk,
+}) {
+  const here = expectedPosition(uid);
+  if (crossed) return prevLogs > 0 && steps.length === 0 && here.m === 1 && positionOk;
+  return steps.length > prevLogs && steps.every((s) => expectedPosition(s).chapter === here.chapter);
+}
+
 const logCount = (page) => page.evaluate((sel) => document.querySelectorAll(`${sel} li`).length, LOG);
 const logSteps = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => li.getAttribute('data-step')), LOG);
 
@@ -146,12 +158,12 @@ export async function runShellJourney(page, { width, scene, L, hooks = {} }) {
     const crossed = lastChapter !== null && lastChapter !== pos.chapter;
     if (crossed) stat.crossings += 1;
     lastChapter = pos.chapter;
-    // 右の変化: ログの項目が前に入った時点より増える。章をまたいだときは、前の章の行が消える（#2656）。
-    const logs = await logCount(page);
+    // 右の変化（SHELL-1・#2656）。判定は rightChangeOk。
+    const steps = await logSteps(page);
     if (prev) {
-      mark(stat.right, crossed
-        ? (await logSteps(page)).every((s) => expectedPosition(s).chapter === pos.chapter)
-        : logs > prev.logs);
+      mark(stat.right, rightChangeOk({
+        uid, crossed, prevLogs: prev.logs, steps, positionOk: pf.length === 0,
+      }));
     }
     // 左の変化: 前の Step の effects（put・set_attr）で左の指紋が変わる。engine.artifacts が変わったのに左が変わらない回数も数える。
     const print = await leftPrint(page);
@@ -161,7 +173,7 @@ export async function runShellJourney(page, { width, scene, L, hooks = {} }) {
       if (arts !== prevArtifacts) L.check(scene, `${prev.uid} 状態の成果物が変わったら左も変わる`, print !== prev.print);
     }
     L.check(scene, `${uid} 状態と世界が一致`, e.worldMatchesState === true && e.incrementalMatches === true);
-    prev = { uid, print, logs };
+    prev = { uid, print, logs: steps.length };
     prevArtifacts = arts;
     lastStep = uid;
   };

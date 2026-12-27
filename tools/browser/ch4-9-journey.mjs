@@ -34,7 +34,10 @@ export const STEPS = [
 export const TITLES = new Map(STEPS);
 export const ORDER = STEPS.map(([uid]) => uid);
 // 章の最後の Step（`final`）。この達成の後に「次の章へ進む」が 1 個出る（最後の CH-9 を除く）。
-export const CHAPTER_ENDS = ['main/st-4-2', 'main/st-5-2', 'main/st-6-3', 'main/st-7-4', 'main/st-8-3'];
+// 値はボタンに出る次の章の名前。ir.json に章の題（`chapter_titles`）が無いので、章の ID（節点の `unit`）がそのまま出る（D-151）。
+export const NEXT_CHAPTER_NAMES = new Map([
+  ['main/st-4-2', 'ch-5'], ['main/st-5-2', 'ch-6'], ['main/st-6-3', 'ch-7'], ['main/st-7-4', 'ch-8'], ['main/st-8-3', 'ch-9'],
+]);
 export const LAST = 'main/st-9-1';
 
 
@@ -152,9 +155,9 @@ export async function journey49(page, d, scene, L, { observe = hookObserver49, o
       texts: [...document.querySelectorAll(sel)].map((b) => b.textContent ?? ''),
       moves: [...document.querySelectorAll('button')].filter((b) => (b.textContent ?? '').startsWith('移動')).length,
     }), NEXT);
-    L.check(scene, `${last} の完了後に次の章へ進むが 1 個`, info.texts.length === 1 && info.texts[0].startsWith('次の章へ進む: '));
-    // 文字の末尾は次の章の名前（#2658）。この IR は章の題（chapter_titles）を持たないので章の ID（main/st-5-1 なら ch-5）。
-    L.check(scene, `${last} の完了後の文字に次の章の名前`, info.texts[0]?.endsWith(`ch-${next.match(/^main\/st-(\d+)-/)?.[1] ?? '\u0000'}`));
+    L.check(scene, `${last} の完了後に次の章へ進むが 1 個`, info.texts.length === 1);
+    // 「次の章へ進む: 」の後ろは次の章の名前（#2658）。期待は NEXT_CHAPTER_NAMES。
+    L.check(scene, `${last} の完了後の文字に次の章の名前`, info.texts[0] === `次の章へ進む: ${NEXT_CHAPTER_NAMES.get(last)}`);
     L.check(scene, `${last} の完了後に移動ボタンが 0 件`, info.moves === 0);
     const before = observe.hasState ? (await engine(page)).stateWithoutLog.run.generation : null;
     await d.nextChapter();
