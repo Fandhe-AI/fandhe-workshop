@@ -348,6 +348,8 @@ input:not([type="hidden"]),
   --head-font: "Zen Kaku Gothic New", var(--sans);
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
+/* キーボードで移った先や寄せた行を、上端に留めた「練習用」（.sh-mock）の下に置かない。札の下端に焦点の輪の幅を足した高さ。 */
+html { scroll-padding-top: 3rem; }
 body { margin: 0; font-family: var(--sans); line-height: 1.6; background: var(--paper); color: var(--ink); text-wrap: pretty; -webkit-font-smoothing: antialiased; }
 [data-testid="workshop-root"] { box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 0.5rem 0.5rem 2rem; }
 .sh-title, .sh-step .sh-step-title, [data-testid="step-body"] :is(h1, h2), [data-testid="part-review-heading"], .sh-review :is(h2, h3) { color: var(--head); }
@@ -873,7 +875,9 @@ ul:has(> li > [data-testid="approval-btn"]) { display: flex; flex-wrap: wrap; ga
   .sh-title { margin-left: 0; }
   .sh-position { display: flex; margin: 0; font-size: 0.75rem; }
   .sh-position::before { display: none; }
-  .sh-mock { order: 2; grid-column: 2; place-self: center start; white-space: nowrap; }
+  /* 「練習用」はスクロールしても画面の上端に残す（SHELL-6。#2705）。grid の項目の sticky は自分の行の中でしか留まらないので、
+    上下に同じ負の余白を付け、留まれる範囲をページ全体に広げる（行の高さと縦の中央は変わらない。値はどのページより長ければよい）。下の行の押下は通す。 */
+  .sh-mock { order: 2; grid-column: 2; place-self: center start; white-space: nowrap; position: sticky; top: 0.5rem; z-index: 2; margin-block: -999999px; background: var(--paper); pointer-events: none; }
   .sh-menu-toggle { position: static; order: 3; grid-column: 3; place-self: center end; margin-right: -0.75rem; }
   > [data-testid="shell-notice"] { order: 4; }
   > [data-testid="step-text"] { grid-row: 3; }
