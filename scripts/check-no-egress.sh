@@ -233,17 +233,17 @@ for(const i of WebAssembly.Module.imports(m)) console.log(i.name.replace(/^__wbg
 ' "${d}/wasm/fandhe_workshop_web_bg.wasm")" || { echo "error: cannot read WASM imports" >&2; exit 2; }
   [ -n "${imports}" ] || { echo "error: WASM has no imports; the check would be vacuous" >&2; exit 2; }
   for tok in ${ANCHOR_WASM_IMPORTS}; do
-    printf '%s\n' "${imports}" | grep -qxF -- "${tok}" || { echo "error: anchor import ${tok} not found in WASM; the check would be vacuous" >&2; exit 2; }
+    grep -qxF -- "${tok}" <<<"${imports}" || { echo "error: anchor import ${tok} not found in WASM; the check would be vacuous" >&2; exit 2; }
   done
   for tok in ${DENY_WASM_IMPORTS}; do
-    if printf '%s\n' "${imports}" | grep -qxF -- "${tok}"; then
+    if grep -qxF -- "${tok}" <<<"${imports}"; then
       violation "[SAFE-16] denied WASM import: ${tok}"
     fi
   done
   while IFS='|' read -r tag names; do
     [ -n "${tag}" ] || continue
     for tok in ${names}; do
-      if printf '%s\n' "${imports}" | grep -qxF -- "${tok}"; then
+      if grep -qxF -- "${tok}" <<<"${imports}"; then
         violation "[${tag}] denied WASM import: ${tok}"
       fi
     done

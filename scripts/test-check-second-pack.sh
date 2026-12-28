@@ -75,7 +75,7 @@ mutate() {
     return
   fi
   expect_rc "${name}は 1" 1 --pack "${dir}"
-  if printf '%s\n' "${OUT}" | grep -q "^FAIL ${item}:"; then ok "${name}は ${item} で不合格"; else ng "${name} (no FAIL ${item} line)"; fi
+  if grep -q "^FAIL ${item}:" <<<"${OUT}"; then ok "${name}は ${item} で不合格"; else ng "${name} (no FAIL ${item} line)"; fi
 }
 
 # mutate_diag <名前> <相対パス> <sed の式> <期待する FAIL の項目> <診断コード>: mutate の確認に加え、写しの fandhe-pack validate が
@@ -85,7 +85,7 @@ mutate_diag() {
   mutate "${name}" "${rel}" "${expr}" "${item}"
   dir="${WORK}/m${n}"
   vout="$("${FANDHE_PACK_BIN}" validate "${dir}" 2>&1)" || vrc=$?
-  if [ "${vrc}" -ne 0 ] && printf '%s\n' "${vout}" | grep -q ": ${code}:"; then ok "${name}の validate は ${code}"; else ng "${name} (validate exit ${vrc}, no ${code})"; fi
+  if [ "${vrc}" -ne 0 ] && grep -q ": ${code}:" <<<"${vout}"; then ok "${name}の validate は ${code}"; else ng "${name} (validate exit ${vrc}, no ${code})"; fi
 }
 
 W="workshop.yaml"
@@ -174,7 +174,7 @@ mutate_fs() {
       ;;
   esac
   expect_rc "${name}は 1" 1 --pack "${dir}"
-  if printf '%s\n' "${OUT}" | grep -q "^FAIL ${item}:"; then ok "${name}は ${item} で不合格"; else ng "${name} (no FAIL ${item} line)"; fi
+  if grep -q "^FAIL ${item}:" <<<"${OUT}"; then ok "${name}は ${item} で不合格"; else ng "${name} (no FAIL ${item} line)"; fi
 }
 mutate_fs "基準の IR を消した写し" ir-match rm-ir
 mutate_fs "基準の IR の末尾の改行を落とした写し" ir-match no-eol
@@ -194,7 +194,7 @@ sed 's/message: 全部を引き継ぐ必要はありません。/message: "範�
 mv "${dir}/tmp.out" "${dir}/${W}"
 rm -f "${dir}/tmp.out"
 expect_rc "改行を含む掲示板の文面が第 2 教材の文面と 1 行だけ重なる写しは 0" 0 --board-pack "${dir}"
-if printf '%s\n' "${OUT}" | grep -q "^PASS board-rejections"; then ok "全文が違う文面は board-rejections で合格"; else ng "改行を含む文面 (no PASS board-rejections line)"; fi
+if grep -q "^PASS board-rejections" <<<"${OUT}"; then ok "全文が違う文面は board-rejections で合格"; else ng "改行を含む文面 (no PASS board-rejections line)"; fi
 mutate "開始点に EP-9 の語を足した写し" "${C}" "s/^    node: st-1\$/&${BS}${NL}    requires: { step: { step: st-2, state: achieved } }${BS}${NL}    unmet: rj-skip/" ep-used
 mutate "記録の EP-12 の行を消した写し" "${R}" '/^| EP-12 |/d' ep-record
 # shellcheck disable=SC2016 # sed の式のバッククォートは表の文字そのもの
@@ -204,14 +204,14 @@ mutate "選択肢の label を 1 つ外した写し" "${C}" '1,/label: /{/label:
 # 比較の相手に第 2 教材自身を渡すと、重なりが EP-6・EP-7 だけにならず文面も一致する
 expect_rc "掲示板教材に自分自身を渡すと 1" 1 --board-pack "${SRC}"
 for item in board-ep-overlap board-rejections; do
-  if printf '%s\n' "${OUT}" | grep -q "^FAIL ${item}:"; then ok "自分自身との比較は ${item} で不合格"; else ng "自分自身との比較 (no FAIL ${item} line)"; fi
+  if grep -q "^FAIL ${item}:" <<<"${OUT}"; then ok "自分自身との比較は ${item} で不合格"; else ng "自分自身との比較 (no FAIL ${item} line)"; fi
 done
 
 # 公開の一覧から EP-12 を消した写しを渡すと ep-public が不合格になる
 VD="${WORK}/vocabulary-mutated.md"
 grep -v '^| EP-12 ' "${ROOT_DIR}/docs/vocabulary/vocabulary.md" >"${VD}"
 expect_rc "公開の一覧から EP-12 を消すと 1" 1 --vocab-doc "${VD}"
-if printf '%s\n' "${OUT}" | grep -q "^FAIL ep-public:"; then ok "公開の一覧の欠けは ep-public で不合格"; else ng "公開の一覧の欠け (no FAIL ep-public line)"; fi
+if grep -q "^FAIL ep-public:" <<<"${OUT}"; then ok "公開の一覧の欠けは ep-public で不合格"; else ng "公開の一覧の欠け (no FAIL ep-public line)"; fi
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "NG: ${FAILS} case(s) differ from expectation" >&2

@@ -38,7 +38,7 @@ fi
 
 ENGINE_URL="https://github.com/Fandhe-AI/fandhe-workshop"
 REV="$(cat "${TEMPLATE}/ENGINE_REV" 2>/dev/null || true)"
-if ! printf '%s\n' "${REV}" | grep -qE '^[0-9a-f]{40}$'; then
+if ! grep -qE '^[0-9a-f]{40}$' <<<"${REV}"; then
   echo "error: ${TEMPLATE}/ENGINE_REV:N1 not a 40-digit commit (check-template-layout D1)" >&2
   exit 1
 fi
@@ -68,7 +68,7 @@ check_engine_url() {
   loc="${rest%%#*}"
   sha="${loc%%/*}"
   path="${loc#*/}"
-  if [ "${rest}" = "${url}" ] || ! printf '%s\n' "${sha}" | grep -qE '^[0-9a-f]{40}$'; then
+  if [ "${rest}" = "${url}" ] || ! grep -qE '^[0-9a-f]{40}$' <<<"${sha}"; then
     fail "${f}:N2 not pinned to a commit: ${url}"
   elif [ "${path}" = "${loc}" ] || [ -z "${path}" ]; then
     fail "${f}:N2 no file path: ${url}"

@@ -326,12 +326,12 @@ judge_pack() {
   sec="$(grep -E -- "^${M} seconds pack [0-9]+\$" "${log}" | awk '{ print $NF }' | head -n 1 || true)"
   codes="${summary}"
   out="$(pack_step_out "${log}" validate)"
-  if ! printf '%s\n' "${out}" | grep -q -E '^OK: 診断 0 件（'; then
+  if ! grep -q -E '^OK: 診断 0 件（' <<<"${out}"; then
     echo "[pack] error: validate did not report 'OK: 診断 0 件'"
     bad=1
   fi
   out="$(pack_step_out "${log}" test)"
-  if printf '%s\n' "${out}" | grep -q '^FAIL '; then
+  if grep -q '^FAIL ' <<<"${out}"; then
     echo "[pack] error: test reported FAIL line(s)"
     bad=1
   fi
@@ -371,7 +371,7 @@ judge_dir() {
   if [ -r "${meta}" ]; then
     drc="$(sed -n 's/^container_exit=//p' "${meta}" | head -n 1)"
   fi
-  if [ -r "${meta}" ] && ! printf '%s' "${drc}" | grep -q -E '^[0-9]+$'; then
+  if [ -r "${meta}" ] && ! grep -q -E '^[0-9]+$' <<<"${drc}"; then
     echo "[container] error: no valid container_exit in ${meta} (cannot judge)"
     return 2
   fi

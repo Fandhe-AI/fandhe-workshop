@@ -780,7 +780,7 @@ check_gitmodules() {
     esac
     rest="${key#submodule.}"
     name="${rest%.*}"
-    if ! printf '%s\n' "${names}" | grep -Fxq -- "${name}"; then
+    if ! grep -Fxq -- "${name}" <<<"${names}"; then
       names="${names}${name}"$'\n'
     fi
   done <<<"${listing}"

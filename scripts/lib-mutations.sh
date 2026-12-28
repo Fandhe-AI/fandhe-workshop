@@ -70,13 +70,13 @@ parse_def() {
     [ "${#M_EXPECT[@]}" -gt 0 ] || die "${file}: missing key: expect-fail"
   fi
   # package・test は cargo の引数に渡すため、使える文字を絞る。
-  printf '%s\n' "${M_PACKAGE}" | grep -Eq '^[a-z0-9-]+$' || die "${file}: invalid package: ${M_PACKAGE}"
-  printf '%s\n' "${M_TEST}" | grep -Eq '^[a-z0-9_]+$' || die "${file}: invalid test: ${M_TEST}"
+  grep -Eq '^[a-z0-9-]+$' <<<"${M_PACKAGE}" || die "${file}: invalid package: ${M_PACKAGE}"
+  grep -Eq '^[a-z0-9_]+$' <<<"${M_TEST}" || die "${file}: invalid test: ${M_TEST}"
   # features は任意（試験の設定の feature の背後にある試験を対象にするとき）。cargo の --features に渡す。
   if [ -n "${M_FEATURES}" ]; then
-    printf '%s\n' "${M_FEATURES}" | grep -Eq '^[a-z0-9-]+$' || die "${file}: invalid features: ${M_FEATURES}"
+    grep -Eq '^[a-z0-9-]+$' <<<"${M_FEATURES}" || die "${file}: invalid features: ${M_FEATURES}"
   fi
-  printf '%s\n' "${M_ID}" | grep -Eq '^[A-Za-z0-9_-]+$' || die "${file}: invalid id: ${M_ID}"
+  grep -Eq '^[A-Za-z0-9_-]+$' <<<"${M_ID}" || die "${file}: invalid id: ${M_ID}"
   [ "${M_FIND}" != "${M_REPLACE}" ] || die "${file}: find and replace are identical"
   check_target "${file}" "${M_TARGET}"
 }

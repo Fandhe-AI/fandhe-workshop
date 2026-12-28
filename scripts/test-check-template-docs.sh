@@ -33,7 +33,7 @@ expect() {
   out="$("${SCRIPT}" "$@" 2>&1)" || rc=$?
   if [ "${rc}" -ne "${want}" ]; then
     ng "${name} (exit ${rc}, expected ${want}): ${out}"
-  elif [ -n "${word}" ] && ! printf '%s\n' "${out}" | grep -qF -- "${word}"; then
+  elif [ -n "${word}" ] && ! grep -qF -- "${word}" <<<"${out}"; then
     ng "${name} (no ${word} in the output): ${out}"
   else
     ok "${name}"

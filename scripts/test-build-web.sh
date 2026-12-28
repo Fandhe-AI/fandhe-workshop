@@ -72,7 +72,7 @@ wasm_exports() {
 has_export() {
   local exports rc=0
   exports="$(wasm_exports "$2")" || return 1
-  printf '%s\n' "${exports}" | grep -q "$1" || rc=$?
+  grep -q "$1" <<<"${exports}" || rc=$?
   [ "${rc}" -eq 0 ]
 }
 # no_debug_export <wasm>: 書き出しの取得に成功し、かつ debug_* が無い（grep の終了状態 1）ときだけ成功。
@@ -81,7 +81,7 @@ no_debug_export() {
   local exports rc=0
   exports="$(wasm_exports "$1")" || return 1
   [ -n "${exports}" ] || return 1
-  printf '%s\n' "${exports}" | grep -q '^debug_' || rc=$?
+  grep -q '^debug_' <<<"${exports}" || rc=$?
   [ "${rc}" -eq 1 ]
 }
 

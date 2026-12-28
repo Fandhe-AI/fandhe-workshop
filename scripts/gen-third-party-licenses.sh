@@ -230,7 +230,7 @@ collect_files() {
   while IFS= read -r p; do
     [ -n "${p}" ] || continue
     name="${p##*/}"
-    if printf '%s\n' "${name}" | grep -qiE '^(licen[cs]e|copying|unlicense|notice|copyright)'; then
+    if grep -qiE '^(licen[cs]e|copying|unlicense|notice|copyright)' <<<"${name}"; then
       printf '%s\n' "${name}" >>"${TMP_DIR}/files.raw"
     fi
   done <<EOT

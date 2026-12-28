@@ -188,8 +188,8 @@ run_records() {
       esac
     done < "${root}/${d}/record.txt"
     [ "${seen_b}${seen_h}${seen_p}" = "111" ] || fatal "${d}/record.txt must have base, head and pack"
-    printf '%s' "${rb}" | grep -Eq '^[0-9a-f]{40}$' || fatal "${d}/record.txt: base must be a full 40-hex commit"
-    printf '%s' "${rh}" | grep -Eq '^[0-9a-f]{40}$' || fatal "${d}/record.txt: head must be a full 40-hex commit"
+    grep -Eq '^[0-9a-f]{40}$' <<<"${rb}" || fatal "${d}/record.txt: base must be a full 40-hex commit"
+    grep -Eq '^[0-9a-f]{40}$' <<<"${rh}" || fatal "${d}/record.txt: head must be a full 40-hex commit"
     check_value "pack in ${d}/record.txt" "${rp}" path
     echo "PASS record-file (base ${rb}, head ${rh}, pack ${rp})"
     # README の表との照合（記録の値どうしの照合。--head の上書きに依らない）

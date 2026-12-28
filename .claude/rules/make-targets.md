@@ -36,7 +36,7 @@ description: >
 | `make help` | ターゲット一覧 |
 | `make doctor` | 開発環境の診断（読み取りのみ） |
 | `make setup` | Git hooks の有効化と `.env` の作成（再実行可） |
-| `make check` | editorconfig-checker + shellcheck + testdata の参照検査 + 変異の定義の静的検査 + clean-room の無視してよい試験の一覧の照合 + 右の画面の試験の束の定義の検査（ソースは変更しない） |
+| `make check` | editorconfig-checker + shellcheck + `… \| grep -q` が無いことの検査 + testdata の参照検査 + 変異の定義の静的検査 + clean-room の無視してよい試験の一覧の照合 + 右の画面の試験の束の定義の検査（ソースは変更しない） |
 | `make test-hooks` | `scripts/hooks/` の回帰テスト |
 | `make lint` | Rust の fmt check + clippy + web の wasm32 clippy + cargo doc（警告をエラー扱い。ソースは変更しない） |
 | `make fmt` | Rust の整形（ソースを変更する） |
@@ -130,7 +130,7 @@ description: >
 | `make test-rust-test-parts` | Rust の試験の分割（`scripts/test.sh` の `FANDHE_TEST_PART`）と分割の結果のまとめ（`scripts/merge-rust-test-parts.sh`。CI の `rust-test` が呼ぶ）の回帰テスト（cargo の見本。ビルドなし。CI の `check` ジョブが流す） |
 | `make test-browser-shards` | ブラウザ試験の分割の割り当て（`scripts/test-browser.sh` の `FANDHE_TEST_SHARD`。重みは `tools/browser/shard-weights.txt`。単独の本は `FANDHE_TEST_SOLO`）と分割の結果のまとめ（`scripts/merge-browser-shards.sh`。CI の `browser-test-results` が呼ぶ）の回帰テスト（ビルド・ブラウザなし。CI の `check` ジョブが流す） |
 | `make test-browser-durations` | ブラウザ試験の所要時間の集計（`tools/browser-durations.mjs`。junit から試験ファイルごとの合計を出す。CI の `browser-test` が流す。#2037）の回帰テスト |
-| `make check-second-pack` | 第 2 教材の骨格（`template-workshop/examples/review-request/`）の設定値・文書のビューの 5 行・Step 8 つと模範解答 2 通りの行の変化・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）（TASK-746）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`docs/testing.md` 5.453）・基準値・AR-12 の読みの記録と設定値の一致・AR-8 の読みの記録と属性の形のままであること（ar8-reading。TASK-755）・診断の試験（`scripts/check-second-pack.sh`。TASK-745・TASK-756。`E-PROFILE-NO-INPUT` は compile で確かめる。CI の `rust-pack-checks` が流す。TASK-102。cargo が要る。TASK-743） |
+| `make check-second-pack` | 第 2 教材の骨格（`template-workshop/examples/review-request/`）の設定値・文書のビューの 5 行・Step 8 つと模範解答 2 通りの行の変化・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）（TASK-746）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`docs/testing.md` 5.453）・基準値・AR-12 の読みの記録と設定値の一致・AR-8 の読みの記録と属性の形のままであること（ar8-reading。TASK-755）・診断の試験（`scripts/check-second-pack.sh`。TASK-745・TASK-756。`E-PROFILE-NO-INPUT` は compile で確かめる。CI の `rust-pack-checks` が流す。TASK-102。`cargo`・`jq`・`ruby` が要る。TASK-743） |
 | `make test-check-second-pack` | 上の試験自体の回帰テスト（変異を入れた写し。やや遅い。診断コードつきの変異 4 件。CI の `rust-pack-checks` が流す） |
 | `make check-second-pack-repro` | 公開の資料だけで別の作者が書いた第 2 教材の写し（`docs/second-pack-repro/`）の validate・test・設定値・件数の検査（`scripts/check-second-pack-repro.sh`。TASK-413 1/2。記録は `docs/testing.md` 5.449・5.451・5.464。CI の `rust-pack-checks` が回帰テストとともに流す（#2034）。cargo が要る） |
 | `make test-check-second-pack-repro` | 上の検査自体の回帰テスト（変異を入れた写し。やや遅い） |

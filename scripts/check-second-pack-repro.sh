@@ -122,7 +122,7 @@ baseline_get() {
 # 1 validate
 run_pack validate "${PACK}"
 VALIDATE_OUT="${OUT}"
-if [ "${RC}" -eq 0 ] && [ -z "${ERR}" ] && printf '%s' "${OUT}" | grep -q '^OK: 診断 0 件（' && printf '%s' "${OUT}" | grep -q '章 1、'; then
+if [ "${RC}" -eq 0 ] && [ -z "${ERR}" ] && grep -q '^OK: 診断 0 件（' <<<"${OUT}" && grep -q '章 1、' <<<"${OUT}"; then
   pass validate
 else
   fail validate "validate did not end with 0 diagnostics and 1 chapter (exit ${RC})"
@@ -133,9 +133,9 @@ run_pack test "${PACK}"
 TEST_OUT="${OUT}"
 PT_LINE="$(printf '%s\n' "${TEST_OUT}" | grep -E '^模範解答: [0-9]+/[0-9]+ 完走' || true)"
 EI_LINE="$(printf '%s\n' "${TEST_OUT}" | grep -E '^誤入力: [0-9]+/[0-9]+ が期待どおり' || true)"
-if [ "${RC}" -eq 0 ] && ! printf '%s\n' "${TEST_OUT}" | grep -q '^FAIL ' \
-  && printf '%s' "${PT_LINE}" | grep -qE '^模範解答: ([1-9][0-9]*)/\1 完走' \
-  && printf '%s' "${EI_LINE}" | grep -qE '^誤入力: ([0-9]+)/\1 が期待どおり'; then
+if [ "${RC}" -eq 0 ] && ! grep -q '^FAIL ' <<<"${TEST_OUT}" \
+  && grep -qE '^模範解答: ([1-9][0-9]*)/\1 完走' <<<"${PT_LINE}" \
+  && grep -qE '^誤入力: ([0-9]+)/\1 が期待どおり' <<<"${EI_LINE}"; then
   pass test
 else
   fail test "test did not pass every case with at least 1 model answer (exit ${RC})"

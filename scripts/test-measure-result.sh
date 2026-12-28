@@ -133,8 +133,8 @@ fi
 
 # --- (a') 第 4 引数を省略した measure_browser_result は extra を '{}' に補う（first-paint.sh・redraw.sh の呼び出し。退行の回帰） ---
 # 補完が無いと extra が空のまま jq --argjson に渡り、組み立てが必ず失敗する。関数の本体にある補完の行で確かめる。
-if declare -f measure_browser_result | grep -Eq "if \\[ -z .*extra.* \\]; then" \
-  && declare -f measure_browser_result | grep -Eq "extra='?\\{\\}'?"; then
+if grep -Eq "if \\[ -z .*extra.* \\]; then" <<<"$(declare -f measure_browser_result)" \
+  && grep -Eq "extra='?\\{\\}'?" <<<"$(declare -f measure_browser_result)"; then
   pass "measure_browser_result fills an omitted extra with {}"
 else
   fail "measure_browser_result fills an omitted extra with {}"
