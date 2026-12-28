@@ -29,7 +29,7 @@
 //! 扱わないこと
 //! - 最終行（後続）。開始点の切り替え（`Control::Begin`）の拒否は文面を持たず、R-21 の数に入れない。PASS・FAIL・集計の行は `cli::run_test` が `cli_contract` の関数で書く（TASK-404 2/3・3/3）。報告 [`Report`] が材料と試験の診断を持つ
 //! - 空白だけの `cmd:`・`text:` を送らないこと（画面は送らないが、ここは分けた結果をそのまま適用する。既知の差）
-//! - `text_checks`・`guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件の判定（[`Report::unsupported`] に積み、不合格に倒す）
+//! - `guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件の判定（[`Report::unsupported`] に積み、不合格に倒す）
 //!
 //! 全域かつ決定的である。I/O は [`run_pack`] の `source::load` だけで、時刻・乱数を持たない。
 
@@ -48,7 +48,9 @@ use fandhe_workshop_core::event::{ControlKind, Event, RefuseReason};
 use fandhe_workshop_core::history_replay::submit_input;
 use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::judge::{judge_input, JudgeError};
+use fandhe_workshop_core::session::RunState;
 use fandhe_workshop_core::step_status::StepStatus;
+use fandhe_workshop_core::text_fill::{filled_text, FilledText};
 use fandhe_workshop_core::{BeginAtRefusal, Session};
 
 use crate::cli_contract::PackSummary;
@@ -57,7 +59,7 @@ use crate::diag::{DiagCode, Diagnostic};
 use crate::play_expect::ResultExpect;
 use crate::play_script::{
     self, ApprovalWord, End, ErrorInput, Expect, PlayOp, Playthrough, Script, ScriptStep,
-    StepAssert, Unsupported, WorldCheckKind,
+    StepAssert, TextExpect, Unsupported, WorldCheckKind,
 };
 use crate::source::{self, LoadedPack};
 use crate::validate;
@@ -174,6 +176,15 @@ pub enum Failure {
         /// その実体が教材にあるか。無ければ `expect` に依らず不合格にする。
         known: bool,
     },
+    /// 判定結果は期待どおりだったが、返った文面が `expect_*` と違った。文面の値は持たない。
+    Text {
+        /// 外れた欄（`expect_rejection` など）。
+        key: &'static str,
+        /// 期待の固定語（`text_id` など）。
+        word: &'static str,
+        /// 返った文面の ID。文面が返らなかった（充填できない場合を含む）なら `None`。
+        returned: Option<String>,
+    },
 }
 
 /// R-22（受付と達成の分離）・R-21（返した文面の「次の行動」）の数（TASK-405 1/2、AUTHOR-5）。
@@ -203,7 +214,7 @@ impl Tally {
     }
 }
 
-/// 1 件（模範解答または誤入力）の結果。
+/// 1 件（模範解答・誤入力・文面の確認のどれか）の結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaseResult {
     /// ID。
@@ -212,7 +223,7 @@ pub struct CaseResult {
     pub inputs: usize,
     /// 不合格の理由。合格なら `None`。
     pub failure: Option<Failure>,
-    /// 誤入力の本番の入力の観測値（模範解答は `None`）。
+    /// 誤入力・文面の確認の本番の入力の観測値（模範解答は `None`）。
     pub observed: Option<Observed>,
     /// 流した操作の R-22・R-21 の数。途中で外れた件も、外れるまでの分を持つ。
     pub tally: Tally,
@@ -232,6 +243,8 @@ pub struct Report {
     pub playthroughs: Vec<CaseResult>,
     /// 誤入力の結果。
     pub error_inputs: Vec<CaseResult>,
+    /// 文面の確認の結果。
+    pub text_checks: Vec<CaseResult>,
     /// 判定していない定義。あれば不合格に倒す。
     pub unsupported: Vec<Unsupported>,
     /// 教材テストのファイル（パック根からの相対パス）。試験の診断の `file` 欄に使う。
@@ -316,11 +329,38 @@ impl CaseResult {
                     Some(note),
                 ))
             }
+            Failure::Text {
+                key,
+                word,
+                returned,
+            } => {
+                let observed = match returned {
+                    Some(_) => format!("{word}_differs"),
+                    None => "no_text".to_string(),
+                };
+                let mut note = key.to_string();
+                if let Some(id) = returned.as_deref().filter(|id| source::safe_ident(id)) {
+                    note.push('・');
+                    note.push_str(id);
+                }
+                Some((word.to_string(), observed, Some(note)))
+            }
         }
     }
 }
 
 impl Report {
+    /// 全件を、診断の項目の種類と組で、流した順に返す。
+    fn cases(&self) -> impl Iterator<Item = (&'static str, &CaseResult)> {
+        [
+            ("playthrough", &self.playthroughs),
+            ("error_input", &self.error_inputs),
+            ("text_check", &self.text_checks),
+        ]
+        .into_iter()
+        .flat_map(|(kind, list)| list.iter().map(move |c| (kind, c)))
+    }
+
     /// 入った実体の数 N・分母 M・入らなかった実体（1 始まりの位置と `uid`。`steps` の順）。情報であり、合否に影響しない。
     pub fn entered_steps(&self) -> (usize, usize, Vec<(usize, &str)>) {
         let missed: Vec<(usize, &str)> = self
@@ -343,16 +383,21 @@ impl Report {
         self.error_inputs.iter().filter(|c| c.passed()).count()
     }
 
+    /// 期待どおりだった文面の確認の数。
+    pub fn passed_text_checks(&self) -> usize {
+        self.text_checks.iter().filter(|c| c.passed()).count()
+    }
+
     /// 全件の R-22・R-21 の数の和。
     pub fn tally(&self) -> Tally {
         let mut t = Tally::default();
-        for c in self.playthroughs.iter().chain(&self.error_inputs) {
+        for (_, c) in self.cases() {
             t.add(c.tally);
         }
         t
     }
 
-    /// 試験の診断を、入力の分け（流す前に静的に決まる）、模範解答、誤入力、R-22、R-21 の記載の順で返す（TASK-404 3/3・TASK-406 2/2・TASK-405 1/2）。
+    /// 試験の診断を、入力の分け（流す前に静的に決まる）、模範解答、誤入力、文面の確認、R-22、R-21 の記載の順で返す（TASK-404 3/3・TASK-406 2/2・TASK-405 1/2）。
     ///
     /// メッセージは英語の固定文と固定語彙だけで、教材データの値は写さない。
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
@@ -361,8 +406,22 @@ impl Report {
         } else {
             self.tests_file.as_str()
         };
-        let one = |c: &CaseResult, kind: &str, code: DiagCode, what: &str| {
+        let failed = self.cases().filter_map(|(kind, c)| {
             let (expected, observed, _) = c.fail_parts()?;
+            let (code, what) = match kind {
+                "playthrough" => (
+                    DiagCode::PlayIncomplete,
+                    "playthrough did not complete as scripted",
+                ),
+                "error_input" => (
+                    DiagCode::PlayCategoryMismatch,
+                    "error input result differs from expected",
+                ),
+                _ => (
+                    DiagCode::PlayCategoryMismatch,
+                    "text check result differs from expected",
+                ),
+            };
             Diagnostic::new(
                 file,
                 format!("{kind}:{}", c.id),
@@ -370,30 +429,9 @@ impl Report {
                 format!("{what}: expected {expected}, got {observed}"),
             )
             .ok()
-        };
-        let pts = self.playthroughs.iter().filter_map(|c| {
-            one(
-                c,
-                "playthrough",
-                DiagCode::PlayIncomplete,
-                "playthrough did not complete as scripted",
-            )
         });
-        let eis = self.error_inputs.iter().filter_map(|c| {
-            one(
-                c,
-                "error_input",
-                DiagCode::PlayCategoryMismatch,
-                "error input result differs from expected",
-            )
-        });
-        let cases = || {
-            self.playthroughs
-                .iter()
-                .map(|c| ("playthrough", c))
-                .chain(self.error_inputs.iter().map(|c| ("error_input", c)))
-        };
-        let r22 = cases()
+        let r22 = self
+            .cases()
             .filter(|(_, c)| c.tally.unconfirmed > 0)
             .filter_map(|(k, c)| {
                 Diagnostic::new(
@@ -404,7 +442,8 @@ impl Report {
                 )
                 .ok()
             });
-        let r21 = cases()
+        let r21 = self
+            .cases()
             .filter(|(_, c)| c.tally.empty_next > 0)
             .filter_map(|(k, c)| {
                 Diagnostic::new(
@@ -418,8 +457,7 @@ impl Report {
         self.input_class
             .iter()
             .cloned()
-            .chain(pts)
-            .chain(eis)
+            .chain(failed)
             .chain(r22)
             .chain(r21)
             .collect::<Vec<_>>()
@@ -430,19 +468,14 @@ impl Report {
         !self.playthroughs.is_empty()
             && self.unsupported.is_empty()
             && self.input_class.is_empty()
-            && self.playthroughs.iter().all(CaseResult::passed)
-            && self.error_inputs.iter().all(CaseResult::passed)
+            && self.cases().all(|(_, c)| c.passed())
             && self.tally().unconfirmed == 0
             && self.tally().empty_next == 0
     }
 
     /// 流した入力の総数。
     pub fn total_inputs(&self) -> usize {
-        self.playthroughs
-            .iter()
-            .chain(&self.error_inputs)
-            .map(|c| c.inputs)
-            .sum()
+        self.cases().map(|(_, c)| c.inputs).sum()
     }
 }
 
@@ -513,9 +546,15 @@ pub fn run(ir: &Ir, script: &Script) -> Report {
         .iter()
         .map(|e| run_error_input(ir, prefix, e, &mut entered))
         .collect();
+    let text_checks = script
+        .text_checks
+        .iter()
+        .map(|e| run_error_input(ir, prefix, e, &mut entered))
+        .collect();
     Report {
         playthroughs,
         error_inputs,
+        text_checks,
         unsupported: script.unsupported.clone(),
         tests_file: String::new(),
         input_class: Vec::new(),
@@ -958,28 +997,68 @@ fn run_error_input(
         return fail(inputs, f, None, tally);
     }
     inputs += 1;
+    let before = session.state().run.clone();
+    let from = session.log().len();
     let (observed, _) = step_once(ir, &mut session, prefix, &e.input, &mut tally, entered);
-    if observed.matches_result(&e.expect) {
-        CaseResult {
-            id: e.id.clone(),
-            inputs,
-            failure: None,
-            observed: Some(observed),
-            tally,
-        }
+    let failure = if observed.matches_result(&e.expect) {
+        let returned = returned_text(ir, &before, &session.log()[from.min(session.log().len())..]);
+        failed_text(&e.text, returned.as_ref())
     } else {
-        fail(
-            inputs,
-            Failure::Mismatch {
-                segment: 0,
-                step: 0,
-                expected: expect_word(&e.expect),
-                observed,
-            },
-            Some(observed),
-            tally,
-        )
+        Some(Failure::Mismatch {
+            segment: 0,
+            step: 0,
+            expected: expect_word(&e.expect),
+            observed,
+        })
+    };
+    CaseResult {
+        id: e.id.clone(),
+        inputs,
+        failure,
+        observed: Some(observed),
+        tally,
     }
+}
+
+/// 1 操作のイベントが返した、差し込みの後の文面。`before` は判定の直前の状態。
+fn returned_text(ir: &Ir, before: &RunState, events: &[Event]) -> Option<FilledText> {
+    events.windows(2).find_map(|w| match w {
+        [Event::InputReceived { input, .. }, Event::Judged { judgment, .. }] => {
+            filled_text(ir, before, input, judgment).ok().flatten()
+        }
+        _ => None,
+    })
+}
+
+/// 文面の期待を ID・文面・次の行動の順に比べ、最初に外れた 1 件を返す。
+fn failed_text(want: &TextExpect, got: Option<&FilledText>) -> Option<Failure> {
+    [
+        (
+            "expect_rejection",
+            "text_id",
+            &want.id,
+            got.map(|t| t.text.as_str()),
+        ),
+        (
+            "expect_message",
+            "message",
+            &want.message,
+            got.map(|t| t.message.as_str()),
+        ),
+        (
+            "expect_next_action",
+            "next_action",
+            &want.next_action,
+            got.map(|t| t.next_action.as_str()),
+        ),
+    ]
+    .into_iter()
+    .find(|(_, _, want, got)| want.is_some() && want.as_deref() != *got)
+    .map(|(key, word, _, _)| Failure::Text {
+        key,
+        word,
+        returned: got.map(|t| t.text.clone()),
+    })
 }
 
 #[cfg(test)]

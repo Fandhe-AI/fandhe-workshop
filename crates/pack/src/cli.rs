@@ -20,8 +20,8 @@ use crate::chapter_range::ChapterSelectError;
 use crate::cli_contract::{
     compare_differ_line, compare_same_line, compare_unreadable_line, final_line, test_entered_line,
     test_error_pass_line, test_fail_line, test_pass_line, test_r21_line, test_r22_line,
-    test_summary_lines, test_unsupported_line, FinalLine, PackSummary, PREVIEW_LISTEN_ADDR,
-    PREVIEW_SUBPATH, PREVIEW_URL_PREFIX,
+    test_summary_lines, test_text_summary_line, test_unsupported_line, FinalLine, PackSummary,
+    PREVIEW_LISTEN_ADDR, PREVIEW_SUBPATH, PREVIEW_URL_PREFIX,
 };
 use crate::compare::{compare_dirs, Outcome};
 use crate::compile::{compile_dir_with, CompileError, CompileOptions};
@@ -374,11 +374,11 @@ fn run_test<O: Write>(dir: &Path, out: &mut O) -> io::Result<u8> {
                 };
                 writeln!(out, "{line}")?;
             }
-            for case in &report.error_inputs {
+            for case in report.error_inputs.iter().chain(&report.text_checks) {
                 let line = match (case.fail_parts(), case.observed) {
                     (Some((e, o, n)), _) => test_fail_line(&case.id, &e, &o, n.as_deref()),
                     (None, Some(o)) => test_error_pass_line(&case.id, &o.word()),
-                    // 合格した誤入力は必ず観測値を持つ。持たない場合も PASS の語を欠かさない。
+                    // 合格した誤入力・文面の確認は必ず観測値を持つ。持たない場合も PASS の語を欠かさない。
                     (None, None) => test_error_pass_line(&case.id, "none"),
                 };
                 writeln!(out, "{line}")?;
@@ -390,6 +390,11 @@ fn run_test<O: Write>(dir: &Path, out: &mut O) -> io::Result<u8> {
                 report.error_inputs.len(),
                 report.total_inputs(),
             ) {
+                writeln!(out, "{line}")?;
+            }
+            if !report.text_checks.is_empty() {
+                let line =
+                    test_text_summary_line(report.passed_text_checks(), report.text_checks.len());
                 writeln!(out, "{line}")?;
             }
             let t = report.tally();

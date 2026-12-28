@@ -222,11 +222,10 @@ fn author4_missing_or_empty_tests_is_structure_error() {
 #[test]
 fn author4_unsupported_sections_fail_closed() {
     let base = fs::read_to_string(min_pack().join("tests/playthrough.yaml")).expect("read");
-    let t = copy_min("t404-textchecks");
+    let t = copy_min("t404-guidance");
     t.put(
         "tests/playthrough.yaml",
-        format!("{base}text_checks:\n  - {{id: tc, anything: 1}}\nguidance_checks:\n  - {{id: gc, anything: 1}}\n")
-            .as_bytes(),
+        format!("{base}guidance_checks:\n  - {{id: gc, anything: 1}}\n").as_bytes(),
     );
     let r = cli("test", &t.0);
     assert_exit_0_or_1(&r);
@@ -234,15 +233,12 @@ fn author4_unsupported_sections_fail_closed() {
     // 終了コードが 1 になる理由が 1 行で出る。
     assert!(
         r.out.contains(
-            "\n判定していない定義: text_checks, guidance_checks（通ったと見せないため終了コードは 1）\n"
+            "\n判定していない定義: guidance_checks（通ったと見せないため終了コードは 1）\n"
         ),
         "{}",
         r.out
     );
-    assert_eq!(
-        ran(&t.0).unsupported,
-        vec![Unsupported::TextChecks, Unsupported::GuidanceChecks]
-    );
+    assert_eq!(ran(&t.0).unsupported, vec![Unsupported::GuidanceChecks]);
 }
 
 /// `min_with_ticks` の教材テストの先頭の模範解答（`pt-min`）の YAML を、ID を差し替えて 2 本並べた一時パック。

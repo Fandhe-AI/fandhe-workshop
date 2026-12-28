@@ -5,7 +5,7 @@
 //! - 教材に無い実体・判定しない条件・読めない形は合格にしない
 //!
 //! 限界: 実体は章の `main` だけ。モジュールの実体の状態の持ち主は core の試験が確かめる。
-//! 範囲外: `text_checks`・`guidance_checks`（`test_command.rs` が未対応のままを確かめる）。
+//! 範囲外: `text_checks`（`play_text_checks.rs`）・`guidance_checks`（`test_command.rs` が未対応のままを確かめる）。
 
 mod common;
 

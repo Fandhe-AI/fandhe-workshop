@@ -447,14 +447,14 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 
 根拠の試験: `crates/pack/tests/play_input_class.rs`、`crates/pack/tests/play_input_split.rs`。記録は `docs/testing.md` の 5.294。
 
-## AUTHOR-4: `test` の経過措置（`text_checks` などの未判定と最後の Step の確認）
+## AUTHOR-4: `test` の経過措置（`guidance_checks` などの未判定と最後の Step の確認）
 
 `fandhe-pack test` は、core が章の完了（`completed`）を結線し、最終行を足すまで、次の経過措置で動く（`docs/cli.md` の 12.1 節）。
 
-- `text_checks`・`guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件（`flag`・`world_has` など）は判定しない。
+- `guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件（`flag`・`world_has` など）は判定しない。
   定義があるだけで、通ったと見せないために終了コードが 1 になり、
   理由の行 `判定していない定義: …` が出る（追う issue は #2710）。
-  `asserts` の「Step の実体が達成」は判定する（#2709。`docs/schema-format-b.md` の 8 節）
+  `asserts` の「Step の実体が達成」（#2709）と `text_checks`（#2710）は判定する（`docs/schema-format-b.md` の 8 節）
 - `end: complete` は、core の章の完了（`completed`）の代わりに、最後の入力が `achieved` であること、
   または最後の入力のイベントに章の終わり（`main` の根の最後の Step の達成・そこへのモジュールからの復帰）が含まれることで満たす（#2254 から）。
   章末の Step を `confirm: none` にして `accepted` で終わっても、章の終わりを通っていれば完走になる。
@@ -471,13 +471,13 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 最後の Step に `point_at` などの確認を置いて `achieved` で終える形と、章末の `confirm: none` の Step を `accepted` で終える形のどちらでもよい。
 `docs/examples/minimal-pack/` は前者の形である。
 
-閉じない理由（2026-12-28 に確かめた）: `text_checks`・`guidance_checks` の未判定は残っている（#2710）。
+閉じない理由（2026-12-28 に確かめた）: `guidance_checks` の未判定は残っている（#2710）。
 `crates/pack/src/play_script.rs` の `read` が定義を `unsupported` に積み、
 `crates/pack/src/play_run.rs` の `all_passed` がそれを不合格にする。
 章の完了も未結線で、core が `run.completed` を真にする箇所は無い（`crates/pack/src/play_run.rs` の `end_reached` が代わりの判定を持つ）。
 
-根拠の試験: `crates/pack/tests/examples_pack.rs`（`author12_examples_pass_test`）・`crates/pack/tests/play_asserts.rs`。
-記録は `docs/testing.md` の 5.296・5.626。
+根拠の試験: `crates/pack/tests/examples_pack.rs`（`author12_examples_pass_test`）・`crates/pack/tests/play_asserts.rs`・
+`crates/pack/tests/play_text_checks.rs`。記録は `docs/testing.md` の 5.296・5.626・5.627。
 
 ## ART-17: 変化の印は行単位で、どの欄が変わったかを示さない
 

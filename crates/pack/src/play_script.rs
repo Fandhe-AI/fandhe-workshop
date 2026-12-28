@@ -1,4 +1,4 @@
-//! 教材テスト（`playthroughs`・`error_inputs`）を型つきで読む（TASK-404 1/3、AUTHOR-4）。
+//! 教材テスト（`playthroughs`・`error_inputs`・`text_checks`）を型つきで読む（TASK-404 1/3、AUTHOR-4）。
 //!
 //! 呼び出し元は `fandhe-pack test` の実行系 [`crate::play_run`] で、`source::load` が読んだ
 //! `TestsSrc`（中身は未解釈の JSON 値）を、実行できる形（入力の列と期待）にする。読めない欄は `E-PARSE`、
@@ -13,7 +13,7 @@
 //! 扱わないこと
 //! - 流して判定すること（[`crate::play_run`]）
 //! - `cmd:`・`text:` を分けること（[`crate::play_run`] が画面と同じ関数で行う。TASK-406）
-//! - `text_checks`・`guidance_checks` の判定（後続。ここでは定義があることだけを [`Unsupported`] に積む）
+//! - `guidance_checks` の判定（後続。ここでは定義があることだけを [`Unsupported`] に積む）
 //! - `asserts` のうち「Step の実体が達成」以外の条件の判定（同じく [`Unsupported`] に積む）
 //!
 //! 入力の後の世界状態の確かめ（`world:`。#2562）は、条件の語 `world_has`・`world_attr` の読み方
@@ -157,7 +157,18 @@ pub struct Playthrough {
     pub unjudged_asserts: bool,
 }
 
-/// 誤入力 1 件。
+/// 返った文面の期待（`text_checks` の `input` の `expect_*`）。書かれた欄だけを確かめる。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextExpect {
+    /// `expect_rejection`。文面の ID。
+    pub id: Option<String>,
+    /// `expect_message`。差し込みの後の文面。
+    pub message: Option<String>,
+    /// `expect_next_action`。差し込みの後の次の行動。
+    pub next_action: Option<String>,
+}
+
+/// 誤入力 1 件、または文面の確認 1 件。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorInput {
     /// ID。安全でなければ `#n`。
@@ -170,13 +181,13 @@ pub struct ErrorInput {
     pub input: PlayOp,
     /// 期待。
     pub expect: ResultExpect,
+    /// 文面の期待。誤入力では空。
+    pub text: TextExpect,
 }
 
 /// 本版では判定しない定義（定義があるのに通ったと見せないため、実行系が不合格に倒す）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsupported {
-    /// `text_checks` が定義されている。
-    TextChecks,
     /// `guidance_checks` が定義されている。
     GuidanceChecks,
     /// 模範解答の `asserts` に、「Step の実体が達成」以外の条件がある。
@@ -187,7 +198,6 @@ impl Unsupported {
     /// 教材テストの欄の名前（固定語）。
     pub fn word(self) -> &'static str {
         match self {
-            Self::TextChecks => "text_checks",
             Self::GuidanceChecks => "guidance_checks",
             Self::Asserts => "asserts",
         }
@@ -201,6 +211,8 @@ pub struct Script {
     pub playthroughs: Vec<Playthrough>,
     /// 誤入力。
     pub error_inputs: Vec<ErrorInput>,
+    /// 文面の確認。
+    pub text_checks: Vec<ErrorInput>,
     /// 判定しない定義。
     pub unsupported: Vec<Unsupported>,
 }
@@ -451,8 +463,10 @@ fn read_playthrough(index: usize, v: &Value) -> Result<Playthrough, String> {
     })
 }
 
-/// 誤入力の `input` と `pre` と `start` を読む。`expect` は呼び出し側が [`read_error_input_expects`] で読む。
+/// 誤入力・文面の確認の `input` と `pre` と `start` を読む。`expect` は呼び出し側が読む。
+/// `kind` は診断の文面の頭に付ける固定語（`error_input`・`text_check`）。
 fn read_error_input(
+    kind: &str,
     index: usize,
     v: &Value,
     expect: Option<ResultExpect>,
@@ -461,23 +475,67 @@ fn read_error_input(
         .get("start")
         .and_then(Value::as_str)
         .filter(|t| !t.is_empty())
-        .ok_or("error_input: start must be a string")?;
-    let pre = read_steps(v.get("pre"), "pre").map_err(|m| format!("error_input: {m}"))?;
+        .ok_or_else(|| format!("{kind}: start must be a string"))?;
+    let pre = read_steps(v.get("pre"), "pre").map_err(|m| format!("{kind}: {m}"))?;
     let obj = v
         .get("input")
         .and_then(Value::as_object)
-        .ok_or("error_input: input must be a table")?;
+        .ok_or_else(|| format!("{kind}: input must be a table"))?;
     if obj.contains_key("world") {
-        return Err("error_input: world is only for playthrough and pre steps".to_string());
+        return Err(format!(
+            "{kind}: world is only for playthrough and pre steps"
+        ));
     }
-    let op = read_op(obj).map_err(|m| format!("error_input: {m}"))?;
+    let op = read_op(obj).map_err(|m| format!("{kind}: {m}"))?;
     Ok(expect.map(|expect| ErrorInput {
         id: id_of(index, v),
         start: start.to_string(),
         pre,
         input: op,
         expect,
+        text: TextExpect::default(),
     }))
+}
+
+/// 文面の確認 1 件を読む。形は誤入力と同じで、`input` に `expect_*` を 1 つ以上書く。
+///
+/// 1 つも無いと文面を確かめずに合格するため、`Err`（`E-PARSE`）にする。
+fn read_text_check(index: usize, v: &Value) -> Result<Option<ErrorInput>, String> {
+    let bad = |m: &str| format!("text_check: {m}");
+    let mut v = v.clone();
+    let obj = v.as_object_mut().ok_or_else(|| bad("must be a table"))?;
+    if obj
+        .keys()
+        .any(|k| !["id", "start", "pre", "input"].contains(&k.as_str()))
+    {
+        return Err(bad("has a field other than id, start, pre and input"));
+    }
+    let input = obj
+        .get_mut("input")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| bad("input must be a table"))?;
+    let mut take = |k: &str| match input.remove(k) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s)),
+        Some(_) => Err(bad(&format!("{k} must be a string"))),
+    };
+    let text = TextExpect {
+        id: take("expect_rejection")?,
+        message: take("expect_message")?,
+        next_action: take("expect_next_action")?,
+    };
+    if text == TextExpect::default() {
+        return Err(bad(
+            "input needs expect_rejection, expect_message or expect_next_action",
+        ));
+    }
+    let expect = match input.get("expect") {
+        Some(Value::String(s)) => parse_expect(s).map_err(|e| bad(&e.to_string()))?,
+        Some(_) => return Err(bad("expect must be a string")),
+        None => return Err(bad("expect is missing")),
+    };
+    let check = read_error_input("text_check", index, &v, Some(expect))?;
+    Ok(check.map(|c| ErrorInput { text, ..c }))
 }
 
 /// 教材テストを読む。誤りがあれば、一覧の順の診断（`E-PARSE`、無い・空は `E-STRUCTURE`）を返す。
@@ -526,7 +584,7 @@ pub fn read(pack: &LoadedPack) -> Result<Script, Vec<Diagnostic>> {
             .as_ref()
             .and_then(|e| e.get(n))
             .map(|(_, expect)| *expect);
-        match read_error_input(n, v, expect) {
+        match read_error_input("error_input", n, v, expect) {
             Ok(Some(e)) => script.error_inputs.push(e),
             Ok(None) => {}
             Err(m) => diags.push(diag(
@@ -537,8 +595,16 @@ pub fn read(pack: &LoadedPack) -> Result<Script, Vec<Diagnostic>> {
             )),
         }
     }
-    if !tests.text_checks.is_empty() {
-        script.unsupported.push(Unsupported::TextChecks);
+    for (n, v) in tests.text_checks.iter().enumerate() {
+        match read_text_check(n, v) {
+            Ok(c) => script.text_checks.extend(c),
+            Err(m) => diags.push(diag(
+                file,
+                &format!("text_check:{}", id_of(n, v)),
+                DiagCode::Parse,
+                m,
+            )),
+        }
     }
     if !tests.guidance_checks.is_empty() {
         script.unsupported.push(Unsupported::GuidanceChecks);
@@ -683,7 +749,7 @@ mod tests {
             assert!(read_world(Some(&v)).is_err(), "{v}");
         }
         let world_on_input = json!({"start": "s", "input": {"cmd": "/x", "world": {}}});
-        assert!(read_error_input(0, &world_on_input, None).is_err());
+        assert!(read_error_input("error_input", 0, &world_on_input, None).is_err());
     }
 
     #[test]
@@ -758,6 +824,65 @@ mod tests {
             ),
         ] {
             assert_eq!(read_asserts(Some(&v)), Err(want.to_string()), "{v}");
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_text_checks() {
+        let with = |k: &str, val: Value| {
+            let mut input = json!({"cmd": "/x", "expect": "rejected:busy", "expect_message": "m"});
+            input[k] = val;
+            json!({"start": "s", "input": input})
+        };
+        assert!(read_text_check(0, &with("expect_rejection", json!("rj"))).is_ok());
+        for (v, want) in [
+            (json!("SECRET"), "must be a table"),
+            (
+                json!({"start": "s", "SECRET": 1}),
+                "has a field other than id, start, pre and input",
+            ),
+            (json!({"start": "s"}), "input must be a table"),
+            (
+                json!({"input": with("cmd", json!("/x"))["input"]}),
+                "start must be a string",
+            ),
+            (
+                json!({"start": "s", "input": {"cmd": "/x", "expect": "rejected:busy"}}),
+                "input needs expect_rejection, expect_message or expect_next_action",
+            ),
+            (
+                json!({"start": "s", "input": {"cmd": "/x", "expect_message": "m"}}),
+                "expect is missing",
+            ),
+            (with("expect", json!(1)), "expect must be a string"),
+            (
+                with("expect", json!("rejected")),
+                "expect: rejected needs a category",
+            ),
+            (
+                with("expect_rejection", json!(1)),
+                "expect_rejection must be a string",
+            ),
+            (
+                with("expect_message", json!(["SECRET"])),
+                "expect_message must be a string",
+            ),
+            (
+                with("expect_next_action", json!(null)),
+                "expect_next_action must be a string",
+            ),
+            (with("SECRET", json!(1)), "input has an unknown key"),
+            (
+                json!({"start": "s", "input": with("cmd", json!("/x"))["input"],
+                    "pre": [{"cmd": "/x", "expect": "accepted", "expect_message": "m"}]}),
+                "pre 1: input has an unknown key",
+            ),
+        ] {
+            assert_eq!(
+                read_text_check(0, &v),
+                Err(format!("text_check: {want}")),
+                "{v}"
+            );
         }
     }
 
