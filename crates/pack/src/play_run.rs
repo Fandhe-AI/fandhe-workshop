@@ -29,7 +29,7 @@
 //! 扱わないこと
 //! - 最終行（後続）。開始点の切り替え（`Control::Begin`）の拒否は文面を持たず、R-21 の数に入れない。PASS・FAIL・集計の行は `cli::run_test` が `cli_contract` の関数で書く（TASK-404 2/3・3/3）。報告 [`Report`] が材料と試験の診断を持つ
 //! - 空白だけの `cmd:`・`text:` を送らないこと（画面は送らないが、ここは分けた結果をそのまま適用する。既知の差）
-//! - `text_checks`・`guidance_checks`・`asserts` の判定（[`Report::unsupported`] に積み、不合格に倒す）
+//! - `text_checks`・`guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件の判定（[`Report::unsupported`] に積み、不合格に倒す）
 //!
 //! 全域かつ決定的である。I/O は [`run_pack`] の `source::load` だけで、時刻・乱数を持たない。
 
@@ -48,6 +48,7 @@ use fandhe_workshop_core::event::{ControlKind, Event, RefuseReason};
 use fandhe_workshop_core::history_replay::submit_input;
 use fandhe_workshop_core::input::{Control, Decision, Input, Op};
 use fandhe_workshop_core::judge::{judge_input, JudgeError};
+use fandhe_workshop_core::step_status::StepStatus;
 use fandhe_workshop_core::{BeginAtRefusal, Session};
 
 use crate::cli_contract::PackSummary;
@@ -56,7 +57,7 @@ use crate::diag::{DiagCode, Diagnostic};
 use crate::play_expect::ResultExpect;
 use crate::play_script::{
     self, ApprovalWord, End, ErrorInput, Expect, PlayOp, Playthrough, Script, ScriptStep,
-    Unsupported, WorldCheckKind,
+    StepAssert, Unsupported, WorldCheckKind,
 };
 use crate::source::{self, LoadedPack};
 use crate::validate;
@@ -166,6 +167,13 @@ pub enum Failure {
         /// `end: complete` だったか（偽なら Step の指定）。
         complete: bool,
     },
+    /// 終わりの条件は満たしたが、`asserts` の Step の実体の達成が期待と違った。
+    Assert {
+        /// 外れた確かめ。
+        assert: StepAssert,
+        /// その実体が教材にあるか。無ければ `expect` に依らず不合格にする。
+        known: bool,
+    },
 }
 
 /// R-22（受付と達成の分離）・R-21（返した文面の「次の行動」）の数（TASK-405 1/2、AUTHOR-5）。
@@ -240,7 +248,7 @@ pub struct Report {
 impl CaseResult {
     /// FAIL の行の材料（期待の語・実際の語・位置の注記）。合格なら `None`。
     ///
-    /// 語は固定語彙だけで、教材データの値と実体 ID は含めない。
+    /// 語は固定語彙だけで、教材データの値は含めない。実体 ID は `asserts` の注記にだけ、`printable_uid` を通るときに写す。
     pub fn fail_parts(&self) -> Option<(String, String, Option<String>)> {
         match self.failure.as_ref()? {
             Failure::Mismatch {
@@ -288,6 +296,24 @@ impl CaseResult {
                     e.to_string(),
                     o.to_string(),
                     Some("終わりの条件".to_string()),
+                ))
+            }
+            Failure::Assert { assert, known } => {
+                let word = |achieved| if achieved { "achieved" } else { "not_achieved" };
+                let observed = if *known {
+                    word(!assert.achieved)
+                } else {
+                    "unknown_step"
+                };
+                let mut note = format!("asserts の {} 件目", assert.nth);
+                if source::printable_uid(&assert.uid) {
+                    note.push('・');
+                    note.push_str(&assert.uid);
+                }
+                Some((
+                    word(assert.achieved).to_string(),
+                    observed.to_string(),
+                    Some(note),
                 ))
             }
         }
@@ -804,6 +830,18 @@ fn end_reached(session: &Session, p: &Playthrough, ended: bool) -> bool {
     }
 }
 
+/// 終わりの後の状態で `asserts` を記載の順に確かめ、最初に外れた 1 件を返す。
+fn failed_assert(ir: &Ir, session: &Session, asserts: &[StepAssert]) -> Option<Failure> {
+    asserts.iter().find_map(|a| {
+        let known = ir.nodes.iter().any(|n| n.uid == a.uid);
+        let achieved = session.step_status(&StepUid(a.uid.clone())) == StepStatus::Achieved;
+        (!known || achieved != a.achieved).then(|| Failure::Assert {
+            assert: a.clone(),
+            known,
+        })
+    })
+}
+
 fn run_playthrough(
     ir: &Ir,
     prefix: Option<&str>,
@@ -867,14 +905,13 @@ fn run_playthrough(
             Err(f) => return result(inputs, Some(f), tally),
         }
     }
-    let ok = session.as_ref().is_some_and(|s| end_reached(s, p, ended));
-    result(
-        inputs,
-        (!ok).then_some(Failure::EndNotReached {
+    let failure = match session.as_ref().filter(|s| end_reached(s, p, ended)) {
+        Some(s) => failed_assert(ir, s, &p.asserts),
+        None => Some(Failure::EndNotReached {
             complete: matches!(p.end, End::Complete),
         }),
-        tally,
-    )
+    };
+    result(inputs, failure, tally)
 }
 
 fn run_error_input(

@@ -2,8 +2,8 @@
 
 教材パックの構造定義（`workshop.yaml`・`chapter.yaml`・`module.yaml`・`tests/playthrough.yaml`）に、どの欄を、どの型で、必須か省略できるかを書いた文書です。教材の作成者が、エンジンのソースを読まずに形式 B の教材パックを書けるようにするために置いています（AUTHOR-12）。
 
-- 文書の版: 5
-- 確認した日: 2026-12-17（版 5 の変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
+- 文書の版: 6
+- 確認した日: 2026-12-28（版 6 の変更は 8 節の `asserts` です。版 5 は 2026-12-17 で、変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
 - 仕様は private のため、本文を転記せず ID（PACK-2〜PACK-5・PACK-25・AUTHOR-12・AUTHOR-13・AUTHOR-15・D-64）で参照します
 
 ## 1. 位置づけと読む順
@@ -237,6 +237,27 @@
 ```
 
 - 未知の欄・空の経路・列でない値は `E-PARSE` です。確かめは `has`・`lacks`・`attrs` の順に評価し、最初に外れた 1 件を報告します
+
+### 達成した Step の名指し（`asserts`）
+
+模範解答（`playthroughs[]`）には、省略できる `asserts` を書けます（#2709）。`fandhe-pack test` は、終わりの条件を満たした後の
+状態で、名指しした Step の実体が達成かを確かめます。
+
+```yaml
+playthroughs:
+  - id: pt-main
+    end: complete
+    asserts:
+      - { scope: main, cond: { step: { step: st-1, state: achieved } }, expect: true }
+      - { scope: main, cond: { step: { step: st-2, state: achieved } }, expect: false }
+```
+
+- 3 つの欄はすべて必須です。`scope` と `step` を `/` でつないだものが実体 ID です（例: `main/st-1`。モジュールの中は
+  `scope: greet@run1` のように実体の ID を書きます）。`expect` は、達成なら `true`、達成でないなら `false` です
+- 上から順に評価し、最初に外れた 1 件を報告します（FAIL の行は `docs/cli.md` の 12.3 節）。教材に無い実体は、
+  `expect: false` でも不合格です
+- 欄の過不足・読めない条件は `E-PARSE` です。`cond` にほかの条件（`flag`・`world_has` など）を書くと、判定できないため
+  終了コードが 1 になります（`docs/known-gaps.md` の AUTHOR-4）
 
 ### 前段の入力の使い回し（`pre_sets`・`pre_ref`）
 
