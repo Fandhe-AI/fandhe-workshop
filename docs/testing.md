@@ -12024,6 +12024,7 @@ AR-12（`/` で始まるコマンドの接頭辞を使わない）の読みは�
 ### 5.444 第 2 教材の誤入力・文面の確認の通し（TASK-746 2/2。SECOND-12）
 
 `tests/playthrough.yaml` の `error_inputs` に 27 件を block 形式で書き、`fandhe-pack test` で全件合格させた。文面の確認は `tests/text-checks.json`（版 1。27 件と、除外 1 件）に置き、`scripts/check-second-pack.sh` に 3 項目を足した。`scripts/second-pack-judge.jq`（エンジンの文面の選び方の静的な写し）を新設した。Rust・`Cargo.toml`・`Cargo.lock` は変えていない。
+文面の確認の置き場と判定は 5.629 で置き換えた。本節の `text-checks.json`・`second-pack-judge.jq` の記述は当時の記録である。
 
 - 誤入力 27 件: 場面 1（確認の誤答 11 件）・2・3（3 件）・4（3 件）・6・7・8 と補助 5 件（場面 0。宣言外の行・他の Step の選択肢・確認の形に合わない入力・取り消し・拒否の後の選び直し）。`pre` で正しい経路の前方を送ってから誤入力を送る
 - `text_checks:` を使わない理由: 書くと `test` が Unsupported 扱いで終了コード 1 になる（`docs/cli.md`）。`row-asserts.json` の前例に従い別のファイルに置く。`test` が判定できるようになったら `playthrough.yaml` へ移して本ファイルを消す
@@ -17424,3 +17425,19 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 範囲外: 画面に描かれた本文とヒント（ブラウザの試験が持つ）、`asserts` のほかの条件の判定
 - 限界: 自動の試験の実体は章の `main` だけで、モジュールの実体は見ない。本文は選ばれたパスを比べ、中身は見ない。
   試験の作成者が AI で、人の確認は得ていない
+
+### 5.629 第 2 教材の文面の確認を `text_checks` へ移す（#2710。SECOND-12）
+
+記録日: 2026-12-28。元にしたコミット 7c581b9d。`tests/text-checks.json` の 27 件を `tests/playthrough.yaml` の
+`text_checks` へ移し、`text-checks.json` と `scripts/second-pack-judge.jq` を消した。
+コマンド: `make check-second-pack`・`make test-check-second-pack`（macOS arm64）。
+
+- 判定の範囲
+  - 返った文面の ID・本文・次の行動は、`fandhe-pack test` が実行時の値で判定する。IR からの静的な解きは使わない
+  - `text-checks`: `test` の集計が全件合格で、どの件も期待の 3 欄を持ち、場面 5 を除く 7 場面と確認の誤答の解説 11 個を覆う
+  - `error-inputs-sync`: 誤入力と文面の確認が 1 対 1 で対になる。ID（`t-<誤入力の ID>`）に加え、開始点・`pre_ref` を
+    展開した前段・入力・期待の分類が一致する。`playthrough.yaml` は `ruby` の YAML で読む
+- 基準値の変化: 文面の確認の入力が数に入り、入力の総数は 235 から 438、R-22 の確認の操作は 96 件から 176 件、
+  R-21 の文面は 28 件から 56 件になった。誤入力 27/27 と IR のバイト列は変わらない
+- 範囲外: 場面 5（エンジンが入力の判定で規則の `when` を評価しない。5.444 の限界）と、画面に出た文面（TASK-750）
+- 限界: 場面は文面の ID から引くので、同じ ID を返す別の入力は区別しない。試験の作成者が AI で、人の確認は得ていない

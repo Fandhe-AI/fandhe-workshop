@@ -320,6 +320,342 @@ error_inputs:
     start: s-1
     pre:
       - { choice: opt-start, expect: accepted }
-      - { choice: ans-feel, expect: rejected:not_in_this_step }
+      - { choice: ans-feel, expect: "rejected:not_in_this_step" }
       - { choice: ans-ready, expect: achieved }
     input: { choice: opt-all, expect: "rejected:not_in_this_step" }
+# 場面 5 の件は無い。エンジンは入力の判定で規則の when を評価せず、当たる入力も拒否にならない（docs/requirements.md の 7c）。
+pre_sets:
+  to-st-2:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+  to-st-3:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+    - { choice: opt-owner, expect: accepted }
+    - { ui: "v-doc review/to", expect: achieved }
+  to-st-4:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+    - { choice: opt-owner, expect: accepted }
+    - { ui: "v-doc review/to", expect: achieved }
+    - { choice: opt-diff, expect: accepted }
+    - { choice: ans-scope-narrow, expect: achieved }
+  to-st-5:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+    - { choice: opt-owner, expect: accepted }
+    - { ui: "v-doc review/to", expect: achieved }
+    - { choice: opt-diff, expect: accepted }
+    - { choice: ans-scope-narrow, expect: achieved }
+    - { choice: opt-security, expect: accepted }
+    - { choice: ans-focus-one, expect: achieved }
+  to-st-6:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+    - { choice: opt-owner, expect: accepted }
+    - { ui: "v-doc review/to", expect: achieved }
+    - { choice: opt-diff, expect: accepted }
+    - { choice: ans-scope-narrow, expect: achieved }
+    - { choice: opt-security, expect: accepted }
+    - { choice: ans-focus-one, expect: achieved }
+    - { ui: "v-doc review/due", expect: accepted }
+    - { choice: ans-due-row, expect: achieved }
+  to-st-7:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+    - { choice: opt-owner, expect: accepted }
+    - { ui: "v-doc review/to", expect: achieved }
+    - { choice: opt-diff, expect: accepted }
+    - { choice: ans-scope-narrow, expect: achieved }
+    - { choice: opt-security, expect: accepted }
+    - { choice: ans-focus-one, expect: achieved }
+    - { ui: "v-doc review/due", expect: accepted }
+    - { choice: ans-due-row, expect: achieved }
+    - { choice: opt-friday, expect: accepted }
+    - { ui: "v-doc review/due", expect: achieved }
+  to-st-8:
+    - { choice: opt-start, expect: accepted }
+    - { choice: ans-ready, expect: achieved }
+    - { choice: opt-owner, expect: accepted }
+    - { ui: "v-doc review/to", expect: achieved }
+    - { choice: opt-diff, expect: accepted }
+    - { choice: ans-scope-narrow, expect: achieved }
+    - { choice: opt-security, expect: accepted }
+    - { choice: ans-focus-one, expect: achieved }
+    - { ui: "v-doc review/due", expect: accepted }
+    - { choice: ans-due-row, expect: achieved }
+    - { choice: opt-friday, expect: accepted }
+    - { ui: "v-doc review/due", expect: achieved }
+    - { choice: opt-reread, expect: accepted }
+    - { choice: ans-reread, expect: achieved }
+text_checks:
+  - id: t-w-q1-feel
+    start: s-1
+    pre:
+      - { choice: opt-start, expect: accepted }
+    input:
+      choice: ans-feel
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q1-feel
+      expect_message: 気持ちだけでは、読む人は何をすればよいか分かりません。
+      expect_next_action: 読む人が動ける答えを選び直します。
+  - id: t-w-q1-code
+    start: s-1
+    pre:
+      - { choice: opt-start, expect: accepted }
+    input:
+      choice: ans-code
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q1-code
+      expect_message: 直した中身は、依頼文ではなく差分で見てもらいます。
+      expect_next_action: 依頼文に書く内容を選び直します。
+  - id: t-to-all
+    start: s-1
+    pre_ref: to-st-2
+    input:
+      choice: opt-all
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-to-all
+      expect_message: チーム全員に頼むと、誰も自分の担当だと思わず、返事が来ないことがあります。
+      expect_next_action: この部分に詳しい人を 1 人に絞って選び直します。
+  - id: t-miss-to
+    start: s-1
+    pre_ref: to-st-2
+    pre:
+      - { choice: opt-owner, expect: accepted }
+    input:
+      ui: "v-doc review/due"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-miss-to
+      expect_message: そこは宛先の行ではありません。
+      expect_next_action: 宛先の行を指し直します。
+  - id: t-miss-to-alt
+    start: s-1
+    pre_ref: to-st-2
+    pre:
+      - { choice: opt-pair, expect: accepted }
+    input:
+      ui: "v-doc review/due"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-miss-to
+      expect_message: そこは宛先の行ではありません。
+      expect_next_action: 宛先の行を指し直します。
+  - id: t-w-q3-all
+    start: s-1
+    pre_ref: to-st-3
+    pre:
+      - { choice: opt-diff, expect: accepted }
+    input:
+      choice: ans-scope-all
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q3-all
+      expect_message: 範囲が広いと、読む人は終わりが見えません。
+      expect_next_action: 範囲を絞る理由を選び直します。
+  - id: t-w-q3-none
+    start: s-1
+    pre_ref: to-st-3
+    pre:
+      - { choice: opt-diff, expect: accepted }
+    input:
+      choice: ans-scope-none
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q3-none
+      expect_message: 範囲が書かれていないと、読む人はどこから読めばよいか分かりません。
+      expect_next_action: 範囲を絞る理由を選び直します。
+  - id: t-w-q4-any
+    start: s-1
+    pre_ref: to-st-4
+    pre:
+      - { choice: opt-security, expect: accepted }
+    input:
+      choice: ans-focus-any
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q4-any
+      expect_message: 観点が多いほど、1 つ 1 つの見方が浅くなります。
+      expect_next_action: 見てほしい点の決め方を選び直します。
+  - id: t-w-q4-skip
+    start: s-1
+    pre_ref: to-st-4
+    pre:
+      - { choice: opt-security, expect: accepted }
+    input:
+      choice: ans-focus-skip
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q4-skip
+      expect_message: 見てほしい点がないと、読む人は何を先に見るか決められません。
+      expect_next_action: 見てほしい点の決め方を選び直します。
+  - id: t-row-to
+    start: s-1
+    pre_ref: to-st-5
+    input:
+      ui: "v-doc review/to"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-row-filled
+      expect_message: その行はもう埋まっています。
+      expect_next_action: 状態が「未入力」のまま残っている行を指します。
+  - id: t-row-scope
+    start: s-1
+    pre_ref: to-st-5
+    input:
+      ui: "v-doc review/scope"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-row-filled
+      expect_message: その行はもう埋まっています。
+      expect_next_action: 状態が「未入力」のまま残っている行を指します。
+  - id: t-row-focus
+    start: s-1
+    pre_ref: to-st-5
+    input:
+      ui: "v-doc review/focus"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-row-filled
+      expect_message: その行はもう埋まっています。
+      expect_next_action: 状態が「未入力」のまま残っている行を指します。
+  - id: t-row-status
+    start: s-1
+    pre_ref: to-st-5
+    input:
+      ui: "v-doc review/status"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-nis
+      expect_message: この手順では選べません。
+      expect_next_action: 画面の選択肢から選びます。
+  - id: t-w-q5-to
+    start: s-1
+    pre_ref: to-st-5
+    pre:
+      - { ui: "v-doc review/due", expect: accepted }
+    input:
+      choice: ans-to-row
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q5-to
+      expect_message: 宛先の行は、もう「入力済み」です。
+      expect_next_action: 状態が「未入力」の行を選び直します。
+  - id: t-w-q5-status
+    start: s-1
+    pre_ref: to-st-5
+    pre:
+      - { ui: "v-doc review/due", expect: accepted }
+    input:
+      choice: ans-status-row
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q5-status
+      expect_message: 状態の行は、項目ではなく下書きの進み具合を表します。
+      expect_next_action: 状態が「未入力」の行を選び直します。
+  - id: t-due-vague
+    start: s-1
+    pre_ref: to-st-6
+    input:
+      choice: opt-asap
+      expect: "rejected:bad_arg_shape"
+      expect_rejection: rj-due-vague
+      expect_message: 「できるだけ早く」は、いつまでかが人によって違います。日時が 1 つに決まる形ではありません。
+      expect_next_action: 日時が 1 つに決まる期限を選び直します。
+  - id: t-miss-due
+    start: s-1
+    pre_ref: to-st-6
+    pre:
+      - { choice: opt-friday, expect: accepted }
+    input:
+      ui: "v-doc review/to"
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-miss-due
+      expect_message: そこは期限の行ではありません。
+      expect_next_action: 期限の行を指し直します。
+  - id: t-skip
+    start: s-1
+    pre_ref: to-st-7
+    input:
+      choice: opt-skip
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-skip
+      expect_message: 送る前に見直さないと、宛先や期限の書き忘れに気付けません。
+      expect_next_action: 送る前に見直す選択肢を選び直します。
+  - id: t-w-q7-now
+    start: s-1
+    pre_ref: to-st-7
+    pre:
+      - { choice: opt-reread, expect: accepted }
+    input:
+      choice: ans-send-now
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q7-now
+      expect_message: 見直さずにすぐ送ると、宛先や期限の書き忘れに気付けません。
+      expect_next_action: 送る前の確かめ方を選び直します。
+  - id: t-w-q7-add
+    start: s-1
+    pre_ref: to-st-7
+    pre:
+      - { choice: opt-reread, expect: accepted }
+    input:
+      choice: ans-add
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q7-add
+      expect_message: 送った後に項目を足すと、読む人は変わった点に気付けません。
+      expect_next_action: 送る前の確かめ方を選び直します。
+  - id: t-revise
+    start: s-1
+    pre_ref: to-st-8
+    input:
+      choice: opt-revise
+      expect: "rejected:wrong_order"
+      expect_rejection: rj-revise
+      expect_message: 直す行を決めないまま戻っても、下書きは変わりません。
+      expect_next_action: 左の行を見て、この内容で送るかを選び直します。
+  - id: t-w-q8-unsent
+    start: s-1
+    pre_ref: to-st-8
+    pre:
+      - { choice: opt-send, expect: accepted }
+    input:
+      choice: ans-unsent
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-q8-unsent
+      expect_message: 4 つの項目は、もう揃っています。
+      expect_next_action: 左の行を見て選び直します。
+  - id: t-other-step
+    start: s-1
+    input:
+      choice: opt-send
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-nis
+      expect_message: この手順では選べません。
+      expect_next_action: 画面の選択肢から選びます。
+  - id: t-confirm-in-input
+    start: s-1
+    input:
+      choice: ans-feel
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-nis
+      expect_message: この手順では選べません。
+      expect_next_action: 画面の選択肢から選びます。
+  - id: t-cancel-in-choice
+    start: s-1
+    input:
+      cancel: true
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-nis
+      expect_message: この手順では選べません。
+      expect_next_action: 画面の選択肢から選びます。
+  - id: t-reselect-in-confirm
+    start: s-1
+    pre:
+      - { choice: opt-start, expect: accepted }
+    input:
+      choice: opt-start
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-nis
+      expect_message: この手順では選べません。
+      expect_next_action: 画面の選択肢から選びます。
+  - id: t-recover
+    start: s-1
+    pre:
+      - { choice: opt-start, expect: accepted }
+      - { choice: ans-feel, expect: "rejected:not_in_this_step" }
+      - { choice: ans-ready, expect: achieved }
+    input:
+      choice: opt-all
+      expect: "rejected:not_in_this_step"
+      expect_rejection: rj-to-all
+      expect_message: チーム全員に頼むと、誰も自分の担当だと思わず、返事が来ないことがあります。
+      expect_next_action: この部分に詳しい人を 1 人に絞って選び直します。

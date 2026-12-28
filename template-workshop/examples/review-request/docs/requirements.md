@@ -134,15 +134,15 @@ AR-1〜AR-20 の要件の文面は、この記録では転記せず、対応の�
 ## 7c. TASK-746 2/2 の記録（2026-11-02）
 
 - `tests/playthrough.yaml` の `error_inputs` に 27 件を書きました。場面 1（確認の誤答 11 件）・2・3（`point_at` の外れ 3 件）・4（3 件）・6・7・8 と、8 場面の外の補助 5 件（宣言外の行・他の Step の選択肢・確認の形に合わない入力・取り消し・拒否の後の選び直し）です。すべて `test` が期待どおりの分類で通します。
-- 文面の確認は `tests/text-checks.json` に置きました。`fandhe-pack test` の `text_checks:` を書くと終了コードが必ず 1 になるためです。`test` が判定できるようになったら `playthrough.yaml` へ移し、このファイルを消します。
-- 場面 5 は誤入力に入れていません。今のエンジンは入力の判定で規則の `when` を評価しないため、`r-tomorrow-large` の入力が拒否にならず、受け付けられます。誤った挙動を正として固定しないよう、`text-checks.json` の `excluded` に理由コード `engine-when-not-evaluated` で記録し、宣言は `wrong-scenes` が固定します。エンジンの結線（Rust の変更）は W-20 に反するため、ここでは直しません。扱いは人の判断です。
-- 文面の確認は IR 上の文面と、エンジンの文面の選び方を写した静的な判定（`scripts/second-pack-judge.jq`）の照合です。実行時にエンジンが返した文面ではありません。
+- 文面の確認は `tests/playthrough.yaml` の `text_checks` に 27 件を書いています（2026-12-28 に `tests/text-checks.json` から移しました）。ID は `t-<誤入力の ID>` で、誤入力と 1 対 1 で対になります。
+- 場面 5 は誤入力に入れていません。今のエンジンは入力の判定で規則の `when` を評価しないため、`r-tomorrow-large` の入力が拒否にならず、受け付けられます。誤った挙動を正として固定しないよう、文面の確認にも場面 5 の件を置かず（理由コード `engine-when-not-evaluated`）、宣言は `wrong-scenes` が固定します。エンジンの結線（Rust の変更）は W-20 に反するため、ここでは直しません。扱いは人の判断です。
+- 文面の確認は、実行時にエンジンが返した文面の ID・本文・次の行動を `fandhe-pack test` が判定します。場面の網羅は `scripts/check-second-pack.sh` の `text-checks` が確かめます。
 
 ## 7d. TASK-747 の記録（2026-11-03）
 
 - 基準の IR を `tests/ir.json` に置いた。`fandhe-pack compile <pack> -o tests/ir.json` の出力そのもので、手で編集しない。教材を変えたら同じコマンドで書き直し、`tests/baseline.txt` の `ir.bytes` も直す
 - `scripts/check-second-pack.sh` の `ir-match`・`format-b`・`learning-goals` が、IR のバイト一致・形式 B の構成・学習目標 2 つの一致を確かめる。CI の教材テスト（TASK-102）は `FANDHE_PACK_BIN` を渡してこのスクリプトを呼べばよい
-- 仕様の PoC-5 の値（誤入力 28/28・入力の総数 503）と、この教材の値（27/27・235）は違う。場面 5 を `engine-when-not-evaluated` で除外した設計どおりで、基準値は `tests/baseline.txt` である
+- 仕様の PoC-5 の値（誤入力 28/28・入力の総数 503）と、この教材の値（27/27・438。文面の確認の入力を含む）は違う。場面 5 を `engine-when-not-evaluated` で除外した設計どおりで、基準値は `tests/baseline.txt` である
 
 ## 7h. TASK-755 の記録（2026-11-03）
 
