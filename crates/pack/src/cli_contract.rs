@@ -22,7 +22,7 @@ use crate::source::{Format, LoadedPack, ScopeKind};
 /// CLI の外部仕様の版。`docs/cli.md` の冒頭の版と一致させる。
 ///
 /// `contract_version`・`ir_format`・診断コードの一覧の版とは別に管理する。
-pub const CLI_CONTRACT_VERSION: u32 = 20;
+pub const CLI_CONTRACT_VERSION: u32 = 21;
 
 /// `preview` が診断 0 件のとき 2 行目に出す URL の行の接頭辞（TASK-429 2/3）。
 pub const PREVIEW_URL_PREFIX: &str = "URL: ";

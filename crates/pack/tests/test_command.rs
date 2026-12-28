@@ -225,26 +225,16 @@ fn author4_unsupported_sections_fail_closed() {
     let t = copy_min("t404-textchecks");
     t.put(
         "tests/playthrough.yaml",
-        format!("{base}text_checks:\n  - {{id: tc, anything: 1}}\n").as_bytes(),
+        format!("{base}text_checks:\n  - {{id: tc, anything: 1}}\nguidance_checks:\n  - {{id: gc, anything: 1}}\n")
+            .as_bytes(),
     );
     let r = cli("test", &t.0);
     assert_exit_0_or_1(&r);
     assert_eq!(r.code, Some(1));
-    assert_eq!(ran(&t.0).unsupported, vec![Unsupported::TextChecks]);
-
-    let t = copy_min("t404-asserts");
-    t.put(
-        "tests/playthrough.yaml",
-        base.replace(
-            "    end: \"complete\"\n",
-            "    end: \"complete\"\n    asserts: []\n",
-        )
-        .as_bytes(),
+    assert_eq!(
+        ran(&t.0).unsupported,
+        vec![Unsupported::TextChecks, Unsupported::GuidanceChecks]
     );
-    let r = cli("test", &t.0);
-    assert_exit_0_or_1(&r);
-    assert_eq!(r.code, Some(1));
-    assert_eq!(ran(&t.0).unsupported, vec![Unsupported::Asserts]);
 }
 
 /// `min_with_ticks` の教材テストの先頭の模範解答（`pt-min`）の YAML を、ID を差し替えて 2 本並べた一時パック。

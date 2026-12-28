@@ -13,12 +13,14 @@
 //! 扱わないこと
 //! - 流して判定すること（[`crate::play_run`]）
 //! - `cmd:`・`text:` を分けること（[`crate::play_run`] が画面と同じ関数で行う。TASK-406）
-//! - `text_checks`・`guidance_checks`・`asserts` の判定（後続。ここでは定義があることだけを [`Unsupported`] に積む）
+//! - `text_checks`・`guidance_checks` の判定（後続。ここでは定義があることだけを [`Unsupported`] に積む）
+//! - `asserts` のうち「Step の実体が達成」以外の条件の判定（同じく [`Unsupported`] に積む）
 //!
 //! 入力の後の世界状態の確かめ（`world:`。#2562）は、条件の語 `world_has`・`world_attr` の読み方
 //! （[`Condition::from_value`]）で読み、実行系が core の条件の評価で判定する。
 
-use fandhe_workshop_contract::condition::Condition;
+use fandhe_workshop_contract::condition::{Condition, StepState};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::diag::{DiagCode, Diagnostic};
@@ -130,6 +132,17 @@ pub struct Segment {
     pub steps: Vec<ScriptStep>,
 }
 
+/// 模範解答の終わりの後の確かめ 1 件（`asserts`）。Step の実体が達成か。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepAssert {
+    /// `asserts` の列の中の位置（1 始まり）。
+    pub nth: usize,
+    /// Step の実体 ID（`<scope>/<step>`）。
+    pub uid: String,
+    /// 達成であることを期待するか（偽なら達成でないこと）。
+    pub achieved: bool,
+}
+
 /// 模範解答 1 本。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Playthrough {
@@ -139,6 +152,10 @@ pub struct Playthrough {
     pub end: End,
     /// 開始点ごとの入力列。
     pub segments: Vec<Segment>,
+    /// 終わりの後の確かめ（省略で空）。
+    pub asserts: Vec<StepAssert>,
+    /// 判定しない条件の `asserts` があるか。
+    pub unjudged_asserts: bool,
 }
 
 /// 誤入力 1 件。
@@ -163,7 +180,7 @@ pub enum Unsupported {
     TextChecks,
     /// `guidance_checks` が定義されている。
     GuidanceChecks,
-    /// 模範解答が `asserts` を持つ。
+    /// 模範解答の `asserts` に、「Step の実体が達成」以外の条件がある。
     Asserts,
 }
 
@@ -333,6 +350,48 @@ fn read_steps(v: Option<&Value>, what: &'static str) -> Result<Vec<ScriptStep>, 
         .collect()
 }
 
+/// `asserts` の 1 件の形。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssertSrc {
+    scope: String,
+    cond: Value,
+    expect: bool,
+}
+
+/// `asserts` を読む。戻り値は判定する確かめと、判定しない条件があったか。
+///
+/// 判定するのは `cond: { step: { step, state: achieved } }` だけ。形の誤りは `Err`（`E-PARSE`）。
+fn read_asserts(v: Option<&Value>) -> Result<(Vec<StepAssert>, bool), String> {
+    let Some(v) = v else {
+        return Ok((Vec::new(), false));
+    };
+    let mut out = Vec::new();
+    let mut unjudged = false;
+    for (n, item) in v
+        .as_array()
+        .ok_or("asserts must be a list")?
+        .iter()
+        .enumerate()
+    {
+        let nth = n + 1;
+        let a = AssertSrc::deserialize(item)
+            .ok()
+            .filter(|a| !a.scope.is_empty())
+            .ok_or_else(|| format!("assert {nth}: must have only scope, cond and expect"))?;
+        match Condition::from_value(&a.cond) {
+            Ok(Condition::Step(s)) if s.state == StepState::Achieved => out.push(StepAssert {
+                nth,
+                uid: format!("{}/{}", a.scope, s.step),
+                achieved: a.expect,
+            }),
+            Ok(_) => unjudged = true,
+            Err(_) => return Err(format!("assert {nth}: cond is not readable")),
+        }
+    }
+    Ok((out, unjudged))
+}
+
 fn read_playthrough(index: usize, v: &Value) -> Result<Playthrough, String> {
     let obj = v.as_object().ok_or("playthrough must be a table")?;
     let end = match obj.get("end").and_then(Value::as_str) {
@@ -368,10 +427,14 @@ fn read_playthrough(index: usize, v: &Value) -> Result<Playthrough, String> {
             steps,
         });
     }
+    let (asserts, unjudged_asserts) =
+        read_asserts(obj.get("asserts")).map_err(|m| format!("playthrough: {m}"))?;
     Ok(Playthrough {
         id: id_of(index, v),
         end,
         segments,
+        asserts,
+        unjudged_asserts,
     })
 }
 
@@ -467,11 +530,7 @@ pub fn read(pack: &LoadedPack) -> Result<Script, Vec<Diagnostic>> {
     if !tests.guidance_checks.is_empty() {
         script.unsupported.push(Unsupported::GuidanceChecks);
     }
-    if tests
-        .playthroughs
-        .iter()
-        .any(|p| p.get("asserts").is_some())
-    {
+    if script.playthroughs.iter().any(|p| p.unjudged_asserts) {
         script.unsupported.push(Unsupported::Asserts);
     }
     if diags.is_empty() {
@@ -619,6 +678,53 @@ mod tests {
         assert_eq!(id_of(1, &json!({"id": "a b"})), "#2");
         assert_eq!(id_of(0, &json!({"id": "ok-1"})), "ok-1");
         assert_eq!(id_of(0, &json!({})), "#1");
+    }
+
+    #[test]
+    fn asserts_read_step_achieved_and_mark_the_rest_unjudged() {
+        let step = |state: &str| json!({"step": {"step": "st-1", "state": state}});
+        let one = |cond: Value| json!([{"scope": "m@i", "cond": cond, "expect": false}]);
+        let want = StepAssert {
+            nth: 1,
+            uid: "m@i/st-1".into(),
+            achieved: false,
+        };
+        assert_eq!(
+            read_asserts(Some(&one(step("achieved")))),
+            Ok((vec![want], false))
+        );
+        for cond in [
+            step("skipped"),
+            json!({"flag": "f"}),
+            json!({"world_has": "a"}),
+            json!({"not": step("achieved")}),
+            json!({"all": [step("achieved")]}),
+        ] {
+            assert_eq!(read_asserts(Some(&one(cond))), Ok((Vec::new(), true)));
+        }
+        for none in [None, Some(&json!([]))] {
+            assert_eq!(read_asserts(none), Ok((Vec::new(), false)));
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_asserts() {
+        let cond = json!({"step": {"step": "st-1", "state": "achieved"}});
+        for v in [
+            json!(null),
+            json!({}),
+            json!(["main/st-1"]),
+            json!([{"scope": "main", "cond": cond}]),
+            json!([{"scope": "main", "cond": cond, "expect": "true"}]),
+            json!([{"scope": "", "cond": cond, "expect": true}]),
+            json!([{"cond": cond, "expect": true}]),
+            json!([{"scope": "main", "expect": true}]),
+            json!([{"scope": "main", "cond": cond, "expect": true, "x": 1}]),
+            json!([{"scope": "main", "cond": {"step": "st-1"}, "expect": true}]),
+            json!([{"scope": "main", "cond": {"step": {"step": "st-1", "state": "done"}}, "expect": true}]),
+        ] {
+            assert!(read_asserts(Some(&v)).is_err(), "{v}");
+        }
     }
 
     #[test]

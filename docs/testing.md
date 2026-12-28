@@ -17380,3 +17380,17 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
   - 行の経路を `doc/n000` の形にすると、依存（`fandhe-frontend-core` 0.4.3）の wasm32 用のハッシュが別の経路どうしで衝突し
     （`doc/n019` と `doc/n096`）、「一覧を表示できません」になる。試験は衝突しない `doc/row-000` の形を使う。直しは #2708
   - Chromium だけ。試験の作成者が AI で、人の確認は得ていない
+
+### 5.626 台本の `asserts` で達成した Step を名指しする（#2709。BUILD-12・AUTHOR-4）
+
+記録日: 2026-12-28。元にしたコミット 43cd2b88。`fandhe-pack test` が、模範解答の `asserts` の「Step の実体が達成」を判定する。
+書き方は `docs/schema-format-b.md` の 8 節、出力は `docs/cli.md` の 12.1 節・12.3 節。
+コマンド: `cargo test --locked -p fandhe-workshop-pack --test play_asserts --test test_command --lib`（macOS arm64）。
+
+- 判定の範囲（`crates/pack/tests/play_asserts.rs` の 3 件。CLI を実行して終了コードと行を見る）
+  - 満たす台本と `asserts: []` は合格（終了コード 0）
+  - 満たさない台本は不合格で、外れた確かめの位置と実体 ID が出る。教材に無い実体は `expect: false` でも不合格
+  - 判定しない条件（`world_has`）は、ほかの確かめが満たされていても終了コード 1。形の誤りは `E-PARSE` で試験を流さない
+- 範囲外: `text_checks`・`guidance_checks` と、`asserts` のほかの条件の判定（#2710）。`test_command.rs` が、前の 2 つを
+  未対応のまま合格にしないことを確かめる
+- 限界: 自動の試験の実体は章の `main` だけで、モジュールの実体は見ない。試験の作成者が AI で、人の確認は得ていない
