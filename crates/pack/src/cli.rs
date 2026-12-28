@@ -19,9 +19,10 @@ use std::sync::Arc;
 use crate::chapter_range::ChapterSelectError;
 use crate::cli_contract::{
     compare_differ_line, compare_same_line, compare_unreadable_line, final_line, test_entered_line,
-    test_error_pass_line, test_fail_line, test_pass_line, test_r21_line, test_r22_line,
-    test_summary_lines, test_text_summary_line, test_unsupported_line, FinalLine, PackSummary,
-    PREVIEW_LISTEN_ADDR, PREVIEW_SUBPATH, PREVIEW_URL_PREFIX,
+    test_error_pass_line, test_fail_line, test_guidance_pass_line, test_guidance_summary_line,
+    test_pass_line, test_r21_line, test_r22_line, test_summary_lines, test_text_summary_line,
+    test_unsupported_line, FinalLine, PackSummary, PREVIEW_LISTEN_ADDR, PREVIEW_SUBPATH,
+    PREVIEW_URL_PREFIX,
 };
 use crate::compare::{compare_dirs, Outcome};
 use crate::compile::{compile_dir_with, CompileError, CompileOptions};
@@ -383,6 +384,16 @@ fn run_test<O: Write>(dir: &Path, out: &mut O) -> io::Result<u8> {
                 };
                 writeln!(out, "{line}")?;
             }
+            for g in &report.guidance_checks {
+                let line = match g.case.fail_parts() {
+                    None => test_guidance_pass_line(
+                        &g.case.id,
+                        &play_run::guidance_at(g.level, &g.step),
+                    ),
+                    Some((e, o, n)) => test_fail_line(&g.case.id, &e, &o, n.as_deref()),
+                };
+                writeln!(out, "{line}")?;
+            }
             for line in test_summary_lines(
                 report.passed_playthroughs(),
                 report.playthroughs.len(),
@@ -395,6 +406,13 @@ fn run_test<O: Write>(dir: &Path, out: &mut O) -> io::Result<u8> {
             if !report.text_checks.is_empty() {
                 let line =
                     test_text_summary_line(report.passed_text_checks(), report.text_checks.len());
+                writeln!(out, "{line}")?;
+            }
+            if !report.guidance_checks.is_empty() {
+                let line = test_guidance_summary_line(
+                    report.passed_guidance_checks(),
+                    report.guidance_checks.len(),
+                );
                 writeln!(out, "{line}")?;
             }
             let t = report.tally();

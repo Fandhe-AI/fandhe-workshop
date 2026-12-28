@@ -84,6 +84,7 @@ fn script() -> Script {
             text: Default::default(),
         }],
         text_checks: vec![],
+        guidance_checks: vec![],
         unsupported: vec![],
     }
 }

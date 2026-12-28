@@ -22,7 +22,7 @@ use crate::source::{Format, LoadedPack, ScopeKind};
 /// CLI の外部仕様の版。`docs/cli.md` の冒頭の版と一致させる。
 ///
 /// `contract_version`・`ir_format`・診断コードの一覧の版とは別に管理する。
-pub const CLI_CONTRACT_VERSION: u32 = 23;
+pub const CLI_CONTRACT_VERSION: u32 = 24;
 
 /// `preview` が診断 0 件のとき 2 行目に出す URL の行の接頭辞（TASK-429 2/3）。
 pub const PREVIEW_URL_PREFIX: &str = "URL: ";
@@ -252,7 +252,7 @@ pub fn test_error_pass_line(id: &str, observed_word: &str) -> String {
     format!("PASS {id} → {observed_word}")
 }
 
-/// `test` の不合格の 1 件（模範解答・誤入力・文面の確認）の FAIL の行（AUTHOR-4、TASK-404 3/3）。
+/// `test` の不合格の 1 件（模範解答・誤入力・文面の確認・案内レベルの確認）の FAIL の行（AUTHOR-4、TASK-404 3/3）。
 ///
 /// `expected`・`observed` は固定語彙だけを渡す前提（教材データの値は写さない）。`note` があれば末尾に全角括弧で
 /// 位置の注記（区間と入力の番号など）を足す。呼び出し元は `cli::run_test`。
@@ -281,6 +281,18 @@ pub fn test_summary_lines(
 /// `test` の文面の確認の集計の行（AUTHOR-4）。`text_checks` の定義があるときだけ、集計の 3 行の後ろに書く。
 pub fn test_text_summary_line(passed: usize, total: usize) -> String {
     format!("文面の確認（解説・差し込み）: {passed}/{total} が期待どおり")
+}
+
+/// `test` の案内レベルの確認 1 件が期待どおりだったことを示す PASS の行（AUTHOR-4）。
+///
+/// `at` は `play_run::guidance_at` が作る、水準と Step の実体。
+pub fn test_guidance_pass_line(id: &str, at: &str) -> String {
+    format!("PASS {id}（{at}）")
+}
+
+/// `test` の案内レベルの確認の集計の行（AUTHOR-4）。`guidance_checks` の定義があるときだけ、文面の確認の集計の次に書く。
+pub fn test_guidance_summary_line(passed: usize, total: usize) -> String {
+    format!("案内レベルの確認（本文・ヒント）: {passed}/{total} が期待どおり")
 }
 
 /// `test` の R-22 の行（受付と達成の分離。TASK-405 1/2、AUTHOR-5）。整数だけを埋め込む。
@@ -482,6 +494,14 @@ mod test_line_tests {
         assert_eq!(
             test_text_summary_line(1, 2),
             "文面の確認（解説・差し込み）: 1/2 が期待どおり"
+        );
+        assert_eq!(
+            test_guidance_summary_line(1, 2),
+            "案内レベルの確認（本文・ヒント）: 1/2 が期待どおり"
+        );
+        assert_eq!(
+            test_guidance_pass_line("g1", "案内レベル A、main/st-1"),
+            "PASS g1（案内レベル A、main/st-1）"
         );
     }
 }

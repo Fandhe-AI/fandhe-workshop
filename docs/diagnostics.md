@@ -166,7 +166,7 @@
 
 ## 5. 本表に入れないコード
 
-- `E-PLAY-INCOMPLETE`・`E-PLAY-CATEGORY-MISMATCH`: PoC の語彙 v1 の 13 節と骨格の列挙にはあるが、04 に出所が無い。版 1 では固定せず、件数に数えない。本表外に置く扱いは D-64 で確定した。一致の検査は本表外の区分として照合する。どちらも `fandhe-pack test`（TASK-404）が出すコードで、版 16（TASK-404 3/3）から `test` が不合格 1 件ごとに出す（模範解答は `E-PLAY-INCOMPLETE`、誤入力と文面の確認は `E-PLAY-CATEGORY-MISMATCH`）。04 に出所ができ、`test` が実装されたら、本表に行を足して版を上げる
+- `E-PLAY-INCOMPLETE`・`E-PLAY-CATEGORY-MISMATCH`: PoC の語彙 v1 の 13 節と骨格の列挙にはあるが、04 に出所が無い。版 1 では固定せず、件数に数えない。本表外に置く扱いは D-64 で確定した。一致の検査は本表外の区分として照合する。どちらも `fandhe-pack test`（TASK-404）が出すコードで、版 16（TASK-404 3/3）から `test` が不合格 1 件ごとに出す（模範解答は `E-PLAY-INCOMPLETE`、誤入力・文面の確認・案内レベルの確認は `E-PLAY-CATEGORY-MISMATCH`）。04 に出所ができ、`test` が実装されたら、本表に行を足して版を上げる
 - `E-INSTR-*`: PACK-49・INSTR-18 の検討中の案である。講師資料の契約（TASK-559）が持つ
 - 実行時の読み込みの拒否理由（`too_large`・`too_deep` など）: CLI の診断コードではない。contract の `LimitReason` が持つ
 

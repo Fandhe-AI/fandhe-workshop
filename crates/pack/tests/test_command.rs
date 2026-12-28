@@ -12,7 +12,6 @@ use std::process::Command;
 use common::{copy_dir, testdata, Tmp};
 
 use fandhe_workshop_pack::play_run::{run_pack, Failure, Observed, Report, TestOutcome};
-use fandhe_workshop_pack::play_script::Unsupported;
 
 fn min_pack() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/min-3step-pack-b")
@@ -217,28 +216,6 @@ fn author4_missing_or_empty_tests_is_structure_error() {
     assert_eq!(r.code, Some(1));
     assert!(r.out.contains("E-STRUCTURE"), "{}", r.out);
     assert!(matches!(run_pack(&t.0), TestOutcome::NotRun { .. }));
-}
-
-#[test]
-fn author4_unsupported_sections_fail_closed() {
-    let base = fs::read_to_string(min_pack().join("tests/playthrough.yaml")).expect("read");
-    let t = copy_min("t404-guidance");
-    t.put(
-        "tests/playthrough.yaml",
-        format!("{base}guidance_checks:\n  - {{id: gc, anything: 1}}\n").as_bytes(),
-    );
-    let r = cli("test", &t.0);
-    assert_exit_0_or_1(&r);
-    assert_eq!(r.code, Some(1));
-    // 終了コードが 1 になる理由が 1 行で出る。
-    assert!(
-        r.out.contains(
-            "\n判定していない定義: guidance_checks（通ったと見せないため終了コードは 1）\n"
-        ),
-        "{}",
-        r.out
-    );
-    assert_eq!(ran(&t.0).unsupported, vec![Unsupported::GuidanceChecks]);
 }
 
 /// `min_with_ticks` の教材テストの先頭の模範解答（`pt-min`）の YAML を、ID を差し替えて 2 本並べた一時パック。
