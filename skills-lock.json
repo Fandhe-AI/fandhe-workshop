@@ -71,42 +71,42 @@
       "sourceType": "github"
     },
     "designer-accessibility": {
-      "commit": "20da8f1833405fbb827e263fdb8a8d25e0e34cab",
+      "commit": "bdac480d0bebee63655b45597d9c984f8dd1e945",
       "computedHash": "7f6519fd2402a9bae86ba2d742f1a0a18f80dd23e3159c8b42547181e631c64e",
       "skillPath": "skills/designer-accessibility/SKILL.md",
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github"
     },
     "designer-interaction": {
-      "commit": "20da8f1833405fbb827e263fdb8a8d25e0e34cab",
+      "commit": "bdac480d0bebee63655b45597d9c984f8dd1e945",
       "computedHash": "22a9b0c29c4eb7e24490761879e62ce705e1b3a4a5c4520e75e9488b0b1ac27e",
       "skillPath": "skills/designer-interaction/SKILL.md",
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github"
     },
     "designer-typography": {
-      "commit": "20da8f1833405fbb827e263fdb8a8d25e0e34cab",
+      "commit": "bdac480d0bebee63655b45597d9c984f8dd1e945",
       "computedHash": "7a154e8d8734b5b0ca15b863455a8bd7d4152eda177a7effd50ab4553f2e8cb3",
       "skillPath": "skills/designer-typography/SKILL.md",
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github"
     },
     "designer-ux-research": {
-      "commit": "20da8f1833405fbb827e263fdb8a8d25e0e34cab",
+      "commit": "bdac480d0bebee63655b45597d9c984f8dd1e945",
       "computedHash": "0984b50bcc65c003d21218d964884ff7182eb98a6b3311741dde9b20b29307ba",
       "skillPath": "skills/designer-ux-research/SKILL.md",
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github"
     },
     "designer-ux-writing": {
-      "commit": "20da8f1833405fbb827e263fdb8a8d25e0e34cab",
+      "commit": "bdac480d0bebee63655b45597d9c984f8dd1e945",
       "computedHash": "63ff9d6cf2c39dfa8795e83d06998053aeb79817e3d85742df6a61995d445822",
       "skillPath": "skills/designer-ux-writing/SKILL.md",
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github"
     },
     "designer-web": {
-      "commit": "20da8f1833405fbb827e263fdb8a8d25e0e34cab",
+      "commit": "bdac480d0bebee63655b45597d9c984f8dd1e945",
       "computedHash": "b23a964522065b2b5dff490334fe31d159cf2f4eea1d88bcd106890eba00bbac",
       "skillPath": "skills/designer-web/SKILL.md",
       "source": "Fandhe-AI/agent-specialist-skills",
@@ -148,8 +148,8 @@
       "sourceType": "github"
     },
     "implement-issue-tree": {
-      "commit": "2a6d98c6e725ece09dd10b5d71eda9071ec29157",
-      "computedHash": "d061189223a748a17504d52c0d33eb03fd1e1c126c249cd994829ce3c7c85956",
+      "commit": "18ce7e9b87d3c1d975ecd7482d62e21614d8a553",
+      "computedHash": "cb7e3cd2d7ec7d599c8609ace2332b72498088b95eabebcfaf3eea39f04d4c24",
       "skillPath": "skills/implement-issue-tree/SKILL.md",
       "source": "Fandhe-AI/agent-cli-skills",
       "sourceType": "github"
