@@ -131,14 +131,16 @@ mutate "確認の誤答の解説を外した写し" "${C}" 's/, on_wrong: rj-q8-
 mutate "拒否の規則に効果を足した写し" "${C}" 's/rejection: rj-skip }/rejection: rj-skip, effects: [] }/' reject-keeps-rows
 mutate "拒否の次の行動を空にした写し" "${W}" 's/next_action: 日時が 1 つに決まる期限を選び直します。/next_action: ""/' validate
 
-T="tests/text-checks.json"
+T="tests/playthrough.yaml"
 mutate "文面の確認の次の行動を替えた写し" "${T}" 's/読む人が動ける答えを選び直します。/読む人が動ける答えを選びます。/' text-checks
 mutate "教材の拒否の文面を替えた写し" "${W}" 's/範囲が広いと、読む人は終わりが見えません。/範囲が広いと、読む人は迷います。/' text-checks
-mutate "文面の確認の文面 ID を替えた写し" "${T}" 's/"rejection": "rj-q1-feel"/"rejection": "rj-miss-q"/' text-checks
+mutate "文面の確認の文面 ID を替えた写し" "${T}" 's/expect_rejection: rj-q1-feel/expect_rejection: rj-q1-code/' text-checks
 mutate "確認の誤答の解説の参照を外した写し（場面 1）" "${C}" 's/, on_wrong: rj-q1-code//' text-checks
-mutate "誤入力の ID を改名した写し" "tests/playthrough.yaml" 's/id: w-q1-feel/id: w-q1-feel-x/' error-inputs-sync
+mutate "誤入力の ID を改名した写し" "tests/playthrough.yaml" 's/- id: w-q1-feel/- id: w-q1-feel-x/' error-inputs-sync
 mutate "誤入力の期待を替えた写し" "tests/playthrough.yaml" 's/expect: "rejected:wrong_order"/expect: "rejected:not_in_this_step"/' test
-mutate "除外の場面を替えた写し" "${T}" 's/"scene": 5,/"scene": 2,/' text-checks
+mutate "場面 8 の文面の確認を消した写し" "${T}" '/^  - id: t-revise$/,/expect_next_action:/d' text-checks
+mutate "文面の確認から本文の期待を 1 つ外した写し" "${T}" '/expect_message: そこは期限の行ではありません。/d' text-checks
+mutate "文面の確認を 1 件消した写し" "${T}" '/^  - id: t-other-step$/,/expect_next_action:/d' error-inputs-sync
 mutate "R-21 の基準値を変えた写し" "tests/baseline.txt" 's/^r21.empty=0/r21.empty=1/' baseline
 
 # TASK-102: 参照切れ 0・到達不能 0・行き止まり 0 の関門が、壊した写しで診断コードつきで落ちること。

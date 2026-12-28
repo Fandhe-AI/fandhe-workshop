@@ -387,9 +387,9 @@ else
 fi
 
 # 20a error-inputs-sync（TASK-746 2/2）: tests/playthrough.yaml の誤入力の区画を固定の配置で厳密に読み、
-# 文面の確認（tests/text-checks.json）の error_input の集合と一致することを確かめる。
+# 同じファイルの文面の確認（text_checks。ID は t-<誤入力の ID>）と過不足なく対になることを確かめる。
 # 配置: `  - id:` → `    start: s-1` → 任意の `    pre:` と `      - { ... }` の列 → `    input: { ... }`。
-# コメント・空行・別の形は読めない形として不合格にする（fail-closed）。baseline がこの結果を使うので baseline の前に置く。
+# 区画は次の最上位の行（コメントか pre_sets:・text_checks:）で終わる。区画の中の別の形は不合格にする（fail-closed）。baseline がこの結果を使うので baseline の前に置く。
 EI_TSV="${WORK}/ei.tsv"
 ERRS="${WORK}/errs.json"
 : >"${EI_TSV}"
@@ -407,6 +407,9 @@ if [ -f "${PACK}/tests/playthrough.yaml" ]; then
       fi
       continue
     fi
+    case "${line}" in
+      "# "* | "pre_sets:" | "text_checks:") break ;;
+    esac
     ei_id="$(printf '%s\n' "${line}" | sed -n -E 's/^  - id: ([A-Za-z0-9_-]+)$/\1/p')"
     ei_pre="$(printf '%s\n' "${line}" | sed -n -E 's/^      - \{ (choice|ui): "?([^",]*)"?, expect: ([a-z_:-]+) \}$/\1:\2|\3/p')"
     ei_inp="$(printf '%s\n' "${line}" | sed -n -E 's/^    input: \{ (choice|ui): "?([^",]*)"?, expect: "([a-z_:-]+)" \}$/\1:\2|\3/p')"
@@ -442,75 +445,51 @@ if [ "${EI_OK}" -eq 1 ]; then
       elif $r[1] == "pre" then .[-1].pre += [{op: $r[2], expect: $r[3]}]
       else (.[-1].input = $r[2]) | (.[-1].expect = $r[3]) end)' <"${EI_TSV}" >"${ERRS}" 2>/dev/null || EI_OK=0
 fi
-TC="${PACK}/tests/text-checks.json"
-TC_OK=0
-if [ -f "${TC}" ] && jq -e '.format == 1 and (.checks | type == "array") and (.excluded | type == "array")' "${TC}" >/dev/null 2>&1; then
-  TC_OK=1
+# 文面の確認の区画から、ID と期待の欄を行の形で取り出す（値が正しいかは test が実行時の文面で判定する）。
+TC_ROWS="${WORK}/tc.txt"
+: >"${TC_ROWS}"
+if [ -f "${PACK}/tests/playthrough.yaml" ]; then
+  sed -n -E '/^text_checks:$/,$p' "${PACK}/tests/playthrough.yaml" >"${TC_ROWS}"
 fi
+TC_IDS="$(sed -n -E 's/^  - id: t-([A-Za-z0-9_-]+)$/\1/p' "${TC_ROWS}" | jq -R -s -c 'split("\n") | map(select(length > 0))')"
+TC_RJ="$(sed -n -E 's/^      expect_rejection: ([A-Za-z0-9_-]+)$/\1/p' "${TC_ROWS}" | jq -R -s -c 'split("\n") | map(select(length > 0))')"
+TC_COUNT="$(printf '%s' "${TC_IDS}" | jq 'length')"
 # shellcheck disable=SC2016 # $tc は jq の変数
-if [ "${EI_OK}" -eq 1 ] && [ "${TC_OK}" -eq 1 ] \
-  && jq -e --slurpfile tc "${TC}" '(length >= 1) and ((map(.id) | unique | length) == length) and (map(.input != null) | all) and (([.[].id] | sort) == ([$tc[0].checks[].error_input] | sort))' "${ERRS}" >/dev/null 2>&1; then
+if [ "${EI_OK}" -eq 1 ] \
+  && jq -e --argjson tc "${TC_IDS}" '(length >= 1) and ((map(.id) | unique | length) == length) and (map(.input != null) | all) and ((map(.id) | sort) == ($tc | sort))' "${ERRS}" >/dev/null 2>&1; then
   pass error-inputs-sync
 else
-  fail error-inputs-sync "playthrough.yaml error_inputs are unreadable, or do not match tests/text-checks.json (ids)"
+  fail error-inputs-sync "playthrough.yaml error_inputs are unreadable, or do not pair with text_checks (ids)"
 fi
 
-# 20b text-checks（TASK-746 2/2。SECOND-12）: 文面の確認。各 check について次をすべて満たすときだけ合格にする。
-#   (a) test の出力に PASS <id> → rejected:<分類> の行がある（分類は test が観測した値）
-#   (b) 静的に解いた（scripts/second-pack-judge.jq）最後の入力が rejected で、文面の ID と分類が check・test と一致し、pre の入力の結果も期待と一致する
-#   (c) 文面の ID の分類が (a) と一致する
-#   (d) message・next_action が IR の値と一致し、空でない
-#   (e) 網羅: 場面 1〜8 のうち除外（場面 5 だけ）を除く 7 場面に check がある。IR の確認の誤答の選択肢すべてに場面 1 の check がある
-# 限界: 照合するのは IR に載った文面と静的に解いた文面の ID で、実行時にエンジンが返した文面ではない。画面の文面は TASK-750 が確かめる。
-JUDGE="${DIR}/second-pack-judge.jq"
-JR="${WORK}/judge-results.json"
-echo '{}' >"${JR}"
-tc_pass=0
-if [ "${EI_OK}" -eq 1 ] && [ "${TC_OK}" -eq 1 ] && [ "$(printf '%s' "${IR}" | jq -r '(.nodes | length)')" != "0" ]; then
-  tc_pass=1
-  for eid in $(jq -r '.[].id' "${ERRS}" | grep -E '^[A-Za-z0-9_-]+$'); do
-    eops="$(jq -c --arg id "${eid}" '[.[] | select(.id == $id)][0] | [(.pre[] | .op), .input]' "${ERRS}")"
-    eres="$(printf '%s' "${IR}" | jq -c --argjson ops "${eops}" -f "${JUDGE}" 2>/dev/null)" || eres='null'
-    jq --arg id "${eid}" --argjson r "${eres}" '.[$id] = $r' "${JR}" >"${JR}.new" && mv "${JR}.new" "${JR}"
-  done
-  TMAP="$(printf '%s\n' "${TEST_OUT}" | sed -n -E 's/^PASS ([A-Za-z0-9_-]+) → rejected:([a-z_]+)$/\1\t\2/p' | jq -R -s -c '[split("\n")[] | select(length > 0) | split("\t") | {key: .[0], value: .[1]}] | from_entries')"
-  # shellcheck disable=SC2016 # jq の変数をシェルに展開させない
-  TC_FILTER='
-    def trim: gsub("^\\s+|\\s+$"; "");
-    . as $ir
-    | ($tc[0]) as $t
-    | (($t.checks | length) >= 1)
-      and (($t.checks | map(.error_input) | unique | length) == ($t.checks | length))
-      and all($t.checks[]; . as $c
-        | ([$errs[0][] | select(.id == $c.error_input)][0]) as $e
-        | $e != null
-        and ($tmap[$c.error_input] != null)
-        and ($ir.rejections[$c.rejection] != null)
-        and ($tmap[$c.error_input] == $ir.rejections[$c.rejection].category)
-        and (($jr[0][$c.error_input] | type) == "array")
-        and (($jr[0][$c.error_input] | length) == (($e.pre | length) + 1))
-        and ($jr[0][$c.error_input] as $r
-          | ($r[-1].kind == "rejected") and ($r[-1].rejection == $c.rejection)
-          and ($r[-1].category == ($e.expect | ltrimstr("rejected:")))
-          and ([range(0; ($e.pre | length)) as $i | ($e.pre[$i].expect) as $x | $r[$i]
-                | if ($x | startswith("rejected:")) then (.kind == "rejected" and .category == ($x | ltrimstr("rejected:"))) else (.kind == $x) end] | all))
-        and ($c.message == $ir.rejections[$c.rejection].message)
-        and ($c.next_action == $ir.rejections[$c.rejection].next_action)
-        and (($c.message | type) == "string") and (($c.message | trim | length) >= 1)
-        and (($c.next_action | type) == "string") and (($c.next_action | trim | length) >= 1)
-        and (($c.scene | type) == "number") and ($c.scene >= 0) and ($c.scene <= 8) and ($c.scene != 5))
-      and (($t.excluded | map(.scene)) == [5])
-      and (([$t.checks[] | select(.scene >= 1) | .scene] | unique) == [1, 2, 3, 4, 6, 7, 8])
-      and ([$ir.nodes[].step.confirm.options[]? | select(.correct == false) | .id] as $w
-            | (($w | length) >= 1) and all($w[]; . as $oid
-            | any($t.checks[]; .scene == 1 and (. as $c | ([$errs[0][] | select(.id == $c.error_input)][0].input) == ("choice:" + $oid)))))
-  '
-  printf '%s' "${IR}" | jq -e --slurpfile tc "${TC}" --slurpfile errs "${ERRS}" --slurpfile jr "${JR}" --argjson tmap "${TMAP}" "${TC_FILTER}" >/dev/null 2>&1 || tc_pass=0
-fi
-if [ "${tc_pass}" -eq 1 ]; then
+# 20b text-checks（TASK-746 2/2。SECOND-12）: 文面の確認。次をすべて満たすときだけ合格にする。
+#   (a) test の集計が N/N で、N が区画の件数と等しい（実行時に返った文面の判定は test が行う）
+#   (b) どの件も文面の ID・本文・次の行動の 3 つを期待に書いている
+#   (c) 網羅: 文面の ID から引いた場面が、場面 5 を除く 7 場面すべてを覆う。確認の誤答の解説（場面 1）はすべての ID に件がある
+# 場面 5 は、エンジンが入力の判定で規則の when を評価しないため件を置けない（docs/requirements.md の 7c）。
+# 限界: 画面に出た文面は見ない（TASK-750 が確かめる）。
+# shellcheck disable=SC2016 # jq の変数をシェルに展開させない
+SCENES_FILTER='
+  [.nodes[].step.confirm.options[]? | select(.correct == false) | .on_wrong] as $wrongs
+  | {"rj-to-all": 2, "rj-miss-to": 3, "rj-miss-due": 3, "rj-row-filled": 4, "rj-due-short": 5, "rj-due-vague": 6, "rj-skip": 7, "rj-revise": 8} as $scenes
+  | {
+      scenes: ([$rj[] | . as $id | if ($wrongs | index($id)) != null then 1 else ($scenes[$id] // empty) end] | unique),
+      wrongs_covered: (($wrongs | length) >= 1 and (($wrongs - $rj) | length) == 0)
+    }
+'
+TC_COVER="$(printf '%s' "${IR}" | jq -c --argjson rj "${TC_RJ}" "${SCENES_FILTER}" 2>/dev/null)" || TC_COVER=''
+[ -n "${TC_COVER}" ] || TC_COVER='{"scenes":[],"wrongs_covered":false}'
+TC_SCENES="$(printf '%s' "${TC_COVER}" | jq '.scenes | length')"
+TC_EXCLUDED=$((8 - TC_SCENES))
+if [ "${TC_COUNT}" -ge 1 ] \
+  && [ "$(printf '%s\n' "${TEST_OUT}" | sed -n -E 's/^文面の確認（解説・差し込み）: ([0-9]+\/[0-9]+) .*/\1/p')" = "${TC_COUNT}/${TC_COUNT}" ] \
+  && [ "$(printf '%s' "${TC_RJ}" | jq 'length')" = "${TC_COUNT}" ] \
+  && [ "$(grep -c -E '^      expect_message: .' "${TC_ROWS}" || true)" = "${TC_COUNT}" ] \
+  && [ "$(grep -c -E '^      expect_next_action: .' "${TC_ROWS}" || true)" = "${TC_COUNT}" ] \
+  && [ "${TC_COVER}" = '{"scenes":[1,2,3,4,6,7,8],"wrongs_covered":true}' ]; then
   pass text-checks
 else
-  fail text-checks "rejection texts do not match tests/text-checks.json (ids, categories, messages, next actions or scene coverage)"
+  fail text-checks "text_checks do not all pass in fandhe-pack test, lack an expected field, or miss a wrong-answer scene"
 fi
 
 # 20c zero-counts（TASK-746 2/2）: test の R-22・R-21 の行の 0 であるべき数が 0 であること。行が無い（古い実行ファイル）ときも不合格にする。
@@ -525,14 +504,6 @@ if [ "${R22_NOCONF}" = "0" ] && [ "${R21_EMPTY}" = "0" ] && [ -n "${R22_CONFIRME
   pass zero-counts
 else
   fail zero-counts "test output lacks the R-22 or R-21 line, or its must-be-zero count is not 0"
-fi
-TC_COUNT=0
-TC_SCENES=0
-TC_EXCLUDED=0
-if [ "${TC_OK}" -eq 1 ]; then
-  TC_COUNT="$(jq '.checks | length' "${TC}" 2>/dev/null || echo 0)"
-  TC_SCENES="$(jq '[.checks[] | select(.scene >= 1) | .scene] | unique | length' "${TC}" 2>/dev/null || echo 0)"
-  TC_EXCLUDED="$(jq '.excluded | length' "${TC}" 2>/dev/null || echo 0)"
 fi
 
 # ir-match（TASK-747。SECOND-4）: compile の出力が tests/ir.json とバイト単位で一致する。
