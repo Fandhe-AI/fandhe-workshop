@@ -2,8 +2,8 @@
 
 教材パックの構造定義（`workshop.yaml`・`chapter.yaml`・`module.yaml`・`tests/playthrough.yaml`）に、どの欄を、どの型で、必須か省略できるかを書いた文書です。教材の作成者が、エンジンのソースを読まずに形式 B の教材パックを書けるようにするために置いています（AUTHOR-12）。
 
-- 文書の版: 8
-- 確認した日: 2026-12-28（版 8 の変更は 8 節の `guidance_checks`、版 7 の変更は 8 節の `text_checks`、版 6 の変更は 8 節の `asserts` で、どれも同じ日です。版 5 は 2026-12-17 で、変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
+- 文書の版: 9
+- 確認した日: 2026-12-28（版 9 の変更は 8 節の `validate` と `test` の確かめる範囲と `expect_rejection` の説明、版 8 の変更は 8 節の `guidance_checks`、版 7 の変更は 8 節の `text_checks`、版 6 の変更は 8 節の `asserts` で、どれも同じ日です。版 5 は 2026-12-17 で、変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
 - 仕様は private のため、本文を転記せず ID（PACK-2〜PACK-5・PACK-25・AUTHOR-12・AUTHOR-13・AUTHOR-15・D-64）で参照します
 
 ## 1. 位置づけと読む順
@@ -212,9 +212,14 @@
 | `guidance_checks` | 列 | 案内の確認 |
 | `pre_sets` | 表（名前 → 入力の列） | 誤入力・文面の確認の `pre_ref` が引く、名前つきの前段の入力 |
 
-- 読み込みでは各要素の型を付けません。中身の解釈を持つ `fandhe-pack test` は、2026-10-20 時点で未実装です（TASK-404）
-- 今の実装が読むのは 2 か所だけです。`error_inputs[].input.expect`（`accepted`・`accepted:free_text_unjudged`・`rejected:<分類>`・`clarified`。読めない値は `E-PARSE`。`docs/pack-authoring.md` の「教材テストの誤入力の期待」）と、接頭辞が `/` 以外のときの `cmd:`・`text:` の分け（`E-PLAY-INPUT-CLASS`）です
-- 書き方の例は、`testdata/input-field-ime/test-data/ch1-pack/tests/playthrough.yaml` にあります（`playthroughs[].segments[].steps[]` に `cmd`・`text`・`choice`・`ui`・`cancel`・`tick` と `expect` を並べる形）。この形を `validate` が検査するかは未確認です
+- `validate` が見るのは、最上位の欄（未知の欄・列でない値）・`pre_ref` の展開・秘密情報の形だけです。各要素の中身は
+  見ないため、入力の鍵や期待の書き誤りがあっても診断 0 件になります
+- 各要素の中身は、`fandhe-pack test` が試験を流す前に読みます。読めない形は項目つきの `E-PARSE` で、試験は流しません
+  （`docs/cli.md` の 12.1 節）。`expect` の書き方は `docs/pack-authoring.md` の「教材テストの誤入力の期待」にあります
+- 接頭辞が `/` 以外の教材で、`cmd:`・`text:` の分けが画面の判定と食い違うと、`fandhe-pack test` は
+  `E-PLAY-INPUT-CLASS` を報告します。入力は止めずに流し、終了コードは 1 です
+- 書き方の例は、`testdata/input-field-ime/test-data/ch1-pack/tests/playthrough.yaml` にあります
+  （`playthroughs[].segments[].steps[]` に `cmd`・`text`・`choice`・`ui`・`cancel`・`tick` と `expect` を並べる形）
 - 入力の鍵には、ほかに `approval`（と `target`）と、実行環境の保存の `env: save`（#2590。`docs/pack-authoring.md` の
   「教材テストの実行環境の保存」）があります
 - 模範解答の入力と誤入力の `pre` の入力には、省略できる `world` を書けます（#2562）。
@@ -279,7 +284,7 @@ text_checks:
 
 | `input` に足す欄 | 型 | 内容 |
 | --- | --- | --- |
-| `expect_rejection` | 文字列 | 返った文面の ID（`rejections` の名前） |
+| `expect_rejection` | 文字列 | 返った文面の ID（拒否と自由な文の注記は `rejections`、問い返しは `clarifications` の名前。AUTHOR-4・#2716） |
 | `expect_message` | 文字列 | 差し込みの後の文面（全文の一致） |
 | `expect_next_action` | 文字列 | 差し込みの後の次の行動（全文の一致） |
 
