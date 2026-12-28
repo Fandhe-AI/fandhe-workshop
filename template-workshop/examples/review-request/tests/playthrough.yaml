@@ -320,7 +320,7 @@ error_inputs:
     start: s-1
     pre:
       - { choice: opt-start, expect: accepted }
-      - { choice: ans-feel, expect: rejected:not_in_this_step }
+      - { choice: ans-feel, expect: "rejected:not_in_this_step" }
       - { choice: ans-ready, expect: achieved }
     input: { choice: opt-all, expect: "rejected:not_in_this_step" }
 # 場面 5 の件は無い。エンジンは入力の判定で規則の when を評価せず、当たる入力も拒否にならない（docs/requirements.md の 7c）。

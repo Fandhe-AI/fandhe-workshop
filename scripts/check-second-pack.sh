@@ -82,6 +82,7 @@ if [ ! -f "${VOCAB_DOC}" ]; then
 fi
 
 require_cmd jq || exit 2
+require_cmd ruby || exit 2
 require_cmd grep || exit 2
 require_cmd mktemp || exit 2
 require_cmd rm || exit 2
@@ -386,87 +387,36 @@ else
   fail alt-differs "pt-main and pt-alt do not end with different review/to and review/due texts"
 fi
 
-# 20a error-inputs-sync（TASK-746 2/2）: tests/playthrough.yaml の誤入力の区画を固定の配置で厳密に読み、
-# 同じファイルの文面の確認（text_checks。ID は t-<誤入力の ID>）と過不足なく対になることを確かめる。
-# 配置: `  - id:` → `    start: s-1` → 任意の `    pre:` と `      - { ... }` の列 → `    input: { ... }`。
-# 区画は次の最上位の行（コメントか pre_sets:・text_checks:）で終わる。区画の中の別の形は不合格にする（fail-closed）。baseline がこの結果を使うので baseline の前に置く。
-EI_TSV="${WORK}/ei.tsv"
-ERRS="${WORK}/errs.json"
-: >"${EI_TSV}"
-echo '[]' >"${ERRS}"
-EI_OK=0
-if [ -f "${PACK}/tests/playthrough.yaml" ]; then
-  ei_started=0
-  ei_bad=0
-  ei_stage=0 # 0 = 次は id か終わり、1 = id の後、2 = start の後、4 = pre: の後、5 = pre の項目の後、3 = input の後
-  ei_count=0
-  while IFS= read -r line || [ -n "${line}" ]; do
-    if [ "${ei_started}" -eq 0 ]; then
-      if [ "${line}" = "error_inputs:" ]; then
-        ei_started=1
-      fi
-      continue
-    fi
-    case "${line}" in
-      "# "* | "pre_sets:" | "text_checks:") break ;;
-    esac
-    ei_id="$(printf '%s\n' "${line}" | sed -n -E 's/^  - id: ([A-Za-z0-9_-]+)$/\1/p')"
-    ei_pre="$(printf '%s\n' "${line}" | sed -n -E 's/^      - \{ (choice|ui): "?([^",]*)"?, expect: ([a-z_:-]+) \}$/\1:\2|\3/p')"
-    ei_inp="$(printf '%s\n' "${line}" | sed -n -E 's/^    input: \{ (choice|ui): "?([^",]*)"?, expect: "([a-z_:-]+)" \}$/\1:\2|\3/p')"
-    ei_can="$(printf '%s\n' "${line}" | sed -n -E 's/^    input: \{ cancel: true, expect: "([a-z_:-]+)" \}$/cancel|\1/p')"
-    if [ -n "${ei_id}" ] && { [ "${ei_stage}" -eq 0 ] || [ "${ei_stage}" -eq 3 ]; }; then
-      printf '%s\tid\t-\t-\n' "${ei_id}" >>"${EI_TSV}"
-      ei_count=$((ei_count + 1))
-      ei_stage=1
-    elif [ "${line}" = "    start: s-1" ] && [ "${ei_stage}" -eq 1 ]; then
-      ei_stage=2
-    elif [ "${line}" = "    pre:" ] && [ "${ei_stage}" -eq 2 ]; then
-      ei_stage=4
-    elif [ -n "${ei_pre}" ] && { [ "${ei_stage}" -eq 4 ] || [ "${ei_stage}" -eq 5 ]; }; then
-      printf '%s\tpre\t%s\t%s\n' "-" "${ei_pre%%|*}" "${ei_pre##*|}" >>"${EI_TSV}"
-      ei_stage=5
-    elif [ -n "${ei_inp}" ] && { [ "${ei_stage}" -eq 2 ] || [ "${ei_stage}" -eq 5 ]; }; then
-      printf '%s\tinput\t%s\t%s\n' "-" "${ei_inp%%|*}" "${ei_inp##*|}" >>"${EI_TSV}"
-      ei_stage=3
-    elif [ -n "${ei_can}" ] && { [ "${ei_stage}" -eq 2 ] || [ "${ei_stage}" -eq 5 ]; }; then
-      printf '%s\tinput\tcancel\t%s\n' "-" "${ei_can##*|}" >>"${EI_TSV}"
-      ei_stage=3
-    else
-      ei_bad=1
-    fi
-  done <"${PACK}/tests/playthrough.yaml"
-  if [ "${ei_started}" -eq 1 ] && [ "${ei_bad}" -eq 0 ] && [ "${ei_count}" -ge 1 ] && [ "${ei_stage}" -eq 3 ]; then
-    EI_OK=1
-  fi
-fi
-if [ "${EI_OK}" -eq 1 ]; then
-  jq -R -s -c 'reduce (split("\n")[] | select(length > 0) | split("\t")) as $r ([];
-      if $r[1] == "id" then . + [{id: $r[0], pre: [], input: null, expect: null}]
-      elif $r[1] == "pre" then .[-1].pre += [{op: $r[2], expect: $r[3]}]
-      else (.[-1].input = $r[2]) | (.[-1].expect = $r[3]) end)' <"${EI_TSV}" >"${ERRS}" 2>/dev/null || EI_OK=0
-fi
-# 文面の確認の区画から、ID と期待の欄を行の形で取り出す（値が正しいかは test が実行時の文面で判定する）。
-TC_ROWS="${WORK}/tc.txt"
-: >"${TC_ROWS}"
-if [ -f "${PACK}/tests/playthrough.yaml" ]; then
-  sed -n -E '/^text_checks:$/,$p' "${PACK}/tests/playthrough.yaml" >"${TC_ROWS}"
-fi
-TC_IDS="$(sed -n -E 's/^  - id: t-([A-Za-z0-9_-]+)$/\1/p' "${TC_ROWS}" | jq -R -s -c 'split("\n") | map(select(length > 0))')"
-TC_RJ="$(sed -n -E 's/^      expect_rejection: ([A-Za-z0-9_-]+)$/\1/p' "${TC_ROWS}" | jq -R -s -c 'split("\n") | map(select(length > 0))')"
-TC_COUNT="$(printf '%s' "${TC_IDS}" | jq 'length')"
-# shellcheck disable=SC2016 # $tc は jq の変数
-if [ "${EI_OK}" -eq 1 ] \
-  && jq -e --argjson tc "${TC_IDS}" '(length >= 1) and ((map(.id) | unique | length) == length) and (map(.input != null) | all) and ((map(.id) | sort) == ($tc | sort))' "${ERRS}" >/dev/null 2>&1; then
+# 20a error-inputs-sync（TASK-746 2/2）: tests/playthrough.yaml の誤入力（error_inputs）と文面の確認（text_checks）が
+# 1 対 1 で対になることを確かめる。ID は t-<誤入力の ID> で、開始点・前段（pre_ref は展開する）・入力・期待の分類も一致すること。
+# 読めない形は空の一覧に落ち、不合格になる（fail-closed）。
+PT_CHECKS="$(ruby -ryaml -rjson -e '
+  doc = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"))
+  texts = %w[expect_rejection expect_message expect_next_action]
+  flow = lambda do |c|
+    pre = (c.key?("pre_ref") ? doc.fetch("pre_sets").fetch(c["pre_ref"]) : []) + (c["pre"] || [])
+    { start: c.fetch("start"), pre: pre, input: c.fetch("input").reject { |k, _| texts.include?(k) } }
+  end
+  checks = doc.fetch("text_checks")
+  puts JSON.generate(
+    errors: doc.fetch("error_inputs").map { |c| flow.call(c).merge(id: "t-" + c.fetch("id")) }.sort_by { |c| c[:id] },
+    texts: checks.map { |c| flow.call(c).merge(id: c.fetch("id")) }.sort_by { |c| c[:id] },
+    rejections: checks.map { |c| c["input"]["expect_rejection"] },
+    complete: checks.all? { |c| texts.all? { |k| c["input"][k].is_a?(String) && !c["input"][k].strip.empty? } }
+  )
+' "${PACK}/tests/playthrough.yaml" 2>/dev/null)" || PT_CHECKS=''
+[ -n "${PT_CHECKS}" ] || PT_CHECKS='{"errors":[],"texts":[],"rejections":[],"complete":false}'
+if printf '%s' "${PT_CHECKS}" | jq -e '(.errors | length >= 1) and ((.errors | map(.id) | unique | length) == (.errors | length)) and (.errors == .texts)' >/dev/null 2>&1; then
   pass error-inputs-sync
 else
-  fail error-inputs-sync "playthrough.yaml error_inputs are unreadable, or do not pair with text_checks (ids)"
+  fail error-inputs-sync "playthrough.yaml error_inputs are unreadable, or do not pair with text_checks (id, start, pre, input or category)"
 fi
 
 # 20b text-checks（TASK-746 2/2。SECOND-12）: 文面の確認。次をすべて満たすときだけ合格にする。
-#   (a) test の集計が N/N で、N が区画の件数と等しい（実行時に返った文面の判定は test が行う）
+#   (a) test の集計が N/N で、N が text_checks の件数と等しい（実行時に返った文面の判定は test が行う）
 #   (b) どの件も文面の ID・本文・次の行動の 3 つを期待に書いている
 #   (c) 網羅: 文面の ID から引いた場面が、場面 5 を除く 7 場面すべてを覆う。確認の誤答の解説（場面 1）はすべての ID に件がある
-# 場面 5 は、エンジンが入力の判定で規則の when を評価しないため件を置けない（docs/requirements.md の 7c）。
+# 場面と文面の ID の対応の正は docs/requirements.md の 7b。場面 5 は、エンジンが入力の判定で規則の when を評価しないため件を置けない（docs/requirements.md の 7c）。
 # 限界: 画面に出た文面は見ない（TASK-750 が確かめる）。
 # shellcheck disable=SC2016 # jq の変数をシェルに展開させない
 SCENES_FILTER='
@@ -477,15 +427,14 @@ SCENES_FILTER='
       wrongs_covered: (($wrongs | length) >= 1 and (($wrongs - $rj) | length) == 0)
     }
 '
-TC_COVER="$(printf '%s' "${IR}" | jq -c --argjson rj "${TC_RJ}" "${SCENES_FILTER}" 2>/dev/null)" || TC_COVER=''
+TC_COUNT="$(printf '%s' "${PT_CHECKS}" | jq '.texts | length')"
+TC_COVER="$(printf '%s' "${IR}" | jq -c --argjson rj "$(printf '%s' "${PT_CHECKS}" | jq -c '.rejections')" "${SCENES_FILTER}" 2>/dev/null)" || TC_COVER=''
 [ -n "${TC_COVER}" ] || TC_COVER='{"scenes":[],"wrongs_covered":false}'
 TC_SCENES="$(printf '%s' "${TC_COVER}" | jq '.scenes | length')"
 TC_EXCLUDED=$((8 - TC_SCENES))
 if [ "${TC_COUNT}" -ge 1 ] \
   && [ "$(printf '%s\n' "${TEST_OUT}" | sed -n -E 's/^文面の確認（解説・差し込み）: ([0-9]+\/[0-9]+) .*/\1/p')" = "${TC_COUNT}/${TC_COUNT}" ] \
-  && [ "$(printf '%s' "${TC_RJ}" | jq 'length')" = "${TC_COUNT}" ] \
-  && [ "$(grep -c -E '^      expect_message: .' "${TC_ROWS}" || true)" = "${TC_COUNT}" ] \
-  && [ "$(grep -c -E '^      expect_next_action: .' "${TC_ROWS}" || true)" = "${TC_COUNT}" ] \
+  && [ "$(printf '%s' "${PT_CHECKS}" | jq '.complete')" = "true" ] \
   && [ "${TC_COVER}" = '{"scenes":[1,2,3,4,6,7,8],"wrongs_covered":true}' ]; then
   pass text-checks
 else

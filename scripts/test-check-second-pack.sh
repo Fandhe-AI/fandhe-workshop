@@ -137,9 +137,12 @@ mutate "教材の拒否の文面を替えた写し" "${W}" 's/範囲が広いと
 mutate "文面の確認の文面 ID を替えた写し" "${T}" 's/expect_rejection: rj-q1-feel/expect_rejection: rj-q1-code/' text-checks
 mutate "確認の誤答の解説の参照を外した写し（場面 1）" "${C}" 's/, on_wrong: rj-q1-code//' text-checks
 mutate "誤入力の ID を改名した写し" "tests/playthrough.yaml" 's/- id: w-q1-feel/- id: w-q1-feel-x/' error-inputs-sync
+mutate "誤入力の入力だけを替えた写し" "${T}" '/^  - id: w-q1-feel$/,/input:/s/choice: ans-feel/choice: ans-code/' error-inputs-sync
+mutate "文面の確認の前段だけを替えた写し" "${T}" '/^  - id: t-miss-to-alt$/,/input:/s/choice: opt-pair/choice: opt-owner/' error-inputs-sync
 mutate "誤入力の期待を替えた写し" "tests/playthrough.yaml" 's/expect: "rejected:wrong_order"/expect: "rejected:not_in_this_step"/' test
 mutate "場面 8 の文面の確認を消した写し" "${T}" '/^  - id: t-revise$/,/expect_next_action:/d' text-checks
 mutate "文面の確認から本文の期待を 1 つ外した写し" "${T}" '/expect_message: そこは期限の行ではありません。/d' text-checks
+mutate "文面の確認の次の行動の期待を空にした写し" "${T}" 's/expect_next_action: 期限の行を指し直します。/expect_next_action: ""/' text-checks
 mutate "文面の確認を 1 件消した写し" "${T}" '/^  - id: t-other-step$/,/expect_next_action:/d' error-inputs-sync
 mutate "R-21 の基準値を変えた写し" "tests/baseline.txt" 's/^r21.empty=0/r21.empty=1/' baseline
 
