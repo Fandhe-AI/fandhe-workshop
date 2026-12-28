@@ -16,6 +16,9 @@ require_cmd rm
 require_cmd mkdir
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
+# git の hook などから起動されたときに、親の repo を指す環境変数を引き継いで本 repo を書き換えないようにする
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 INSTALL="${DIR}/install-skills.sh"
 SKILLS=(designer-accessibility designer-interaction designer-typography designer-ux-research designer-ux-writing designer-web)
 
@@ -134,6 +137,8 @@ refuses "ref name as commit" "full 40-char sha" '.skills["designer-web"].commit 
 refuses "missing commit" "full 40-char sha" 'del(.skills["designer-web"].commit)'
 refuses "unknown commit" "is not available" '.skills["designer-web"].commit = "0000000000000000000000000000000000000000"'
 refuses "version 1 lock" "must be version 2" '.version = 1'
+refuses "non-object skills" "must be version 2" '.skills = []'
+refuses "non-object entry" "must be version 2" '.skills["designer-web"] = "x"'
 refuses "empty hash" "computedHash in skills-lock.json is missing" '.skills["designer-web"].computedHash = ""'
 refuses "missing entry" "designer-web: commit" 'del(.skills["designer-web"])'
 refuses "other source" "unexpected source" '.skills["designer-web"].source = "example/other"'

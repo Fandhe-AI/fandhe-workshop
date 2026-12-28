@@ -104,8 +104,8 @@ skill_hash() {
 }
 
 # lock の検査は取得の前に済ませる。commit と取得元は git に渡す前に形を確かめる
-if ! jq -e '.version == 2' "${LOCK}" >/dev/null; then
-  echo "error: skills-lock.json must be version 2" >&2
+if ! jq -e '.version == 2 and (.skills | type == "object" and all(.[]; type == "object"))' "${LOCK}" >/dev/null; then
+  echo "error: skills-lock.json must be version 2 with an object for each skill" >&2
   exit 1
 fi
 COMMITS=()
