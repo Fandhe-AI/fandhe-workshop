@@ -78,14 +78,14 @@ mutate() {
   printf '%s\n' "${edited}" >"${copy}/${file}"
   expect_rc "${name}" 1 --pack "${copy}"
   for item in ${fail_arr[@]+"${fail_arr[@]}"}; do
-    if printf '%s' "${OUT}" | grep -q "^FAIL ${item}:"; then ok "${name}: ${item} が FAIL"; else ng "${name}: ${item} が FAIL になっていない"; fi
+    if grep -q "^FAIL ${item}:" <<<"${OUT}"; then ok "${name}: ${item} が FAIL"; else ng "${name}: ${item} が FAIL になっていない"; fi
   done
   for item in ${pass_arr[@]+"${pass_arr[@]}"}; do
-    if printf '%s' "${OUT}" | grep -q "^PASS ${item}\$"; then ok "${name}: ${item} は PASS のまま"; else ng "${name}: ${item} が PASS のままでない"; fi
+    if grep -q "^PASS ${item}\$" <<<"${OUT}"; then ok "${name}: ${item} は PASS のまま"; else ng "${name}: ${item} が PASS のままでない"; fi
   done
   if [ -n "${code}" ]; then
     vout="$("${FANDHE_PACK_BIN}" validate "${copy}" 2>&1 || true)"
-    if printf '%s' "${vout}" | grep -q ": ${code}:"; then ok "${name}: 診断 ${code} が出る"; else ng "${name}: 診断 ${code} が出ていない"; fi
+    if grep -q ": ${code}:" <<<"${vout}"; then ok "${name}: 診断 ${code} が出る"; else ng "${name}: 診断 ${code} が出ていない"; fi
   fi
 }
 

@@ -40,7 +40,7 @@ ng() {
 }
 
 STEPS="$(awk '/<!-- template-update:end -->/{f=0} f && !/^```/{print} /<!-- template-update:begin -->/{f=1}' "${DOC}")"
-if ! printf '%s\n' "${STEPS}" | grep -qF "git apply --3way"; then
+if ! grep -qF "git apply --3way" <<<"${STEPS}"; then
   echo "error: no procedure between the template-update markers in ${DOC}" >&2
   exit 1
 fi

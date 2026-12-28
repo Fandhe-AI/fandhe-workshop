@@ -71,7 +71,7 @@ mutate() {
   fi
   cp "${copy}/edited" "${copy}/pack/${file}"
   expect_rc "${name}" 1 --pack "${copy}/pack"
-  if printf '%s' "${OUT}" | grep -q "^FAIL ${item}"; then ok "${name}: ${item} が FAIL"; else ng "${name}: ${item} が FAIL になっていない"; fi
+  if grep -q "^FAIL ${item}" <<<"${OUT}"; then ok "${name}: ${item} が FAIL"; else ng "${name}: ${item} が FAIL になっていない"; fi
 }
 
 mutate "入力欄を出す変異" "workshop.yaml" 's/input_field: hidden/input_field: visible/' constraints
@@ -90,7 +90,7 @@ for kind in missing symlink; do
   rm -f "${icopy}/pack/tests/ir.json"
   if [ "${kind}" = symlink ]; then ln -s "${SRC}/pack/tests/ir.json" "${icopy}/pack/tests/ir.json"; fi
   expect_rc "ir.json が ${kind} の写しは 1" 1 --pack "${icopy}/pack"
-  if printf '%s' "${OUT}" | grep -q '^FAIL ir-match'; then ok "ir.json ${kind}: ir-match が FAIL"; else ng "ir.json ${kind}: ir-match が FAIL になっていない"; fi
+  if grep -q '^FAIL ir-match' <<<"${OUT}"; then ok "ir.json ${kind}: ir-match が FAIL"; else ng "ir.json ${kind}: ir-match が FAIL になっていない"; fi
 done
 
 # 件数のずれ: 基準値のほうを書き換える。
@@ -99,7 +99,7 @@ mkdir -p "${bcopy}"
 cp -R "${SRC}/pack" "${bcopy}/pack"
 sed -E 's/^total_inputs=.*/total_inputs=1/' "${SRC}/baseline.txt" >"${bcopy}/baseline.txt"
 expect_rc "件数のずれは 1" 1 --pack "${bcopy}/pack"
-if printf '%s' "${OUT}" | grep -q '^FAIL baseline'; then ok "件数のずれ: baseline が FAIL"; else ng "件数のずれ: baseline が FAIL になっていない"; fi
+if grep -q '^FAIL baseline' <<<"${OUT}"; then ok "件数のずれ: baseline が FAIL"; else ng "件数のずれ: baseline が FAIL になっていない"; fi
 
 # baseline.txt が無い写しは 2（fail-closed）。
 ncopy="${WORK}/n"

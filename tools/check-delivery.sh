@@ -146,7 +146,7 @@ if [ "${EXPORTS_ERR}" -ne 0 ] || [ -z "${EXPORTS}" ]; then
 fi
 
 EXP_RC=0
-printf '%s\n' "${EXPORTS}" | grep -q -x -e 'mount_app' || EXP_RC=$?
+grep -q -x -e 'mount_app' <<<"${EXPORTS}" || EXP_RC=$?
 case "${EXP_RC}" in
   0) ok "mount_app is exported" ;;
   1)
@@ -160,7 +160,7 @@ case "${EXP_RC}" in
 esac
 
 DBG_RC=0
-printf '%s\n' "${EXPORTS}" | grep -q -e '^debug_' || DBG_RC=$?
+grep -q -e '^debug_' <<<"${EXPORTS}" || DBG_RC=$?
 case "${DBG_RC}" in
   1) ok "no debug_* export in wasm" ;;
   0) violation "debug_* export found in wasm" ;;
@@ -189,7 +189,7 @@ scan_wasm() {
 # count_of <scan の出力> <パターン>: パターンの件数。行が無ければ 2 で止める。
 count_of() {
   local line
-  line="$(printf '%s\n' "$1" | awk -F '\t' -v p="$2" '$1 == p { print $2; exit }')"
+  line="$(awk -F '\t' -v p="$2" '$1 == p { print $2; exit }' <<<"$1")"
   case "${line}" in
     '' | *[!0-9]*)
       echo "error: no scan result for $2" >&2
@@ -287,7 +287,7 @@ run_control() {
   echo "info: control debug_ exports = ${n}"
   if [ "${n}" -ge 5 ]; then control_has "debug_ exports (>= 5)"; else control_missing "debug_ exports (>= 5)"; fi
   for name in debug_state_json debug_draft debug_next_tick debug_rerender; do
-    if printf '%s\n' "${exp_out}" | grep -q -x -e "${name}"; then control_has "${name} export"; else control_missing "${name} export"; fi
+    if grep -q -x -e "${name}" <<<"${exp_out}"; then control_has "${name} export"; else control_missing "${name} export"; fi
   done
   # shellcheck disable=SC2086 # 固定のパターン列を単語分割して渡す
   out="$(scan_wasm "${cwasm}" ${WASM_PATTERNS})"

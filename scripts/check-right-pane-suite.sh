@@ -78,7 +78,7 @@ while IFS= read -r line || [ -n "${line}" ]; do
         continue
       fi
       name="${a}"
-      if ! printf '%s' "${name}" | grep -Eq '^[a-z0-9-]+\.test\.mjs$'; then
+      if ! grep -Eq '^[a-z0-9-]+\.test\.mjs$' <<<"${name}"; then
         err "line ${lineno}: invalid test file name: ${name}"
         continue
       fi
@@ -237,7 +237,7 @@ else
         ;;
       browser\|total\|*)
         nbrowser=$((nbrowser + 1))
-        if ! printf '%s' "${line}" | grep -Eq '^browser\|total\|tests=[0-9]+\|pass=[0-9]+\|skipped=[0-9]+\|todo=[0-9]+\|cancelled=[0-9]+$'; then
+        if ! grep -Eq '^browser\|total\|tests=[0-9]+\|pass=[0-9]+\|skipped=[0-9]+\|todo=[0-9]+\|cancelled=[0-9]+$' <<<"${line}"; then
           err "R8: malformed browser|total line: ${line}"
         else
           bt="$(printf '%s' "${line}" | sed -E 's/.*tests=([0-9]+).*/\1/')"

@@ -35,9 +35,9 @@ expect() {
   out="$("${SCRIPT}" "$@" 2>&1)" || rc=$?
   if [ "${rc}" -ne "${want}" ]; then
     ng "${name} (exit ${rc}, expected ${want})"
-  elif [ -n "${word}" ] && ! printf '%s\n' "${out}" | grep -qF -- "${word}"; then
+  elif [ -n "${word}" ] && ! grep -qF -- "${word}" <<<"${out}"; then
     ng "${name} (no ${word} in the output)"
-  elif printf '%s\n' "${out}" | grep -qF "building fandhe-pack"; then
+  elif grep -qF "building fandhe-pack" <<<"${out}"; then
     ng "${name} (reached the build)"
   else
     ok "${name}"
@@ -82,7 +82,7 @@ rc=0
 out="$("${FAKE}/scripts/build-template.sh" --template "${WORK}/none" 2>&1)" || rc=$?
 if [ ! -e "${WORK}/outside/template-web/keep" ]; then
   ng "dist/ symlinked outside: the outside template-web was removed"
-elif [ "${rc}" -ne 2 ] || ! printf '%s\n' "${out}" | grep -qF "refusing to remove"; then
+elif [ "${rc}" -ne 2 ] || ! grep -qF "refusing to remove" <<<"${out}"; then
   ng "dist/ symlinked outside is refused before anything (exit ${rc})"
 else
   ok "dist/ symlinked outside is refused and the outside is kept"

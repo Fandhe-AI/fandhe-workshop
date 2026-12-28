@@ -275,7 +275,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make help` | `scripts/help.sh` | 操作の一覧を表示する |
 | `make doctor` | `scripts/doctor.sh` | 開発環境を診断する |
 | `make setup` | `scripts/setup.sh` | Git hooks 有効化と `.env` 雛形の配置 |
-| `make check` | `scripts/check.sh` | editorconfig-checker + shellcheck + testdata の参照検査（ソースは変更しない） |
+| `make check` | `scripts/check.sh` | editorconfig-checker + shellcheck + `… \| grep -q` が無いことの検査 + testdata の参照検査（ソースは変更しない） |
 | `make test-hooks` | `scripts/hooks/test-hooks.sh` | フックスクリプト自体の回帰テスト（一時 git リポジトリで検出・許可ケースを検証。bash + git のみ） |
 | `make lint` | `scripts/lint.sh` | Rust の fmt check + clippy + web の wasm32 向け clippy + cargo doc（警告をエラー扱い。ソースは変更しない） |
 | `make fmt` | `cargo fmt --all` | Rust のソースを rustfmt で整形する（ソースを変更する） |
@@ -333,7 +333,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
 | `make test-browser-durations` | `scripts/test-browser-durations.sh` | ブラウザ試験の所要時間の集計（`tools/browser-durations.mjs`）の回帰テスト |
 | `make test-rust-test-parts` | `scripts/test-rust-test-parts.sh` | Rust の試験の分割（`scripts/test.sh` の `FANDHE_TEST_PART`）と、分割の結果のまとめ（`scripts/merge-rust-test-parts.sh`）の回帰テスト（cargo の見本を使い、ビルドしない。CI の `check` ジョブが流す） |
 | `make test-browser-shards` | `scripts/test-browser-shards.sh` | ブラウザ試験の分割の割り当て（`scripts/test-browser.sh` の `FANDHE_TEST_SHARD` と、単独の本の `FANDHE_TEST_SOLO`）と、分割の結果のまとめ（`scripts/merge-browser-shards.sh`）の回帰テスト（ビルド・ブラウザなし。CI の `check` ジョブが流す） |
-| `make check-second-pack` | `scripts/check-second-pack.sh` | 第 2 教材の骨格の設定値・文書のビューの 5 行・Step 群と模範解答の照合・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`--board-pack`・`--vocab-doc` で差し替え）・AR-12 の読みの記録と設定値の一致・診断の試験（CI の `rust-pack-checks` が流す。TASK-102。cargo が要る） |
+| `make check-second-pack` | `scripts/check-second-pack.sh` | 第 2 教材の骨格の設定値・文書のビューの 5 行・Step 群と模範解答の照合・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753。`--board-pack`・`--vocab-doc` で差し替え）・AR-12 の読みの記録と設定値の一致・診断の試験（CI の `rust-pack-checks` が流す。TASK-102。`cargo`・`jq`・`ruby` が要る） |
 | `make test-check-second-pack` | `scripts/test-check-second-pack.sh` | 上の試験自体の回帰テスト（変異を入れた写し。CI の `rust-pack-checks` が流す） |
 | `make check-second-pack-repro` | `scripts/check-second-pack-repro.sh` | 公開の資料だけで別の作者が書いた第 2 教材の写し（`docs/second-pack-repro/`）の validate・test・設定値・件数・IR のバイト一致の検査（TASK-413 1/2・2/2。CI の `rust-pack-checks` が流す。cargo が要る） |
 | `make test-check-second-pack-repro` | `scripts/test-check-second-pack-repro.sh` | 上の検査自体の回帰テスト（変異を入れた写し） |
@@ -407,7 +407,7 @@ choice-journey・配信物の検査・L2 の試験・WASM の大きさの関門�
   結果の記録は `docs/testing.md` の 5.355 にあります
 - 既定の実行は、第 2 教材（`template-workshop/examples/review-request/`）の確認も 3 つ目の区間として行います。`fandhe-pack` のビルド、`validate`（診断 0 件）、`compile` の出力と基準の IR（`tests/ir.json`）のバイト一致、`test`（全件合格）の 4 段です。第 2 教材はエンジンの repo の中にあるため、第三者はこの repo を取得するだけで同じ場所でビルドとテストを再現できます（SECOND-18）
 - 第 2 教材だけを流すときは `tools/clean-room.sh run --only pack [--ref <rev>] [--out-dir <dir>]` を直接実行します。所要は数十秒で、記録は `docs/testing.md` の 5.452 にあります
-- 必要なものは `cargo test` の区間と同じです。ホストに `git`・`docker`（または `podman`）・`awk`・`grep`・`sha256sum` か `shasum` と通信が要ります。コンテナの中に `jq`・`node` は不要で、secret や private な依存も要りません。第 2 教材の全項目の検査（`make check-second-pack`）は `jq` を使うため、コンテナではなくホストで流します
+- 必要なものは `cargo test` の区間と同じです。ホストに `git`・`docker`（または `podman`）・`awk`・`grep`・`sha256sum` か `shasum` と通信が要ります。コンテナの中に `jq`・`node` は不要で、secret や private な依存も要りません。第 2 教材の全項目の検査（`make check-second-pack`）は `jq` と `ruby` を使うため、コンテナではなくホストで流します
 
 ## Git hooks
 

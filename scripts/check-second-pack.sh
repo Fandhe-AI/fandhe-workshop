@@ -152,7 +152,7 @@ jq_is() {
 run_pack validate "${PACK}"
 VALIDATE_OUT="${OUT}"
 if [ "${RC}" -eq 0 ] && [ -z "${ERR}" ] && [ "$(printf '%s\n' "${OUT}" | wc -l | tr -d ' ')" = "1" ] \
-  && printf '%s' "${OUT}" | grep -q '^OK: 診断 0 件（' && printf '%s' "${OUT}" | grep -q '章 1、'; then
+  && grep -q '^OK: 診断 0 件（' <<<"${OUT}" && grep -q '章 1、' <<<"${OUT}"; then
   pass validate
 else
   fail validate "validate did not end with 0 diagnostics and 1 chapter (exit ${RC})"
@@ -196,9 +196,9 @@ else
     ar12_row="$(grep '^| AR-12 |' "${REQ}")"
     # shellcheck disable=SC2016 # 記録の行のバッククォートは字句どおりの固定文字列（展開しない）
     for needle in 'コマンドを持たない形' '`command_prefix: ""`' '`commands: {}`' 'D-93（2026-11-02）' 'SECOND-22' 'AR-12 満たした（解釈つき）'; do
-      printf '%s' "${ar12_row}" | grep -qF -- "${needle}" || ar12_ok=0
+      grep -qF -- "${needle}" <<<"${ar12_row}" || ar12_ok=0
     done
-    if printf '%s' "${ar12_row}" | grep -qF -- '満たしていない'; then
+    if grep -qF -- '満たしていない' <<<"${ar12_row}"; then
       ar12_ok=0
     fi
   fi
@@ -228,9 +228,9 @@ else
   else
     ar8_row="$(grep '^| AR-8 |' "${REQ}")"
     for needle in '属性の変化' 'D-93（2026-11-02）' 'SECOND-21' 'AR-8 満たした'; do
-      printf '%s' "${ar8_row}" | grep -qF -- "${needle}" || ar8_ok=0
+      grep -qF -- "${needle}" <<<"${ar8_row}" || ar8_ok=0
     done
-    if printf '%s' "${ar8_row}" | grep -qF -- '部分的' || printf '%s' "${ar8_row}" | grep -qF -- '満たしていない'; then
+    if grep -qF -- '部分的' <<<"${ar8_row}" || grep -qF -- '満たしていない' <<<"${ar8_row}"; then
       ar8_ok=0
     fi
   fi
@@ -259,9 +259,9 @@ fi
 # 10 vocab
 run_pack vocab "${PACK}"
 VOCAB="${OUT}"
-if [ "${RC}" -eq 0 ] && printf '%s' "${VOCAB}" | grep -q '^# EP-10 .*: pack.profile' \
-  && printf '%s' "${VOCAB}" | grep -q '^# EP-11 .*: pack.appearance' \
-  && printf '%s' "${VOCAB}" | grep -q '^# EP-12 .*: pack.left_pane'; then
+if [ "${RC}" -eq 0 ] && grep -q '^# EP-10 .*: pack.profile' <<<"${VOCAB}" \
+  && grep -q '^# EP-11 .*: pack.appearance' <<<"${VOCAB}" \
+  && grep -q '^# EP-12 .*: pack.left_pane' <<<"${VOCAB}"; then
   pass vocab
 else
   fail vocab "vocab did not exit 0 with EP-10, EP-11 and EP-12 lines (exit ${RC})"
@@ -293,9 +293,9 @@ fi
 # 12 test
 run_pack test "${PACK}"
 TEST_OUT="${OUT}"
-if [ "${RC}" -eq 0 ] && ! printf '%s\n' "${OUT}" | grep -q '^FAIL ' \
-  && printf '%s\n' "${OUT}" | grep -qE '^模範解答: ([1-9][0-9]*)/\1 完走' \
-  && printf '%s\n' "${OUT}" | grep -qE '^誤入力: ([0-9]+)/\1 が期待どおり'; then
+if [ "${RC}" -eq 0 ] && ! grep -q '^FAIL ' <<<"${OUT}" \
+  && grep -qE '^模範解答: ([1-9][0-9]*)/\1 完走' <<<"${OUT}" \
+  && grep -qE '^誤入力: ([0-9]+)/\1 が期待どおり' <<<"${OUT}"; then
   pass test
 else
   fail test "test did not pass all cases with at least 1 model answer completed (exit ${RC})"
@@ -500,7 +500,7 @@ fi
 # format-b（TASK-747。SECOND-4）: 形式 B の構成（workshop.yaml・章 1 つの chapter.yaml・本文の Markdown 8 つ・playthrough・練習データ）。
 FB_OK=1
 FB_BODIES=0
-printf '%s' "${VALIDATE_OUT}" | grep -q '形式 B(YAML)' || FB_OK=0
+grep -q '形式 B(YAML)' <<<"${VALIDATE_OUT}" || FB_OK=0
 [ -f "${PACK}/workshop.yaml" ] || FB_OK=0
 [ -f "${PACK}/tests/playthrough.yaml" ] || FB_OK=0
 fb_chapters=0
@@ -517,7 +517,7 @@ else
   FB_LIST="$(sed -n -E 's/^    body: (.*)$/\1/p' "${fb_dir}/chapter.yaml")"
   while IFS= read -r b; do
     [ -n "${b}" ] || continue
-    if printf '%s' "${b}" | grep -qE '^[A-Za-z0-9_-]+\.md$' && [ -f "${fb_dir}/${b}" ]; then
+    if grep -qE '^[A-Za-z0-9_-]+\.md$' <<<"${b}" && [ -f "${fb_dir}/${b}" ]; then
       FB_BODIES=$((FB_BODIES + 1))
     else
       FB_OK=0
@@ -530,7 +530,7 @@ fi
 FB_PATHS="$(printf '%s' "${IR}" | jq -r '.fixtures[]?.path' 2>/dev/null || true)"
 while IFS= read -r p; do
   [ -n "${p}" ] || continue
-  if printf '%s' "${p}" | grep -qE '^[A-Za-z0-9_/-]+\.[a-z]+$' && ! printf '%s' "${p}" | grep -qF '..' && [ -f "${PACK}/${p}" ]; then
+  if grep -qE '^[A-Za-z0-9_/-]+\.[a-z]+$' <<<"${p}" && ! grep -qF '..' <<<"${p}" && [ -f "${PACK}/${p}" ]; then
     :
   else
     FB_OK=0
@@ -641,7 +641,7 @@ variant_check() {
   fi
   printf '%s\n' "${step_yaml}" >>"${chapter}"
   run_pack compile "${vdir}"
-  if [ "${RC}" -eq 1 ] && printf '%s\n%s\n' "${OUT}" "${ERR}" | grep -q 'step:st-variant: E-PROFILE-NO-INPUT:'; then
+  if [ "${RC}" -eq 1 ] && grep -q 'step:st-variant: E-PROFILE-NO-INPUT:' <<<"${OUT}"$'\n'"${ERR}"; then
     pass "${name}"
   else
     fail "${name}" "compile did not stop with E-PROFILE-NO-INPUT (exit ${RC})"
@@ -710,7 +710,7 @@ if [ -z "${EP_PUBLIC}" ] || [ -z "${EP_USED}" ]; then
   ep_public_ok=0
 else
   for e in ${EP_USED}; do
-    printf '%s\n' "${EP_PUBLIC}" | grep -qxF -- "${e}" || ep_public_ok=0
+    grep -qxF -- "${e}" <<<"${EP_PUBLIC}" || ep_public_ok=0
   done
 fi
 if [ "${ep_public_ok}" -eq 1 ]; then

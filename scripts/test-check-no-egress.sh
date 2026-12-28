@@ -38,7 +38,7 @@ expect_tag() {
   local desc="$1" tag="$2" out
   shift 2
   out="$("$@" 2>&1 >/dev/null || true)"
-  if printf '%s' "${out}" | grep -qF -- "${tag}"; then
+  if grep -qF -- "${tag}" <<<"${out}"; then
     echo "ok: ${desc}" >&2
   else
     echo "FAIL: ${desc}" >&2

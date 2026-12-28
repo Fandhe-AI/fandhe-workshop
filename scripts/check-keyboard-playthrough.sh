@@ -35,7 +35,7 @@ if [ ! -d "${PACK}" ]; then
   exit 2
 fi
 # ID は教材テストの安全な識別子の形だけ（環境変数と JSON を通るため）。
-if ! printf '%s' "${ID}" | grep -Eq '^[A-Za-z0-9._-]{1,64}$'; then
+if ! grep -Eq '^[A-Za-z0-9._-]{1,64}$' <<<"${ID}"; then
   echo "error: playthrough id must match [A-Za-z0-9._-]{1,64}" >&2
   exit 2
 fi

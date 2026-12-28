@@ -22,6 +22,8 @@ description: >
 - 先頭は `#!/usr/bin/env bash` と `set -euo pipefail`
 - 冒頭コメントに、役割・呼び出し元・終了コードを書く（`.claude/rules/code-comment-style.md`）
 - 実行権限（100755）を付ける
+- `… | grep -q` と書かず、`grep -q … <<<"${var}"` と書く。`grep -q` が先に終わると左が SIGPIPE（141）で落ち、
+  `pipefail` の下では一致しても失敗になる（`make check` が検査する）
 - インデントは 2 スペース（`.editorconfig`）。整形ツール（shfmt）は採用していない
 
 ## bash 3.2 互換

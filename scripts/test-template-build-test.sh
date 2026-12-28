@@ -60,7 +60,7 @@ FAKE_PATH="${WORK}/bin:${PATH}"
 
 run "${T}" "${FAKE_PATH}"
 FROM_ROOT="${OUT}"
-if [ "${RC}" -eq 0 ] && printf '%s\n' "${OUT}" | grep -q '^PASS test packs/'; then
+if [ "${RC}" -eq 0 ] && grep -q '^PASS test packs/' <<<"${OUT}"; then
   ok "from the repository root"
 else
   ng "from the repository root (exit ${RC}): ${OUT}"
@@ -74,14 +74,14 @@ else
 fi
 
 run "${T}" "${FAKE_PATH}" extra
-if [ "${RC}" -eq 2 ] && printf '%s\n' "${OUT}" | grep -q '^usage: '; then
+if [ "${RC}" -eq 2 ] && grep -q '^usage: ' <<<"${OUT}"; then
   ok "rejects arguments"
 else
   ng "rejects arguments (exit ${RC}): ${OUT}"
 fi
 
 run "${T}" "${WORK}/nocargo"
-if [ "${RC}" -eq 2 ] && printf '%s\n' "${OUT}" | grep -q 'required command not found on PATH: cargo'; then
+if [ "${RC}" -eq 2 ] && grep -q 'required command not found on PATH: cargo' <<<"${OUT}"; then
   ok "requires cargo"
 else
   ng "requires cargo (exit ${RC}): ${OUT}"
@@ -90,7 +90,7 @@ fi
 mv "${T}/packs" "${WORK}/packs.bak"
 mkdir "${T}/packs"
 run "${WORK}/elsewhere" "${FAKE_PATH}"
-if [ "${RC}" -eq 1 ] && printf '%s\n' "${OUT}" | grep -q 'no pack'; then
+if [ "${RC}" -eq 1 ] && grep -q 'no pack' <<<"${OUT}"; then
   ok "no pack fails"
 else
   ng "no pack (exit ${RC}): ${OUT}"

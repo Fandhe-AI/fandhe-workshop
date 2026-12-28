@@ -101,11 +101,11 @@ check_rust_toolchain() {
   if [ "${channel}" != "${RUST_CHANNEL}" ]; then
     fail "${rt} channel is '${channel}', must be '${RUST_CHANNEL}' (docs/toolchain.md)"
   fi
-  if ! grep -E '^targets[[:space:]]*=' "${rt}" | grep -qF "\"${RUST_TARGET}\""; then
+  if ! grep -qF "\"${RUST_TARGET}\"" <<<"$(grep -E '^targets[[:space:]]*=' "${rt}")"; then
     fail "${rt} targets does not include ${RUST_TARGET}"
   fi
   for comp in rustfmt clippy; do
-    if ! grep -E '^components[[:space:]]*=' "${rt}" | grep -qF "\"${comp}\""; then
+    if ! grep -qF "\"${comp}\"" <<<"$(grep -E '^components[[:space:]]*=' "${rt}")"; then
       fail "${rt} components does not include ${comp}"
     fi
   done
@@ -123,7 +123,7 @@ if [ -n "${TEMPLATE}" ]; then
     fi
     if [ "${key}" = chromium ]; then
       # 版は playwright の版で決まる。本 repo の docs/toolchain.md の第 3 節に書いた版と同じであること
-      grep -oE "Chromium [0-9][0-9.]*" "${DOC}" | grep -qxF "Chromium ${v}" || fail "${TDOC} chromium '${v}' is not the Chromium written in docs/toolchain.md"
+      grep -qxF "Chromium ${v}" <<<"$(grep -oE "Chromium [0-9][0-9.]*" "${DOC}")" || fail "${TDOC} chromium '${v}' is not the Chromium written in docs/toolchain.md"
     else
       [ "${v}" = "$(doc_value "${key}")" ] || fail "${TDOC} ${key} is '${v}', docs/toolchain.md says '$(doc_value "${key}")'"
     fi

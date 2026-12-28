@@ -41,7 +41,7 @@ list_missing() {
   local want="$1" have="$2" f out=""
   while IFS= read -r f; do
     [[ -z "${f}" ]] && continue
-    if ! printf '%s\n' "${have}" | grep -Fqx -- "${f}"; then
+    if ! grep -Fqx -- "${f}" <<<"${have}"; then
       out="${out} ${f}"
     fi
   done < <(printf '%s\n' "${want}")

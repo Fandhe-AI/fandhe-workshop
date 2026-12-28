@@ -315,8 +315,8 @@ if [ -r "${TMP}/good.tap" ] && [ "$(awk '/^# tests [0-9]+$/ { v = $3 } END { pri
 else
   ng "merge: the last summary is the sum (${want_tests})"
 fi
-if [ -r "${TMP}/good.tap" ] && "${DIR}/check-frontend-bump.sh" normalize browser "${TMP}/good.tap" 2>/dev/null |
-  grep -qx "browser|total|tests=${want_tests}|pass=${want_tests}|skipped=0|todo=0|cancelled=0"; then
+if [ -r "${TMP}/good.tap" ] && normalized="$("${DIR}/check-frontend-bump.sh" normalize browser "${TMP}/good.tap" 2>/dev/null)" &&
+  grep -qx "browser|total|tests=${want_tests}|pass=${want_tests}|skipped=0|todo=0|cancelled=0" <<<"${normalized}"; then
   ok "merge: check-frontend-bump.sh normalize browser reads the merged sum"
 else
   ng "merge: check-frontend-bump.sh normalize browser reads the merged sum"

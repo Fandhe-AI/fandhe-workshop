@@ -37,9 +37,9 @@ expect() {
   out="$("${SCRIPT}" "$@" 2>&1)" || rc=$?
   if [ "${rc}" -ne "${want}" ]; then
     ng "${name} (exit ${rc}, expected ${want})"
-  elif [ -n "${word}" ] && ! printf '%s\n' "${out}" | grep -qF -- "${word}"; then
+  elif [ -n "${word}" ] && ! grep -qF -- "${word}" <<<"${out}"; then
     ng "${name} (no ${word} in the output)"
-  elif printf '%s\n' "${out}" | grep -qF "building fandhe-pack"; then
+  elif grep -qF "building fandhe-pack" <<<"${out}"; then
     ng "${name} (reached the build)"
   else
     ok "${name}"
@@ -115,7 +115,7 @@ elif grep -qF " ${T}/" "${LOG}"; then
   ng "${name} (a pack was run in place, not in a copy)"
 elif grep -qv ' 1$' "${LOG}"; then
   ng "${name} (the copy has a sibling)"
-elif ! printf '%s\n' "${OUT}" | grep -qF "PASS test packs/minimal-pack"; then
+elif ! grep -qF "PASS test packs/minimal-pack" <<<"${OUT}"; then
   ng "${name} (the report does not name the pack inside the template)"
 else
   ok "${name}"
@@ -125,9 +125,9 @@ fresh; run_fake 1
 name="a failing pack exits 1"
 if [ "${RC}" -ne 1 ]; then
   ng "${name} (exit ${RC}, expected 1)"
-elif ! printf '%s\n' "${OUT}" | grep -qF "${T}/packs/minimal-pack:R3"; then
+elif ! grep -qF "${T}/packs/minimal-pack:R3" <<<"${OUT}"; then
   ng "${name} (no R3 on the pack inside the template)"
-elif ! printf '%s\n' "${OUT}" | grep -qF "E-VOCAB-MISMATCH: fake"; then
+elif ! grep -qF "E-VOCAB-MISMATCH: fake" <<<"${OUT}"; then
   ng "${name} (the diagnostic line of fandhe-pack is not shown)"
 else
   ok "${name}"
@@ -137,7 +137,7 @@ fresh; run_fake 0 0
 name="a pack without pack.vocab exits 1"
 if [ "${RC}" -ne 1 ]; then
   ng "${name} (exit ${RC}, expected 1)"
-elif ! printf '%s\n' "${OUT}" | grep -qF "${T}/packs/minimal-pack/workshop.yaml:R4"; then
+elif ! grep -qF "${T}/packs/minimal-pack/workshop.yaml:R4" <<<"${OUT}"; then
   ng "${name} (no R4 on the pack inside the template)"
 else
   ok "${name}"
