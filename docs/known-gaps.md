@@ -452,7 +452,8 @@ SAFE-7 の「`./ir/<値>.json` の相対パスとして扱われる」は D-68 �
 `fandhe-pack test` は、core が章の完了（`completed`）を結線し、最終行を足すまで、次の経過措置で動く（`docs/cli.md` の 12.1 節）。
 
 - `text_checks`・`guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件（`flag`・`world_has` など）は判定しない。
-  定義があるだけで、通ったと見せないために終了コードが 1 になる（追う issue は #2710）。
+  定義があるだけで、通ったと見せないために終了コードが 1 になり、
+  理由の行 `判定していない定義: …` が出る（追う issue は #2710）。
   `asserts` の「Step の実体が達成」は判定する（#2709。`docs/schema-format-b.md` の 8 節）
 - `end: complete` は、core の章の完了（`completed`）の代わりに、最後の入力が `achieved` であること、
   または最後の入力のイベントに章の終わり（`main` の根の最後の Step の達成・そこへのモジュールからの復帰）が含まれることで満たす（#2254 から）。

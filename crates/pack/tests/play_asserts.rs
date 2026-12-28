@@ -72,6 +72,7 @@ fn met_asserts_pass() {
         let (code, out) = test_out(&t.0);
         assert_eq!(code, Some(0), "{out}");
         assert!(out.starts_with("PASS pt-min（入力 7 件）\n"), "{out}");
+        assert!(!out.contains("判定していない定義"), "{out}");
     }
 }
 
@@ -125,7 +126,9 @@ fn unjudged_or_unreadable_asserts_never_pass() {
         "a2709-unjudged",
         &format!("[{ST1}, {{scope: main, cond: {{world_has: notes/draft}}, expect: true}}]"),
     );
-    assert_eq!(test_out(&t.0).0, Some(1));
+    let (code, out) = test_out(&t.0);
+    assert_eq!(code, Some(1));
+    assert!(out.contains("\n判定していない定義: asserts（"), "{out}");
     match run_pack(&t.0) {
         TestOutcome::Ran(r) => assert_eq!(r.unsupported, vec![Unsupported::Asserts]),
         other => panic!("expected Ran: {other:?}"),
@@ -135,7 +138,7 @@ fn unjudged_or_unreadable_asserts_never_pass() {
     let (code, out) = test_out(&t.0);
     assert_eq!(code, Some(1));
     assert!(
-        out.contains("playthrough:pt-min: E-PARSE: playthrough: assert 1: must have only scope, cond and expect"),
+        out.contains("playthrough:pt-min: E-PARSE: playthrough: assert 1: must be a table"),
         "{out}"
     );
     assert!(matches!(run_pack(&t.0), TestOutcome::NotRun { .. }));

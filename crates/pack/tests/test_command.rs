@@ -231,6 +231,14 @@ fn author4_unsupported_sections_fail_closed() {
     let r = cli("test", &t.0);
     assert_exit_0_or_1(&r);
     assert_eq!(r.code, Some(1));
+    // 終了コードが 1 になる理由が 1 行で出る。
+    assert!(
+        r.out.contains(
+            "\n判定していない定義: text_checks, guidance_checks（通ったと見せないため終了コードは 1）\n"
+        ),
+        "{}",
+        r.out
+    );
     assert_eq!(
         ran(&t.0).unsupported,
         vec![Unsupported::TextChecks, Unsupported::GuidanceChecks]
