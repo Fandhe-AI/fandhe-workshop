@@ -284,7 +284,7 @@ text_checks:
 
 | `input` に足す欄 | 型 | 内容 |
 | --- | --- | --- |
-| `expect_rejection` | 文字列 | 返った文面の ID（拒否と自由な文の注記は `rejections`、問い返しは `clarifications` の名前） |
+| `expect_rejection` | 文字列 | 返った文面の ID（拒否と自由な文の注記は `rejections`、問い返しは `clarifications` の名前。AUTHOR-4・#2716） |
 | `expect_message` | 文字列 | 差し込みの後の文面（全文の一致） |
 | `expect_next_action` | 文字列 | 差し込みの後の次の行動（全文の一致） |
 
