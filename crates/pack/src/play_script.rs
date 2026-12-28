@@ -1,4 +1,4 @@
-//! 教材テスト（`playthroughs`・`error_inputs`・`text_checks`）を型つきで読む（TASK-404 1/3、AUTHOR-4）。
+//! 教材テスト（`playthroughs`・`error_inputs`・`text_checks`・`guidance_checks`）を型つきで読む（TASK-404 1/3、AUTHOR-4）。
 //!
 //! 呼び出し元は `fandhe-pack test` の実行系 [`crate::play_run`] で、`source::load` が読んだ
 //! `TestsSrc`（中身は未解釈の JSON 値）を、実行できる形（入力の列と期待）にする。読めない欄は `E-PARSE`、
@@ -13,13 +13,13 @@
 //! 扱わないこと
 //! - 流して判定すること（[`crate::play_run`]）
 //! - `cmd:`・`text:` を分けること（[`crate::play_run`] が画面と同じ関数で行う。TASK-406）
-//! - `guidance_checks` の判定（後続。ここでは定義があることだけを [`Unsupported`] に積む）
-//! - `asserts` のうち「Step の実体が達成」以外の条件の判定（同じく [`Unsupported`] に積む）
+//! - `asserts` のうち「Step の実体が達成」以外の条件の判定（定義があることだけを [`Unsupported`] に積む）
 //!
 //! 入力の後の世界状態の確かめ（`world:`。#2562）は、条件の語 `world_has`・`world_attr` の読み方
 //! （[`Condition::from_value`]）で読み、実行系が core の条件の評価で判定する。
 
 use fandhe_workshop_contract::condition::{Condition, StepState};
+use fandhe_workshop_contract::guidance::GuidanceLevel;
 use serde_json::{Map, Value};
 
 use crate::diag::{DiagCode, Diagnostic};
@@ -185,11 +185,31 @@ pub struct ErrorInput {
     pub text: TextExpect,
 }
 
+/// 案内レベルの確認 1 件。開始点に入った状態で、Step の実体に出す本文とヒントを確かめる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuidanceCheck {
+    /// ID。安全でなければ `#n`。
+    pub id: String,
+    /// 開始点。
+    pub start: String,
+    /// 確かめる Step の実体 ID。
+    pub step: String,
+    /// 確かめる前に切り替える水準。
+    pub set_level: Option<GuidanceLevel>,
+    /// 期待する水準。
+    pub expect_level: Option<GuidanceLevel>,
+    /// 期待する本文のパス。本文が無いことの期待は [`NO_BODY`]。
+    pub body: Option<String>,
+    /// 期待するヒントの ID の並び。
+    pub hints: Option<Vec<String>>,
+}
+
+/// `guidance_checks` の `body` で、本文が無いことを表す語。
+pub const NO_BODY: &str = "なし";
+
 /// 本版では判定しない定義（定義があるのに通ったと見せないため、実行系が不合格に倒す）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsupported {
-    /// `guidance_checks` が定義されている。
-    GuidanceChecks,
     /// 模範解答の `asserts` に、「Step の実体が達成」以外の条件がある。
     Asserts,
 }
@@ -198,7 +218,6 @@ impl Unsupported {
     /// 教材テストの欄の名前（固定語）。
     pub fn word(self) -> &'static str {
         match self {
-            Self::GuidanceChecks => "guidance_checks",
             Self::Asserts => "asserts",
         }
     }
@@ -213,6 +232,8 @@ pub struct Script {
     pub error_inputs: Vec<ErrorInput>,
     /// 文面の確認。
     pub text_checks: Vec<ErrorInput>,
+    /// 案内レベルの確認。
+    pub guidance_checks: Vec<GuidanceCheck>,
     /// 判定しない定義。
     pub unsupported: Vec<Unsupported>,
 }
@@ -538,6 +559,61 @@ fn read_text_check(index: usize, v: &Value) -> Result<Option<ErrorInput>, String
     Ok(check.map(|c| ErrorInput { text, ..c }))
 }
 
+/// 案内レベルの確認 1 件を読む。
+///
+/// `expect_level`・`body`・`hints` が 1 つも無いと、水準も表示も確かめずに合格するため、`Err`（`E-PARSE`）にする。
+fn read_guidance_check(index: usize, v: &Value) -> Result<GuidanceCheck, String> {
+    let bad = |m: &str| format!("guidance_check: {m}");
+    let obj = v.as_object().ok_or_else(|| bad("must be a table"))?;
+    let known = [
+        "id",
+        "start",
+        "step",
+        "set_level",
+        "expect_level",
+        "body",
+        "hints",
+    ];
+    if obj.keys().any(|k| !known.contains(&k.as_str())) {
+        return Err(bad(
+            "has a field other than id, start, step, set_level, expect_level, body and hints",
+        ));
+    }
+    let text = |k: &str| match obj.get(k) {
+        None => Ok(None),
+        Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
+        Some(_) => Err(bad(&format!("{k} must be a non-empty string"))),
+    };
+    let need = |k: &str| text(k)?.ok_or_else(|| bad(&format!("{k} is missing")));
+    let level = |k: &str| {
+        obj.get(k)
+            .map(|v| v.as_str().and_then(GuidanceLevel::parse))
+            .map(|l| l.ok_or_else(|| bad(&format!("{k} must be one of A, B, C"))))
+            .transpose()
+    };
+    let hints = match obj.get("hints") {
+        None => None,
+        Some(v) => Some(
+            v.as_array()
+                .and_then(|a| a.iter().map(|h| h.as_str().map(String::from)).collect())
+                .ok_or_else(|| bad("hints must be a list of strings"))?,
+        ),
+    };
+    let check = GuidanceCheck {
+        id: id_of(index, v),
+        start: need("start")?,
+        step: need("step")?,
+        set_level: level("set_level")?,
+        expect_level: level("expect_level")?,
+        body: text("body")?,
+        hints,
+    };
+    if check.expect_level.is_none() && check.body.is_none() && check.hints.is_none() {
+        return Err(bad("needs expect_level, body or hints"));
+    }
+    Ok(check)
+}
+
 /// 教材テストを読む。誤りがあれば、一覧の順の診断（`E-PARSE`、無い・空は `E-STRUCTURE`）を返す。
 ///
 /// 診断が 1 件でもあれば `Err` で、試験は流さない。誤入力の `expect` の診断は [`read_error_input_expects`] のものを
@@ -606,8 +682,16 @@ pub fn read(pack: &LoadedPack) -> Result<Script, Vec<Diagnostic>> {
             )),
         }
     }
-    if !tests.guidance_checks.is_empty() {
-        script.unsupported.push(Unsupported::GuidanceChecks);
+    for (n, v) in tests.guidance_checks.iter().enumerate() {
+        match read_guidance_check(n, v) {
+            Ok(c) => script.guidance_checks.push(c),
+            Err(m) => diags.push(diag(
+                file,
+                &format!("guidance_check:{}", id_of(n, v)),
+                DiagCode::Parse,
+                m,
+            )),
+        }
     }
     if script.playthroughs.iter().any(|p| p.unjudged_asserts) {
         script.unsupported.push(Unsupported::Asserts);
@@ -881,6 +965,50 @@ mod tests {
             assert_eq!(
                 read_text_check(0, &v),
                 Err(format!("text_check: {want}")),
+                "{v}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_guidance_checks() {
+        let with = |k: &str, val: Value| {
+            let mut v = json!({"id": "g", "start": "s", "step": "main/a", "hints": []});
+            v[k] = val;
+            v
+        };
+        assert!(read_guidance_check(0, &with("set_level", json!("C"))).is_ok());
+        for (v, want) in [
+            (json!("SECRET"), "must be a table"),
+            (
+                with("SECRET", json!(1)),
+                "has a field other than id, start, step, set_level, expect_level, body and hints",
+            ),
+            (json!({"step": "main/a", "hints": []}), "start is missing"),
+            (json!({"start": "s", "hints": []}), "step is missing"),
+            (with("step", json!("")), "step must be a non-empty string"),
+            (
+                with("set_level", json!("SECRET")),
+                "set_level must be one of A, B, C",
+            ),
+            (
+                with("expect_level", json!(null)),
+                "expect_level must be one of A, B, C",
+            ),
+            (with("body", json!(null)), "body must be a non-empty string"),
+            (
+                with("hints", json!("SECRET")),
+                "hints must be a list of strings",
+            ),
+            (with("hints", json!([1])), "hints must be a list of strings"),
+            (
+                json!({"start": "s", "step": "main/a", "set_level": "B"}),
+                "needs expect_level, body or hints",
+            ),
+        ] {
+            assert_eq!(
+                read_guidance_check(0, &v),
+                Err(format!("guidance_check: {want}")),
                 "{v}"
             );
         }

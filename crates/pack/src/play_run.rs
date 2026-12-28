@@ -29,7 +29,7 @@
 //! 扱わないこと
 //! - 最終行（後続）。開始点の切り替え（`Control::Begin`）の拒否は文面を持たず、R-21 の数に入れない。PASS・FAIL・集計の行は `cli::run_test` が `cli_contract` の関数で書く（TASK-404 2/3・3/3）。報告 [`Report`] が材料と試験の診断を持つ
 //! - 空白だけの `cmd:`・`text:` を送らないこと（画面は送らないが、ここは分けた結果をそのまま適用する。既知の差）
-//! - `guidance_checks` と、`asserts` の「Step の実体が達成」以外の条件の判定（[`Report::unsupported`] に積み、不合格に倒す）
+//! - `asserts` の「Step の実体が達成」以外の条件の判定（[`Report::unsupported`] に積み、不合格に倒す）
 //!
 //! 全域かつ決定的である。I/O は [`run_pack`] の `source::load` だけで、時刻・乱数を持たない。
 
@@ -37,6 +37,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use fandhe_workshop_contract::confirm_spec::{achievement, Achievement, ConfirmKind};
+use fandhe_workshop_contract::guidance::{visible_hints, GuidanceLevel};
 use fandhe_workshop_contract::ir::Ir;
 use fandhe_workshop_contract::judgment::{Judgment, RejectCategory};
 use fandhe_workshop_contract::profile::read_profile;
@@ -56,10 +57,11 @@ use fandhe_workshop_core::{BeginAtRefusal, Session};
 use crate::cli_contract::PackSummary;
 use crate::compile::compile;
 use crate::diag::{DiagCode, Diagnostic};
+use crate::guidance::body_for;
 use crate::play_expect::ResultExpect;
 use crate::play_script::{
-    self, ApprovalWord, End, ErrorInput, Expect, PlayOp, Playthrough, Script, ScriptStep,
-    StepAssert, TextExpect, Unsupported, WorldCheckKind,
+    self, ApprovalWord, End, ErrorInput, Expect, GuidanceCheck, PlayOp, Playthrough, Script,
+    ScriptStep, StepAssert, TextExpect, Unsupported, WorldCheckKind, NO_BODY,
 };
 use crate::source::{self, LoadedPack};
 use crate::validate;
@@ -185,6 +187,39 @@ pub enum Failure {
         /// 返った文面の ID。文面が返らなかった（充填できない場合を含む）なら `None`。
         returned: Option<String>,
     },
+    /// 案内レベルの確認が外れた。本文のパスとヒントの ID は持たない。
+    Guidance {
+        /// 外れた欄。
+        miss: GuidanceMiss,
+        /// 確かめた Step の実体 ID。
+        step: String,
+        /// 確かめたときの水準。
+        level: GuidanceLevel,
+    },
+}
+
+/// 案内レベルの確認で外れた欄。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuidanceMiss {
+    /// `expect_level`。期待の水準を持つ。
+    Level(GuidanceLevel),
+    /// `step`。その実体が教材に無い。
+    Step,
+    /// `body`。
+    Body,
+    /// `hints`。最初に違った位置（1 始まり）を持つ。
+    Hints(usize),
+}
+
+/// 案内レベルの確認 1 件の結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuidanceResult {
+    /// 合否。入力は流さないので、件数と R-22・R-21 の数は 0。
+    pub case: CaseResult,
+    /// 確かめた Step の実体 ID。
+    pub step: String,
+    /// 確かめたときの水準。開始できなかった件は既定値。
+    pub level: GuidanceLevel,
 }
 
 /// R-22（受付と達成の分離）・R-21（返した文面の「次の行動」）の数（TASK-405 1/2、AUTHOR-5）。
@@ -245,6 +280,8 @@ pub struct Report {
     pub error_inputs: Vec<CaseResult>,
     /// 文面の確認の結果。
     pub text_checks: Vec<CaseResult>,
+    /// 案内レベルの確認の結果。
+    pub guidance_checks: Vec<GuidanceResult>,
     /// 判定していない定義。あれば不合格に倒す。
     pub unsupported: Vec<Unsupported>,
     /// 教材テストのファイル（パック根からの相対パス）。試験の診断の `file` 欄に使う。
@@ -261,7 +298,7 @@ pub struct Report {
 impl CaseResult {
     /// FAIL の行の材料（期待の語・実際の語・位置の注記）。合格なら `None`。
     ///
-    /// 語は固定語彙だけで、教材データの値は含めない。実体 ID は `asserts` の注記にだけ、`printable_uid` を通るときに写す。
+    /// 語は固定語彙だけで、教材データの値は含めない。実体 ID は `asserts` と案内レベルの確認の注記にだけ、`printable_uid` を通るときに写す。
     pub fn fail_parts(&self) -> Option<(String, String, Option<String>)> {
         match self.failure.as_ref()? {
             Failure::Mismatch {
@@ -345,6 +382,20 @@ impl CaseResult {
                 }
                 Some((word.to_string(), observed, Some(note)))
             }
+            Failure::Guidance { miss, step, level } => {
+                let (expected, observed, key) = match miss {
+                    GuidanceMiss::Level(want) => {
+                        (want.as_str(), level.as_str(), "expect_level".to_string())
+                    }
+                    GuidanceMiss::Step => ("step", "unknown_step", "step".to_string()),
+                    GuidanceMiss::Body => ("body", "body_differs", "body".to_string()),
+                    GuidanceMiss::Hints(nth) => {
+                        ("hints", "hints_differs", format!("hints の {nth} 件目"))
+                    }
+                };
+                let note = format!("{key}・{}", guidance_at(*level, step));
+                Some((expected.to_string(), observed.to_string(), Some(note)))
+            }
         }
     }
 }
@@ -359,6 +410,11 @@ impl Report {
         ]
         .into_iter()
         .flat_map(|(kind, list)| list.iter().map(move |c| (kind, c)))
+        .chain(
+            self.guidance_checks
+                .iter()
+                .map(|g| ("guidance_check", &g.case)),
+        )
     }
 
     /// 入った実体の数 N・分母 M・入らなかった実体（1 始まりの位置と `uid`。`steps` の順）。情報であり、合否に影響しない。
@@ -388,6 +444,14 @@ impl Report {
         self.text_checks.iter().filter(|c| c.passed()).count()
     }
 
+    /// 期待どおりだった案内レベルの確認の数。
+    pub fn passed_guidance_checks(&self) -> usize {
+        self.guidance_checks
+            .iter()
+            .filter(|g| g.case.passed())
+            .count()
+    }
+
     /// 全件の R-22・R-21 の数の和。
     pub fn tally(&self) -> Tally {
         let mut t = Tally::default();
@@ -397,7 +461,7 @@ impl Report {
         t
     }
 
-    /// 試験の診断を、入力の分け（流す前に静的に決まる）、模範解答、誤入力、文面の確認、R-22、R-21 の記載の順で返す（TASK-404 3/3・TASK-406 2/2・TASK-405 1/2）。
+    /// 試験の診断を、入力の分け（流す前に静的に決まる）、模範解答、誤入力、文面の確認、案内レベルの確認、R-22、R-21 の記載の順で返す（TASK-404 3/3・TASK-406 2/2・TASK-405 1/2）。
     ///
     /// メッセージは英語の固定文と固定語彙だけで、教材データの値は写さない。
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
@@ -417,9 +481,13 @@ impl Report {
                     DiagCode::PlayCategoryMismatch,
                     "error input result differs from expected",
                 ),
-                _ => (
+                "text_check" => (
                     DiagCode::PlayCategoryMismatch,
                     "text check result differs from expected",
+                ),
+                _ => (
+                    DiagCode::PlayCategoryMismatch,
+                    "guidance check result differs from expected",
                 ),
             };
             Diagnostic::new(
@@ -503,6 +571,15 @@ pub fn run_pack(dir: &Path) -> TestOutcome {
     }
 }
 
+/// 案内レベルの確認の行に写す、水準と Step の実体。写せない実体 ID は省く。
+pub(crate) fn guidance_at(level: GuidanceLevel, step: &str) -> String {
+    if source::printable_uid(step) {
+        format!("案内レベル {level}、{step}")
+    } else {
+        format!("案内レベル {level}")
+    }
+}
+
 /// 読み込み済みのパックに関門を当て、通れば流す。
 pub fn run_loaded(pack: &LoadedPack) -> TestOutcome {
     let summary = PackSummary::of(pack);
@@ -555,6 +632,11 @@ pub fn run(ir: &Ir, script: &Script) -> Report {
         playthroughs,
         error_inputs,
         text_checks,
+        guidance_checks: script
+            .guidance_checks
+            .iter()
+            .map(|g| run_guidance_check(ir, g))
+            .collect(),
         unsupported: script.unsupported.clone(),
         tests_file: String::new(),
         input_class: Vec::new(),
@@ -1018,6 +1100,64 @@ fn run_error_input(
         observed: Some(observed),
         tally,
     }
+}
+
+/// 案内レベルの確認 1 件。水準・Step の実体・本文・ヒントの順に比べ、最初に外れた 1 件を持つ。
+///
+/// 入力を流さないので、開始点への入場は入った Step の実体（[`Report::entered`]）に数えない。
+fn run_guidance_check(ir: &Ir, g: &GuidanceCheck) -> GuidanceResult {
+    let result = |failure, level| GuidanceResult {
+        case: CaseResult {
+            id: g.id.clone(),
+            inputs: 0,
+            failure,
+            observed: None,
+            tally: Tally::default(),
+        },
+        step: g.step.clone(),
+        level,
+    };
+    let mut session = match open(ir, &g.start, &mut BTreeSet::new()) {
+        Ok(s) => s,
+        Err(observed) => {
+            let failure = Failure::Mismatch {
+                segment: 0,
+                step: 0,
+                expected: "begin".to_string(),
+                observed,
+            };
+            return result(Some(failure), GuidanceLevel::default());
+        }
+    };
+    if let Some(level) = g.set_level {
+        session.apply(Op::Control(Control::SetGuidance(level)));
+    }
+    let level = session.state().run.guidance_level;
+    let failure = guidance_miss(ir, g, level).map(|miss| Failure::Guidance {
+        miss,
+        step: g.step.clone(),
+        level,
+    });
+    result(failure, level)
+}
+
+/// 水準 `level` での表示を期待と比べる。本文とヒントは、画面と同じ選び方の関数で引く。
+fn guidance_miss(ir: &Ir, g: &GuidanceCheck, level: GuidanceLevel) -> Option<GuidanceMiss> {
+    if let Some(want) = g.expect_level.filter(|want| *want != level) {
+        return Some(GuidanceMiss::Level(want));
+    }
+    let Some(node) = ir.nodes.iter().find(|n| n.uid == g.step) else {
+        return Some(GuidanceMiss::Step);
+    };
+    if let Some(want) = &g.body {
+        if want != body_for(&node.step, level).unwrap_or(NO_BODY) {
+            return Some(GuidanceMiss::Body);
+        }
+    }
+    let want = g.hints.as_ref()?;
+    let got = visible_hints(ir, &node.step, level);
+    let same = want.iter().zip(&got).take_while(|(w, g)| w == *g).count();
+    (same < want.len().max(got.len())).then_some(GuidanceMiss::Hints(same + 1))
 }
 
 /// 1 操作のイベントが返した、差し込みの後の文面。`before` は判定の直前の状態。

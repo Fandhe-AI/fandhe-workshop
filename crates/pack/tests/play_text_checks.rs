@@ -6,7 +6,7 @@
 //! - 文面を確かめない書き方・読めない形は、試験を流さず `E-PARSE` にする
 //!
 //! 限界: 差し込みの枠は `step_title`・`remaining`・`total` だけ。枠ごとの差し込みは `text_fill.rs` が確かめる。
-//! 範囲外: `guidance_checks`（`test_command.rs` が未対応のままを確かめる）。
+//! 範囲外: `guidance_checks`（`play_guidance_checks.rs`）。
 
 mod common;
 
