@@ -20,8 +20,8 @@ use crate::chapter_range::ChapterSelectError;
 use crate::cli_contract::{
     compare_differ_line, compare_same_line, compare_unreadable_line, final_line, test_entered_line,
     test_error_pass_line, test_fail_line, test_pass_line, test_r21_line, test_r22_line,
-    test_summary_lines, FinalLine, PackSummary, PREVIEW_LISTEN_ADDR, PREVIEW_SUBPATH,
-    PREVIEW_URL_PREFIX,
+    test_summary_lines, test_unsupported_line, FinalLine, PackSummary, PREVIEW_LISTEN_ADDR,
+    PREVIEW_SUBPATH, PREVIEW_URL_PREFIX,
 };
 use crate::compare::{compare_dirs, Outcome};
 use crate::compile::{compile_dir_with, CompileError, CompileOptions};
@@ -400,6 +400,10 @@ fn run_test<O: Write>(dir: &Path, out: &mut O) -> io::Result<u8> {
             )?;
             writeln!(out, "{}", test_r21_line(t.texts, t.empty_next))?;
             writeln!(out, "{}", entered_line(&report))?;
+            if !report.unsupported.is_empty() {
+                let names: Vec<&str> = report.unsupported.iter().map(|u| u.word()).collect();
+                writeln!(out, "{}", test_unsupported_line(&names))?;
+            }
             write_diagnostics(out, &report.diagnostics())?;
             Ok(if report.all_passed() {
                 EXIT_OK

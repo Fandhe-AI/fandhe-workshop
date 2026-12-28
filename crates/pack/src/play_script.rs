@@ -20,7 +20,6 @@
 //! （[`Condition::from_value`]）で読み、実行系が core の条件の評価で判定する。
 
 use fandhe_workshop_contract::condition::{Condition, StepState};
-use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::diag::{DiagCode, Diagnostic};
@@ -182,6 +181,17 @@ pub enum Unsupported {
     GuidanceChecks,
     /// 模範解答の `asserts` に、「Step の実体が達成」以外の条件がある。
     Asserts,
+}
+
+impl Unsupported {
+    /// 教材テストの欄の名前（固定語）。
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::TextChecks => "text_checks",
+            Self::GuidanceChecks => "guidance_checks",
+            Self::Asserts => "asserts",
+        }
+    }
 }
 
 /// 型つきで読んだ教材テスト。
@@ -350,18 +360,10 @@ fn read_steps(v: Option<&Value>, what: &'static str) -> Result<Vec<ScriptStep>, 
         .collect()
 }
 
-/// `asserts` の 1 件の形。
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AssertSrc {
-    scope: String,
-    cond: Value,
-    expect: bool,
-}
-
 /// `asserts` を読む。戻り値は判定する確かめと、判定しない条件があったか。
 ///
-/// 判定するのは `cond: { step: { step, state: achieved } }` だけ。形の誤りは `Err`（`E-PARSE`）。
+/// 判定するのは `cond: { step: { step, state: achieved } }` だけ。形の誤りは `Err`（`E-PARSE`）で、
+/// どの欄かを固定の語で書く（入力の値・未知の欄の名前は写さない）。
 fn read_asserts(v: Option<&Value>) -> Result<(Vec<StepAssert>, bool), String> {
     let Some(v) = v else {
         return Ok((Vec::new(), false));
@@ -375,18 +377,29 @@ fn read_asserts(v: Option<&Value>) -> Result<(Vec<StepAssert>, bool), String> {
         .enumerate()
     {
         let nth = n + 1;
-        let a = AssertSrc::deserialize(item)
-            .ok()
-            .filter(|a| !a.scope.is_empty())
-            .ok_or_else(|| format!("assert {nth}: must have only scope, cond and expect"))?;
-        match Condition::from_value(&a.cond) {
+        let bad = |m: &str| format!("assert {nth}: {m}");
+        let obj = item.as_object().ok_or_else(|| bad("must be a table"))?;
+        let scope = obj
+            .get("scope")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| bad("scope must be a non-empty string"))?;
+        let cond = obj.get("cond").ok_or_else(|| bad("cond is missing"))?;
+        let expect = obj
+            .get("expect")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| bad("expect must be true or false"))?;
+        if obj.len() > 3 {
+            return Err(bad("has a field other than scope, cond and expect"));
+        }
+        match Condition::from_value(cond) {
             Ok(Condition::Step(s)) if s.state == StepState::Achieved => out.push(StepAssert {
                 nth,
-                uid: format!("{}/{}", a.scope, s.step),
-                achieved: a.expect,
+                uid: format!("{scope}/{}", s.step),
+                achieved: expect,
             }),
             Ok(_) => unjudged = true,
-            Err(_) => return Err(format!("assert {nth}: cond is not readable")),
+            Err(_) => return Err(bad("cond is not readable")),
         }
     }
     Ok((out, unjudged))
@@ -710,20 +723,41 @@ mod tests {
     #[test]
     fn rejects_malformed_asserts() {
         let cond = json!({"step": {"step": "st-1", "state": "achieved"}});
-        for v in [
-            json!(null),
-            json!({}),
-            json!(["main/st-1"]),
-            json!([{"scope": "main", "cond": cond}]),
-            json!([{"scope": "main", "cond": cond, "expect": "true"}]),
-            json!([{"scope": "", "cond": cond, "expect": true}]),
-            json!([{"cond": cond, "expect": true}]),
-            json!([{"scope": "main", "expect": true}]),
-            json!([{"scope": "main", "cond": cond, "expect": true, "x": 1}]),
-            json!([{"scope": "main", "cond": {"step": "st-1"}, "expect": true}]),
-            json!([{"scope": "main", "cond": {"step": {"step": "st-1", "state": "done"}}, "expect": true}]),
+        let list = "asserts must be a list";
+        let scope = "assert 1: scope must be a non-empty string";
+        let expect = "assert 1: expect must be true or false";
+        let unreadable = "assert 1: cond is not readable";
+        for (v, want) in [
+            (json!(null), list),
+            (json!({}), list),
+            (json!(["main/st-1"]), "assert 1: must be a table"),
+            (json!([{"scope": "main", "cond": cond}]), expect),
+            (
+                json!([{"scope": "main", "cond": cond, "expect": "SECRET"}]),
+                expect,
+            ),
+            (json!([{"scope": "", "cond": cond, "expect": true}]), scope),
+            (json!([{"scope": 1, "cond": cond, "expect": true}]), scope),
+            (json!([{"cond": cond, "expect": true}]), scope),
+            (
+                json!([{"scope": "main", "expect": true}]),
+                "assert 1: cond is missing",
+            ),
+            // 未知の欄の名前は写さない。
+            (
+                json!([{"scope": "main", "cond": cond, "expect": true, "SECRET": 1}]),
+                "assert 1: has a field other than scope, cond and expect",
+            ),
+            (
+                json!([{"scope": "main", "cond": {"step": "st-1"}, "expect": true}]),
+                unreadable,
+            ),
+            (
+                json!([{"scope": "main", "cond": {"step": {"step": "st-1", "state": "SECRET"}}, "expect": true}]),
+                unreadable,
+            ),
         ] {
-            assert!(read_asserts(Some(&v)).is_err(), "{v}");
+            assert_eq!(read_asserts(Some(&v)), Err(want.to_string()), "{v}");
         }
     }
 

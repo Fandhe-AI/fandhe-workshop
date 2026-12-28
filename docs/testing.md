@@ -17390,7 +17390,8 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 判定の範囲（`crates/pack/tests/play_asserts.rs` の 3 件。CLI を実行して終了コードと行を見る）
   - 満たす台本と `asserts: []` は合格（終了コード 0）
   - 満たさない台本は不合格で、外れた確かめの位置と実体 ID が出る。教材に無い実体は `expect: false` でも不合格
-  - 判定しない条件（`world_has`）は、ほかの確かめが満たされていても終了コード 1。形の誤りは `E-PARSE` で試験を流さない
+  - 判定しない条件（`world_has`）は、ほかの確かめが満たされていても終了コード 1 で、理由の行に `asserts` が出る（#2712）
+  - 形の誤りは `E-PARSE` で試験を流さない。どの欄かは `play_script.rs` の単体試験が見る（#2712）
 - 範囲外: `text_checks`・`guidance_checks` と、`asserts` のほかの条件の判定（#2710）。`test_command.rs` が、前の 2 つを
   未対応のまま合格にしないことを確かめる
 - 限界: 自動の試験の実体は章の `main` だけで、モジュールの実体は見ない。試験の作成者が AI で、人の確認は得ていない

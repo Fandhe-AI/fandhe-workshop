@@ -22,7 +22,7 @@ use crate::source::{Format, LoadedPack, ScopeKind};
 /// CLI の外部仕様の版。`docs/cli.md` の冒頭の版と一致させる。
 ///
 /// `contract_version`・`ir_format`・診断コードの一覧の版とは別に管理する。
-pub const CLI_CONTRACT_VERSION: u32 = 21;
+pub const CLI_CONTRACT_VERSION: u32 = 22;
 
 /// `preview` が診断 0 件のとき 2 行目に出す URL の行の接頭辞（TASK-429 2/3）。
 pub const PREVIEW_URL_PREFIX: &str = "URL: ";
@@ -286,6 +286,14 @@ pub fn test_r22_line(confirmed: usize, explicit_skip: usize, unconfirmed: usize)
 /// `test` の R-21 の行（返した文面の「次の行動」。TASK-405 1/2、AUTHOR-5）。整数だけを埋め込む。
 pub fn test_r21_line(texts: usize, empty: usize) -> String {
     format!("R-21 返した文面 {texts} 件のうち「次の行動」が空 {empty} 件")
+}
+
+/// `test` が判定していない定義の行（終了コードが 1 になる理由）。`names` は教材テストの欄の名前の固定語。
+pub fn test_unsupported_line(names: &[&str]) -> String {
+    format!(
+        "判定していない定義: {}（通ったと見せないため終了コードは 1）",
+        names.join(", ")
+    )
 }
 
 /// `test` の入った Step の実体の行（AUTHOR-6、TASK-405 2/2）。入らなかった実体は失敗ではなく情報である。
