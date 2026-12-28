@@ -28,11 +28,18 @@ log "shellcheck scripts/**/*.sh tools/**/*.sh template-workshop/.github/**/*.sh"
 find scripts tools template-workshop/.github -type f -name "*.sh" -print0 | xargs -0 shellcheck
 
 log "no pipe into grep -q (use grep -q ... <<<\"\${var}\")"
-rc=0
-hits="$(grep -rnE --include='*.sh' '^[[:space:]]*[^#[:space:]].*[^|]\| *([A-Z_]+=[^ ]+ +)*grep +(-[^ ]+ +)*(-[a-zA-Z]*q|--quiet)' \
-  scripts tools template-workshop/.github)" || rc=$?
-if [ "${rc}" -ne 1 ]; then
-  printf 'error: pipe into grep -q can fail with SIGPIPE under pipefail (or the scan failed)\n%s\n' "${hits}" >&2
+# 改行で分けたパイプ（行末の `|`・行頭の `|`）も見る。コメント行は見ない
+# shellcheck disable=SC2016 # `$0` は awk の行で、シェルに展開させない
+hits="$(find scripts tools template-workshop/.github -type f -name "*.sh" -print0 | LC_ALL=C xargs -0 awk '
+  FNR == 1 { piped = 0 }
+  /^[[:space:]]*(#|$)/ { next }
+  {
+    line = (piped ? "|" : "") $0
+    if (line ~ /(^|[^|])\|[[:space:]]*([A-Z_]+=[^[:space:]]+[[:space:]]+)*grep[[:space:]]+(-[^[:space:]]+[[:space:]]+)*(-[a-zA-Z]*q|--quiet)/) print FILENAME ":" FNR ": " $0
+    piped = line ~ /(^|[^|])\|[[:space:]]*\\?$/
+  }')"
+if [ -n "${hits}" ]; then
+  printf 'error: pipe into grep -q can fail with SIGPIPE under pipefail\n%s\n' "${hits}" >&2
   exit 1
 fi
 "${DIR}/check-testdata-refs.sh"
