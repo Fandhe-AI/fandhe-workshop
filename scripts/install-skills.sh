@@ -1,24 +1,22 @@
 #!/usr/bin/env bash
-# デザイン系のスペシャリストスキル 6 件を、固定した commit から取ってきて .agents/skills/ に置く（#2277）。
+# デザイン系のスペシャリストスキル 6 件を、skills-lock.json が指す commit から取って .agents/skills/ に置く（#2277）。
+# 実体は大きいため repo に入れず（.gitignore）、版（commit）と中身（computedHash）は skills-lock.json だけが持つ。
 #
-# 中身は 1 件 3,000〜5,800 行あり、repo に入れると差分がレビューの上限を超える。そこで repo には
-# skills-lock.json の computedHash（中身の固定）と本ファイルの PIN（commit の固定）だけを置き、
-# 実体は .gitignore で追跡外にする。取ってくる前の .claude/skills/designer-* は切れた symlink になる。
-#
-# 使い方: scripts/install-skills.sh [--root <dir>]（既定は repo のルート。--root は回帰テスト用）
-# 手順: git clone → PIN を checkout → HEAD が PIN と一致するか → 6 件すべての computedHash が
-#       <root>/skills-lock.json と一致するか → 一致したときだけ <root>/.agents/skills/<name> を置き換える。
-# 1 件でも合わなければ何も置かずに止める（fail-closed）。git と jq のほかは使わず、取得物は実行しない。
-# 取得元と PIN は環境変数 INSTALL_SKILLS_SOURCE・INSTALL_SKILLS_PIN で差し替えられる（回帰テスト用）。
-# 終了コード: 0 = 6 件を置いた / 1 = 取得・照合の失敗 / 2 = 誤用。回帰テストは scripts/test-install-skills.sh。
+# 使い方: scripts/install-skills.sh [--root <dir>]（make install-skills。--root は回帰テスト用）
+# - 前提: git・jq・shasum か sha256sum。lock は version 2。取得物は実行しない
+# - 契約: 6 件とも照合に通ったときだけ置き換える。1 件でも通らなければ何も置かない（fail-closed）
+# - 計算: skills CLI 1.12.2 の computedHash に合わせる（skill_hash）。CLI と違い、symlink などの通常でない
+#   ファイルと CRLF のテキストは、まねずに拒む
+# - 環境変数 INSTALL_SKILLS_SOURCE は取得元の URL を差し替える（回帰テスト用。lock の source の検査は変わらない）
+# - 終了コード: 0 = 6 件を置いた / 1 = lock の不備・取得・照合の失敗 / 2 = 誤用
+# - 回帰テスト: scripts/test-install-skills.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib.sh
 source "${DIR}/lib.sh"
 
-SOURCE="${INSTALL_SKILLS_SOURCE:-https://github.com/Fandhe-AI/agent-specialist-skills.git}"
-# 上げるときは skills-lock.json の 6 件の computedHash も同じ変更で書き換える（食い違うと本スクリプトが止まる）
-PIN="${INSTALL_SKILLS_PIN:-c06030f4d0101fba003c7e369046252b6cac5bd6}"
+REPO="Fandhe-AI/agent-specialist-skills"
+SOURCE="${INSTALL_SKILLS_SOURCE:-https://github.com/${REPO}.git}"
 SKILLS=(designer-accessibility designer-interaction designer-typography designer-ux-research designer-ux-writing designer-web)
 
 ROOT="${ROOT_DIR}"
@@ -36,7 +34,8 @@ case "$#" in
     exit 2
     ;;
 esac
-if [ ! -f "${ROOT}/skills-lock.json" ]; then
+LOCK="${ROOT}/skills-lock.json"
+if [ ! -f "${LOCK}" ]; then
   echo "error: skills-lock.json not found under --root: ${ROOT}" >&2
   exit 2
 fi
@@ -52,42 +51,128 @@ else
   exit 1
 fi
 
-# skills CLI の computedHash と同じ計算: ディレクトリの下の全ファイルを相対パスの大文字小文字を無視した順に並べ、
-# 「相対パス」「中身」を続けた全体の SHA-256。既存の 32 件で skills-lock.json の値と一致することを確かめた。
-skill_hash() {
+# lock_field <skill> <key>: 文字列の値を出す。無い・文字列でないときは空
+lock_field() {
+  jq -r --arg n "$1" --arg k "$2" '.skills[$n][$k] | if type == "string" then . else "" end' "${LOCK}"
+}
+
+# list_files <dir>: computedHash の対象を NUL 区切りのバイト順で出す。CLI と同じく、metadata.json と
+# ディレクトリの .git・__pycache__・__pypackages__ は対象外
+list_files() {
   (
-    cd "$1"
-    find . -type f | sed 's|^\./||' | LC_ALL=C sort -f | while IFS= read -r f; do
-      printf '%s' "${f}"
-      cat "${f}"
-    done
+    cd "$1" || exit 1
+    find . \( -name metadata.json -o \( -type d \( -name .git -o -name __pycache__ -o -name __pypackages__ \) \) \) -prune \
+      -o -type f -print0 | LC_ALL=C sort -z
+  )
+}
+
+# stage_skill <src> <dst>: 対象のファイルだけを写す（照合していないファイルを置かないため）
+stage_skill() {
+  local src="$1" dst="$2" other f nul
+  other="$(find "${src}" ! -type f ! -type d)" || return 1
+  if [ -n "${other}" ]; then
+    echo "error: symlink or special file in the skill: ${other}" >&2
+    return 1
+  fi
+  mkdir -p "${dst}" || return 1
+  list_files "${src}" >"${TMP_DIR}/files" || return 1
+  while IFS= read -r -d '' f; do
+    f="${f#./}"
+    # CLI は NUL を含まないファイルの CRLF を LF に直して計算する。同じ変換はしないので拒む
+    nul="$(LC_ALL=C tr -dc '\000' <"${src}/${f}" | wc -c | tr -d ' ')" || return 1
+    if [ "${nul}" = 0 ] && LC_ALL=C grep -q $'\r$' "${src}/${f}"; then
+      echo "error: CRLF line endings are not supported: ${src}/${f}" >&2
+      return 1
+    fi
+    mkdir -p "$(dirname "${dst}/${f}")" || return 1
+    cp -p "${src}/${f}" "${dst}/${f}" || return 1
+  done <"${TMP_DIR}/files"
+}
+
+# skill_hash <dir>: 「相対パス NUL バイト数 NUL 中身」を list_files の順に続けた全体の SHA-256
+skill_hash() {
+  list_files "$1" >"${TMP_DIR}/files" || return 1
+  (
+    cd "$1" || exit 1
+    while IFS= read -r -d '' f; do
+      f="${f#./}"
+      size="$(wc -c <"${f}" | tr -d ' ')" || exit 1
+      printf '%s\0%s\0' "${f}" "${size}"
+      cat "./${f}" || exit 1
+    done <"${TMP_DIR}/files"
   ) | sha256_stdin
 }
+
+# lock の検査は取得の前に済ませる。commit と取得元は git に渡す前に形を確かめる
+if ! jq -e '.version == 2' "${LOCK}" >/dev/null; then
+  echo "error: skills-lock.json must be version 2" >&2
+  exit 1
+fi
+COMMITS=()
+HASHES=()
+bad=0
+for name in "${SKILLS[@]}"; do
+  commit="$(lock_field "${name}" commit)"
+  want="$(lock_field "${name}" computedHash)"
+  if [ "$(lock_field "${name}" source)" != "${REPO}" ] ||
+    [ "$(lock_field "${name}" sourceType)" != "github" ] ||
+    [ "$(lock_field "${name}" skillPath)" != "skills/${name}/SKILL.md" ]; then
+    echo "error: ${name}: unexpected source, sourceType or skillPath in skills-lock.json" >&2
+    bad=1
+  fi
+  if ! [[ "${commit}" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "error: ${name}: commit in skills-lock.json is missing or not a full 40-char sha" >&2
+    bad=1
+  fi
+  if ! [[ "${want}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "error: ${name}: computedHash in skills-lock.json is missing or malformed" >&2
+    bad=1
+  fi
+  COMMITS+=("${commit}")
+  HASHES+=("${want}")
+done
+if [ "${bad}" -ne 0 ]; then
+  echo "error: nothing was installed" >&2
+  exit 1
+fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 SRC="${TMP_DIR}/src"
 
-log "fetching ${SOURCE} at ${PIN}"
-git clone --quiet --no-checkout -- "${SOURCE}" "${SRC}"
-git -C "${SRC}" -c advice.detachedHead=false checkout --quiet "${PIN}"
-head="$(git -C "${SRC}" rev-parse HEAD)"
-if [ "${head}" != "${PIN}" ]; then
-  echo "error: checked out ${head}, expected ${PIN} (PIN must be a full 40-char sha)" >&2
+log "fetching ${SOURCE}"
+if ! git clone --quiet --no-checkout -- "${SOURCE}" "${SRC}"; then
+  echo "error: failed to fetch ${SOURCE}; nothing was installed" >&2
   exit 1
 fi
 
-bad=0
+i=0
 for name in "${SKILLS[@]}"; do
-  want="$(jq -r --arg n "${name}" '.skills[$n].computedHash // empty' "${ROOT}/skills-lock.json")"
-  if [ ! -d "${SRC}/skills/${name}" ]; then
-    echo "error: ${name}: not found in ${SOURCE} at ${PIN}" >&2
+  commit="${COMMITS[${i}]}"
+  want="${HASHES[${i}]}"
+  i=$((i + 1))
+  # 改行コードの変換を止め、commit に入っているままの中身を照合する
+  if ! git -C "${SRC}" -c core.autocrlf=false -c core.eol=lf -c advice.detachedHead=false \
+    checkout --quiet --force --detach "${commit}" ||
+    [ "$(git -C "${SRC}" rev-parse HEAD)" != "${commit}" ]; then
+    echo "error: ${name}: commit ${commit} is not available in ${SOURCE}" >&2
     bad=1
     continue
   fi
-  got="$(skill_hash "${SRC}/skills/${name}")"
-  if [ -z "${want}" ] || [ "${got}" != "${want}" ]; then
-    echo "error: ${name}: computedHash ${got} does not match skills-lock.json (${want:-missing})" >&2
+  from="${SRC}/skills/${name}"
+  if [ -L "${SRC}/skills" ] || [ -L "${from}" ] || [ ! -f "${from}/SKILL.md" ]; then
+    echo "error: ${name}: skills/${name}/SKILL.md not found at ${commit}" >&2
+    bad=1
+    continue
+  fi
+  if ! stage_skill "${from}" "${TMP_DIR}/stage/${name}" ||
+    ! got="$(skill_hash "${TMP_DIR}/stage/${name}")"; then
+    echo "error: ${name}: could not verify the files at ${commit}" >&2
+    bad=1
+    continue
+  fi
+  if [ "${got}" != "${want}" ]; then
+    echo "error: ${name}: computedHash ${got} does not match skills-lock.json (${want})" >&2
     bad=1
   fi
 done
@@ -99,6 +184,6 @@ fi
 mkdir -p "${ROOT}/.agents/skills"
 for name in "${SKILLS[@]}"; do
   rm -rf "${ROOT}/.agents/skills/${name}"
-  cp -R "${SRC}/skills/${name}" "${ROOT}/.agents/skills/${name}"
+  cp -R "${TMP_DIR}/stage/${name}" "${ROOT}/.agents/skills/${name}"
 done
 log "installed: ${SKILLS[*]}"
