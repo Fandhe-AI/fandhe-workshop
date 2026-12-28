@@ -2,8 +2,8 @@
 
 教材パックの構造定義（`workshop.yaml`・`chapter.yaml`・`module.yaml`・`tests/playthrough.yaml`）に、どの欄を、どの型で、必須か省略できるかを書いた文書です。教材の作成者が、エンジンのソースを読まずに形式 B の教材パックを書けるようにするために置いています（AUTHOR-12）。
 
-- 文書の版: 6
-- 確認した日: 2026-12-28（版 6 の変更は 8 節の `asserts` です。版 5 は 2026-12-17 で、変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
+- 文書の版: 7
+- 確認した日: 2026-12-28（版 7 の変更は 8 節の `text_checks`、版 6 の変更は 8 節の `asserts` で、どちらも同じ日です。版 5 は 2026-12-17 で、変更は 8 節の `pre_sets`・`pre_ref` です。版 4 は 2026-12-10 で、変更は 6 節の `rules[].outcome.effects` の検査の範囲です。版 3 は 2026-11-03 で、`views` の行の `kind` の検査です。版 2 以前: 版 1 は 2026-10-20。版 2 の変更は 1 節の、欄・型の正と機械可読のスキーマを提供しないことの記述です。実装は `main` の `a0ec183` 時点で、10 節の机上の照合の記録は 2026-10-20 のままです）
 - 仕様は private のため、本文を転記せず ID（PACK-2〜PACK-5・PACK-25・AUTHOR-12・AUTHOR-13・AUTHOR-15・D-64）で参照します
 
 ## 1. 位置づけと読む順
@@ -258,6 +258,34 @@ playthroughs:
   `expect: false` でも不合格です
 - 欄の過不足・読めない条件は `E-PARSE` です。`cond` にほかの条件（`flag`・`world_has` など）を書くと、判定できないため
   終了コードが 1 になります（`docs/known-gaps.md` の AUTHOR-4）
+
+### 返った文面の確認（`text_checks`）
+
+拒否・問い返し・自由な文の注記で返る文面を、差し込み（`{{...}}`）の後の値で確かめます（#2710）。形は `error_inputs[]` と
+同じ（`id`・`start`・`pre`・`pre_ref`・`input`）で、`input` に期待する文面の欄を足します。
+
+```yaml
+text_checks:
+  - id: tc-busy
+    start: s-1
+    pre: [{ cmd: "/make-note first-note", expect: accepted }]
+    input:
+      cmd: "/make-note first-note"
+      expect: "rejected:busy"
+      expect_rejection: rj-busy
+      expect_message: "「ノートを作る」を処理中です。"
+      expect_next_action: "あと 5 回（全 5 回）で終わります。"
+```
+
+| `input` に足す欄 | 型 | 内容 |
+| --- | --- | --- |
+| `expect_rejection` | 文字列 | 返った文面の ID（`rejections` の名前） |
+| `expect_message` | 文字列 | 差し込みの後の文面（全文の一致） |
+| `expect_next_action` | 文字列 | 差し込みの後の次の行動（全文の一致） |
+
+- 3 つの欄はどれも省略できますが、1 つ以上必要です。1 つも無い定義は、文面を確かめずに合格するため `E-PARSE` です
+- `expect` は必須です。結果が合った後に、表の順で比べ、最初に外れた 1 件を報告します（FAIL の行は `docs/cli.md` の 12.3 節）
+- 表の欄は `error_inputs` と `pre` には書けません（`E-PARSE`）
 
 ### 前段の入力の使い回し（`pre_sets`・`pre_ref`）
 

@@ -5,7 +5,7 @@
 //! - `pre_ref` と `pre` を併記すると、`pre_sets` の列の後に `pre` を流す
 //! - `pre_sets` に無い名前・文字列でない `pre_ref`・併記の列でない `pre` は、読み込みの `E-PARSE` で止まり、名前を写さない
 //!
-//! 限界: `text_checks` の `pre_ref` は展開するが、`text_checks` 自体を `test` が判定しないため結果は見ない。
+//! 限界: `text_checks` の `pre_ref` は、展開が誤入力と同じ関数のため結果を見ない。
 //! 試験では `unwrap` を使ってよい。
 
 mod common;

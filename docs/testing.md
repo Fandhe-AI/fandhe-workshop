@@ -17395,3 +17395,18 @@ spec の D-145〜D-147（Fandhe-AI/fandhe-workshop-spec#58）に置き、ここ�
 - 範囲外: `text_checks`・`guidance_checks` と、`asserts` のほかの条件の判定（#2710）。`test_command.rs` が、前の 2 つを
   未対応のまま合格にしないことを確かめる
 - 限界: 自動の試験の実体は章の `main` だけで、モジュールの実体は見ない。試験の作成者が AI で、人の確認は得ていない
+
+### 5.627 返った文面を `text_checks` で確かめる（#2710。AUTHOR-4）
+
+記録日: 2026-12-28。元にしたコミット 35aa65ae。`fandhe-pack test` が `text_checks` を判定する。
+書き方は `docs/schema-format-b.md` の 8 節、出力は `docs/cli.md` の 12.1 節・12.3 節・12.4 節。
+コマンド: `cargo test --locked -p fandhe-workshop-pack --test play_text_checks --test test_command --lib`（macOS arm64）。
+
+- 判定の範囲（`crates/pack/tests/play_text_checks.rs` の 3 件。CLI を実行して終了コードと行を見る）
+  - 結果・文面の ID・差し込みの後の文面・次の行動が期待どおりなら合格し、集計の行と入力の総数に数える
+  - 外れたら不合格で、どの確認のどの欄かが出る。文面が返らない受付も不合格。文面と入力の値は出さない
+  - 文面の期待が 1 つも無い定義・未知の欄・文字列でない期待は `E-PARSE` で試験を流さない
+- 範囲外: `guidance_checks` と、`asserts` のほかの条件の判定（#2710）。前者は `test_command.rs` が、未対応のまま
+  合格にしないことを確かめる
+- 限界: 差し込みの枠は `step_title`・`remaining`・`total` だけを見る（枠ごとの値は `text_fill.rs`）。
+  試験の作成者が AI で、人の確認は得ていない

@@ -81,7 +81,9 @@ fn script() -> Script {
             pre: vec![],
             input: PlayOp::Command("/hlep".into()),
             expect: ResultExpect::Clarified,
+            text: Default::default(),
         }],
+        text_checks: vec![],
         unsupported: vec![],
     }
 }
