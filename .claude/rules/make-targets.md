@@ -58,6 +58,8 @@ description: >
 | `make test-ci-ensure-apt-sources` | CI の runner の空の apt の取得元の書き直し（`scripts/ci-ensure-apt-sources.sh`。#2610）自体の回帰テスト（偽のファイル。通信なし。CI の `check` ジョブが流す） |
 | `make check-mutation-defs` | 変異の定義の `find` の一意性と `expect-fail` の名前の実在の静的検査（`make check` に含む。cargo 不要） |
 | `make test-check-mutation-defs` | 上の静的検査自体の回帰テスト |
+| `make check-grep-pipe` | シェルスクリプトに `… \| grep -q` が無いことの静的検査（`make check` に含む） |
+| `make test-check-grep-pipe` | 上の静的検査自体の回帰テスト（CI の `check` ジョブが流す） |
 | `make check-ignored-tests` | clean-room の無視してよい試験の一覧（`tools/clean-room.sh` の `ALLOWED_IGNORED`）と `crates/` の `#[ignore]` の現物のずれの静的検査（`make check` に含む。cargo・docker 不要。#2045） |
 | `make test-check-ignored-tests` | 上の静的検査自体の回帰テスト |
 | `make check-right-pane-suite` | 右の画面の試験の束（`tools/browser/suites/right-pane.txt`）の定義の静的検査（`make check` に含む。cargo・node 不要。TASK-458） |

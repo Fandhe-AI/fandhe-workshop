@@ -17,7 +17,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install-skills test-install-skills test-ci-changes test-ci-ensure-apt-sources test-ime-composing-control test-lib-ime-control check-engine-zero-diff test-check-engine-zero-diff check-second-pack test-check-second-pack check-second-pack-repro test-check-second-pack-repro check-third-pack test-check-third-pack doctor setup check test-hooks lint fmt test check-deps test-check-deps check-license test-check-license check-no-egress check-no-egress-dist test-check-no-egress check-testdata test-check-testdata check-sibling-free test-check-sibling-free check-mutation-defs test-check-mutation-defs check-ignored-tests test-check-ignored-tests check-right-pane-suite test-check-right-pane-suite test-right-pane check-dom-reads test-check-dom-reads check-toolchain test-check-toolchain check-workflow-secrets test-check-workflow-secrets check-fork-ci test-check-fork-ci check-template-layout test-check-template-layout check-template-engine test-check-template-engine test-template-update test-template-add-pack build-template test-build-template test-template-subpath check-template-docs test-check-template-docs test-template-build-test build-web test-build-web build-l2 test-build-l2 update-l2 test-update-l2 test-l2-run check-delivery test-check-delivery serve test-serve test-browser test-browser-shards test-rust-test-parts test-build-pack-bin build-pack-release test-build-pack-release build-pack-preview test-build-pack-preview check-choice-journey test-check-choice-journey check-keyboard-playthrough test-check-keyboard-playthrough test-keydown-control test-chapter-key-control test-ime-sync-control check-mutations test-check-mutations check-wasm-size test-check-wasm-size measure-wasm-size test-measure-wasm-size measure measure-history-size measure-log-items measure-pack-check-time measure-first-paint-direct check-first-paint-direct measure-ir-memory test-measure-ir-memory test-measure test-measure-result clean-room test-clean-room check-build-inventory test-check-build-inventory check-generic-words test-check-generic-words test-browser-durations check-internal-info check-internal-info-secrets test-check-internal-info inventory-deps test-inventory-deps test-upstream-impact check-frontend-bump test-check-frontend-bump update-test-counts
+.PHONY: help install-skills test-install-skills test-ci-changes test-ci-ensure-apt-sources test-ime-composing-control test-lib-ime-control check-engine-zero-diff test-check-engine-zero-diff check-second-pack test-check-second-pack check-second-pack-repro test-check-second-pack-repro check-third-pack test-check-third-pack doctor setup check test-hooks lint fmt test check-deps test-check-deps check-license test-check-license check-no-egress check-no-egress-dist test-check-no-egress check-testdata test-check-testdata check-sibling-free test-check-sibling-free check-mutation-defs test-check-mutation-defs check-grep-pipe test-check-grep-pipe check-ignored-tests test-check-ignored-tests check-right-pane-suite test-check-right-pane-suite test-right-pane check-dom-reads test-check-dom-reads check-toolchain test-check-toolchain check-workflow-secrets test-check-workflow-secrets check-fork-ci test-check-fork-ci check-template-layout test-check-template-layout check-template-engine test-check-template-engine test-template-update test-template-add-pack build-template test-build-template test-template-subpath check-template-docs test-check-template-docs test-template-build-test build-web test-build-web build-l2 test-build-l2 update-l2 test-update-l2 test-l2-run check-delivery test-check-delivery serve test-serve test-browser test-browser-shards test-rust-test-parts test-build-pack-bin build-pack-release test-build-pack-release build-pack-preview test-build-pack-preview check-choice-journey test-check-choice-journey check-keyboard-playthrough test-check-keyboard-playthrough test-keydown-control test-chapter-key-control test-ime-sync-control check-mutations test-check-mutations check-wasm-size test-check-wasm-size measure-wasm-size test-measure-wasm-size measure measure-history-size measure-log-items measure-pack-check-time measure-first-paint-direct check-first-paint-direct measure-ir-memory test-measure-ir-memory test-measure test-measure-result clean-room test-clean-room check-build-inventory test-check-build-inventory check-generic-words test-check-generic-words test-browser-durations check-internal-info check-internal-info-secrets test-check-internal-info inventory-deps test-inventory-deps test-upstream-impact check-frontend-bump test-check-frontend-bump update-test-counts
 
 # 説明文の開始桁を揃えるため、1 パス目で最長のターゲット名の幅を求め、2 パス目で出力する
 # （同じファイルを 2 回読む）。幅を固定しないので、長い名前を足しても再びずれない。
@@ -30,7 +30,7 @@ doctor: ## 開発環境を診断する（読み取りのみ・何も導入しな
 setup: ## Git hooks を有効化し .env を雛形から作成する（再実行可）。直接: scripts/setup.sh
 	@scripts/setup.sh
 
-check: ## editorconfig-checker + shellcheck + testdata の参照検査 + 変異の定義の静的検査 + clean-room の無視してよい試験の一覧の照合（ソースは変更しない）。直接: scripts/check.sh
+check: ## editorconfig-checker + shellcheck + grep -q へのパイプが無いことの検査 + testdata の参照検査 + 変異の定義の静的検査 + clean-room の無視してよい試験の一覧の照合（ソースは変更しない）。直接: scripts/check.sh
 	@scripts/check.sh
 
 test-hooks: ## scripts/hooks/ のフックスクリプト自体の回帰テスト（bash + git のみ）。直接: scripts/hooks/test-hooks.sh
@@ -95,6 +95,12 @@ check-mutation-defs: ## 変異の定義の find の一意性と expect-fail の�
 
 test-check-mutation-defs: ## 上の静的検査自体の回帰テスト。直接: scripts/test-check-mutation-defs.sh
 	@scripts/test-check-mutation-defs.sh
+
+check-grep-pipe: ## シェルスクリプトに grep -q へのパイプが無いことを静的に検査する。直接: scripts/check-grep-pipe.sh
+	@scripts/check-grep-pipe.sh
+
+test-check-grep-pipe: ## 上の静的検査自体の回帰テスト。直接: scripts/test-check-grep-pipe.sh
+	@scripts/test-check-grep-pipe.sh
 
 check-ignored-tests: ## clean-room の無視してよい試験の一覧と #[ignore] の現物のずれを静的に検査する（cargo・docker 不要）。直接: scripts/check-ignored-tests.sh
 	@scripts/check-ignored-tests.sh
@@ -216,7 +222,7 @@ test-serve: ## 配信サーバ（tools/serve.mjs）の試験（node:test）。�
 check-generic-words: ## エンジンの crate のコードに教材固有の語（付録 A）が無いことを検査する（CI の browser-test が流す）。直接: node tools/check-generic-words.mjs
 	@node tools/check-generic-words.mjs
 
-check-second-pack: ## 第 2 教材の骨格の設定値・Step 群と模範解答・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753）・基準値・診断の試験（CI の rust-pack-checks が流す。cargo が要る）。直接: scripts/check-second-pack.sh [--pack <dir>] [--board-pack <dir>] [--vocab-doc <path>]
+check-second-pack: ## 第 2 教材の骨格の設定値・Step 群と模範解答・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753）・基準値・診断の試験（CI の rust-pack-checks が流す。cargo・jq・ruby が要る）。直接: scripts/check-second-pack.sh [--pack <dir>] [--board-pack <dir>] [--vocab-doc <path>]
 	@scripts/check-second-pack.sh
 
 test-check-second-pack: ## 上の試験自体の回帰テスト（変異を入れた写し。本物の fandhe-pack を使うためやや遅い。CI の rust-pack-checks が流す）。直接: scripts/test-check-second-pack.sh

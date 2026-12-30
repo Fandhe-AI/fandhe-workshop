@@ -51,6 +51,7 @@ description: >
 │   ├── test-ime-composing-control.sh # 変換中の除外から Enter・Esc を外した対照の検査（make test-ime-composing-control。M3 はブラウザで生き残る記録の再現。判定は lib-ime-control.sh、回帰テストは test-lib-ime-control.sh）
 │   ├── test-ime-sync-control.sh # 反映の変換中の除外を外した対照の検査（make test-ime-sync-control）
 │   ├── check-mutation-defs.sh # 変異の定義の find の一意性と expect-fail の名前の実在の静的検査（make check に含む。回帰テストは test-check-mutation-defs.sh。共有は lib-mutations.sh）
+│   ├── check-grep-pipe.sh    # シェルスクリプトに `… | grep -q` が無いことの静的検査（make check に含む。回帰テストは test-check-grep-pipe.sh）
 │   ├── check-ignored-tests.sh # clean-room の無視してよい試験の一覧（ALLOWED_IGNORED）と crates/ の #[ignore] の現物の照合（make check に含む。回帰テストは test-check-ignored-tests.sh。#2045）
 │   ├── check-right-pane-suite.sh # 右の画面の試験の束（tools/browser/suites/right-pane.txt）の定義の静的検査（make check に含む。TERM の網羅・ファイルの実在・test-browser.sh に載っていること・件数の基準との整合（R8）。回帰テストは test-check-right-pane-suite.sh。実行は test-right-pane.sh。TASK-458 1/3）
 │   ├── check-build-inventory.sh # Cargo.lock の private な依存 0 件と経路の secret らしい語 0 件の棚卸し検査（回帰テストは test-check-build-inventory.sh）
