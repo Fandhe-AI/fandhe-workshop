@@ -16,7 +16,7 @@ cat <<'EOF'
   help                         scripts/help.sh                         この一覧を表示する
   doctor                       scripts/doctor.sh                       開発環境を診断する（読み取りのみ。何も導入・修復しない）
   setup                        scripts/setup.sh                        Git hooks 有効化と .env 雛形の配置（再実行しても安全）
-  check                        scripts/check.sh                        editorconfig-checker + shellcheck + testdata の参照検査（ソースは変更しない）
+  check                        scripts/check.sh                        editorconfig-checker + shellcheck + grep -q へのパイプが無いことの検査 + testdata の参照検査（ソースは変更しない）
   test-hooks                   scripts/hooks/test-hooks.sh             フックスクリプト自体の回帰テスト（bash + git のみ）
   lint                         scripts/lint.sh                         Rust の fmt check + clippy + web の wasm32 clippy + cargo doc（警告をエラー扱い。ソースは変更しない）
   fmt                          cargo fmt --all                         Rust のソースを rustfmt で整形する（ソースを変更する）
@@ -38,6 +38,8 @@ cat <<'EOF'
   test-ci-ensure-apt-sources   scripts/test-ci-ensure-apt-sources.sh   CI の空の apt の取得元の書き直し（ci-ensure-apt-sources.sh）自体の回帰テスト（通信なし）
   check-mutation-defs          scripts/check-mutation-defs.sh          変異の定義の find の一意性と expect-fail の名前の実在を静的に検査する
   test-check-mutation-defs     scripts/test-check-mutation-defs.sh     変異の定義の静的検査自体の回帰テスト
+  check-grep-pipe              scripts/check-grep-pipe.sh              シェルスクリプトに grep -q へのパイプが無いことを静的に検査する
+  test-check-grep-pipe         scripts/test-check-grep-pipe.sh         上の静的検査自体の回帰テスト
   check-ignored-tests          scripts/check-ignored-tests.sh          clean-room の無視してよい試験の一覧と #[ignore] の現物のずれを静的に検査する
   test-check-ignored-tests     scripts/test-check-ignored-tests.sh     上の静的検査自体の回帰テスト
   check-right-pane-suite       scripts/check-right-pane-suite.sh       右の画面の試験の束の定義を静的に検査する
@@ -80,7 +82,7 @@ cat <<'EOF'
   check-generic-words          tools/check-generic-words.mjs           エンジンの crate のコードに教材固有の語（語彙の付録 A）が無いことを検査する（CI の browser-test が流す）
   test-check-generic-words     scripts/test-check-generic-words.sh     教材固有の語の検査自体の回帰テスト
   test-browser-durations       scripts/test-browser-durations.sh       ブラウザ試験の所要時間の集計の回帰テスト
-  check-second-pack            scripts/check-second-pack.sh            第 2 教材の骨格の設定値・Step 群と模範解答・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753）・基準値・診断の試験（CI の rust-pack-checks が流す。cargo が要る）
+  check-second-pack            scripts/check-second-pack.sh            第 2 教材の骨格の設定値・Step 群と模範解答・誤答の 8 場面の規則・誤入力と文面の確認（TASK-746 2/2）・IR のバイト一致・形式 B・学習目標（TASK-747）・使った拡張点の照合と掲示板教材の写しとの比較（TASK-753）・基準値・診断の試験（CI の rust-pack-checks が流す。cargo・jq・ruby が要る）
   test-check-second-pack       scripts/test-check-second-pack.sh       上の試験自体の回帰テスト（変異を入れた写し。やや遅い。CI の rust-pack-checks が流す）
   check-second-pack-repro      scripts/check-second-pack-repro.sh      公開の資料だけで作者が書いた第 2 教材の写し（docs/second-pack-repro）の validate・test・設定値・件数・IR のバイト一致の検査（TASK-413 1/2・2/2。CI の rust-pack-checks が流す。cargo が要る）
   test-check-second-pack-repro scripts/test-check-second-pack-repro.sh 上の検査自体の回帰テスト（変異を入れた写し。やや遅い）
